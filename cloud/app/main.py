@@ -8,7 +8,7 @@ from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from . import (auth, config, contlink, db, license, logmask, push, robots, smsmd, routes_admin, routes_admin_pay,
-               routes_cont, routes_patient, routes_pay, routes_program, routes_public, routes_telefon)
+               routes_cont, routes_patient, routes_pay, routes_program, routes_public, routes_telefon, routes_vizite)
 
 APP_VERSION = "0.1.0"
 log = logging.getLogger("cloud")
@@ -79,3 +79,4 @@ app.include_router(routes_admin_pay.router)
 app.include_router(routes_public.router)
 app.include_router(routes_patient.router)
 app.include_router(routes_telefon.router)
+app.include_router(routes_vizite.router)

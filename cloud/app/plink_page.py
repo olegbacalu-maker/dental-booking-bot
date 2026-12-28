@@ -417,16 +417,23 @@ def _offer(row, lang: str, now: datetime, just: bool) -> str:
     return f"<div class='st inf'>{_ic('info')}</div><h1>{w['c_h']}</h1><p class='sub'>{w['c_sub']}</p>{_tel(lang, phone)}"
 
 
-def render(row, lang: str, now: datetime, just: bool = False) -> str:
+def render(row, lang: str, now: datetime, just: bool = False, can: bool = True) -> str:
     """Страница живого кода: вопрос (open), «Vin» (yes; сразу после нажатия — с анимацией), «Nu pot veni» (no),
-    «изменено» (closed); код места — своими состояниями (`_offer`). `just` — ответ только что дан этим POST."""
+    «изменено» (closed); код места — своими состояниями (`_offer`). `just` — ответ только что дан этим POST; `can` — у
+    клиники есть право на ответ: без него прежний ответ виден, а вместо кнопок — звонок."""
     meta_lang = row["lang"] if row["lang"] in W else "ro"
     if row["kind"] == plink.OFFER:
         return _page(lang, _offer(row, lang, now, just), head=meta(meta_lang, plink.OFFER), clinic=row["label"],
                      top=WO[lang]["top"])
     w, code, phone = W[lang], row["code"], row["phone"]
     st = row["state"]
-    if st == plink.OPEN:
+    if not can and st == plink.OPEN:
+        body = f"<div class='st inf'>{_ic('info')}</div><h1>{w['x_h']}</h1><p class='sub'>{w['x_sub']}</p>{_tel(lang, phone)}"
+    elif not can and st in plink.ANSWERS:
+        y = st == plink.YES
+        body = (f"<div class='st {'ok' if y else 'no'}'>{_ic('check' if y else 'phone')}</div>"
+                f"<h1>{w['dy_h' if y else 'dn_h']}</h1>{_when(lang, row)}{_tel(lang, phone)}")
+    elif st == plink.OPEN:
         body = (f"<h1>{w['q']}</h1><p class='sub'>{w['qsub']}</p><div class='acts'>"
                 + _form(code, lang, plink.YES, f"<button class='btn yes'>{_ic('check')}{w['yes']}</button>", now)
                 + _form(code, lang, plink.NO, f"<button class='btn no'>{w['no']}</button>", now)

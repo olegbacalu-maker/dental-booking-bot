@@ -14,7 +14,7 @@ UTC = timezone.utc
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 CODE_LEN = 6
 CODE_RE = re.compile(r"^[A-HJ-NP-Z2-9]{6}$")    # двойник в программе: bot/app/core/plink.py (test_plink.suite_wire_twin)
-CONFIRM, OFFER = "confirm", "offer"
+CONFIRM, OFFER, VISIT = "confirm", "offer", "visit"     # visit — vizite.py
 KINDS = (CONFIRM, OFFER)
 OPEN, YES, NO, CLOSED = "open", "yes", "no", "closed"
 WANT, STOP, MOVED, TAKEN = "want", "stop", "moved", "taken"
@@ -37,7 +37,8 @@ LABEL_MAX = 60
 PHONE_MAX = 32
 _PHONE_RE = re.compile(r"^[0-9+()\- ]*$")
 CLINIC_COLUMNS = ("clinic_id", "label", "phone", "seq", "updated_at")
-LINK_COLUMNS = ("code", "clinic_id", "kind", "lang", "state", "seq", "until", "created_at", "answered_at", "slot_at")
+LINK_COLUMNS = ("code", "clinic_id", "kind", "lang", "state", "seq", "until", "created_at", "answered_at", "slot_at",
+                "ask_at", "way", "late", "nr", "moved")
 
 CODES = {
     "link_plan": (423, "Răspunsul pacientului prin link face parte din DentPilot Premium."),
@@ -94,7 +95,7 @@ def _label(raw) -> str:
     return " ".join(raw.split())[:LABEL_MAX] if isinstance(raw, str) else ""
 
 
-def _ts(raw) -> datetime | None:
+def ts_of(raw) -> datetime | None:
     return db.parse_ts(raw) if isinstance(raw, str) else None
 
 
@@ -104,51 +105,73 @@ def kind_of(body: dict) -> str:
     return kind if isinstance(kind, str) else ""
 
 
+def clean_clinic(body: dict) -> dict | None:
+    """Подпись и телефон КЛИНИКИ из запроса или None: 1..LABEL_MAX знаков; цифры, пробел, «+», скобки, дефис."""
+    label, phone = _label(body.get("label")), body.get("phone", "")
+    if not label or not isinstance(phone, str) or len(phone.strip()) > PHONE_MAX or not _PHONE_RE.match(phone):
+        return None
+    return {"label": label, "phone": " ".join(phone.split())}
+
+
 def clean_new(body: dict, now: datetime) -> dict | None:
     """Поля `/v1/link/new` → {kind, until, slot, langs, label, phone} или None (link_bad). `until` — UTC с «Z», в
     будущем и не дальше UNTIL_MAX; у `offer` ещё `slot` — начало места, не раньше `until` и не дальше UNTIL_MAX
     (у `confirm` поле не читается); языки — только ro/ru, от 1 до BATCH_MAX; подпись — 1..LABEL_MAX знаков;
     телефон клиники — цифры, пробел, «+», скобки, дефис. Прочие поля запроса не читаются и не хранятся."""
     kind = kind_of(body)
-    until = _ts(body.get("until"))
-    slot = _ts(body.get("slot")) if kind == OFFER else None
+    until = ts_of(body.get("until"))
+    slot = ts_of(body.get("slot")) if kind == OFFER else None
     langs = body.get("langs")
-    label = _label(body.get("label"))
-    phone = body.get("phone", "")
+    who = clean_clinic(body)
     if kind not in KINDS or until is None or not now < until <= now + UNTIL_MAX:
         return None
     if kind == OFFER and (slot is None or not until <= slot <= now + UNTIL_MAX):
         return None
     if not isinstance(langs, list) or not 1 <= len(langs) <= BATCH_MAX or any(x not in LANGS for x in langs):
         return None
-    if not label or not isinstance(phone, str) or len(phone.strip()) > PHONE_MAX or not _PHONE_RE.match(phone):
-        return None
-    return {"kind": kind, "until": until, "slot": slot, "langs": langs, "label": label,
-            "phone": " ".join(phone.split())}
+    return {"kind": kind, "until": until, "slot": slot, "langs": langs, **who} if who is not None else None
 
 
-def _fresh(con: sqlite3.Connection) -> str:
+def fresh(con: sqlite3.Connection) -> str:
     while True:
         code = "".join(secrets.choice(ALPHABET) for _ in range(CODE_LEN))
         if con.execute("SELECT 1 FROM links WHERE code=?", (code,)).fetchone() is None:
             return code
 
 
+def over_daily(con: sqlite3.Connection, clinic_id: str, n: int, now: datetime) -> bool:
+    """Перейдёт ли клиника с `n` новыми кодами суточный потолок — общий на все виды."""
+    day_ago = (now - timedelta(days=1)).strftime(db.TS)
+    made = con.execute("SELECT count(*) FROM links WHERE clinic_id=? AND created_at>?", (clinic_id, day_ago)).fetchone()[0]
+    return made + n > config.LINK_DAILY
+
+
+def sign(con: sqlite3.Connection, clinic_id: str, label: str, phone: str, now: datetime) -> None:
+    """Подпись и телефон клиники — последние присланные."""
+    con.execute("INSERT INTO link_clinics(clinic_id, label, phone, updated_at) VALUES(?,?,?,?) "
+                "ON CONFLICT(clinic_id) DO UPDATE SET label=excluded.label, phone=excluded.phone, "
+                "updated_at=excluded.updated_at", (clinic_id, label, phone, now.strftime(db.TS)))
+
+
+def bump(con: sqlite3.Connection, clinic_id: str, label: str, now: datetime) -> int:
+    """Номер новой перемены клиники — по нему программа забирает её из inbox."""
+    con.execute("INSERT INTO link_clinics(clinic_id, label, phone, updated_at) VALUES(?, ?, '', ?) "
+                "ON CONFLICT(clinic_id) DO NOTHING", (clinic_id, label, now.strftime(db.TS)))
+    con.execute("UPDATE link_clinics SET seq=seq+1 WHERE clinic_id=?", (clinic_id,))
+    return con.execute("SELECT seq FROM link_clinics WHERE clinic_id=?", (clinic_id,)).fetchone()[0]
+
+
 def issue(con: sqlite3.Connection, clinic_id: str, f: dict, now: datetime) -> tuple[str, list[str]]:
     """Коды на напоминания (в транзакции immediate вызывающего): ('', коды по порядку языков) или
     ('link_limit', []). Подпись и телефон клиники — последние присланные: страница называет клинику так же,
     как SMS."""
-    day_ago = (now - timedelta(days=1)).strftime(db.TS)
-    made = con.execute("SELECT count(*) FROM links WHERE clinic_id=? AND created_at>?", (clinic_id, day_ago)).fetchone()[0]
-    if made + len(f["langs"]) > config.LINK_DAILY:
+    if over_daily(con, clinic_id, len(f["langs"]), now):
         return "link_limit", []
     at = now.strftime(db.TS)
-    con.execute("INSERT INTO link_clinics(clinic_id, label, phone, updated_at) VALUES(?,?,?,?) "
-                "ON CONFLICT(clinic_id) DO UPDATE SET label=excluded.label, phone=excluded.phone, "
-                "updated_at=excluded.updated_at", (clinic_id, f["label"], f["phone"], at))
+    sign(con, clinic_id, f["label"], f["phone"], now)
     codes = []
     for lang in f["langs"]:
-        code = _fresh(con)
+        code = fresh(con)
         con.execute("INSERT INTO links(code, clinic_id, kind, lang, until, created_at, slot_at) VALUES(?,?,?,?,?,?,?)",
                     (code, clinic_id, f["kind"], lang, f["until"].strftime(db.TS), at,
                      f["slot"].strftime(db.TS) if f["slot"] is not None else None))
@@ -164,11 +187,12 @@ def inbox(con: sqlite3.Connection, clinic_id: str, after: int) -> dict:
     stop у `offer`) с номером перемены и временем; итоги и закрытие программа ставит сама — их здесь нет.
     `seq` — до какого номера программа может считать себя дочитавшей; `more` — есть ещё (взять с `after=seq`).
     Повторная доставка безвредна: ответ кода — состояние, не событие. `offer` — стоп-кран поставщика у этой
-    клиники: программа переносит сама только при `auto: true`."""
+    клиники: программа переносит сама только при `auto: true`. У визита ещё час, на который ответили, минуты
+    опоздания и номер телефона, и он бывает `open` — пациент только включил хранение."""
     marks = ",".join("?" * len(INBOX_STATES))
-    rows = con.execute(f"SELECT code, seq, state, answered_at FROM links WHERE clinic_id=? AND seq>? "
-                       f"AND state IN ({marks}) ORDER BY seq LIMIT ?",
-                       (clinic_id, max(0, after), *INBOX_STATES, INBOX_MAX + 1)).fetchall()
+    rows = con.execute(f"SELECT * FROM links WHERE clinic_id=? AND seq>? "
+                       f"AND (state IN ({marks}) OR (kind=? AND state=?)) ORDER BY seq LIMIT ?",
+                       (clinic_id, max(0, after), *INBOX_STATES, VISIT, OPEN, INBOX_MAX + 1)).fetchall()
     more = len(rows) > INBOX_MAX
     rows = rows[:INBOX_MAX]
     if more:
@@ -177,7 +201,9 @@ def inbox(con: sqlite3.Connection, clinic_id: str, after: int) -> dict:
         lc = con.execute("SELECT seq FROM link_clinics WHERE clinic_id=?", (clinic_id,)).fetchone()
         top = max(after, lc["seq"] if lc is not None else 0)
     return {"ok": True, "seq": top, "more": more,
-            "items": [{"code": r["code"], "seq": r["seq"], "state": r["state"], "at": r["answered_at"]} for r in rows],
+            "items": [{"code": r["code"], "seq": r["seq"], "state": r["state"], "at": r["answered_at"],
+                       **({"until": r["until"], "late": r["late"], "nr": r["nr"]} if r["kind"] == VISIT else {})}
+                      for r in rows],
             "offer": offerstop.works(con, clinic_id)}
 
 
@@ -253,17 +279,19 @@ def accepts(row: sqlite3.Row, what: str) -> bool:
     return not (what == STOP and state != NO)
 
 
+def allowed(con: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> bool:
+    """Есть ли у клиники право на ответ: ушла с Premium — программа ответов подтверждения уже не забирает."""
+    return row["kind"] != CONFIRM or right(con, row["clinic_id"], now) is not None
+
+
 def respond(con: sqlite3.Connection, code: str, what: str, now: datetime) -> tuple[sqlite3.Row | None, bool]:
     """Ответ пациента (в транзакции immediate вызывающего): (строка после ответа, сменился ли ответ). Тот же
     ответ ещё раз — тихий успех без новой перемены; закрытый, с итогом, прошедший код и чужое слово (`want` коду
     подтверждения, `yes` коду места) ответа не принимают."""
     row = lookup(con, code)
-    if not alive(row, now) or not accepts(row, what):
+    if not alive(row, now) or not accepts(row, what) or not allowed(con, row, now):
         return row, False
-    con.execute("INSERT INTO link_clinics(clinic_id, label, phone, updated_at) VALUES(?, ?, '', ?) "
-                "ON CONFLICT(clinic_id) DO NOTHING", (row["clinic_id"], row["label"], now.strftime(db.TS)))
-    con.execute("UPDATE link_clinics SET seq=seq+1 WHERE clinic_id=?", (row["clinic_id"],))
-    seq = con.execute("SELECT seq FROM link_clinics WHERE clinic_id=?", (row["clinic_id"],)).fetchone()[0]
+    seq = bump(con, row["clinic_id"], row["label"], now)
     con.execute("UPDATE links SET state=?, seq=?, answered_at=? WHERE code=? AND state=?",
                 (what, seq, now.strftime(db.TS), code, row["state"]))
     return lookup(con, code), True
@@ -286,6 +314,8 @@ def purge(con: sqlite3.Connection, now: datetime) -> int:
     tally: dict[tuple[str, str, str, str], int] = {}
     for cid, kind, state, until in con.execute("SELECT clinic_id, kind, state, until FROM links WHERE until<?",
                                                (edge,)).fetchall():
+        if kind == VISIT and state not in ANSWERS:
+            continue
         key = (cid, month_of(db.parse_ts(until) or now), kind, state)
         tally[key] = tally.get(key, 0) + 1
     for (cid, month, kind, state), n in tally.items():
@@ -298,13 +328,21 @@ def purge(con: sqlite3.Connection, now: datetime) -> int:
 def month_stats(con: sqlite3.Connection, clinic_id: str, start: datetime, end: datetime) -> dict[tuple[str, str], int]:
     """Итог месяца клиники {(вид, состояние): число}: `start`/`end` — границы календарного месяца по Кишинёву
     (smsreport.month_bounds). Счётчики стёртых кодов плюс живые коды того же месяца: код либо ещё живой, либо уже
-    в счётчике — двойного счёта нет, а итог виден без ожидания уборки. Только чтение."""
+    в счётчике — двойного счёта нет, а итог виден без ожидания уборки. Ответ на странице визита — такое же
+    подтверждение. Только чтение."""
     out: dict[tuple[str, str], int] = {}
+
+    def add(kind: str, state: str, n: int) -> None:
+        if kind == VISIT and state not in ANSWERS:
+            return
+        key = (CONFIRM if kind == VISIT else kind, state)
+        out[key] = out.get(key, 0) + n
+
     for kind, state, n in con.execute("SELECT kind, state, n FROM link_stats WHERE clinic_id=? AND month=?",
                                       (clinic_id, month_of(start))).fetchall():
-        out[(kind, state)] = out.get((kind, state), 0) + n
+        add(kind, state, n)
     for kind, state, n in con.execute("SELECT kind, state, count(*) FROM links WHERE clinic_id=? AND until>=? "
                                       "AND until<? GROUP BY kind, state",
                                       (clinic_id, start.strftime(db.TS), end.strftime(db.TS))).fetchall():
-        out[(kind, state)] = out.get((kind, state), 0) + n
+        add(kind, state, n)
     return out
