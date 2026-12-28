@@ -565,7 +565,7 @@ MIGRATIONS = {
             varsta INTEGER NOT NULL, s INTEGER NOT NULL, enc TEXT NOT NULL, ct TEXT NOT NULL, at TEXT NOT NULL,
             retrage TEXT NOT NULL DEFAULT '', st TEXT NOT NULL DEFAULT '', taken_at TEXT,
             res_enc TEXT NOT NULL DEFAULT '', res_ct TEXT NOT NULL DEFAULT '', res_at TEXT, seen_at TEXT,
-            iar INTEGER NOT NULL DEFAULT 0, stie TEXT, UNIQUE(clinic_id, id))""",
+            iar INTEGER NOT NULL DEFAULT 0, stie TEXT, oprit_la TEXT, UNIQUE(clinic_id, id))""",
         "CREATE INDEX IF NOT EXISTS ix_porunci_phone ON porunci(phone_id, seq)",
         "CREATE INDEX IF NOT EXISTS ix_porunci_at ON porunci(at)",
         "DELETE FROM app_in WHERE kind='rezervare'",

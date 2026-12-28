@@ -33,23 +33,25 @@ def _json(got: tuple[int, dict], secret: str = "") -> Response:
     return resp
 
 
-async def _run(request: Request, act, anon: bool = False, most: int = phones.BODY_MAX, write: bool = True) -> tuple[int, dict]:
-    """Общее у POST: свой источник, тело целиком, одна транзакция; `act(con, body, secret, now)`."""
+async def _body(request: Request, most: int = phones.BODY_MAX) -> tuple[dict | None, tuple[int, dict]]:
+    """Тело POST целиком и только со своей страницы; None — и отказ рядом."""
     if not auth.same_origin_post(request):
-        return phones.refuse("unknown")
-    secret = auth.phone_secret(request)
+        return None, phones.refuse("unknown")
     raw = await plicuri.read(request, most)
-    body = plicuri.body_of(raw) if raw is not None else None
+    return plicuri.body_of(raw) if raw is not None else None, phones.refuse("too_big" if raw is None else "unknown")
+
+
+async def _run(request: Request, act, anon: bool = False) -> tuple[int, dict]:
+    """Общее у POST: свой источник, тело целиком, одна транзакция; `act(con, body, secret, now)`."""
+    body, no = await _body(request)
     if body is None:
-        return phones.refuse("too_big" if raw is None else "unknown")
+        return no
+    secret = auth.phone_secret(request)
 
     def work() -> tuple[int, dict]:
         if not anon and not secret:         # без замка записи: такой запрос пришлёт кто угодно
             with db.connect() as con:
                 return phones.fara(con, body.get("tel") or body.get("phone"))
-        if not write:
-            with db.connect() as con:
-                return act(con, body, secret, _now())
         with db.connect(immediate=True) as con:
             return act(con, body, secret, _now())
     return await run_in_threadpool(work)
@@ -109,7 +111,15 @@ async def tel_porunca(request: Request) -> Response:
 
 @router.post("/app/api/porunci/stare")
 async def tel_porunci_stare(request: Request) -> Response:
-    return _json(await _run(request, lambda con, body, secret, now: porunci.stare(con, secret, body, now), most=porunci.STARE_BODY, write=False))
+    body, no = await _body(request, porunci.STARE_BODY)
+    if body is None:
+        return _json(no)
+
+    def work() -> tuple[int, dict]:
+        # телефон спрашивает каждые секунды: замок записи этому вопросу не нужен
+        with db.connect() as con:
+            return porunci.stare(con, auth.phone_secret(request), body, _now())
+    return _json(await run_in_threadpool(work))
 
 
 @router.post("/app/api/porunci/seen")

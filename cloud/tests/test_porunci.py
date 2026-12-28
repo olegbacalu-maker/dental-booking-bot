@@ -96,7 +96,7 @@ def suite_schema(res: Result) -> None:
                   (con.execute("SELECT count(*) FROM porunci").fetchone()[0], [r[0] for r in con.execute("SELECT kind FROM app_in")]), (0, ["cerere"]))
         res.check("в таблице — ни имени, ни дня, ни часа приёма", cols(con),
                   {"seq", "clinic_id", "id", "phone_id", "om", "kid", "fel", "varsta", "s", "enc", "ct", "at", "retrage", "st", "taken_at",
-                   "res_enc", "res_ct", "res_at", "seen_at", "iar", "stie"})
+                   "res_enc", "res_ct", "res_at", "seen_at", "iar", "stie", "oprit_la"})
     order = [archive.CLEARED.index(t) for t in ("porunci", "phone_out", "phones", "app_keys")]
     res.check("удаление клиники: поручения раньше телефонов", order, sorted(order))
 
@@ -306,6 +306,16 @@ def suite_again(res: Result) -> None:
         send(con, a, 11, retrage=_id(10))
         again(con)
         res.check("снятое отзывом и ни разу не взятое не всплывает", _id(10) in ids(take(con)), False)
+        reply(con, 11, "inchis")
+        for n, who, back, first, late in ((20, a, 21, "intrat", "inchis"), (22, b, 23, "inchis", "intrat")):
+            send(con, who, n)
+            take(con)
+            reply(con, n, first)
+            send(con, who, back, retrage=_id(n))
+            take(con)
+            reply(con, back, late)
+        again(con, (3, 4, 5, 10, 11))
+        res.check("опоздавший отзыв едет после исполненного, успевший — раньше снятого", ids(take(con)), nr(23, 20, 21, 22))
         res.check("на пятнадцатый день возвращать нечего", again(con, now=NOW + 15 * DAY)["n"], 0)
 
 
@@ -346,10 +356,13 @@ def suite_termene(res: Result) -> None:
         send(con, a, 1)
         send(con, a, 2)
         reply(con, 2)
-        con.execute("UPDATE copii SET stare='oprita'")
-        porunci.purge(con, NOW + DAY - TICK)
-        res.check("телефоны выключили: сутки программа ещё забирает принятое", ids(take(con, NOW + DAY - TICK)), nr(1))
-        porunci.purge(con, NOW + DAY)
+        stop = lambda st, at: (con.execute("UPDATE copii SET stare=?", (st,)), porunci.purge(con, NOW + at))      # noqa: E731
+        stop("oprita", 3 * DAY)
+        stop("prima", 4 * DAY - TICK)
+        stop("se_sterge", 4 * DAY)
+        stop("oprita", 5 * DAY - TICK)
+        res.check("телефоны выключили: сутки от выключения программа ещё забирает принятое", (ids(take(con, NOW + 5 * DAY - TICK)), lipsesc(con)), (nr(1), 2))
+        stop("oprita", 5 * DAY)
         res.check("через сутки шифровок нет", (lipsesc(con), [r[0] for r in con.execute("SELECT st FROM porunci ORDER BY seq")]), (0, ["tarziu", "intrat"]))
     with _mem() as con, on():
         gata(con)
@@ -391,14 +404,16 @@ def suite_push(res: Result) -> None:
             send(con, a, 11)
             send(con, a, 12, retrage=_id(11))
             send(con, a, 13, fel="v")
+            send(con, a, 14)
             con.execute("UPDATE phones SET seen_at=?", (phones.ts(NOW + 13 * DAY),))
+            porunci.aratat(con, a[1], {"tel": a[0], "id": _id(14)}, NOW + 14 * DAY)
             for _ in range(2):
                 porunci.purge(con, NOW + 14 * DAY)
-            res.check("не дошло: только о том, чего никто не брал и не отзывал, и один раз", out()[1:], [(a[0], "por_tarziu", _id(10)), (a[0], "por_tarziu", _id(12))])
+            res.check("не дошло: только о том, чего никто не брал, не отзывал и не видел, и один раз", out()[1:], [(a[0], "por_tarziu", _id(10)), (a[0], "por_tarziu", _id(12))])
             seen = [json.loads(r[0])["notification"] for r in con.execute("SELECT payload FROM phone_out")]
             url = config.TEL_URL.rstrip("/") + "/app/zi"
             res.check("тексты и адрес — из списка", {(n["title"], n["body"], n["navigate"]) for n in seen},
-                      {("O modificare nu a intrat în jurnal", "Deschideți DentPilot ca să o rezolvați.", url), ("O modificare nu a ajuns la clinică", "Deschideți DentPilot.", url)})
+                      {("O modificare nu a intrat", "Nu este în jurnal. Deschideți DentPilot ca să o rezolvați.", url), ("O modificare nu a ajuns", "Programul nu a primit-o. Deschideți DentPilot.", url)})
             res.check("ни телефона, ни клиники, ни цифр в словах", [n for n in seen if any(x in json.dumps(n) for x in (a[0], "c1", "Clinica")) or any(c.isdigit() for c in n["title"] + n["body"])], [])
             ready(con, "c2", key=K2)
             c = link(con, cid="c2", cookie=a[1], key=K2)
@@ -406,7 +421,7 @@ def suite_push(res: Result) -> None:
             send(con, a, 20)
             reply(con, 20, "nu_a_intrat")
             res.ok("клиник две — текст начинается именем клиники, и только им",
-                   json.loads(con.execute("SELECT payload FROM phone_out ORDER BY id DESC").fetchone()[0])["notification"]["body"] == "Clinica: deschideți DentPilot ca să o rezolvați.")
+                   json.loads(con.execute("SELECT payload FROM phone_out ORDER BY id DESC").fetchone()[0])["notification"]["body"] == "Clinica: nu este în jurnal. Deschideți DentPilot ca să o rezolvați.")
             res.check("чистка очереди — тридцать дней", (push.purge(con, NOW), push.purge(con, datetime.now(timezone.utc) + 31 * DAY) >= 4, out()), (0, True, []))
             assert c
         try:
@@ -461,6 +476,9 @@ def _said(at: str, rez: dict) -> list:
             (200, '{"ok":true,"lost":20}')]       # отмеченная «fals» закрыта сразу: под прежним ключом она не осталась
 
 
+EXTRA = {"items": [{"id": _id(9), "st": "open", "res": "ok"}]}
+
+
 def suite_cereri(res: Result) -> None:
     """Ответы программе о заявках — байт в байт прежние, открыты телефоны или нет."""
     key = {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}
@@ -473,11 +491,14 @@ def suite_cereri(res: Result) -> None:
         _sql(s, "UPDATE app_in SET kid=?", K2["kid"])
         got = _post(Client(s.url), "/v1/app/answer", {"items": [{"id": _id(9), "st": "intrat", "enc": ENC, "ct": REPLY}]}, _prog(PC2))
         res.check("телефоны закрыты: ответа на поручение сервер не знает", (got[0], got[1]["code"]), (400, "bad_json"))
+        res.check("лишнее поле заявке не мешает, телефоны закрыты", _post(Client(s.url), "/v1/app/answer", EXTRA, _prog(PC2)), (200, {"ok": True, "done": nr(9), "gone": []}))
     with switched() as env, Server(env=env) as s:
         _open(s)
         _post(Client(s.url), "/v1/app/key", key, _prog())
         at = _seed(s, now)
         res.check("телефоны открыты: иначе сказано только о них", _talk(s), _said(at, {"on": True, "roles": ["director", "receptie", "medic"], "max": 3}))
+        _sql(s, "UPDATE app_in SET kid=?", K2["kid"])
+        res.check("лишнее поле заявке не мешает, телефоны открыты", _post(Client(s.url), "/v1/app/answer", EXTRA, _prog(PC2)), (200, {"ok": True, "done": nr(9), "gone": []}))
     with _mem() as con, on(cereri=False):
         ready(con, tier="basic")
         far = {"kid": K2["kid"], "pk": K2["pk"], "kinds": KINDS}
@@ -485,6 +506,17 @@ def suite_cereri(res: Result) -> None:
         open_, _ = ask(), con.execute("UPDATE subscriptions SET valid_until='2026-01-01T00:00:00Z'")
         res.check("отказ новому компьютеру о телефонах говорит то же, что забор: вариант клиники, без лицензии — нет", (open_, ask()),
                   ([{"on": True, "roles": ["director", "receptie", "medic"], "max": 1}] * 2, [{"on": False, "roles": [], "max": 0}] * 2))
+    orders = []
+    for busy in (False, True):
+        with _mem() as con, on():
+            gata(con)
+            a = link(con)
+            for n in range(1, 16):
+                con.execute("INSERT INTO app_in(id, clinic_id, kind, kid, enc, ct, at) VALUES(?,'c1','cerere',?,?,?,?)", (_id(n), K1["kid"], ENC, CT, phones.ts(NOW)))
+            for n in range(50, 55) if busy else ():
+                send(con, a, n)
+            orders.append([[i["id"] for i in take(con)["items"] if i["kind"] == "cerere"] for _ in range(2)])
+    res.check("поручения рядом порядок заявок не меняют", orders, [[nr(*range(1, 16))] * 2] * 2)
     with _mem() as con, on():
         gata(con)
         a = link(con)
@@ -551,7 +583,7 @@ def suite_server(res: Result) -> None:
             health = tel.get("/health").body
             res.ok("на /health ничего о телефонах", not any(x in health for x in ("phone", "rez", "tel", "porunc")), health)
             data = _post(prog, "/v1/app/take", {"kid": K1["kid"], "kinds": KINDS}, h)[1]
-            res.check("программа: поручение и телефон", (ids(data), data["items"][0]["tel"], data["phones"]), (nr(1), pid, [{"id": pid, "state": "on"}]))
+            res.check("программа: поручение и телефон", (ids(data), data["items"][0]["tel"], data["phones"]), (nr(1), pid, [{"id": pid, "state": "on", "want": False}]))
             nu = lambda n: _post(prog, "/v1/app/answer", {"items": [{"id": _id(n), "st": "nu_a_intrat", "enc": ENC, "ct": REPLY}]}, h)      # noqa: E731
             nu(1)
             _wait(lambda: stand.seen)

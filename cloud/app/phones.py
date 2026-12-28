@@ -124,6 +124,7 @@ def listed(con: sqlite3.Connection, clinic_id: str, kid: str, now: datetime) -> 
     if wait:        # часы захода вернувшейся базы старые: по слову «vechi» программа отключила бы живой телефон насовсем
         got = {**{r["id"]: "" for r in rows if not r["off_at"]}, **got}
     out = [{"id": r["id"], "state": PHONE_OFF if r["id"] not in got else PHONE_OVER if got[r["id"]] else PHONE_ON,
+            "want": False,      # часов программа больше не шлёт, а поле в общем образце провода ещё есть
             **({"why": r["why"] or VECHI} if r["id"] not in got else {})} for r in rows]
     return sorted(out, key=lambda p: p["state"] == PHONE_OFF)[:LIST_MAX]
 

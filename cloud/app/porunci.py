@@ -30,6 +30,9 @@ _sent: dict[str, list[float]] = {}
 # снятое отзывом до первого забора: программе его отдавать нельзя, и «не дошло» о нём не говорят
 _HELD = ("(p.taken_at IS NULL AND EXISTS(SELECT 1 FROM porunci r WHERE r.clinic_id=p.clinic_id AND r.phone_id=p.phone_id "
          "AND r.retrage=p.id))")
+# отзыв обгоняет очередь, пока отзываемое не исполнено: после возврата базы опоздавший снял бы то, что стоит в журнале
+_URGENT = ("(p.retrage<>'' AND NOT EXISTS(SELECT 1 FROM porunci r WHERE r.clinic_id=p.clinic_id AND r.id=p.retrage AND r.phone_id=p.phone_id "
+           "AND r.st='intrat'))")
 
 
 def _since(now: datetime, span: timedelta) -> str:
@@ -169,10 +172,11 @@ def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dic
 def _rand(con: sqlite3.Connection, clinic_id: str, kid: str, most: int, now: datetime) -> list[sqlite3.Row]:
     """До `most` посылок: по кругу от каждого телефона, у телефона — отзыв, потом подряд самые ранние; пачки — в хвосте."""
     return con.execute(
-        "WITH q AS (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.phone_id, p.fel ORDER BY p.retrage='', p.seq) AS loc FROM porunci p "
-        f"WHERE p.clinic_id=? AND p.kid=? AND p.ct<>'' AND p.at>? AND (p.st='' OR p.iar=1) AND NOT {_HELD}) "
+        f"WITH u AS (SELECT p.*, {_URGENT} AS sare FROM porunci p WHERE p.clinic_id=?), "
+        "q AS (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.phone_id, p.fel ORDER BY p.sare DESC, p.seq) AS loc FROM u p "
+        f"WHERE p.kid=? AND p.ct<>'' AND p.at>? AND (p.st='' OR p.iar=1) AND NOT {_HELD}) "
         "SELECT q.*, (t.id IS NULL OR t.off_at IS NOT NULL) AS oprit FROM q LEFT JOIN phones t ON t.id=q.phone_id "
-        "ORDER BY q.fel, q.loc, q.retrage='', q.seq LIMIT ?", (clinic_id, kid, _since(now, LIVE_FOR), most)).fetchall()
+        "ORDER BY q.fel, q.loc, q.sare DESC, q.seq LIMIT ?", (clinic_id, kid, _since(now, LIVE_FOR), most)).fetchall()
 
 
 def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, now: datetime, cereri: dict) -> tuple[int, dict]:
@@ -199,7 +203,7 @@ def _dat(con: sqlite3.Connection, rows: list[sqlite3.Row], now: datetime) -> lis
     con.executemany("UPDATE porunci SET taken_at=? WHERE seq=? AND taken_at IS NULL", [(phones.ts(now), r["seq"]) for r in rows])
     return [{"kind": plicuri.PORUNCA, "tel": r["phone_id"], "oprit": bool(r["oprit"]),
              **{k: r[k] for k in ("id", "kid", "fel", "at", "varsta", "s", "enc", "ct")}}
-            for r in sorted(rows, key=lambda r: (r["fel"], not r["retrage"], r["seq"]))]
+            for r in sorted(rows, key=lambda r: (r["fel"], not r["sare"], r["seq"]))]
 
 
 def answers(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: datetime) -> tuple[int, dict]:
@@ -281,7 +285,7 @@ def sterge(con: sqlite3.Connection, clinic: sqlite3.Row | None, body: dict, now:
 
 def _tarziu(con: sqlite3.Connection, row: sqlite3.Row) -> None:
     # забранное без ответа могло войти в журнал: «не дошло» о нём сказать нельзя
-    if not row["taken_at"] and not row["held"]:
+    if not row["taken_at"] and not row["held"] and not row["seen_at"]:
         _suna(con, row, "por_tarziu")
     con.execute("UPDATE porunci SET st=?, enc='', ct='' WHERE seq=?", (TARZIU, row["seq"]))
 
@@ -292,8 +296,11 @@ def purge(con: sqlite3.Connection, now: datetime) -> int:
     for r in con.execute(f"SELECT p.*, {_HELD} AS held FROM porunci p WHERE p.st='' AND p.at<=?", (_since(now, LIVE_FOR),)).fetchall():
         _tarziu(con, r)
     con.execute("UPDATE porunci SET enc='', ct='', res_enc='', res_ct='', iar=0 WHERE ct<>'' AND at<=?", (_since(now, LIVE_FOR),))
-    # телефоны выключенной копии уже стёрли своё: шифровки не ждут на сервере дольше суток
-    con.execute("UPDATE porunci SET st=CASE st WHEN '' THEN ? ELSE st END, enc='', ct='', res_enc='', res_ct='', iar=0 WHERE ct<>'' AND at<=? "
-                "AND clinic_id IN (SELECT clinic_id FROM copii WHERE stare IN (?,?))",
-                (TARZIU, _since(now, OPRITA_FOR), copii.OPRITA, copii.SE_STERGE))
+    # часа выключения копия не помнит: сутки идут от первого прохода, который её такой застал
+    off = "clinic_id IN (SELECT clinic_id FROM copii WHERE stare IN (?,?))"
+    stop = (copii.OPRITA, copii.SE_STERGE)
+    con.execute(f"UPDATE porunci SET oprit_la=NULL WHERE oprit_la IS NOT NULL AND NOT {off}", stop)
+    con.execute(f"UPDATE porunci SET oprit_la=? WHERE oprit_la IS NULL AND ct<>'' AND {off}", (phones.ts(now), *stop))
+    con.execute("UPDATE porunci SET st=CASE st WHEN '' THEN ? ELSE st END, enc='', ct='', res_enc='', res_ct='', iar=0 "
+                "WHERE ct<>'' AND oprit_la<=?", (TARZIU, _since(now, OPRITA_FOR)))
     return n + phones.purge(con, now)

@@ -501,7 +501,7 @@ def suite_cabinet(res: Result) -> None:
                   (303, "/cont?msg=phone_off#telefon", "phone_off", 200))
         told = _post(anon, "/v1/app/take", {"kid": K1["kid"], "kinds": KINDS}, _prog())[1]["phones"]
         res.check("программа узнаёт об этом забором", [p for p in told if p["id"] == pid],
-                  [{"id": pid, "state": "off", "why": "cont"}])
+                  [{"id": pid, "state": "off", "want": False, "why": "cont"}])
         res.ok("скрипт страницы спрашивает, нужна ли подписка брони", "/app/api/phone/keep" in c.get("/cont").body)
         assert cid
     with on():

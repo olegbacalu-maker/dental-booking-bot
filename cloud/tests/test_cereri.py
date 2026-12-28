@@ -78,7 +78,7 @@ def suite_wire(res: Result) -> None:
     res.check("пределы и виды — как у программы",
               (plicuri.CT_CAP["cerere"], plicuri.ENC_LEN, plicuri.TAKE_MAX, plicuri.ANSWER_MAX, plicuri.BODY_MAX, plicuri.KINDS,
                plicuri.ID_RE.pattern, plicuri.KID_RE.pattern, plicuri.ANSWERS),
-              (aw.CT_CAP["cerere"], aw.ENC_LEN, aw.TAKE_MAX, aw.ANSWER_MAX, aw.BODY_MAX, aw.KINDS, aw.ID_RE.pattern,
+              (aw.CT_CAP["cerere"], aw.ENC_LEN, aw.TAKE_MAX, aw.ANSWER_MAX, aw.BODY_MAX, (aw.CERERE, aw.PORUNCA), aw.ID_RE.pattern,
                aw.KID_RE.pattern, aw.CERERE_ST))
     res.check("предел шифровки — из общего файла", plicuri.CT_CAP["cerere"], WIRE["kinds"]["cerere"]["cap"])
     res.check("ключи содержимого формы — из общего файла", (list(cereri_page.PARTI), list(cereri_page.MOTIVE), list(cereri.SRC)),

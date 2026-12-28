@@ -519,8 +519,8 @@ TEXTS = {
     "outdated_n": ("Versiune veche a programului",
                    "{n} calculatoare au o versiune veche; {r} a ieșit de {z}. Actualizați din program."),
     "cerere": ("Cerere nouă de programare", "Numele și telefonul sunt în programul clinicii, la „Cereri”."),
-    "por_nu": ("O modificare nu a intrat în jurnal", "Deschideți DentPilot ca să o rezolvați."),
-    "por_tarziu": ("O modificare nu a ajuns la clinică", "Deschideți DentPilot."),
+    "por_nu": ("O modificare nu a intrat", "Nu este în jurnal. Deschideți DentPilot ca să o rezolvați."),
+    "por_tarziu": ("O modificare nu a ajuns", "Programul nu a primit-o. Deschideți DentPilot."),
     "cerere_n": ("Cereri noi de programare", "Cereri noi: {n}. Numele și telefoanele sunt în programul clinicii."),
 }
 _SLOT = re.compile(r"\{(\w*)\}")
