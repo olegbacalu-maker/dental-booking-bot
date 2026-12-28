@@ -767,6 +767,22 @@ async def _s_keys(w: World) -> None:
             ("prima", "la_zi", True))
     w.check("карточки уехали под новыми ключами", (len(set(w.stand.lay) - ids), w.names(1)), (3, ["Proba Unu"]))
 
+    # часы второго компьютера спешат на сутки: корень, рождённый при переводе, отстаёт от сервера
+    ahead = w.stand.gen = w.keys.gen() + 86400
+    w.stand.key.update(kid="k_cccccccccccc", dev="alt-pc")
+    ids, n, m = set(w.stand.lay), len(w.stand.puts), len(w.stand.states)
+    w.check("приём вернули с компьютера, где часы спешат", await w.loop.take_over("Dir Popa"), "app_here")
+    await w.drain()
+    w.check("корень родился ещё раз — на экране «готово», а не «файл откатили»", (w.copy.status()["stare"], w.keys.intors()), ("la_zi", False))
+    w.check("переслано всё и под поколением новее серверного",
+            (len(set(w.stand.lay) - ids), w.names(1), w.names(2), min(p["gen"] for p in w.stand.puts[n:]) > ahead),
+            (3, ["Proba Unu"], ["Proba Doi"], True))
+    w.check("копию начали один раз", [s for s, *_ in w.stand.states[m:]].count("prima"), 1)
+    n = len(w.stand.puts)
+    await w.appt("Proba Trei", 3)
+    await w.drain()
+    w.check("следующая правка едет одна", ([len(p["cards"]) for p in w.stand.puts[n:]], w.names(3)), ([1, 0], ["Proba Trei"]))
+
 
 SCENES = {"off": _s_off, "flow": _s_flow, "day": _s_day, "receipt": _s_receipt, "broken": _s_broken, "switch": _s_switch,
           "marks": _s_marks, "watch": _s_watch, "keys": _s_keys, "damaged": _s_damaged}
