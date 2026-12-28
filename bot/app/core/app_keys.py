@@ -31,6 +31,7 @@ _root = b""
 _kid = ""                           # ключ клиники, под которым программа работает сейчас
 _last = 0                           # последний выданный номер
 _gen_srv: int | None = None         # `gen` из последнего забора; None — после запуска забора ещё не было
+_nou = ""                           # ключ клиники, рождённый в этом запуске: под ним ещё ни забора, ни запечатанного
 _keys: dict[tuple, app_key.CardKey] = {}
 
 
@@ -173,9 +174,12 @@ def creeaza(kid: str) -> None:
         _new_root(kid, _st if state == READY else _read()[1], state != ABSENT)
 
 
-def potriveste(kid: str) -> str:
-    """Ключ клиники сменился — копия под ним начинается с нового корня; копию не заводили — ничего. Отдаёт, чем был негоден файл."""
+def potriveste(kid: str, nou: bool = False) -> str:
+    """Ключ клиники сменился (`nou` — родился только что): копия начинается с нового корня, а без копии — ничего. Отдаёт, чем был негоден файл."""
+    global _nou
     with _lock:
+        if nou:
+            _nou = kid
         state = _load()
         if state == ABSENT:
             return ""
@@ -306,22 +310,28 @@ def intors() -> bool:
 
 
 def _fresh() -> dict:
+    global _nou
     st = _need()
     # ключи откаченного файла и записанной, но не доведённой смены знает уволенный
     if intors() or any(x.get("scris") for x in st["nedus"]):
         raise KeyProblem(STALE)
+    _nou = ""
     return st
 
 
 def gen_server(n: int) -> str:
     """`gen` из забора, до любой смены: "" — сошлось и записанные отключения доведены до новых ключей, иначе STALE или FALS."""
-    global _gen_srv
+    global _gen_srv, _nou
     with _lock:
         state = _load()
         # свой `gen` мог уйти за предел вслед за сервером, который соврал однажды: свой же ответ не ложь
         if type(n) is not int or not 0 <= n <= max(GEN_FAR, _st["gen"] if state == READY else 0):
             return FALS
         _gen_srv = n
+        if intors() and _nou == _st["kid"]:
+            # не откат: другой компьютер, у которого часы спешат, назвал `gen` больше, а этих ключей ещё никто не видел
+            _new_root(_nou, _st, not any(x.get("tot") for x in _st["nedus"]))
+        _nou = ""
         if state != READY:
             return ""
         if intors():

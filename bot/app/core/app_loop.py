@@ -139,7 +139,7 @@ async def _born(state: str, anew: bool = False) -> app_key.ClinicKey | None:
         return None
     log.warning("app: new clinic key, previous one: %s", wire.word(state))
     # занятый файл копии приёму заявок не помеха: корень досменит ближайший проход
-    await _copy_keys(None, key)
+    await _copy_keys(None, key, nou=True)
     return key
 
 
@@ -268,16 +268,16 @@ async def _late() -> None:
         await _answers(await _items(body["items"], body["odd"], link), link, owed=False)
 
 
-async def _copy_keys(copie: dict | None, key: app_key.ClinicKey | None) -> None:
+async def _copy_keys(copie: dict | None, key: app_key.ClinicKey | None, nou: bool = False) -> None:
     """До крючков: поколение сервера сравнить с файлом ключей копии, а корень прежнего ключа клиники сменить."""
-    async def say(fn, arg) -> str:
+    async def say(fn, *args) -> str:
         try:
-            return await asyncio.to_thread(fn, arg)
+            return await asyncio.to_thread(fn, *args)
         except (app_key.KeyProblem, OSError):
             return "copy_keys"
     # порознь: пока корень прежний, `gen_server` отказывает, а сменить корень может только `potriveste`
     why = await say(app_keys.gen_server, copie["gen"]) if copie is not None else ""
-    lost = await say(app_keys.potriveste, key.kid) if key is not None else ""
+    lost = await say(app_keys.potriveste, key.kid, nou) if key is not None else ""
     why = why or lost
     if why and why != _run["copy"]:
         log.warning("app: %s", wire.word(why))

@@ -160,9 +160,9 @@ async def _stub_sender() -> None:
     while True:
         await asyncio.sleep(0.5)
         days: dict[tuple, list] = {}
-        for r in await db._fetch("SELECT id, doctor, starts_at, duration_min, status, comment FROM appointments ORDER BY starts_at"):
+        for r in await db._fetch("SELECT id, doctor_id, starts_at, duration_min, status, comment FROM appointments ORDER BY starts_at"):
             at = r["starts_at"].astimezone(eng.TZ)
-            days.setdefault((r["doctor"], f"{at:%Y-%m-%d}"), []).append(
+            days.setdefault((r["doctor_id"], f"{at:%Y-%m-%d}"), []).append(
                 {"id": r["id"], "m": at.hour * 60 + at.minute, "d": r["duration_min"], "st": r["status"], "nota": r["comment"]})
         cards, prints = [], {}
         for (doc, day), viz in days.items():
@@ -172,9 +172,11 @@ async def _stub_sender() -> None:
                 prints[doc, day] = fp
         t, key = app_loop.target(), app_key.read()[1]
         if cards and t is not None and key is not None:
-            outcome, _ = await asyncio.to_thread(wire.copy_put, t[0], t[1], key.kid, app_keys.gen(), cards, extra=lic.identity())
+            outcome, body = await asyncio.to_thread(wire.copy_put, t[0], t[1], key.kid, app_keys.gen(), cards, extra=lic.identity())
             if outcome == wire.OK:
                 sent.update(prints)
+            else:
+                print("  отправка:", outcome, body.get("code", ""))
 
 
 async def _turn_on() -> asyncio.Task | None:
@@ -201,11 +203,13 @@ class Thread:
 
     async def card(self, id: str, since: float, good) -> tuple[dict | None, float]:
         """Карточка `id` телефону, как только её содержимое годится, и сколько на это ушло."""
+        self.why = "карточки на сервере нет"
         while (spent := time.monotonic() - since) < LIMIT * 3:
             for c in (await asyncio.to_thread(self.server.get, [id]))["cards"]:
                 body = await asyncio.to_thread(self.open, self.mine[0], self.day, c)
                 if "got" in body and good(body["got"]):
                     return c, time.monotonic() - since
+                self.why = f"телефон: {body.get('code', 'открыта, но содержимое прежнее')}"
             await asyncio.sleep(0.2)
         return None, spent
 
@@ -241,7 +245,7 @@ class Thread:
         self.ok("запись в журнале", r.msg.startswith("ok"), f"{r.status} {r.msg}")
         id = app_keys.id_of(f"zi:{ours}", "zi", self.day)
         card, spent = await self.card(id, time.monotonic(), lambda b: any(v["m"] == 600 for v in b["viz"]))
-        self.ok(f"карточка дня открыта телефоном за {spent:.1f} с", card is not None and spent <= LIMIT, f"предел {LIMIT:.0f} с")
+        self.ok(f"карточка дня открыта телефоном за {spent:.1f} с", card is not None and spent <= LIMIT, f"предел {LIMIT:.0f} с; {self.why}")
         if card is None:
             return
         self.ok("чужим ключом не открыта",
@@ -251,7 +255,7 @@ class Thread:
         r = await asyncio.to_thread(add_appt, c, self.day, "12:00", "Proba Doi", "+37360000002", ours)
         self.ok("вторая запись", r.msg.startswith("ok"), f"{r.status} {r.msg}")
         again, spent = await self.card(id, time.monotonic(), lambda b: sum(v["m"] in (600, 720) for v in b["viz"]) == 2)
-        self.ok(f"правка дошла тем же номером за {spent:.1f} с", again is not None and spent <= LIMIT, f"предел {LIMIT:.0f} с")
+        self.ok(f"правка дошла тем же номером за {spent:.1f} с", again is not None and spent <= LIMIT, f"предел {LIMIT:.0f} с; {self.why}")
 
         r = await asyncio.to_thread(add_appt, c, self.day, "10:00", "Proba Trei", "+37360000003", other)
         self.ok("запись к другому врачу", r.msg.startswith("ok"), f"{r.status} {r.msg}")
