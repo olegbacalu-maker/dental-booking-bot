@@ -1,9 +1,11 @@
 // «Pacienți», выбор пациента и фиша: только просмотр. Долг — лишь из карточки `cont`, ключ к ней есть не у всех.
 const D = document.body.dataset;
-const [{ h, icon, btn, link, tile, warn, local, hm, short, cap, many, phone, say, back }, { marks }] = await Promise.all([import(D.ui), import(D.cauta)]);
+const [{ h, icon, btn, link, tile, warn, local, hm, short, weekday, cap, many, phone, say, back }, { marks }] = await Promise.all([import(D.ui), import(D.cauta)]);
 
 const SHOWN = 20;                                       // недавних на экране
-const facts = (...parts) => parts.filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join(" ·\u00a0");
+// строка не начинается с точки: рвётся только после неё
+const dots = (...parts) => parts.filter(Boolean).join("\u00a0· ");
+const facts = (...parts) => dots(...parts.filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")));
 const born = (p) => p.dn || p.an || "";
 
 // ---------- список: недавние, результаты ----------
@@ -79,9 +81,8 @@ export function alege(ctx) {
 
 // ---------- фиша ----------
 
-const title = (text, more = "") => h("h2", { class: "tit" }, text, more && " · " + more);
+const title = (text, more = "") => h("h2", { class: "tit" }, dots(text, more));
 const line = (name, ...value) => h("div", { class: "rd" }, h("dt", {}, name), h("dd", {}, ...value));
-const TONE = { red: "r", orange: "o", amber: "o" };
 const PLAN = { finalizat: "check", refuzat: "x" };
 
 /** Зуб словами: «Carie M, O · Obturație D»; состояние, которого нет среди поверхностей, стоит первым. */
@@ -90,7 +91,7 @@ function tooth(d, t) {
   for (const [face, st] of Object.entries(d.sup || {})) by.set(st, [...(by.get(st) || []), face]);
   if (d.st && d.st !== "ok" && !by.has(d.st)) by.set(d.st, []);
   const text = [...by].sort((a, b) => a[1].length - b[1].length).map(([st, faces]) => [t["dinte/" + st] || st, faces.join(", ")].filter(Boolean).join(" "));
-  return [text.join(" · "), d.nota].filter(Boolean).join(" — ");
+  return [dots(...text), d.nota].filter(Boolean).join(" — ");
 }
 
 export function mount(root, ctx) {
@@ -128,18 +129,18 @@ export function mount(root, ctx) {
     const teeth = [...(b.dinti || []).map((d) => [d.z, tooth(d, t)]), ...(b.punti || []).map((p) => [p.z.map(([z]) => z).join(", "), t["dinte/punte"]])].filter(([, text]) => text);
     return [
       cod && warn("clock", "", ctx.word(cod, "fisa")),
-      b.al?.length > 0 && h("section", { class: "al", "aria-label": t.V6 }, b.al.map((a) => h("p", { class: TONE[a.ton] || "g" }, a.text))),
+      b.al?.length > 0 && h("ul", { class: "al", "aria-label": t.V6 }, b.al.map((a) => h("li", { class: ["red", "orange"].includes(a.ton) ? "r" : "" }, h("span", {}, a.text)))),
       h("dl", { class: "card dl" }, b.t && line(t["N2/4"], phone(b.t, ctx.clinic?.prefix)),
-        v.next ? [line(t.F10, `${short(v.next.at.zi, day)}, ${hm(v.next.at.min)}`), v.next.med && line(t.N2, name(v.next.med))] : line(t.F10, t.F11), money(b)),
+        v.next ? [line(t.F10, `${short(v.next.at.zi, day).replace(weekday(v.next.at.zi), (w) => cap(w.slice(0, 2)))}, ${hm(v.next.at.min)}`), v.next.med && line(t.N2, name(v.next.med))] : line(t.F10, t.F11), money(b)),
       call(b),
       title(t.F9),
       teeth.length ? h("ul", { class: "card rows" }, teeth.map(([z, text]) => h("li", {}, h("b", { class: "nr" }, String(z)), h("span", { class: "m" }, text)))) : h("p", { class: "nimic" }, t.F15),
       b.plan?.length > 0 && [title(t["F9/2"]), h("ul", { class: "card rows" }, b.plan.map((p) => h("li", { class: p.st }, icon(PLAN[p.st] || "clock", 20),
-        h("span", { class: "m" }, h("b", {}, [p.ce, p.z].filter(Boolean).join(", ")), h("small", {}, [p.fin ? dmy(p.fin) : p.la && dmy(p.la), p.med && name(p.med)].filter(Boolean).join(" · "))), h("em", {}, t["plan/" + p.st] || p.st))))],
+        h("span", { class: "m" }, h("b", {}, [p.ce, p.z].filter(Boolean).join(", ")), h("small", {}, dots(p.fin ? dmy(p.fin) : p.la && dmy(p.la), p.med && name(p.med)))), h("em", {}, t["plan/" + p.st] || p.st))))],
       (b.cons?.length > 0 || b.tot?.cons) && [title(t["F9/5"], b.tot?.cons && `${b.cons?.length || 0} / ${b.tot.cons}`), (b.cons || []).map((c) => h("article", { class: "card co" }, date.get(c.viz) && h("p", { class: "cnt" }, date.get(c.viz)),
         ["acuze", "examen", "dg", "trat", "rec"].filter((k) => c[k]).map((k) => h("p", {}, h("b", {}, t["cons/" + k] || ""), " ", c[k]))))],
       n > 0 && [title(t["F9/3"], v.total > 1 && say(t["F9/4"], { n: v.total > n ? `${n} / ${many(v.total)}` : many(n) })), h("ul", { class: "card rows" }, v.past.map((x) => h("li", { class: x.st },
-        h("span", { class: "m" }, h("b", {}, [dmy(x.at.zi), x.sn].filter(Boolean).join(" · ")), x.med && h("small", {}, name(x.med))), h("em", {}, t["st/" + x.st] || x.st))))],
+        h("span", { class: "m" }, h("b", {}, dots(dmy(x.at.zi), x.sn)), x.med && h("small", {}, name(x.med))), h("em", {}, t["st/" + x.st] || x.st))))],
       h("p", { class: "fine" }, t.F13)];
   }
 

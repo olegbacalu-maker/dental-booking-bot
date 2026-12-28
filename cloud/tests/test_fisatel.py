@@ -47,8 +47,9 @@ const tel = (w) => w.root.querySelectorAll("a").map((a) => a.a.href);
 { const w = await show({ fisa: BODY, cont: { datorie: 1450 } }), text = w.text(), at = (s) => text.indexOf(s);
   out["шапка: имя, год рождения, № фиши"] = w.heads.at(-1);
   out["предупреждения — первыми"] = [at("Penicilină") === 0, at("Astm") < at("0600 00 012")];
+  out["строка не начинается с точки"] = w.root.textContent.includes(" ·"); out["тон предупреждения: красный и янтарный"] = w.root.querySelectorAll(".al li").map((x) => x.a.class);
   out["звонок и номер по-местному"] = [tel(w), text.includes("0600 00 012")];
-  out["следующий визит — ближайший неотменённый, врач по имени"] = [has(w, W.F10 + " joi 21 ian., 12:00"), has(w, W.N2 + " Dr. Ana Probă")].flat();
+  out["следующий визит — ближайший неотменённый, врач по имени"] = [has(w, W.F10 + " Jo 21 ian., 12:00"), has(w, W.N2 + " Dr. Ana Probă")].flat();
   out["зубы словами программы"] = has(w, "26 Obturație D · Carie M, O — de urmărit", "11 Coroană", "14, 15, 16 Punte"); out["здоровый зуб строки не получает"] = w.root.querySelectorAll(".nr").map(clean);
   out["план: состояние и число, без цены"] = has(w, "Tratament carie, 26 02.12.2026 · Dr. Ana Probă Finalizat", "Coroană zirconiu, 36 Planificat");
   out["история: счёт без следующего, отменённый — словом"] = has(w, "Istoric · 2 vizite", "18.01.2027 · Igienizare Dr. Vechi anulată", "07.01.2027 · Deschidere canal Dr. Ana Probă finalizată");
@@ -102,6 +103,8 @@ _FISA = "Ion Schiță"
 _UNIT_WANT = {
     "шапка: имя, год рождения, № фиши": [_FISA, "n. 1985 · dosar 128"],
     "предупреждения — первыми": [True, True],
+    "строка не начинается с точки": False,
+    "тон предупреждения: красный и янтарный": ["r", ""],
     "звонок и номер по-местному": [["tel:+37360000012"], True],
     "следующий визит — ближайший неотменённый, врач по имени": [True, True],
     "зубы словами программы": [True, True, True],
