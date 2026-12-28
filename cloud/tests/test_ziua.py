@@ -161,6 +161,21 @@ out["окна сегодня — не раньше «сейчас»"] = zi.free(
   const l = await open({ src: (vid, pr) => ({ cod: pr === "2027-01-17" ? "lipsa" : "nu_e", body: null }) }); out["воскресенье: день есть, но не доехал — показан"] = sundays(l); l.off();
   at += 3 * 864e5; const today = await open(); out["воскресенье: сегодня"] = [sundays(today), today.head().sub]; today.off(); at -= 3 * 864e5;
 }
+// ---------- перерисовка, возврат и сеть ----------
+{
+  const chip = (s, w) => s.press(w), cl = (s, id) => s.all("button").find((b) => b.a["data-v"] === id).fire("click"), minute = async () => { at += 60000; run("tick"); await flush(); };
+  const s = await start(); s.root.querySelector(".flt").scrollLeft = 300; await chip(s, "V. Schiță"); const two = s.root.querySelector(".flt").scrollLeft; await minute(); out["полоса врачей стоит, где её оставили"] = [two, s.root.querySelector(".flt").scrollLeft]; at -= 60000; s.off();
+  const orar = { ...CLIN.orar, ion: { s: week, ex: { [DAY]: [] } } }, find = () => {}, o = { clinic: { ...CLIN, orar }, find };
+  const a = await start(o); await chip(a, "I. Model"); const one = a.ids(); await cl(a, "ion.10"); a.off(); const b = await start(o); out["врач с визитами в нерабочий день: вернулись — отбор цел"] = [one.length, b.ids().length, [...new Set(b.ids().map((x) => x.split(".")[0]))]]; b.off();
+  const g = await start({ find, prefs: { vedere: "grila" } }); g.root.scrollTop = 500; await cl(g, "ion.13"); g.off(); const h1 = scene({ find, prefs: { vedere: "grila" } }); h1.root.scrollTop = 0; await flush(); out["сетка: вернулись туда, где стояли, а не к «сейчас»"] = h1.root.scrollTop; h1.off();
+  const wait = [], slow = await start({ src: (vid) => new Promise((f) => wait.push(() => f({ cod: "", body: { viz: [viz(1, 700, 30)] } }))) }), n0 = slow.asked.length; run("tick"); await flush(); run("tick"); await flush();
+  const n1 = slow.asked.length; wait.splice(0).forEach((f) => f()); await flush(); out["медленный ответ: второй раз не спрашиваем, ответ не пропал"] = [n0, n1, slow.ids().length]; slow.off();
+  let broken = true; const f = await start({ src: () => { if (broken) throw new Error("диск"); return { cod: "", body: { viz: [viz(1, 700, 30)] } }; } }); broken = false; run("tick"); await flush(); out["чтение сорвалось — спросили снова"] = f.ids().length; f.off();
+  const busy = await start({ src: () => ({ cod: "slow_down", body: null }) }), k0 = busy.asked.length; for (let i = 0; i < 19; i++) { run("tick"); await flush(); } const k1 = busy.asked.length; run("tick"); await flush(); out["сервер просит подождать — не частим"] = [k1 - k0, busy.asked.length - k1]; busy.off();
+  const m2 = await start({ prefs: { vedere: "medic" } }), w2 = m2.root.querySelector("select"); at += 40000; await w2.fire("pointerdown"); at += 1000; run("tick"); await flush(); const held = m2.root.querySelector("select") === w2; at += 60000; run("tick"); await flush(); out["открытый список врачей не закрываем, потом рисуем снова"] = [held, m2.root.querySelector("select") === w2]; at -= 101000; m2.off();
+  const med = CLIN.med.map((x) => (x.id === "ana" ? { ...x, cab: ["c1", "c2"] } : x)), rooms = await start({ drept: ["fise", "bani", "cont", "zi:ana", "zi:ion"], clinic: { ...CLIN, med, orar: { ana: { s: Array(7).fill([[660, 900]]) }, ion: { s: Array(7).fill([]) } } }, days: { [DAY]: { ana: [viz(1, 660, 60, { cab: "c2" }), viz(2, 840, 60)] } } });
+  out["общий час двух кабинетов врача — один"] = clean(rooms.root.querySelector(".tls").textContent).includes("4 ore libere azi"); rooms.off();
+}
 // ---------- визит ----------
 {
   const day = { ana: [viz(1, 600, 60, { st: "arrived", sn: "Tratament canal", nota: "A cerut pauză\nla 10:30", in: { waiting: Date.parse("2027-01-14T07:55:00Z"), arrived: Date.parse("2027-01-14T08:02:00Z") },
@@ -175,12 +190,22 @@ out["окна сегодня — не раньше «сейчас»"] = zi.free(
   out["визита в дне нет: перенесён, отменён, стёрт — три слова"] = [await say({ days: {}, cards: other("confirmed") }), await say({ days: {}, cards: other("cancelled") }), await say({ days: {}, cards: {} })];
   out["визита в дне нет, а фиша не доехала — не «стёрт»"] = await say({ src: (vid) => ({ cod: vid === "fisa" ? "lipsa" : "nu_e", body: null }) });
   out["номер достался другому визиту — чужого не показываем"] = await say({ days: { [DAY]: { ana: [viz(1, 700, 30, { c: "altul", p: { id: 5, n: "Alt Pacient" } })] } }, cards: other("confirmed", "altul") });
+  out["сеть вернулась — визит открылся сам, прошлый раз не мигает"] = await (async () => { let cod = "lipsa"; const x = await open({ src: (vid) => (cod ? { cod, body: null } : { cod: "", body: vid === "zi" ? { viz: day.ana } : fisa["fisa|101"] }) }), a1 = x.text(); cod = ""; run("tick"); await flush(); const a2 = x.text(); x.src = (vid) => (vid === "zi" ? { cod: "", body: { viz: day.ana } } : new Promise(() => {})); at += 60000; run("tick"); await flush(); at -= 60000; const a3 = x.text(); x.off(); return [a1, a2.includes("Ion Schiță"), a3.includes("Deschidere canal")]; })();
   out["принял другой врач того же дня — визит найден"] = (await say({ days: { [DAY]: { ion: day.ana } } })).includes("Dr. Ion Model · 60 min"); out["день не на телефоне — слово о дне, а не «визита нет»"] = await say({ src: () => ({ cod: "lipsa", body: null }) });
 }
 console.log(JSON.stringify(out));
 """
 
 _WANT = {
+    "полоса врачей стоит, где её оставили": [300, 300],
+    "врач с визитами в нерабочий день: вернулись — отбор цел": [9, 9, ["ion"]],
+    "сетка: вернулись туда, где стояли, а не к «сейчас»": 500,
+    "медленный ответ: второй раз не спрашиваем, ответ не пропал": [6, 6, 3],
+    "чтение сорвалось — спросили снова": 3,
+    "сервер просит подождать — не частим": [0, 3],
+    "открытый список врачей не закрываем, потом рисуем снова": [True, False],
+    "общий час двух кабинетов врача — один": True,
+    "сеть вернулась — визит открылся сам, прошлый раз не мигает": ["lipsa!", True, True],
     "список: прошлое и далёкое свёрнуты со своим счётом": ["Până acum · 6 finalizate, 2 nu au venit", "De la 12:00 · 10 vizite"],
     "шапка: день клиники, три вида, открыт список": ["Ziua clinicii", "Joi 14 ian.", [["Listă", "true"], ["Medic", "false"], ["Grilă", "false"]]],
     "в кабинете — первыми, дальше по времени": [

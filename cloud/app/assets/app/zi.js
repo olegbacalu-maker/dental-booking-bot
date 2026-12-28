@@ -6,7 +6,8 @@ const LEAST = 15;                           // просвет короче — �
 const FOLD_FROM = 4;                        // меньше визитов сворачивать незачем
 const BACK = 31, AHEAD = 120;               // дни полосы: сколько программа отдаёт назад и на сколько вперёд называет часы
 const HOUR = 48, COLORS = 10, SHOWN = 27;   // точек в часе; цветов врачей; минут, которые занимает самый короткий блок сетки
-const TICK = 15000, CONTROL = "~control";
+const TICK = 15000, SLOWLY = 20, CONTROL = "~control";   // шаг часов экрана; через сколько шагов снова спросить после отказа сервера
+const SOON = ["se_pregateste", "lipsa", "neprimit"], PICKING = 30000;   // день ещё едет; сколько не трогаем открытый список врачей
 const ACTIVE = ["confirmed", "waiting", "arrived"], CLOSED = ["done", "noshow"];
 const VIEWS = [["lista", "list", "D2"], ["medic", "doc", "D2/2"], ["grila", "grid", "D2/3"]];
 
@@ -58,6 +59,8 @@ export function lanes(viz) {
   return out;
 }
 
+/** Сколько минут закрывают окна вместе: общий час двух кабинетов врача — один. */
+const span = (wins) => { let sum = 0, at = 0; for (const [a, b] of wins) { sum += Math.max(0, b - Math.max(a, at)); at = Math.max(at, b); } return sum; };
 const byTime = (a, b) => a.v.m - b.v.m || a.v.id - b.v.id;
 /** «Ion Vasile Schiță» → «I. V. Schiță»: колонка сетки уже имени. */
 const brief = (name) => { const w = name.split(/\s+/).filter(Boolean), last = w.pop() || ""; return [...w.map((x) => x[0] + "."), last].join(" "); };
@@ -85,10 +88,11 @@ const left = new WeakMap();
 // ---------- день ----------
 
 export function mount(root, ctx) {
-  const t = ctx.t, days = new Map(), asked = new Map(), sunday = new Map(), was = left.get(ctx.find) || {};
+  const t = ctx.t, days = new Map(), asked = new Map(), told = new Map(), failed = new Set(), sunday = new Map();
+  let was = left.get(ctx.find) || null;
   left.delete(ctx.find);
-  let today = ctx.today(), day = was.day || today, minute = -1, dead = false, bani = null, drawn = false, soon = 0;
-  let pick = was.pick || "", med = was.med || "", open = new Set(was.open), x = was.x || 0;
+  let today = ctx.today(), day = was?.day || today, minute = -1, dead = false, bani = null, drawn = false, soon = 0;
+  let pick = was?.pick || "", med = was?.med || "", open = new Set(was?.open), x = was?.x || 0, picking = 0, beat = 0;
   let view = VIEWS.some(([k]) => k === ctx.tine("vedere")) ? ctx.tine("vedere") : "lista";
   const strip = h("div", { class: "wks" }), box = h("div", { class: "ziua", "aria-busy": "true" });
   root.append(strip, box);
@@ -122,7 +126,10 @@ export function mount(root, ctx) {
       const n = (asked.get(id) || 0) + 1;
       asked.set(id, n);
       const got = await ctx.card("zi", at, id).catch(() => null);
-      if (dead || !got || day !== at || asked.get(id) !== n) return;
+      if (dead || day !== at || asked.get(id) !== n) return;
+      told.set(id, n);
+      if (!got) return void failed.add(id);
+      failed.delete(id);
       const old = days.get(id);
       days.set(id, got);
       if (!old || old.cod !== got.cod || old.body?.h?.n !== got.body?.h?.n || !got.body?.h) later();
@@ -135,16 +142,21 @@ export function mount(root, ctx) {
     bani = got;
     later();
   }
+  /** Список врачей открыт под пальцем: перерисовка закрыла бы его. */
+  const busy = () => Date.now() - picking < PICKING;
   const whole = () => keys().every((id) => days.has(id));
   /** Ответы врачей приходят россыпью: рисуем раз, когда пришли все, а кто задержался — дорисовываем. */
   function later() {
     clearTimeout(soon);
-    if (whole()) return draw();
-    soon = setTimeout(draw, drawn ? 60 : 250);
+    if (busy()) soon = setTimeout(later, 1000);
+    else if (whole()) draw();
+    else soon = setTimeout(draw, drawn ? 60 : 250);
   }
   function openDay(next) {
     day = next;
     days.clear();
+    failed.clear();
+    was = null;
     drawn = false;
     draw();
     read(keys());
@@ -273,7 +285,7 @@ export function mount(root, ctx) {
     med = d.id;
     const set = (id) => { med = id; draw(); }, side = (n, cls) => h("button", { type: "button", class: "b " + cls, "data-k": cls, "aria-label": to(i + n).nume, onclick: () => set(to(i + n).id) }, icon("back", 24));
     const fin = d.rows.filter(({ v }) => v.st === "done").length, off = d.wins?.length === 0;
-    const sel = h("select", { "aria-label": t["D2/2"], "data-k": "sel", onchange: (e) => set(e.target.value) }, list.map((m) => h("option", { value: m.id, selected: m.id === d.id }, m.nume)));
+    const sel = h("select", { "aria-label": t["D2/2"], "data-k": "sel", onpointerdown: () => { picking = Date.now(); }, onblur: () => { picking = 0; }, onchange: (e) => { picking = 0; set(e.target.value); } }, list.map((m) => h("option", { value: m.id, selected: m.id === d.id }, m.nume)));
     const sub = d.cod === null ? "" : [d.n > 0 && visits(t, d.n), fin > 0 && (fin === 1 ? t["D7/3"] : say(t["D7/2"], { n: many(fin) })), off && d.n > 0 && t.D5].filter(Boolean).join(" · ");
     const at = list.length > 7 ? h("p", { class: "pp" }, say(t["D2/5"], { n: i + 1, m: list.length })) : h("p", { class: "pp", "aria-hidden": "true" }, list.map((_, k) => h("i", { class: k === i && "on" })));
     return [list.length > 1 && h("div", { class: "dsw" }, side(-1, "inapoi"), h("div", { class: "m" }, h("b", {}, d.nume, icon("go", 16)), h("small", {}, sub), sel), side(1, "inainte")), list.length > 1 && at, ...oneDay(d, now)];
@@ -318,7 +330,7 @@ export function mount(root, ctx) {
   /** Директору сверху — цифры дня и чем занят каждый врач. Не ответил хоть один врач — вместо неверной суммы прочерк. */
   function director(docs, now) {
     const sure = docs.every((d) => d.cod === "" || d.cod === "nu_e"), all = docs.flatMap((d) => d.rows).map(({ v }) => v).filter((v) => !v.tip), n = (st) => all.filter((v) => v.st === st).length;
-    const spare = docs.every((d) => d.wins) && Math.floor(docs.reduce((s, d) => s + d.free.reduce((a, f) => a + f[1] - f[0], 0), 0) / 30) / 2;
+    const spare = docs.every((d) => d.wins) && Math.floor(docs.reduce((s, d) => s + span(d.free), 0) / 30) / 2;
     const cash = bani?.cod === "" && bani.body ? bani.body.total : bani?.cod === "nu_e" ? 0 : null, fin = n("done"), no = n("noshow");
     const box1 = (value, text) => h("div", {}, h("b", {}, value), h("small", {}, text)), or = (ok, value) => (ok ? value : "—");
     const tiles = h("div", { class: "tls" },
@@ -359,21 +371,24 @@ export function mount(root, ctx) {
     if (dead) return;
     const me = ctx.me, now = day === today ? clock() : null, { on, all } = doctors(now), one = !!me.med || keys().length < 2;
     minute = clock();
-    if (pick && !pick.startsWith("gr:") && !on.some((d) => d.id === pick)) pick = "";
-    if (!med || !all.some((d) => d.id === med)) med = all[0]?.id || "";
+    // пока ответили не все, врача с визитами в нерабочий день здесь ещё может не быть
+    if (whole() && pick && !pick.startsWith("gr:") && !on.some((d) => d.id === pick)) pick = "";
+    if (!med || (whole() && !all.some((d) => d.id === med))) med = all[0]?.id || "";
     const kind = one ? "medic" : view, scope = kind === "medic" ? all.filter((d) => d.id === med) : kind === "lista" && pick ? on.filter((d) => d.id === pick || "gr:" + d.gr === pick) : on;
     ctx.head({ title: me.med ? t.D1 : t["D1/2"], sub: [cap(plain(day)), me.med && me.nume].filter(Boolean).join(" · "),
       right: one ? [] : [h("div", { class: "vsw", role: "group" }, VIEWS.map(([k, pic, w]) => h("button", { type: "button", "aria-pressed": String(k === view), onclick: () => show(k) }, icon(pic, 20), t[w])))] });
     markDay();
-    const first = !drawn && whole(), focus = document.activeElement?.dataset?.k, top = root.scrollTop;
+    const first = !drawn && whole(), focus = document.activeElement?.dataset?.k, top = root.scrollTop, side = box.querySelector(".flt")?.scrollLeft;
     const body = !keys().length || !days.size ? [] : kind === "medic" ? medic(all, now) : kind === "grila" ? grid(all, now)
       : [...(me.drept.includes("bani") && now !== null ? director(on, now) : []), chips(on), ...(pick && scope.length === 1 ? oneDay(scope[0], now) : listAll(scope, now))];
     // пустой «loc» — место полосы ожидающих записей: она встанет сюда, не сдвигая остального
     box.replaceChildren(...[h("div", { class: "loc" }), ...body].filter(Boolean));
     box.setAttribute("aria-busy", String(!whole()));
-    root.scrollTop = first && was.top ? was.top : top;
-    if (first) was.top = 0;
-    box.querySelector(".grila")?.ready(fresh || (first && !was.day && !x));
+    root.scrollTop = first && was ? was.top : top;
+    const flt = box.querySelector(".flt"), chip = side === undefined && [...(flt?.querySelectorAll("button") || [])].find((e) => e.getAttribute("aria-pressed") === "true");
+    if (flt) flt.scrollLeft = chip ? chip.offsetLeft - flt.offsetLeft - 16 : side || 0;
+    box.querySelector(".grila")?.ready(fresh || (first && !was && !x));
+    if (first) was = null;
     if (focus) [...box.querySelectorAll("[data-k]")].find((el) => el.dataset.k === focus)?.focus({ preventScroll: true });
     drawn = drawn || whole();
   }
@@ -390,9 +405,11 @@ export function mount(root, ctx) {
       if (follow) openDay(today); else draw();
       return void readBani();
     }
-    const bad = [...days].filter(([, x1]) => x1.cod && x1.cod !== "nu_e" && !x1.body).map(([id]) => id);
+    // занятому серверу частый повтор только вредит; кого уже спросили, того дожидаемся
+    const slowly = ++beat % SLOWLY === 0, again = ({ cod, body }) => cod && cod !== "nu_e" && !body && (slowly || SOON.includes(cod));
+    const bad = keys().filter((id) => (failed.has(id) || (days.has(id) && again(days.get(id)))) && asked.get(id) === told.get(id));
     if (bad.length) read(bad);
-    if (day === today && clock() !== minute) draw();
+    if (day === today && clock() !== minute && !busy()) draw();
   }
 
   const timer = setInterval(tick, TICK);
@@ -427,7 +444,7 @@ export function mount(root, ctx) {
 /** Карточка визита: `ctx.arg` — {zi, med, id, c, p}. Номер мог достаться другому визиту — сверяем и отпечаток. */
 export const vizita = { mount(root, ctx) {
   const t = ctx.t, a = ctx.arg, zone = () => ctx.clinic?.fus, box = h("div", { class: "viz" });
-  let dead = false, turn = 0;
+  let dead = false, turn = 0, wait = false, minute = -1, before = null, beat = 0;
   root.append(box);
   ctx.head({ title: t.V1, sub: cap(plain(a.zi)), back: ctx.back });
   const doc = (id) => (ctx.clinic?.med || []).find((m) => m.id === id);
@@ -456,8 +473,16 @@ export const vizita = { mount(root, ctx) {
       a.p && btn(t["V3/2"], () => ctx.go("fisa", a.p), "w", "button", "user")].filter(Boolean));
   }
 
+  /** Чего нет — своим словом; «ещё едет» спросим снова сами. */
+  function missing(cod, what) {
+    wait = cod;
+    box.replaceChildren(warn("clock", "", ctx.word(cod, what)));
+  }
+
   async function read() {
     const n = ++turn, live = () => !dead && n === turn, now = () => (a.zi === ctx.today() ? local(Date.now(), zone()).min : null);
+    wait = "";
+    minute = now();
     let med = a.med, got = await ctx.card("zi", a.zi, med), v = got.body?.viz?.find(same);
     if (!live()) return;
     // приняли к другому врачу того же дня — визит цел, искать его в других днях незачем
@@ -467,19 +492,26 @@ export const vizita = { mount(root, ctx) {
       if (!live()) return;
       if (other) { v = other; med = k.slice(3); break; }
     }
-    if (v) facts(v, med, null, now());
-    else if (got.cod && got.cod !== "nu_e") return void box.replaceChildren(warn("clock", "", ctx.word(got.cod, "zi")));
+    // прошлый раз уже на экране — не гасим его, пока фиша читается снова
+    if (v) facts(v, med, before, now());
+    else if (got.cod && got.cod !== "nu_e") return missing(got.cod, "zi");
     if (!a.p) return void (v || gone(null));
     const { cod, body: fisa } = await ctx.card("fisa", a.p);
     if (!live()) return;
     // фиша не доехала — куда делся визит, мы не знаем
-    if (!v && !fisa && cod !== "nu_e") return void box.replaceChildren(warn("clock", "", ctx.word(cod, "fisa")));
+    if (!v && !fisa && cod !== "nu_e") return missing(cod, "fisa");
     if (!v) return gone(fisa?.viz?.find(same));
     const start = Date.parse(a.zi) + v.m * 60000, prev = (fisa?.viz || []).filter((x) => x.st === "done" && x.id !== v.id && Date.parse(local(x.la, zone()).zi) + local(x.la, zone()).min * 60000 < start).sort((x, y) => y.la - x.la)[0];
-    if (prev) facts(v, med, prev, now());
+    if (fisa || cod === "nu_e") before = prev || null;
+    if (before || prev) facts(v, med, before, now());
   }
-  const again = () => read().catch(() => {});      // экран закрыли замком посреди чтения
+  const again = () => read().catch(() => { wait ||= SOON[0]; });
+  const timer = setInterval(() => {
+    if (dead || document.hidden) return;
+    const slowly = ++beat % SLOWLY === 0;
+    if ((wait && (slowly || SOON.includes(wait))) || (a.zi === ctx.today() && local(Date.now(), zone()).min !== minute)) again();
+  }, TICK);
   again();
   return { update: (what) => { if (what.some((s) => (s.vid === "zi" && s.pr === a.zi) || s.vid === "clinica" || (s.vid === "fisa" && s.pr === String(a.p)))) again(); },
-    close: () => { dead = true; } };
+    close: () => { dead = true; clearInterval(timer); } };
 } };
