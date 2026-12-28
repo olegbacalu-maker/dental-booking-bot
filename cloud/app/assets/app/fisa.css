@@ -1,7 +1,7 @@
 .curand{animation:late 0s .25s both}.fisa>*+*{margin-top:12px}.fisa .btn{margin-bottom:4px}
 .al{display:flex;flex-direction:column;gap:8px}.al p{border-radius:15px;padding:12px 14px;font-weight:650;line-height:1.35;background:var(--card);border:1px solid var(--line)}
 .al .r{background:var(--bad-soft);border-color:transparent;color:var(--bad)}.al .o{background:var(--warn-bg);border-color:var(--warn-line);color:var(--warn)}
-.dl{margin:0;padding:4px 16px}.rd{display:flex;justify-content:space-between;gap:14px;padding:11px 0}.rd+.rd{border-top:1px solid var(--line)}
+.dl{margin-bottom:0;padding:4px 16px}.dl:first-child{margin-top:0}.rd{display:flex;justify-content:space-between;gap:14px;padding:11px 0}.rd+.rd{border-top:1px solid var(--line)}
 .rd dt{color:var(--text2);flex:none;max-width:45%}.rd dd{margin:0;font-weight:650;text-align:right;min-width:0}.rd small{display:block;font-weight:400;font-size:.84rem;color:var(--text2)}.rd .dat{color:var(--bad)}
 .fisa .tit{font-size:.84rem;font-weight:700;color:var(--text2);margin:20px 2px 0}.fisa .tit+*{margin-top:8px}.nimic{color:var(--text2);font-size:.94rem;margin-left:2px}
 .rows{padding:2px 16px}.rows li{display:flex;gap:11px;align-items:flex-start;padding:11px 0;line-height:1.4}.rows li+li{border-top:1px solid var(--line)}

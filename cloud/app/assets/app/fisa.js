@@ -95,7 +95,7 @@ function tooth(d, t) {
 
 export function mount(root, ctx) {
   const id = Number(ctx.arg), t = ctx.t, box = h("div", { class: "fisa" });
-  let turn = 0, seen = false, known = false;
+  let turn = 0, seen = false, known = !!ctx.patient(id);
   root.append(box);
 
   const zone = () => ctx.clinic?.fus, name = (med) => ctx.clinic?.med?.find((m) => m.id === med)?.nume || med;
