@@ -116,7 +116,8 @@ jobs:
     needs: guards
     if: needs.guards.outputs.mutate == 'true'
     runs-on: windows-latest
-    timeout-minutes: 30
+    # Время части растёт с числом сторожей: предел впритык обрывает зелёную часть, и CI краснеет без находки.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

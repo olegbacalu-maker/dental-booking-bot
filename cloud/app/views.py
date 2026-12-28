@@ -1435,7 +1435,7 @@ def _catalog_pane(c, v: dict, st: str) -> str:
     shown = {k: crd[k] for k in ("name", "city", "sector", "addr_ro", "addr_ru", "way", "phone")}
     shown["langs"] = " · ".join(catalog.LANGS[k] for k in crd["langs"])
     shown["dirs"] = " · ".join(catalog.DIRS[k] for k in crd["dirs"])
-    shown["hours"] = ("; ".join(f"{d} {'–'.join(h) if h else 'închis'}" for d, h in zip(catalog.DAYS, crd["hours"]))
+    shown["hours"] = ("; ".join(f"{d} {catalog.day_text(h) or 'închis'}" for d, h in zip(catalog.DAYS, catalog.week(crd)))
                       if any(crd["hours"]) else "")
     rows = "".join(f"<div><label>{CARD_LABELS[k]}</label><div class='v'>{esc(shown[k]) or '—'}</div></div>"
                    for k in CARD_LABELS)
@@ -2015,6 +2015,12 @@ CONT_MSG = {
     "card_phone": "Verificați telefonul pentru pacienți: numai cifre, spații și semnul +.",
     "card_terms": "Pentru afișare bifați „Am citit și accept Termenii și condițiile”.",
     "card_hours": "Verificați programul: ora de închidere trebuie să fie după ora de deschidere.",
+    catalog.BAD_PAUSE: "Verificați pauza: completați ambele ore, iar sfârșitul trebuie să fie după început.",
+    catalog.PAUSE_DAYS: "Alegeți zilele pauzei sau ștergeți pauza.",
+    **{f"{catalog.PAUSE_OUT}{i}": f"{d.capitalize()}: pauza trebuie să înceapă după deschidere și să se termine înainte de "
+                                  "închidere." for i, d in enumerate(catalog.DAYS)},
+    **{f"{catalog.PAUSE_TWICE}{i}": f"{d.capitalize()}: ziua este în două pauze. Lăsați-o în una singură."
+       for i, d in enumerate(catalog.DAYS)},
     "cereri_on": "Primiți cereri de programare. Verificați că recepția vede „Cereri” în program. Telefoanele cu "
                  "notificări pornite vor anunța și cererile noi.",
     "cereri_off": "Nu mai primiți cereri noi. Cele deja trimise ajung în program.",
@@ -2074,8 +2080,8 @@ CONT_MSG = {
     "sms_need_idno": "Pentru nota de plată completați mai întâi IDNO-ul clinicii (13 cifre), în datele clinicii.",
     "sms_unconfigured": "Modulul SMS nu este disponibil încă pe server.",
     "sms_off": "Modulul SMS este oprit. Pentru reluare, contactați-ne.",
-    "sms_basic": "Modulul SMS face parte din DentPilot Plus: îl porniți plătind varianta Plus, în fila „Abonament "
-                 "și plăți”. SMS-urile rămase nu se pierd.",
+    "sms_basic": "Modulul SMS face parte din DentPilot Plus și Premium: îl porniți plătind varianta Plus sau Premium, în "
+                 "fila „Abonament și plăți”. SMS-urile rămase nu se pierd.",
     "sms_plan": "Pachetele SMS se cumpără cu abonament activ — prelungiți mai întâi abonamentul, în fila "
                 "„Abonament și plăți”.",
     "sms_paper_state": "Cererea se descarcă și se încarcă doar pentru un nume cerut și încă nedepus la SMS.MD.",
@@ -3819,8 +3825,8 @@ def _pwa_dialog() -> str:
 _OFF_JS = """(function(){if(!/^\\/app(\\/|$)/.test(location.pathname))return;var l='ro';
 try{if(location.hash==='#ru'||localStorage.getItem('dp-lang')==='ru')l='ru'}catch(e){}
 document.documentElement.lang=l;var s=document.querySelector('.top .sub'),f=document.querySelector('.foot'),
-b=document.querySelector('.top .logo');if(s)s.hidden=true;if(f)f.hidden=true;if(b)b.href='/app';
-[].forEach.call(document.querySelectorAll('[data-off]'),function(x){x.hidden=x.getAttribute('data-off')!==l})})()"""
+b=document.querySelector('.top .logo');if(s)s.hidden=true;if(f)f.hidden=true;if(b)b.href='%s';
+[].forEach.call(document.querySelectorAll('[data-off]'),function(x){x.hidden=x.getAttribute('data-off')!==l})})()""" % pwa.DOORS
 
 
 def offline_page() -> str:
@@ -4068,6 +4074,15 @@ _CARD_CSS = """
 .kf .wkg{display:grid;grid-template-columns:96px minmax(0,1fr) minmax(0,1fr) 84px;gap:6px 10px;align-items:center;font-size:14px}
 .kf .wkg input[type=time]{padding:7px 10px;font-size:14px;min-width:0}.kf .wkg label.chk{margin:0;font-size:13.5px;color:var(--muted);align-items:center}
 .kf .wkg label.chk input{margin:0}.kf .wkg .shut input[type=time]{opacity:.45}.kf .wkg .day{display:contents}
+.kf .pz{margin-top:14px;padding:13px 14px;border:1px solid var(--line);border-radius:12px}.kf .pz[hidden],.kf .pz [hidden],.kf .pzm[hidden]{display:none}
+.kf .pz .r{display:flex;align-items:center;gap:8px;font-size:14px}.kf .pz b{margin-right:auto}
+.kf .pz input[type=time]{width:104px;min-width:0;padding:7px 10px;font-size:14px;margin:0}
+.kf .pz .d{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}.kf .pz .d label{position:relative;margin:0;cursor:pointer}
+.kf .pz .d input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+.kf .pz .d span{display:flex;align-items:center;justify-content:center;min-width:42px;height:38px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-weight:600;color:var(--muted);background:#fff}
+.kf .pz .d :checked+span{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-d)}.kf .pz .d :focus-visible+span{outline:2px solid var(--teal-d);outline-offset:2px}
+.kf .pz .d :disabled+span{background:#fff;border-color:var(--line);color:var(--muted);opacity:.45;text-decoration:line-through;cursor:default}
+.kf .lk{border:0;background:none;padding:6px 0;margin:6px 0 0;font:inherit;font-size:14px;font-weight:600;color:var(--teal-d);text-decoration:underline;cursor:pointer;min-height:0;box-shadow:none}.kf .lk:hover{background:none;color:var(--teal-d)}
 .kpv h3{font-size:14px;margin:0 0 10px}
 .kpv .ph{border:9px solid #17191C;border-radius:38px;background:#F4F6F7;height:680px;overflow:auto;padding:14px 12px 22px;color:#16202A;font-size:14.5px;line-height:1.4;scrollbar-width:none}
 .kpv .ph::-webkit-scrollbar{display:none}
@@ -4085,10 +4100,11 @@ _CARD_CSS = """
 .kpv .wk div{display:flex;justify-content:space-between;padding:4px 0}.kpv .wk .td{font-weight:700;color:var(--teal-d)}
 .kpv .tg2{display:flex;flex-wrap:wrap;gap:6px}.kpv .tg2 span{border:1px solid #DFE4E6;border-radius:999px;padding:3px 10px;font-size:13px}
 .kpv .ft{text-align:center;color:#6B7780;font-size:12.5px;margin:12px 6px 0}.kpv [hidden]{display:none}
-@media (max-width:900px){.kf-g{grid-template-columns:1fr}.kpv{max-width:360px;margin:0 auto;width:100%}}
-@media (max-width:560px){.kf .fr{grid-template-columns:1fr}.kf .dirs{grid-template-columns:1fr 1fr}.kf .wkg{grid-template-columns:74px minmax(0,1fr) minmax(0,1fr) 74px;gap:6px}.kf .wkg input[type=time]{padding:9px 6px;font-size:14px;text-align:center}.kf .wkg input::-webkit-calendar-picker-indicator{display:none}.kpv .b{font-size:13.5px;gap:5px;white-space:nowrap}}
+@media (max-width:900px){.kf-g{grid-template-columns:minmax(0,1fr)}.kpv{max-width:360px;margin:0 auto;width:100%}}
+@media (max-width:560px){.kf .fr{grid-template-columns:1fr}.kf .dirs{grid-template-columns:1fr 1fr}.kf .wkg{grid-template-columns:74px minmax(0,1fr) minmax(0,1fr) 74px;gap:6px}.kf .wkg input[type=time]{padding:9px 6px;font-size:14px;text-align:center}.kf .wkg input::-webkit-calendar-picker-indicator,.kf .pz input::-webkit-calendar-picker-indicator{display:none}
+.kf .pz .r{flex-wrap:wrap}.kf .pz b{width:100%}.kf .pz input[type=time]{flex:1;width:auto;text-align:center}.kf .pz .d{gap:5px}.kf .pz .d label{flex:1}.kf .pz .d span{min-width:0;height:44px}.kf .lk{min-height:44px}.kpv .b{font-size:13.5px;gap:5px;white-space:nowrap}}
 """
-CERERI_FROM = "2.34.1"      # с какой версии программа забирает заявки
+CERERI_FROM = "2.34.2"      # с какой версии программа забирает заявки
 # предпросмотр рисует один скрипт — и сохранённое, и набираемое; значения полей кладутся только textContent
 _CARD_JS = """(function(){var f=document.querySelector('form.kf'),p=document.querySelector('.kpv');if(!f||!p)return;
 var T=JSON.parse(p.getAttribute('data-t')),E=f.elements,A=[].slice;
@@ -4105,6 +4121,18 @@ function week(){var a=all('opens'),b=all('closes'),s=all('shut');return a.map(fu
 x.closest('.day').classList.toggle('shut',off);
 y.setCustomValidity(!off&&(x.value||y.value)&&!(x.value&&y.value&&x.value<y.value)?T.hours:'');
 return off||!x.value||!y.value?null:[x.value,y.value]})}
+var P=A.call(f.querySelectorAll('.pz')),more=f.querySelector('.pzm');
+function zi(b){return A.call(b.querySelectorAll('[type=checkbox]'))}function ore(b){return A.call(b.querySelectorAll('[type=time]'))}
+function inside(d,a,b){return d&&d[0]<a&&b<d[1]}
+function pauses(h){var w=h.slice();P.forEach(function(b){zi(b).forEach(function(x,i){
+x.disabled=!h[i]||P.some(function(o){return o!==b&&zi(o)[i].checked})})});
+P.forEach(function(b){var t=ore(b),x=t[0].value,y=t[1].value,ok=x&&y&&x<y,set=zi(b).map(function(e){return e.checked&&!e.disabled}),any=set.some(Boolean);
+var out=ok?set.findIndex(function(s,i){return s&&!inside(h[i],x,y)}):-1;
+t[1].setCustomValidity((x||y||any)&&!ok?T.pause:ok&&!any?T.pdays:out>=0?T.pout[out]:'');
+b.querySelector('.pzx').hidden=!(x||y||any);
+if(ok)set.forEach(function(s,i){if(s&&inside(h[i],x,y))w[i]=[h[i][0],x,y,h[i][1]]})});
+more.hidden=P.every(function(b){return!b.hidden});return w}
+function bits(d){var o=[];for(var i=0;d&&i<d.length;i+=2)o.push([d[i],d[i+1]]);return o}
 function draw(){var name=val('name'),w=name.split(' ').filter(function(x){return/^[\\p{L}\\d]/u.test(x)});
 put('av',w.length>1?(Array.from(w[0])[0]+Array.from(w[w.length-1])[0]).toUpperCase():Array.from(name).slice(0,2).join('').toUpperCase());
 put('nm',name);put('place',[val('sector'),val('city')].filter(Boolean).join(', '));
@@ -4115,18 +4143,26 @@ sec('addr',ad);sec('phone',ph);el('go').hidden=!ad;el('call').hidden=!ph;el('b2'
 var m=el('map');m.hidden=!m.getAttribute('href')||ad!==E.addr_ro.defaultValue||E.city.value!==m.getAttribute('data-city');
 var l=on('langs'),d=on('dirs');put('langs',l.join(' \\u00b7 '));sec('langs',l.length);sec('dirs',d.length);
 var box=el('dirs');box.textContent='';d.forEach(function(x){var s=document.createElement('span');s.textContent=x;box.appendChild(s)});
-var h=week(),known=h.some(Boolean),c=clock(),q=h[c.d],open=q&&q[0]<=c.t&&c.t<q[1],say='',from='';sec('hours',known);
-if(open)say=T.open.replace('{ora}',q[1]);
-else if(known)for(var j=0;j<8;j++){var i=(c.d+j)%7,r=h[i];if(r&&(j||c.t<r[0])){from=r[0];
-say=T.shut.replace('{zi}',j?j===1?T.tomorrow:T.days[i]:T.today).replace('{ora}',r[0]);break}}
+var h=pauses(week()),known=h.some(Boolean),c=clock(),q=h[c.d],open=bits(q).filter(function(b){return b[0]<=c.t&&c.t<b[1]})[0],say='',from='';sec('hours',known);
+if(open)say=T.open.replace('{ora}',open[1]);
+else if(known)for(var j=0;j<8&&!from;j++){var i=(c.d+j)%7,r=bits(h[i]).filter(function(b){return j||c.t<b[0]})[0];if(r){from=r[0];
+say=(!j&&c.t>=h[i][0]?T.inpause:T.shut).replace('{zi}',j?j===1?T.tomorrow:T.days[i]:T.today).replace('{ora}',from)}}
 el('cere').hidden=!E.cereri.checked;el('sun').hidden=E.cereri.checked;
 put('op',say);el('op').classList.toggle('off',!open);
 el('callt').textContent=from?T.callat.replace('{ora}',from):T.call;
 A.call(el('week').children).forEach(function(x,i){x.classList.toggle('td',i===c.d);
-x.children[0].textContent=T.cap[i]+(i===c.d?' \\u00b7 '+T.today:'');x.children[1].textContent=h[i]?h[i].join('\\u2013'):T.closed});
+x.children[0].textContent=T.cap[i]+(i===c.d?' \\u00b7 '+T.today:'');x.children[1].textContent=h[i]?bits(h[i]).map(function(b){return b.join('\\u2013')}).join(', '):T.closed});
 if(E.terms){E.terms.required=E.shown.checked;f.querySelector('.terms').hidden=!E.shown.checked}}
+// дни нового перерыва отмечаются сами: все открытые, в чьи часы он входит; стёртые часы их отпускают
+P.forEach(function(b){b.addEventListener('input',function(e){if(e.target.type!=='time')return;
+var t=ore(b),x=t[0].value,y=t[1].value,h=week(),d=zi(b);
+if(!x&&!y)d.forEach(function(k){k.checked=false});
+else if(x&&y&&x<y&&!d.some(function(k){return k.checked}))d.forEach(function(k,i){k.checked=!k.disabled&&inside(h[i],x,y)})});
+b.querySelector('.pzx').addEventListener('click',function(){ore(b).forEach(function(k){k.value=''});zi(b).forEach(function(k){k.checked=false});
+if(b!==P[0])b.hidden=true;draw();(b.hidden?more:ore(b)[0]).focus()})});
+more.addEventListener('click',function(){var b=P.filter(function(o){return o.hidden})[0];b.hidden=false;draw();ore(b)[0].focus()});
 f.addEventListener('input',draw);f.addEventListener('change',draw);
-f.addEventListener('reset',function(){setTimeout(draw)});draw()})();"""
+f.addEventListener('reset',function(){setTimeout(function(){P.forEach(function(b){b.hidden=b.hasAttribute('data-gol')});draw()})});draw()})();"""
 
 
 def _card_say(v: dict, st: str) -> tuple[str, str]:
@@ -4162,8 +4198,8 @@ def _cereri_toggle(v: dict) -> str:
     if v["on"] and (v["common"] or v["own"]):
         note = "Cererile sunt oprite temporar de DentPilot. Pacienții văd telefonul clinicii."
     elif not v["key"]:
-        note = (f"Butonul apare după ce programul clinicii se actualizează la versiunea {CERERI_FROM} și se conectează "
-                "la internet.")
+        note = (f"Pacienții văd butonul după ce programul clinicii se actualizează la versiunea {CERERI_FROM} și se "
+                "conectează la internet.")
     return (f"<label class='tg' style='margin-top:12px'><span class='t'>Primiți cereri de programare</span>"
             f"<input type='checkbox' role='switch' name='cereri' value='1'{' checked' if v['on'] else ''}></label>"
             f"<input type='hidden' name='cereri_seen' value='1'>"
@@ -4171,10 +4207,31 @@ def _cereri_toggle(v: dict) -> str:
                "<p class='say'>Butonul „Cere o programare” apare pe fișă. Cererile vin criptate în program, la „Cereri”.</p>"))
 
 
+def _pauses(pauses: list) -> str:
+    """Перерыв вводят один раз и отмечают дни; разные перерывы — своими строками, запасные скрыты до кнопки."""
+    kept: dict = {}
+    for i, p in enumerate(pauses):
+        if p:
+            kept.setdefault(tuple(p), set()).add(i)
+    rows, out = list(kept.items()), ""
+    # семь строк: больше разных перерывов, чем дней, не бывает
+    for n in range(7):
+        (a, b), days = rows[n] if n < len(rows) else (("", ""), set())
+        times = "<span>–</span>".join(f"<input type='time' name='{k}' value='{v}' aria-label='{w}'>" for k, v, w in (
+            ("pauza_de", a, "Pauză de la"), ("pauza_la", b, "Pauză până la")))
+        picks = "".join(f"<label><input type='checkbox' name='pauza_zi' value='{n}:{i}' aria-label='{d}'"
+                        f"{' checked' if i in days else ''}><span>{d[:2].capitalize()}</span></label>"
+                        for i, d in enumerate(catalog.DAYS))
+        out += (f"<div class='pz' role='group' aria-label='Pauză'{' hidden data-gol' if n and n >= len(rows) else ''}>"
+                f"<div class='r'><b>{'Altă pauză' if n else 'Pauză de masă (opțional)'}</b>{times}</div>"
+                f"<div class='d'>{picks}</div><button type='button' class='lk pzx' hidden>Șterge pauza</button></div>")
+    return out + "<button type='button' class='lk pzm' hidden>+ Altă pauză, pentru alte zile</button>"
+
+
 def _cont_card(c, v: dict, st: str, q: str) -> str:
     """Вкладка «Clinica»: карточка клиники для пациентов — поля, состояние и предпросмотр телефона."""
     crd = v["card"] or {"name": c["name"][:catalog.NAME_MAX], "city": "", "sector": "", "way": "", "phone": "",
-                        "addr_ro": "", "addr_ru": "", "langs": [], "dirs": [], "hours": [[]] * 7, "shown": 0}
+                        "addr_ro": "", "addr_ru": "", "langs": [], "dirs": [], "hours": [[]] * 7, "pauza": [[]] * 7, "shown": 0}
     # часы не указаны вовсе — «închis» не стоит ни у одного дня
     known = any(crd["hours"])
     tags, say = _card_say(v, st)
@@ -4208,7 +4265,7 @@ def _cont_card(c, v: dict, st: str, q: str) -> str:
             f"{field('phone', catalog.PHONE_MAX, extra=PHONE_ATTRS)}"
             f"<div><span class='lbl' style='margin:10px 0 5px'>{CARD_LABELS['langs']}</span>"
             f"<div class='cks'>{checks('langs', catalog.LANGS)}</div></div></div>"
-            f"<h3>{CARD_LABELS['hours']}</h3><div class='wkg'>{days}</div>"
+            f"<h3>{CARD_LABELS['hours']}</h3><div class='wkg'>{days}</div>{_pauses(crd['pauza'])}"
             f"<h3>{CARD_LABELS['dirs']}</h3><div class='dirs'>{checks('dirs', catalog.DIRS)}</div>"
             f"<div class='warnbox'>Datele de aici sunt publice, iar clinica răspunde de exactitatea lor. Nu scrieți nimic "
             f"despre pacienți. Fără abonament activ, fișa se ascunde singură.</div>"
@@ -4291,7 +4348,9 @@ def _card_preview(crd: dict) -> str:
     words = {"open": "Deschis acum · până la {ora}", "shut": "Închis acum · se deschide {zi} la {ora}",
              "call": "Sună", "callat": "Sună de la {ora}", "today": "azi", "tomorrow": "mâine", "closed": "închis",
              "days": catalog.DAYS, "cap": [d.capitalize() for d in catalog.DAYS],
-             "phone": CONT_MSG[catalog.BAD_PHONE], "hours": CONT_MSG[catalog.BAD_HOURS]}
+             "phone": CONT_MSG[catalog.BAD_PHONE], "hours": CONT_MSG[catalog.BAD_HOURS],
+             "inpause": "Închis acum · pauză până la {ora}", "pause": CONT_MSG[catalog.BAD_PAUSE], "pdays": CONT_MSG[catalog.PAUSE_DAYS],
+             "pout": [CONT_MSG[f"{catalog.PAUSE_OUT}{i}"] for i in range(7)]}
     href = f" href='{esc(catalog.map_url(crd))}'" if crd["addr_ro"] else ""
 
     def sec(key: str, icon: str, title: str, inner: str) -> str:
