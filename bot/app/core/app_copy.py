@@ -25,7 +25,7 @@ CALM = 2                            # столько проверок подря
 LONGEST = 10                        # а правки всё идут — не ждать дольше
 BATCHES = 3                         # пачек за проход: он держит общий замок с заявками и телефонами
 BYTES = 1024 * 1024
-PACE = 0.2                          # пауза между проходами, пока есть что слать
+PACE = 0.2                          # пауза между пачками и между проходами
 BUILDS = 400                        # собранных карточек на пачку: без предела поток неизменившихся занял бы проход на минуту
 PORTION = 50                        # карточек за шаг сверки
 REST = 0.1                          # и пауза после него: подряд ожидание базы у стойки удваивается
@@ -54,7 +54,8 @@ _run: dict = {"on": False, "owe": False, "stare": "", "why": "", "until": 0.0, "
               "read": 0, "seen": None, "keys": None, "link": None, "epoca": "", "cur": 0, "again": False, "prima": False, "verif": 0.0,
               "medici": None, "moves": []}
 # srv — что лежит на сервере: номер → отпечаток; живёт, пока идёт сверка, и правится каждой квитанцией
-_aud: dict = {"st": "", "srv": None, "dupa": "", "ids": [], "marks": [], "tot": False}     # tot: `_sent` знает всё, что там лежит
+_aud: dict = {"st": "", "srv": None, "dupa": "", "ids": [], "marks": [], "tot": False,     # tot: `_sent` знает всё, что там лежит
+              "rest": set()}                    # что сверка должна довезти прежде, чем стирать лишнее
 _walk: list = []                    # карточки, которые сверка ещё не сравнила; берёт с конца
 _queue: set = set()                 # карточки, которые ждут сборки
 _line: list = []                    # очередь по важности
@@ -87,7 +88,7 @@ def _reset(**new) -> None:
     for x in (_queue, _line, _wait, _sent, _bad, _lost, _walk, _edit, _unsure, _named, _recent):
         x.clear()
     index.gol()
-    _aud.update(st="", srv=None, dupa="", ids=[], marks=[], tot=False)
+    _aud.update(st="", srv=None, dupa="", ids=[], marks=[], tot=False, rest=set())
     _run.update({"why": "", "until": 0.0, "puls": 0.0, "due": False, "go": False, "read": 0, "seen": None, "keys": None, "link": None,
                  "epoca": "", "cur": 0, "again": False, "prima": False, "verif": 0.0, "medici": None, "moves": [], **new})
 
@@ -103,7 +104,7 @@ def _put(items) -> None:
 def _ask() -> None:
     """Начать полную сверку: сперва — что лежит на сервере."""
     _walk.clear()
-    _aud.update(st=LISTA, srv={}, dupa="", marks=[], tot=False)
+    _aud.update(st=LISTA, srv={}, dupa="", marks=[], tot=False, rest=set())
 
 
 def _forget() -> None:
@@ -194,7 +195,7 @@ def _compare(con) -> None:
     _walk[:] = sorted(walk, key=cards.rank, reverse=True)
     if _aud["ids"]:
         _wait.append((_aud["ids"], set(items)))
-    _aud.update(st=MERS, ids=[])
+    _aud.update(st=MERS, ids=[], rest={*send, HEAD})
 
 
 def _index_there(con, srv: dict) -> bool:
@@ -333,10 +334,12 @@ def _gather(only: str = "") -> Batch:
                 failed.add(item)
             if len(out.cards) + len(out.gone) >= wire.CARD_MAX or size >= BYTES or built >= BUILDS:
                 break
-        if _aud["st"] == MERS and not (_queue - same or _walk or only):
+        # свежие правки сверку не держат: у занятой стойки очередь не пустеет никогда
+        if _aud["st"] == MERS and not (_aud["rest"] - same - failed or _walk or only):
             try:
-                out.drop = _extra(con)[:DROP]
-                _aud["st"] = MERS if out.drop else ""
+                extra = [i for i in _extra(con) if i not in out.gone][:DROP - len(out.gone) - len(out.drop)]
+                out.drop += extra
+                _aud["st"] = MERS if extra else ""
             except KeyProblem:
                 raise
             except Exception as e:  # noqa: BLE001 — неизвестно, что лишнее, — не стирать ничего
@@ -347,7 +350,7 @@ def _gather(only: str = "") -> Batch:
         return Batch()
     _bad.update(dict.fromkeys(failed, clock + LATER))
     _unsure.update(failed - {HEAD})
-    _queue.difference_update(failed)
+    _leave(failed)
     _done(same)
     return out
 
@@ -359,11 +362,21 @@ def index_ready() -> bool:
 
 def _behind() -> bool:
     """Есть что отправлять; без плана всей копии её полнота неизвестна."""
-    return bool(_queue or _walk or _aud["st"]) or any(k in (db.COPY_ALL, cards.PROFIL) for k, _v in list(_lost))
+    return bool(_queue) or not _whole()
+
+
+def _whole() -> bool:
+    """Картотека на сервере вся; правки, которые ещё едут, не в счёт."""
+    return not (_walk or _aud["st"]) and not any(k in (db.COPY_ALL, cards.PROFIL) for k, _v in list(_lost))
+
+
+def _leave(items) -> None:
+    _queue.difference_update(items)
+    _aud["rest"].difference_update(items)
 
 
 def _done(items) -> None:
-    _queue.difference_update(items)
+    _leave(items)
     _edit.difference_update(items)
     for _ids, left in _wait:
         # пометок после импорта тысячи, и каждая ждёт немногого: обходить меньшее
@@ -420,7 +433,7 @@ async def _post(link: app_loop.Link, b: Batch, **net) -> bool:
         log.warning("copy: card refused: %s %s", item[1], r["code"])
         _bad[item] = time.monotonic() + LATER
         _unsure.add(item)
-        _queue.discard(item)
+        _leave([item])
     await _release()
     if _file(body["epoca"], body["cur"]):
         return False
@@ -511,7 +524,7 @@ def _names() -> tuple[dict, dict]:
 async def _tell(link: app_loop.Link) -> None:
     """Сколько уже на сервере, а в конце — «готово»: из «догоняет» копию переводит только программа."""
     s = status()
-    word = _run["stare"] if _behind() else LA_ZI
+    word = LA_ZI if _whole() else _run["stare"]
     outcome, body = await link.call(wire.copy_stare, link.key.kid, word, s["n"], s["total"])
     if outcome != wire.OK:
         await _refused(outcome, body)
@@ -596,7 +609,9 @@ async def _send(link: app_loop.Link) -> None:
     _run["link"] = link
     if _aud["st"] == LISTA and not await _list(link):
         return
-    for _ in range(BATCHES):
+    for i in range(BATCHES):
+        if i:
+            await asyncio.sleep(PACE)       # подряд они держали бы базу, и день у стойки открывался бы вдвое дольше
         b = await asyncio.to_thread(_gather)
         await _release()
         if not b:
@@ -653,7 +668,8 @@ def _portion() -> None:
         with db.reader() as con:
             for item in part:
                 if item in _queue:
-                    continue            # её и так соберёт проход
+                    _aud["rest"].add(item)          # её соберёт проход, а до тех пор неизвестно, что от неё на сервере
+                    continue
                 try:
                     body, number = cards.build(con, item), app_keys.id_of(*item)
                     fp = body and app_keys.fp_of(item[1], body)
@@ -675,6 +691,7 @@ def _portion() -> None:
     _unsure.update(failed)
     _done(same)
     _edit.update(other)
+    _aud["rest"].update(other)
     _put(other)
 
 
