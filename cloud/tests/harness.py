@@ -227,6 +227,19 @@ class Client:
         """Тело как есть — так стучится провайдер (callback maib), не форма админки."""
         return self._do(path, data, {"Content-Type": content_type})
 
+    def head_only(self, path: str, content_type: str, length: int = 400_000) -> Reply:
+        """POST без тела при объявленной длине: ответ пришёл — тела сервер не ждал. С телом его ответ терялся бы в RST."""
+        conn = http.client.HTTPConnection(self.base.removeprefix("http://"), timeout=30)
+        try:
+            conn.putrequest("POST", path)
+            for name, value in (("Content-Type", content_type), ("Content-Length", str(length)), ("Connection", "close")):
+                conn.putheader(name, value)
+            conn.endheaders()
+            r = conn.getresponse()
+            return Reply(r.status, r.getheader("Location", ""), r.read().decode("utf-8", "replace"), _lower(r.headers))
+        finally:
+            conn.close()
+
     def login(self, user: str = ADMIN_USER, password: str = ADMIN_PASS) -> "Client":
         self.post("/admin/login", user=user, password=password)
         return self
