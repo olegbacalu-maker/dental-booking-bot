@@ -56,7 +56,7 @@ export function refuz(ctx, o, s) {
   const [name, text, acts] = (cod !== "schimbat/muta" && cod !== "schimbat/anuleaza" && cod !== "schimbat/suna") || acum.la ? REFUZ[cod] || ["Z13", "", ["suna", "ok"]] : ["S6", "", ["ok"]];
   const la = acum.la || o.nou?.la || o.vezi.la, med = docName(ctx, acum.med || o.nou?.med || o.vezi.med), said = acum.st || acum.cer || acum.suna || "";
   const vals = { zi: la ? cap(plain(la.slice(0, 10))) : "", ora: la ? la.slice(11, 16) : "", med, stare: t["st/" + said] || t["cer/" + said] || said };
-  const change = (cu) => ctx.again(o.id, cu), form = () => ctx.go(o.op === "muta" ? "muta" : "scrie", { din: o.id });
+  const off = {}, change = (cu) => ctx.again(o.id, cu), form = () => ctx.go(o.op === "muta" ? "muta" : "scrie", { din: o.id });
   const line = (...x) => h("div", { class: "two" }, x), out = [];
   const make = {
     zi: () => MOVES.includes(o.op) && btn(t.S32, form, "w"), nou: () => btn(t["S32/2"], () => ctx.go("scrie", { pac: o.vezi.p, nume: o.vezi.p ? "" : o.vezi.n }), "w"),
@@ -66,7 +66,7 @@ export function refuz(ctx, o, s) {
     cere: () => btn(say(t["S31/2"], { ora: o.nou.la.slice(11, 16) }), () => change({ era: { la: acum.la, med: acum.med } }), "w"),
     anuleaza: () => btn(say(t["S31/3"], vals), () => change({ era: { la: acum.la, med: acum.med } }), "r"),
     nota: () => btn(t["S32/3"], async () => change({ era: { nota: await semn(acum.nota || "") } }), "w"),
-    sterge: () => s.viz && MOVES.includes(o.op) && btn(t["V3/4"], () => anuleaza(ctx, { viz: s.viz, era: { la: o.nou.la, med: o.nou.med }, cine: "clinica", vezi: o.vezi }).then((ok) => ok && ctx.close(o.id)), "r"),
+    sterge: () => s.viz && MOVES.includes(o.op) && btn(t["V3/4"], () => anuleaza(ctx, { viz: s.viz, era: { la: o.nou.la, med: o.nou.med }, cine: "clinica", vezi: o.vezi }, off).then((ok) => ok && ctx.close(o.id)), "r"),
   };
   const ore = acts.includes("ore") && (o.r?.ore || []).slice(0, 3), box = (k, v) => h("div", { class: "cmp" }, h("small", {}, k), h("b", {}, v)), [there, mine] = t.S30.split(" · ");
   if (cod === "schimbat/muta") out.push(line(box(there, vals.ora), box(mine, o.nou.la.slice(11, 16))));
@@ -328,8 +328,11 @@ export const asteapta = { mount(root, ctx) {
 
   function draw() {
     if (dead) return;
-    const it = ctx.sent.lista().find(({ o }) => o.id === ctx.arg.id);
-    if (!it) return ctx.go("zi");
+    const all = ctx.sent.lista();
+    let it = all.find(({ o }) => o.id === ctx.arg.id);
+    // послали заново — следим за новым
+    for (let x = it; x; x = all.find(({ o }) => o.loc === x.o.id)) it = x;
+    if (!it || (!it.deschis && ["nu_a_intrat", "tarziu"].includes(it.s.k))) return ctx.go("zi");
     const { o, s, deschis } = it, neu = o.op === "programeaza", la = o.nou?.la;
     ctx.head({ title: neu ? t.N1 : o.op === "muta" ? t.V7 : t.V1, back: ctx.back });
     if (deschis) return box.replaceChildren(refuz(ctx, o, s));

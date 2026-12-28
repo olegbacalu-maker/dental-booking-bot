@@ -194,6 +194,19 @@ S["отзыв"] = async () => {
   await w.n.spune(c.id, { cod: "ok", viz: { id: 530, c: "0c11d2e3" } }); await w.q.retrage(c.id); await w.q.bate(); const off2 = w.q.toate().find((x) => x.op === "renunta" && x.ob.por === c.id); await w.n.spune(off2.id, { cod: "deja", viz: { id: 530, c: "0c11d2e3" } }); await w.q.bate(); const x = w.q.lista().find(({ o }) => o.id === c.id);
   out["опоздали с отзывом — сказано, какой визит отменять"] = [x.s, x.deschis]; await w.q.inchide(c.id); out["«Am înțeles» на это закрывает вопрос только на телефоне"] = [w.q.deschise(), w.q.toate().filter((y) => y.op === "gata").length];
 };
+S["отзыв не взяли"] = async () => {
+  const w = await lume(), a = await w.q.pune(nou()); await w.q.bate(); await w.n.ia(); await w.q.retrage(a.id); await w.q.bate(); const offs = () => w.q.toate().filter((x) => x.op === "renunta"), was = w.st(a.id); await w.n.spune(offs()[0].id, { cod: "eroare" }); await w.q.bate(); const mid = w.st(a.id);
+  await w.q.retrage(a.id); await w.q.bate(); const again = w.st(a.id); await w.n.ia(); await w.n.spune(offs().at(-1).id, { cod: "ok" }); await w.q.bate(); out["программа отзыв не взяла — отозвать можно снова"] = [was, mid, again, offs().length, w.st(a.id) ?? null];
+};
+S["очередь полна"] = async () => {
+  const w = await lume(), a = await w.q.pune(nou()); await w.q.bate(); await w.n.ia(); await w.n.spune(a.id, { cod: "ok" }); const b = await w.q.pune(nou("11:00")); w.n.code = (path, body) => (path === "porunci" && !body.retrage ? "slow_down" : ""); const r = await w.q.bate(), n = w.n.trimise().length; w.n.code = ""; await w.q.bate();
+  out["очередь полна: об ответах спрашиваем, лишнего не шлём"] = [r.code, w.st(a.id), w.st(b.id), w.n.trimise().length - n]; w.ahead += 2 * MIN; await w.q.bate(); out["срок вышел — ушло само"] = w.st(b.id);
+  await w.q.vazut({ id: 1, c: "9f3a11c0" }); w.ahead += 6 * MIN; w.n.code = (path, body) => (body.fel === "v" ? "slow_down" : ""); const v = await w.q.bate(), c = await w.q.pune(nou("12:00")); await w.q.bate(); out["просмотры не берут — поручениям это не мешает"] = [v.ok, w.st(c.id), w.n.trimise("v").length];
+};
+S["много отвеченных"] = async () => {
+  const w = await lume(), first = await w.q.pune(nou()); await w.q.bate(); for (let i = 0; i < 205; i++) await w.q.pune(nou()); await w.q.bate(); for (const r of w.n.rows.values()) if (r.id !== first.id) r.st = "tarziu"; await w.q.bate(); w.ahead += 6 * MIN; await w.q.bate(); w.n.log.length = 0; w.ahead += 6 * MIN; await w.q.bate();
+  const am = w.n.log.find(([p]) => p === "porunci/stare")[1].am; out["отвеченных больше предела — о самом старом без ответа всё равно спрашиваем"] = [am.length, am[0][0] === first.id];
+};
 S["ответы"] = async () => {
   const w = await lume(), { id } = await w.q.pune(nou()), seen = [w.st(id)]; await w.q.bate(); seen.push(w.st(id)); await w.n.ia(); await w.q.bate(); seen.push(w.st(id)); await w.n.spune(id, { cod: "ok", viz: { id: 530, c: "0c11d2e3" } }); await w.q.bate(); seen.push(w.st(id));
   out["путь поручения: на телефоне, у облака, у программы, в журнале"] = seen;
@@ -263,6 +276,11 @@ _QUEUE_WANT = {
     "не печатали — убрано с телефона вместе с тем, что на нём держится; в сеть ничего": [0, 0, True],
     "отзыв ушёл один, вне очереди и назвал своё поручение": [["alt", "renunta", "alt"], True, True],
     "сервер сказал «снято» — ещё ждём; программа сказала — ушло из списка": ["se_retrage", "se_retrage", None],
+    "программа отзыв не взяла — отозвать можно снова": ["se_retrage", "luat", "se_retrage", 2, None],
+    "очередь полна: об ответах спрашиваем, лишнего не шлём": ["slow_down", "intrat", "in_telefon", 0],
+    "срок вышел — ушло само": "trimis",
+    "просмотры не берут — поручениям это не мешает": [True, "trimis", 1],
+    "отвеченных больше предела — о самом старом без ответа всё равно спрашиваем": [200, True],
     "опоздали с отзывом — сказано, какой визит отменять": [{"k": "nu_a_intrat", "cod": "deja", "viz": {"id": 530, "c": "0c11d2e3"}}, True],
     "«Am înțeles» на это закрывает вопрос только на телефоне": [0, 0],
     "путь поручения: на телефоне, у облака, у программы, в журнале": ["in_telefon", "trimis", "luat", "intrat"],
@@ -388,6 +406,12 @@ S["отказ и список"] = async () => {
   out["отказ виден в дне, на «Mai mult» и в списке; ждущее ждёт"] = [strip, dot, t.includes("10:00 la Dr. Ana Exemplu"), t.includes(W["por/luat"]), t.includes(W.S34)]; out["соседние часы — кнопками, чужой врач назван"] = [has("11:00"), t.includes("09:30 I. Model")];
   await press("11:00"); const b = await one(c, 3); out["час нажали — новое поручение вместо прежнего"] = [b.nou.la, b.in_loc === a.id, b.ob, text().includes(W.S3)]; await answer(c, b.id, { cod: "ok", viz: { id: 540, c: "0c11d2e5" } }); await sentList(); await says(W.S33.split("{")[0].trim()); out["вошедшие свёрнуты со счётом"] = [text().includes("Au intrat în jurnal · 1"), !!document.querySelector(".nr")];
 };
+S["отказ при открытом ожидании"] = async () => {
+  const c = await clin(), POI = zile(2); c.zi("ana", POI, []); c.pulses(); await beat(); await (await until(() => [...app().walk()].find((e) => e.tag === "button" && [e.a["data-zi"], e.a["data-k"], e.a["data-d"]].some((x) => x && x.endsWith(MAI))), "завтра")).fire("click");
+  await (await until(() => [...app().walk()].find((e) => (e.a["aria-label"] || "").startsWith(W.N1 + ", ")), "окно дня")).fire("click"); await press(W.F6); typeIn(W["N2/8"], "Proba Cinci"); typeIn(W["N2/4"], "060000079"); if (has("Dr. Ana")) await press("Dr. Ana"); if (!document.querySelector(".os")) await press("Consultație"); await day(POI); await press("10:00"); await press("Programează · ");
+  const a = await one(c, 1); await answer(c, a.id, { cod: "ocupat", ore: [{ la: POI + "T11:00", med: "ana" }] }); await says(W.S3); await press("11:00"); await one(c, 2); await idle(10); out["отказ при открытом ожидании: выбрали час — экран ждёт уже новое"] = [text().includes(W["por/nu_a_intrat"]), text().includes("11:00"), sentN(c)];
+  await press(W.S32); await until(() => text().includes("Proba Cinci"), "день записи"); out["«Vezi toată ziua» — день записи, а не тот, откуда ушли"] = text().includes("Proba Cinci");
+};
 S["каждый отказ"] = async () => {
   const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); await openViz(MAI, 5); await press(W["V3/3"]); await until(() => document.querySelector(".os")); await press("11:00"); await press("Mută · "); const { id } = await one(c, 1), seen = {}; await sentList();
   for (const cod of [...WIRE.coduri.filter((x) => !["ok", "inchis", "deja"].includes(x)), "cod_nou"]) { await answer(c, id, { cod, acum: { la: MAI + "T12:00", med: "ana", st: "waiting" } }); const box = await until(() => document.querySelector(".ref")); seen[cod] = [clean(box.kids[1]), [...box.walk()].filter((e) => ["button", "a"].includes(e.tag)).length > 0, /\{\w+\}/.test(clean(box))]; }
@@ -412,6 +436,8 @@ _SCREEN_WANT = {
     "услуги спрашивают после врача; часы — с начала приёма, по четверти часа, не больше дюжины": [False, "09:00", "09:15", 12],
     "до ответа программы нигде не сказано, что записано": [False, True],
     "в дне своё стоит на месте и ждёт": [True, True, True],
+    "отказ при открытом ожидании: выбрали час — экран ждёт уже новое": [False, True, 2],
+    "«Vezi toată ziua» — день записи, а не тот, откуда ушли": True,
     "программа записала — час, врач и занятый кабинет": [True, True],
     "новый пациент: без имени и с коротким номером не уходит; номер полный, услуга врача, её минуты": [True, True, ["Consultație", "Tratament canal"], {"nou_pac": {"nume": "Proba Unu", "tel": "+37360000077", "dn": "1990-05-02"}}, {"la": "MÂINET09:00", "med": "ion", "serv": "canal", "dur": 90, "sms": True}],
     "номер уже был у другого — сказано": [True],

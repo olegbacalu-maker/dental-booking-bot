@@ -88,13 +88,16 @@ function state(t, v, now) {
 const pill = ([k, word], always = false) => word && (always || k !== "confirmed") && h("span", { class: "pl " + k }, word);
 
 /** К какому дню вернуть из визита, без единого слова о пациенте; у копии после замка своя память. */
-const left = new WeakMap();
+const left = new WeakMap(), came = new WeakSet();
 
 // ---------- день ----------
 
 export function mount(root, ctx) {
   const t = ctx.t, days = new Map(), asked = new Map(), told = new Map(), failed = new Set(), sunday = new Map();
-  let was = left.get(ctx.find) || (ctx.arg?.zi ? { day: ctx.arg.zi, med: ctx.arg.med, pick: ctx.arg.med } : null);
+  // день, названный другим экраном, важнее оставленного; вернулись к нему «Назад» — встаём, где стояли
+  const called = ctx.arg?.zi && !came.has(ctx.arg);
+  let was = called ? { day: ctx.arg.zi, med: ctx.arg.med, pick: ctx.arg.med } : left.get(ctx.find) || null;
+  if (called) came.add(ctx.arg);
   left.delete(ctx.find);
   let today = ctx.today(), day = was?.day || today, minute = -1, dead = false, bani = null, drawn = false, soon = 0;
   let pick = was?.pick || "", med = was?.med || "", open = new Set(was?.open), x = was?.x || 0, picking = 0, beat = 0;

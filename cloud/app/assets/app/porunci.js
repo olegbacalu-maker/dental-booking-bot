@@ -27,15 +27,22 @@ export function corp({ op, nr, prec, ora, ob, era, nou, in_loc }) {
 
 // ---------- что с поручением ----------
 
+const NOT_IN = ["nu_a_intrat", "tarziu"];
+/** Отзыв, который ещё в силе: программа не взяла прежний — отозвать можно снова. */
+function retras(all, id) {
+  const off = all.filter((x) => x.op === "renunta" && x.ob.por === id).pop(), said = off && stare(off, []);
+  return off && (said.cod === "deja" || !NOT_IN.includes(said.k)) ? off : null;
+}
+
 /** → {k, cod?, luat?, de?, deja?}: `k` — состояние для экрана. Отозвано и исполнено — только со слов программы. */
 export function stare(o, all) {
   if (o.st === "sters") return { k: "sters" };
-  const off = all.find((x) => x.op === "renunta" && x.ob.por === o.id);
+  const off = retras(all, o.id);
   if (off) {
     const said = stare(off, []);
     if (said.k === "intrat") return { k: "renuntat" };
     if (said.cod === "deja") return { k: "nu_a_intrat", cod: "deja", viz: off.r.viz };
-    if (!["nu_a_intrat", "tarziu"].includes(said.k)) return { k: "se_retrage" };
+    return { k: "se_retrage" };
   }
   if (o.r) return o.r.cod === "ok" ? { k: "intrat" } : o.r.cod === "inchis" ? { k: "inchis", de: o.r.de } : { k: "nu_a_intrat", cod: o.r.cod };
   if (o.cod) return { k: "nu_a_intrat", cod: o.cod };
@@ -50,7 +57,7 @@ const shutBy = (o, all) => !!o.inchis || all.some((x) => (x.op === "gata" && x.o
 
 /** Список экрана: {o, s, deschis}; служебных, снятых и стёртых в нём нет. Новые первыми. */
 export function lista(all) {
-  return all.filter((o) => !HUSH.includes(o.op) && o.st !== "sters").map((o) => { const s = stare(o, all); return { o, s, astept: waits(s), deschis: ["nu_a_intrat", "tarziu"].includes(s.k) && !shutBy(o, all) }; })
+  return all.filter((o) => !HUSH.includes(o.op) && o.st !== "sters").map((o) => { const s = stare(o, all); return { o, s, astept: waits(s), deschis: NOT_IN.includes(s.k) && !shutBy(o, all) }; })
     .filter(({ s }) => s.k !== "renuntat").sort((a, b) => b.o.k - a.o.k);
 }
 
@@ -73,6 +80,8 @@ export function inZi(all, { zi, med, viz = [], n = 0 }) {
 /** Поручения одного телефона. `box` — {d, pair} из памяти; `db` — база клиники; `ask(путь, тело)` → {ok, code, net, data}. */
 export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
   const who = { clinic: p.clinic, phone: p.id }, all = new Map(), writing = new Map(), saving = new Map(), saved = new Map();
+  // предел очереди копии дня не касается: поручения и просмотры ждут каждый свой срок
+  const pauza = { p: 0, v: 0 }, later = (fel, r) => { pauza[fel] = now() + 1000 * (r.peste || 60); };
   let shut = false, asked = 0, opened = 0, busy = null, more = false, disk = Promise.resolve(), beat = 0;
 
   const list = () => [...all.values()].sort((a, b) => a.k - b.k);
@@ -149,7 +158,7 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
 
   // ---------- отправка ----------
 
-  const parent = (o) => o.op !== "renunta" && list().some((x) => x.op === "renunta" && x.ob.por === o.id);
+  const parent = (o) => o.op !== "renunta" && !!retras(list(), o.id);
   /** Следующее к отправке: отзыв — вне очереди, отозванное не шлём вовсе. */
   const next = () => list().filter((o) => unsent(o) && !parent(o) && !writing.has(o.id)).sort((a, b) => (b.op === "renunta") - (a.op === "renunta") || a.k - b.k)[0];
 
@@ -165,15 +174,18 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
     return all.get(o.id);
   }
 
+  const slow = (r) => r.code === "slow_down";
   async function trimite() {
     for (let o = next(); o; o = next()) {
+      // отзыв места в очереди не занимает, он его освобождает
+      if (now() < pauza.p && o.op !== "renunta") return { ok: false, code: "slow_down" };
       if (!o.plic) o = await seal(o);
       if (!o) continue;
       const r = await ask("porunci", { tel: p.id, id: o.id, fel: "p", varsta: Math.max(0, Math.floor((now() - o.ora) / 1000)), ...o.plic, ...(o.op === "renunta" ? { retrage: o.ob.por } : {}) });
       alive();
       if (r.ok) await edit(o.id, { acc: true, dus: true, st: r.data.st, amp: await amp(r.data.st, false, "") });
       else if (DEAD.includes(r.code)) await edit(o.id, { cod: r.code });
-      else return r;
+      else { if (slow(r)) later("p", r); return r; }
       alive();
       changed();
     }
@@ -196,7 +208,7 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
   }
 
   async function afla() {
-    const am = list().filter((o) => o.acc && now() - o.ora < ASK_FOR).slice(-ASK_MAX).map((o) => [o.id, o.amp]);
+    const am = list().filter((o) => o.acc && now() - o.ora < ASK_FOR).sort((a, b) => final(a) - final(b) || b.k - a.k).slice(0, ASK_MAX).map((o) => [o.id, o.amp]);
     if (!am.length) return { ok: true };
     const r = await ask("porunci/stare", { tel: p.id, am });
     alive();
@@ -219,9 +231,9 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
         more = false;
         await refresh();
         let r = await trimite();
-        if (r.ok && (open() || now() - asked >= SLOW)) r = await afla();
+        if ((r.ok || slow(r)) && (open() || now() - asked >= SLOW)) { const said = await afla(); if (!said.ok) r = said; }
         if (r.ok) r = await pachet();
-        if (!r.ok || !more) return r;
+        if (!(r.ok || slow(r)) || !more) return r;
       }
     }).catch((e) => { if (!shut) throw e; return { ok: true }; }).finally(() => { busy = null; });
     return busy;
@@ -237,7 +249,7 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
   }
 
   async function pachet() {
-    if (!opened || now() - opened < SLOW) return { ok: true };
+    if (!opened || now() - opened < SLOW || now() < pauza.v) return { ok: true };
     opened = 0;                          // фиша, открытая во время отправки, заведёт счёт заново
     for (;;) {
       const rows = await read("vazut"), inLot = new Set(rows.flatMap((x) => x.din || [])), one = rows.filter((x) => x.pac && !inLot.has(x.key)).sort((a, b) => a.pac.ora - b.pac.ora).slice(0, LOT);
@@ -253,7 +265,7 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
       for (const key of lot.din) await db.del("vazut", key);
       const r = await ask("porunci", { tel: p.id, id: lot.key, fel: "v", varsta: Math.max(0, Math.floor((now() - lot.ora) / 1000)), ...lot.plic });
       alive();
-      if (!r.ok && !DEAD.includes(r.code)) { opened = now() - SLOW; return r; }
+      if (!r.ok && !DEAD.includes(r.code)) { opened = now() - SLOW; if (!slow(r)) return r; later("v", r); return { ok: true }; }
       await db.del("vazut", lot.key);
       alive();
     }
@@ -266,7 +278,7 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
   async function retrage(id) {
     const o = all.get(id);
     if (!o) return;
-    if (list().some((x) => x.op === "renunta" && x.ob.por === id)) return;
+    if (retras(list(), id)) return;
     if (o.plic) return void await pune({ op: "renunta", ob: { por: id } });
     for (const x of list().filter((x1) => x1.ob.por === id && !x1.plic)) await retrage(x.id);
     // отправка могла запечатать его, пока мы ждали

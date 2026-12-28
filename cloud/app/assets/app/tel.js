@@ -97,7 +97,7 @@ async function refused(p, code) {
 async function open(p, box, held, note = "") {
   const s = { p: { ...p, last: Date.now() }, held, stack: [], view: null, timers: [], touched: pin.mark(), note, band: "", until: 0, ready: false, turning: false, skip: false, v: null };
   s.copy = cards.copy({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body)), today, changed: (what) => ses === s && s.ready && fresh(what) });
-  s.coada = coada({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body)), changed: () => ses === s && s.ready && moved() });
+  s.coada = coada({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body), false), changed: () => ses === s && s.ready && moved() });
   ses = s;
   half.set(p.id, held);
   try {
@@ -125,12 +125,12 @@ async function keep() {
 }
 
 /** Каждый ответ сервера продлевает жизнь половине в памяти. */
-async function answer(s, wait) {
+async function answer(s, wait, all = true) {
   const r = await wait;
   if (!r.net) s.held.at = pin.mark();
   // виды поручений, которые понимает программа клиники
   if (r.ok && r.data?.v && typeof r.data.v === "object") s.v = r.data.v;
-  if (r.code === "slow_down") s.until = Date.now() + 1000 * (r.peste || 60);
+  if (all && r.code === "slow_down") s.until = Date.now() + 1000 * (r.peste || 60);
   return r;
 }
 
