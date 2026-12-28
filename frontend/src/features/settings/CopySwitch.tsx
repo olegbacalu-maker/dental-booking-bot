@@ -151,10 +151,12 @@ async function stopCopy(readonly: boolean, go: () => void) {
 /** Карточка «Oprirea copiei» внизу экрана. */
 export function CopyStop({ locked, readonly, onStop }: { locked: boolean; readonly: boolean; onStop: () => void }) {
   return (
-    <div className="pcard dp-bk-top">
-      <h3>{T.stopTitle}</h3>
-      <p className="hint" style={{ marginTop: 0 }}>{readonly ? T.stopPaid : T.stopText}</p>
-      <button type="button" className="rowdel" disabled={locked} onClick={() => { void stopCopy(readonly, onStop) }}>{T.stop}</button>
+    <div className="pcard dp-bk-top" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+      <div style={{ flex: '1 1 320px' }}>
+        <h3>{T.stopTitle}</h3>
+        <p className="hint" style={{ margin: 0 }}>{readonly ? T.stopPaid : T.stopText}</p>
+      </div>
+      <button type="button" className="dp-btn" style={{ width: 'auto', color: 'var(--red-t)' }} disabled={locked} onClick={() => { void stopCopy(readonly, onStop) }}>{T.stop}</button>
     </div>
   )
 }

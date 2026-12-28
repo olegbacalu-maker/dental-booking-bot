@@ -151,9 +151,9 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
   const chosen = keep ?? data.people.filter((p) => p.ramane && p.role !== 'director' && hasPhone(p)).map((p) => p.om)
 
   const phone = (p: PhoneRow, whose = '') => (
-    <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', opacity: isOff(p) ? 0.7 : 1 }}>
+    <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
       <Icon name={isOff(p) ? 'phone-off' : 'mobile'} />
-      <span style={{ flex: '1 1 auto', minWidth: 0 }}>
+      <span style={{ flex: '1 1 auto', minWidth: 0, opacity: isOff(p) ? 0.7 : 1 }}>
         {p.label}{whose && <> · {whose}</>}<br /><small className="dp-muted" data-state={p.state}>{mark(p, data.readonly)}</small>
       </span>
       {!remote && (isOff(p) ? (
@@ -181,7 +181,7 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
           </label>
         )}
         {!remote && hasPhone(p) && (
-          <button type="button" className="rowdel" disabled={busy} aria-label={`${T.person}: ${p.name}`}
+          <button type="button" className="dp-btn" style={{ width: 'auto' }} disabled={busy} aria-label={`${T.person}: ${p.name}`}
             onClick={() => { void sure(T.personAsk.replace('{n}', p.name).replace('{k}', keysToo), T.person, () => phonesApi.personOff(p.om)) }}>{T.person}</button>
         )}
       </div>
@@ -212,7 +212,7 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
             <br /><small className="dp-muted">{T.counted}</small>
           </span>
           {!remote && (
-            <button type="button" className="savebtn" disabled={closed || !copyReady(data.copy)} onClick={() => setAdding(true)}>
+            <button type="button" className="dp-btn pri" style={{ width: 'auto' }} disabled={closed || !copyReady(data.copy)} onClick={() => setAdding(true)}>
               <Icon name="plus" /> {T.add}
             </button>
           )}
@@ -233,7 +233,7 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
         )}
         <p className="hint">{T.hint}</p>
         {!remote && data.n > 0 && (
-          <button type="button" className="rowdel" disabled={busy} onClick={() => { void sure(T.allAsk, T.all, () => phonesApi.allOff()) }}>{T.all}</button>
+          <button type="button" className="dp-btn" style={{ width: 'auto', color: 'var(--red-t)' }} disabled={busy} onClick={() => { void sure(T.allAsk, T.all, () => phonesApi.allOff()) }}>{T.all}</button>
         )}
       </div>
 
