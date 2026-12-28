@@ -25,6 +25,7 @@ import test_depozit  # noqa: E402
 import test_phones  # noqa: E402
 import test_rezervari  # noqa: E402
 import test_rezpage  # noqa: E402
+import test_telpage  # noqa: E402
 import test_clinics  # noqa: E402
 import test_contlink  # noqa: E402
 import test_contract  # noqa: E402
@@ -339,6 +340,7 @@ SUITES = [
     *test_phones.SUITES,
     *test_rezervari.SUITES,
     *test_rezpage.SUITES,
+    *test_telpage.SUITES,
     *test_depozit.SUITES,
     *test_copii.SUITES,
     *test_adresa.SUITES,

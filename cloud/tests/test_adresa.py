@@ -15,7 +15,10 @@ from test_phones import switched  # noqa: E402
 from test_routes import SNAPSHOT  # noqa: E402
 
 ZI, CLOUD_HOST, SHORT = "zi.dentpilot.md", "cloud.dentpilot.md", "v.dentpilot.md"
-TEL = {"/app/leaga", "/app/rezervare", "/app/rezervare.css", "/app/store.js", "/app/rez-ui.js", "/app/leaga.js", "/app/rezervare.js"}
+TEL = {"/app/amprenta.js", "/app/cards.js", "/app/cauta.js", "/app/cer.css", "/app/cer.js", "/app/fisa.css", "/app/fisa.js", "/app/inel.js",
+       "/app/leaga", "/app/leaga.js", "/app/pin.js", "/app/rez-ui.js", "/app/rezervare", "/app/rezervare.css", "/app/rezervare.js",
+       "/app/scrie.css", "/app/scrie.js", "/app/store.js", "/app/sw-zi.js", "/app/tel-ui.js", "/app/tel.css", "/app/tel.js", "/app/zi",
+       "/app/zi.css", "/app/zi.js", "/app/zi.webmanifest"}
 TEL_API = ("/app/api/link/", "/app/api/phone/", "/app/api/copy/", "/app/api/rez", "/app/api/half/", "/app/api/chei")
 PACIENT = {"/app/cerere.js", "/app/cerere.css", "/app/pacient.js", "/app/pacient.css", "/app/proba.js"}
 BOTH = {"/app/seal.js", "/aplicatie/icon-{key}.png"}
@@ -43,7 +46,7 @@ def suite_lists(res: Result) -> None:
     res.check("на адресе телефона открыты только его страницы и двери", {p for p in _paths() if adresa.open_at(ZI, _real(p))}, phone | BOTH)
     res.check("на `cloud` телефона нет, остальное на месте", {p for p in _paths() if not adresa.open_at(CLOUD_HOST, _real(p))}, phone)
     own = {f"/app/{p.name}" for p in (CLOUD / "app" / "assets" / "app").iterdir() if p.suffix in (".js", ".css")} - PACIENT
-    res.ok("якорь: скрипты телефона в папке есть", TEL - {"/app/leaga", "/app/rezervare"} <= own, str(sorted(own)))
+    res.ok("якорь: скрипты телефона в папке есть", TEL - {"/app/zi", "/app/leaga", "/app/rezervare", "/app/zi.webmanifest", "/app/sw-zi.js"} <= own, str(sorted(own)))
     res.check("скрипт из папки — либо пациента, либо открыт на адресе телефона", [p for p in sorted(own) if not adresa.open_at(ZI, p)], [])
     keys = [f"/app/{n}.js" for n in ("inel", "pin", "cards", "porunci", "liber")]
     res.check("скрипты ключей и карточек: на адресе телефона открыты, на `cloud` закрыты", [(adresa.open_at(ZI, p), adresa.open_at(CLOUD_HOST, p)) for p in keys], [(True, False)] * 5)

@@ -51,6 +51,32 @@ cloud.dentpilot.md {
 	}
 }
 
+# Приложение сотрудника на телефоне: свой адрес — своё хранилище и кэш браузера, скрипт кабинета до него не достаёт.
+# DNS A — тот же сервер, «DNS only». Какие страницы и файлы отвечают на нём, решает app/adresa.py; кабинета, админки
+# и адресов программы здесь нет.
+zi.dentpilot.md {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		# не no-referrer: тот же прайор, что у cloud.dentpilot.md выше
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	request_body {
+		max_size 256KB
+	}
+	@app path / /app/* /aplicatie/icon-*
+	handle @app {
+		reverse_proxy cloud:8090
+	}
+	# без пути: `handle /*` Caddy поставил бы раньше @app, и адрес не отвечал бы вовсе
+	handle {
+		respond "" 404
+	}
+}
+
 # Короткий адрес ответа пациента из SMS (Premium, plink_page.py): v.dentpilot.md/K7Q2MX. DNS A — тот же сервер,
 # «DNS only». Здесь только страница кода (переписывается на /r/<код> приложения, ?l= сохраняется), переход
 # на страницу клиники с наклейки и картинка карточки превью; всё прочее — 404: кабинет, админка и API живут только
