@@ -413,7 +413,7 @@ def suite_push(res: Result) -> None:
             seen = [json.loads(r[0])["notification"] for r in con.execute("SELECT payload FROM phone_out")]
             url = config.TEL_URL.rstrip("/") + "/app/zi"
             res.check("тексты и адрес — из списка", {(n["title"], n["body"], n["navigate"]) for n in seen},
-                      {("O modificare nu a intrat", "Nu este în jurnal. Deschideți DentPilot ca să o rezolvați.", url), ("O modificare nu a ajuns", "Programul nu a primit-o. Deschideți DentPilot.", url)})
+                      {("Nu a intrat în jurnal", "O modificare făcută de pe telefon nu s-a înscris. Deschideți DentPilot ca să o rezolvați.", url), ("Nu a ajuns la clinică", "O modificare făcută de pe telefon nu a fost primită. Deschideți DentPilot.", url)})
             res.check("ни телефона, ни клиники, ни цифр в словах", [n for n in seen if any(x in json.dumps(n) for x in (a[0], "c1", "Clinica")) or any(c.isdigit() for c in n["title"] + n["body"])], [])
             ready(con, "c2", key=K2)
             c = link(con, cid="c2", cookie=a[1], key=K2)
@@ -421,7 +421,7 @@ def suite_push(res: Result) -> None:
             send(con, a, 20)
             reply(con, 20, "nu_a_intrat")
             res.ok("клиник две — текст начинается именем клиники, и только им",
-                   json.loads(con.execute("SELECT payload FROM phone_out ORDER BY id DESC").fetchone()[0])["notification"]["body"] == "Clinica: nu este în jurnal. Deschideți DentPilot ca să o rezolvați.")
+                   json.loads(con.execute("SELECT payload FROM phone_out ORDER BY id DESC").fetchone()[0])["notification"]["body"] == "Clinica: o modificare făcută de pe telefon nu s-a înscris. Deschideți DentPilot ca să o rezolvați.")
             res.check("чистка очереди — тридцать дней", (push.purge(con, NOW), push.purge(con, datetime.now(timezone.utc) + 31 * DAY) >= 4, out()), (0, True, []))
             assert c
         try:
