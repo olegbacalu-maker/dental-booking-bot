@@ -34,6 +34,13 @@ export const get = (s, id) => run(s, "readonly", (o) => done(o.get(id)));
 export const put = (s, row) => run(s, "readwrite", (o) => done(o.put(row)));
 export const del = (s, id) => run(s, "readwrite", (o) => done(o.delete(id)));
 
+/** Поменять у клиники названные поля: строку целиком мог уже переписать соседний экран. → строка или пусто, если клиники нет. */
+export const patch = (id, part) => run("phones", "readwrite", async (o) => {
+  const row = await done(o.get(id));
+  if (row) await done(o.put({ ...row, ...part }));
+  return row && { ...row, ...part };
+});
+
 /** Держит ли телефон ключ: пара записана, прочитана обратно и не выдаёт закрытую часть. */
 export async function works(newPair) {
   try {

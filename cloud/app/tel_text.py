@@ -59,6 +59,7 @@ T = {
     "L17": "Pe iPhone: puneți întâi DentPilot pe ecranul principal, deschideți-l de acolo și scrieți codul în aplicație.",
     # PIN и палец
     "P1": "Alegeți un PIN",
+    "P1/2": "Șterge o cifră",
     "P2": "6 cifre. Îl scrieți încă o dată pe ecranul următor.",
     "P3": "Scrieți PIN-ul încă o dată",
     "P4": "PIN-urile nu sunt la fel. Alegeți din nou.",

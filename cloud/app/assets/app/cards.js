@@ -6,9 +6,10 @@ const { index } = await import(D.cauta);
 
 export const PORTION = 200;                             // карточек на одну запись и один кадр
 export const DAYS_BACK = 7, DAYS_ON = 30;
+const DAYS_SENT = 31;                                   // дальше назад программа дней не шлёт
 const KEEP_OPEN = 100, KEEP_FOR = 30 * 86400000;        // открытые фиши: сколько и как долго
 const HAVE_MAX = 3000;                                  // номеров в запросе: тело — до 128 КиБ
-const FRESH = 15 * 60000;
+const FRESH = 15 * 60000, LIMIT_HOLDS = 3600000;
 const FORM = 1;                                         // форма карточек, которую понимает эта страница
 const READY = "la_zi", FIRST = "prima", LIMIT = "prea_multe_fise";
 const KEY_OF = { clinica: "fise", idx: "fise", fisa: "fise", cont: "cont", bani: "bani", cereri: "cereri" };
@@ -27,13 +28,14 @@ export class Closed extends Error {}
 /** Копия одной клиники. `box` — {d, pair} из памяти; `db` — её база; `ask(путь, тело)` → {ok, code, data}; `today()` — дата клиники. */
 export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {}, pause = frame }) {
   const who = { clinic: p.clinic, phone: p.id };
-  let keys = {}, bundle = null, idx = index(), loaded = null, clinic = null, opened = [], meta = {}, shut = false;
-  const st = { net: globalThis.navigator?.onLine !== false, stare: "", prog: 0, n: 0, total: 0, code: "", limit: "" };
+  let keys = {}, bundle = null, idx = index(), loaded = null, built = null, clinic = null, opened = [], meta = {}, shut = false;
+  const st = { net: globalThis.navigator?.onLine !== false, heard: false, stare: "", prog: 0, n: 0, total: 0, code: "", limit: 0 };
   const disk = new Map(), vers = new Map(), subjects = new Map(), ids = new Map();
   const pulses = new Map(), ready = new Map(), people = new Map(), money = new Map();
   let lost = new Set(), bad = new Map(), kept = new Set();
 
   const alive = () => { if (shut) throw new Closed(); };
+  const limited = () => now() - st.limit < LIMIT_HOLDS;
   const nameOf = (vid, med) => (vid === "zi" ? "zi:" + med : KEY_OF[vid]);
   const subject = (name, vid, pr = "") => ({ name, vid, pr });
   const label = (s) => `${s.vid}|${s.pr}`;
@@ -49,8 +51,10 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
   const tags = () => new Set(Object.values(keys).flat().map((k) => k.t));
 
   async function setKeys(next) {
+    const got = await ring(next.body, next.was.length ? await ring({ chei: next.was }) : {});
+    alive();
     bundle = next;
-    keys = await ring(next.body, next.was.length ? await ring({ chei: next.was }) : {});
+    keys = got;
   }
 
   /** Карточки, ключа к которым больше нет: право сняли или поколение сменилось. */
@@ -76,13 +80,20 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     return r;
   }
 
-  /** Новое поколение доехало целиком — прежний ключ уходит с телефона вместе с его карточками. */
+  /** Новое поколение доехало целиком и сюда тоже — прежний ключ уходит с телефона вместе с его карточками. */
   async function dropOld() {
     if (!bundle?.was.length || !bundle.was.every((w) => { const x = pulses.get(w.n); return x?.gata && x.g === keys[w.n][0].g; })) return;
+    if (keys.fise && !await indexDone()) return;
+    for (const s of await needed()) {
+      const [next, ...old] = await idsOf(s);
+      if (!disk.has(next) && old.some((id) => disk.has(id)) && (named(s) || pointed(s) || s.vid === "idx" || s.vid === "clinica")) return;
+    }
     const next = { ...bundle, was: [] };
     await db.put("rows", await sealed("chei", next));
+    const got = await ring(next.body);
+    alive();
     bundle = next;
-    keys = await ring(next.body);
+    keys = got;
     await purge();
   }
 
@@ -222,17 +233,23 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
 
   /** Сервер сказал «такой нет»: верим, только когда и `puls` её не называет, иначе держим своё. */
   async function dropGone() {
-    const gone = [...kept].filter((id) => { const s = subjects.get(id); return s && !named(s) && !pointed(s); });
+    // куски прежней основы нужны, пока новая не собрана: по ним ищут без сети
+    const done = await indexDone();
+    const gone = [...kept].filter((id) => { const s = subjects.get(id); return s && !named(s) && !pointed(s) && (done || s.vid !== "idx"); });
     for (const id of gone) kept.delete(id);
     if (gone.length) { const s = gone.map((id) => subjects.get(id)); await erase(gone); changed(s); }
   }
 
   /** Есть ли у клиники то, чего телефону не отдали: `puls` зовёт новее или на карточку указывает другая. */
   async function missing(s) {
-    const n = named(s), key = keys[s.name]?.[0];
-    if (!key) return null;
-    const id = await idOf(key, s), have = await version(id);
-    if (lost.has(id) || (n && (!disk.has(id) || have.n < n)) || (!disk.has(id) && !await heldId(s) && pointed(s))) return id;
+    const ks = keys[s.name];
+    if (!ks) return null;
+    // пульс говорит о карточках своего поколения: при смене ключей прежняя карточка ещё верна
+    const key = ks.find((k) => k.g === pulses.get(s.name)?.g) || ks[0], id = await idOf(key, s);
+    if (lost.has(id)) return id;
+    if (key !== ks[0] && disk.has(await idOf(ks[0], s))) return null;
+    const n = named(s), have = await version(id), part = s.vid === "idx" && s.pr !== "";
+    if ((n && (!disk.has(id) || have.n < n)) || (!disk.has(id) && !await heldId(s) && (part || pointed(s)))) return id;
     return null;
   }
 
@@ -246,8 +263,8 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
         for (const id of part) { const rev = disk.get(id)?.rev; if (Number.isSafeInteger(rev)) have.push([id, rev]); else want.push(id); }
         const r = await ask("copy/get", { tel: p.id, have, want });
         alive();
-        // дневной предел: остаток — одни фиши, прочее уже приехало, и догон считается дочитанным
-        if (r.code === LIMIT) { st.limit = today(); return first || { ok: true, data: {} }; }
+        // дневной предел: не приехало то, что под ключом картотеки, — фиши и указатель; прочее уже здесь
+        if (r.code === LIMIT) { st.limit = now(); break; }
         if (!r.ok) return r;
         first ||= r;
         await take(r.data);
@@ -263,6 +280,7 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     const asked = new Map();
     let first = null;
     lost = new Set(); bad = new Map();
+    if (all) st.limit = 0;
     for (let round = 0; round < 20; round++) {
       const list = [], ask1 = (id, most = 1) => { if ((asked.get(id) || 0) < most) { asked.set(id, (asked.get(id) || 0) + 1); list.push(id); } };
       if (!round) for (const name of Object.keys(keys)) for (const id of await idsOf(subject(name, "puls"))) ask1(id);
@@ -278,19 +296,26 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
       const r = await fetchAll(list);
       if (!r.ok) return r;
       first ||= r;
-      await dropOld();
       await dropGone();
       await build();
     }
     const still = new Set();
     for (const s of await needed()) { const id = await missing(s); if (id) still.add(id); }
     lost = still;
+    await dropOld();
     return first || { ok: true, data: {} };
   }
 
-  /** Час копии двигается, когда приехало всё, что пульс назвал: до того на экране ещё прежнее. */
+  /** Указатель собран по той голове, что лежит на диске, и новее её сервер не называл. */
+  async function indexDone() {
+    const head = await headNow();
+    return !!head && !await missing(subject("fise", "idx")) && loaded?.baza === head.baza && loaded.urm === head.urm;
+  }
+
+  /** Час копии двигается, когда приехало названное пульсом: у картотеки — весь указатель, иначе «не найдено» сказали бы о новом человеке. */
   async function settle() {
-    for (const [name, x] of pulses) if (x.gata) ready.set(name, x.at);
+    const done = !keys.fise || (await indexDone() && !await missing(subject("fise", "clinica")));
+    for (const [name, x] of pulses) if (x.gata && (done || name !== "fise")) ready.set(name, x.at);
     await db.put("rows", await sealed("gata", Object.fromEntries(ready)));
   }
 
@@ -306,11 +331,15 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
 
   // ---------- указатель ----------
 
-  /** Указатель меняется целиком: пока новая основа не дочитана, ищем по прежней. */
+  /** Указатель меняется целиком: пока новая основа не дочитана, ищем по прежней — и после перезапуска тоже. */
   async function build() {
+    if (!await buildBy(await headNow()) && !loaded && built) await buildBy(built);
+  }
+  const headNow = async () => { const id = await heldId(subject("fise", "idx")), head = id && await read(id); return usable(head) ? head : null; };
+
+  async function buildBy(head) {
     const read1 = async (pr) => { const id = await heldId(subject("fise", "idx", pr)); return id ? read(id) : null; };
-    const head = await read1("");
-    if (!usable(head)) return;
+    if (!head) return false;
     const prefix = clinic?.prefix || "";
     let cur = loaded, into = idx;
     if (!cur || cur.baza !== head.baza || cur.prefix !== prefix) {
@@ -318,7 +347,7 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
       cur = { baza: head.baza, prefix, urm: 0 };
       for (let i = 0; i < head.n; i++) {
         const part = await read1(`${head.baza}|${i}`);
-        if (!usable(part)) return;
+        if (!usable(part)) return false;
         into.add(part.rand, part.sters);
         await pause();
         alive();
@@ -332,7 +361,12 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     alive();
     idx = into;
     loaded = cur;
+    if (built?.baza !== cur.baza || built.urm !== cur.urm) {
+      built = { baza: cur.baza, n: head.n, urm: cur.urm };
+      await db.put("rows", await sealed("idx", built));
+    }
     changed([subject("fise", "idx")]);
+    return true;
   }
 
   // ---------- вход, догон, чтение ----------
@@ -342,6 +376,7 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     for (const c of await db.all("cards")) disk.set(c.id, { t: c.t, g: c.g, rev: c.rev });
     for (const m of await db.all("meta")) meta[m.k] = m.v;
     st.stare = meta.sync?.stare || "";
+    st.limit = meta.sync?.limit || 0;
     kept = new Set(meta.sync?.kept || []);
     const row = await unsealed("chei");
     if (row) await setKeys(row);
@@ -355,10 +390,11 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     }
     const id = keys.fise && await heldId(subject("fise", "clinica")), body = id && await read(id);
     if (usable(body)) clinic = body;
+    built = await unsealed("idx");
     await build();
   }
 
-  const refused = (r) => { st.net = !r.net; st.code = r.net ? "" : r.code; return r; };
+  const refused = (r) => { Object.assign(st, { net: !r.net, heard: false, code: r.net ? "" : r.code }); return r; };
 
   /** Один догон: дешёвый вопрос «что изменилось», потом связка, потом карточки. → {ok, code}. */
   async function sync() {
@@ -366,14 +402,14 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     alive();
     if (!r.ok) return refused(r);
     const c = r.data, was = meta.sync || {};
-    Object.assign(st, { net: true, code: "", stare: c.stare, prog: Date.parse(c.prog_at || "") || 0, n: c.n || 0, total: c.total || 0 });
+    Object.assign(st, { net: true, heard: true, code: "", stare: c.stare, prog: Date.parse(c.prog_at || "") || 0, n: c.n || 0, total: c.total || 0 });
     if (c.chei > (bundle?.seq || 0) || !bundle) {
       const k = await takeKeys();
       if (!k.ok) return refused(k);
     }
     if (!bundle) return { ok: true };
     const day = today(), same = (...f) => f.every((x) => was[x] === c[x]);
-    const files = same("cur", "epoca", "stare") && was.chei === bundle.seq && was.day === day;
+    const files = same("cur", "epoca", "stare") && was.chei === bundle.seq && was.day === day && (!was.limit || limited());
     if (files && same("puls")) return { ok: true };
     if (was.epoca !== c.epoca || c.cur < was.cur) for (const [id, x] of disk) disk.set(id, { ...x, rev: null });
     const got = await series(!files);
@@ -381,7 +417,7 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     await settle();
     if (!files) await tidy();
     // `cur` — из первого ответа серии: что изменилось, пока её дочитывали, приедет в следующий раз
-    const sync1 = { cur: files ? c.cur : got.data.cur ?? c.cur, puls: c.puls, epoca: c.epoca, stare: c.stare, chei: bundle.seq, day, kept: [...kept] };
+    const sync1 = { cur: files ? c.cur : got.data.cur ?? c.cur, puls: c.puls, epoca: c.epoca, stare: c.stare, chei: bundle.seq, day, limit: st.limit, kept: [...kept] };
     alive();
     await db.put("meta", { k: "sync", v: sync1 });
     meta.sync = sync1;
@@ -404,8 +440,9 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
       return out(await missing(s) ? "neprimit" : "", body);
     }
     if (no && !no.net) return out(no.code);
-    if (vid === "fisa" && st.limit === today()) return out(LIMIT);
+    if (vid === "fisa" && limited()) return out(LIMIT);
     if (named(s) || pointed(s)) return out(no ? "lipsa" : "neprimit");
+    if (vid === "zi" && s.pr < shift(today(), -DAYS_SENT)) return out("departe");
     if (pulses.get(s.name)?.gata) return out("nu_e");
     return out(no ? "lipsa" : "se_pregateste");
   }
@@ -416,24 +453,25 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     await db.put("rows", await sealed("deschise", opened));
   }
 
-  /** Строка копии: час берётся только из `puls`, слово сервера выбирает лишь «не отвечает» или «обновляется». */
+  /** Строка копии: час берётся только из `puls`; «не отвечает» — лишь когда сервер только что сам это сказал. */
   function line() {
     const at = Object.keys(keys).length && Object.keys(keys).every((k) => ready.has(k)) ? Math.min(...Object.keys(keys).map((k) => ready.get(k))) : 0;
     const age = now() - at, talks = now() - st.prog < FRESH;
     if (!at) return { cod: st.net ? "se_pregateste" : "fara_net", at, n: st.n, total: st.total };
     if (!st.net) return { cod: "fara_net", at };
     if (age < FRESH) return { cod: "proaspat", at, acum: age < 60000 };
-    return { cod: talks ? "se_aduce" : "vechi", at };
+    if (limited() || (!st.heard && st.code)) return { cod: "ora", at };
+    return { cod: talks || !st.heard ? "se_aduce" : "vechi", at };
   }
 
   function close() {
     shut = true;
     idx.clear();
-    keys = {}; bundle = null; clinic = null; loaded = null; opened = []; box = null; idx = index();
+    keys = {}; bundle = null; clinic = null; loaded = built = null; opened = []; box = null; idx = index();
     for (const m of [vers, subjects, ids, pulses, ready, people, money]) m.clear();
   }
 
   return { load, sync: () => inTurn(() => { alive(); return sync(); }), card: open, line, close, find: (q, n) => idx.find(q, n), patient: (id) => idx.get(id),
-    recent: () => opened.map(([id]) => idx.get(id)).filter(Boolean), size: () => idx.size(), whole: () => !!loaded, clinic: () => clinic, names: () => Object.keys(keys),
+    recent: () => opened.map(([id]) => idx.get(id)).filter(Boolean), size: () => idx.size(), limited, whole: () => !!loaded, clinic: () => clinic, names: () => Object.keys(keys),
     om: () => bundle?.body.om || "", nume: () => bundle?.body.nume || "", state: st, FIRST };
 }

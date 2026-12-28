@@ -4,6 +4,7 @@ const [inel, { h, icon, btn, link, big, end, warn, screen, api, say, back }] = a
 const finger = D.amprenta ? await import(D.amprenta).catch(() => null) : null;
 
 const SIZE = 6, LOCAL_TRIES = 5, HALF_LIVES = 86400000, PIN = "pin";
+const LATER = ["depozit_off", "se_verifica", "slow_down"];      // сервер просит подождать: телефон цел
 const who = (p) => ({ clinic: p.clinic, phone: p.id });
 
 /** Отметка времени по двум часам: стенные переводят, а счёт страницы во сне телефона стоит. */
@@ -18,6 +19,9 @@ const drop = (held) => { held.keys = {}; held.fails = 0; };
 
 /** Одна цифра шесть раз или шесть подряд. */
 export const weak = (pin) => { const step = [...pin].slice(1).map((c, i) => c - pin[i]); return [0, 1, -1].some((d) => step.every((x) => x === d)); };
+
+/** «Назад» открытого экрана PIN: его же зовёт кнопка самого телефона. */
+export let quit = null;
 
 /** Экран с цифрами → PIN. `left` — кнопка в пустом месте клавиатуры, `extra` — что стоит под ней. */
 function pad({ head, title, text = "", err = "", foot = "", extra = null, left = null, side = null }) {
@@ -37,28 +41,39 @@ function pad({ head, title, text = "", err = "", foot = "", extra = null, left =
     screen({ title: head, back: side }, h("main", { class: "pg pin" }, h("h2", { id: "h" }, title), text && h("p", { class: "ad" }, text),
       err && h("p", { class: "err", role: "alert" }, err), dots,
       h("div", { class: "pad" }, [..."123456789"].map(key), left || h("i"), key("0"),
-        h("button", { type: "button", class: "k n", "aria-label": T["Z14/4"], onclick: cut }, icon("del", 26))),
+        h("button", { type: "button", class: "k n", "aria-label": T["P1/2"], onclick: cut }, icon("del", 26))),
       extra, foot && h("p", { class: "fine" }, foot)));
   });
 }
 
+/** Тот же экран со стрелкой «Назад» → PIN или null: передумал. */
+const padOrQuit = (opts) => new Promise((ok) => {
+  const end1 = (got) => { quit = null; ok(got); };
+  quit = () => end1(null);
+  pad({ ...opts, side: back(quit, T["Z14/4"]) }).then(end1);
+});
+
 const busy = (head) => screen({ title: head }, h("main", { class: "pg pin" }, big("w", "clock"), h("p", { role: "status" }, T.L16)));
 
+const later = (code) => (code === "slow_down" ? T.Z15 : LATER.includes(code) ? T.Z12 : T.Z13);
 /** Экран с одной кнопкой: ждём, пока человек её нажмёт. */
 const wait = (head, code, text = "") => new Promise((ok) => screen({ title: head }, h("main", { class: "pg" }, big("w", "clock"),
-  h("p", { class: "lead", role: "alert" }, text || (code === "depozit_off" ? T.Z12 : code === "slow_down" ? T.Z15 : T.Z13)), end(btn(T.Z14, () => ok())))));
+  h("p", { class: "lead", role: "alert" }, text || later(code)), end(btn(T.Z14, () => ok())))));
 
 /** Как вернуть доступ: шаги у компьютера клиники. */
 const forgot = () => h("section", { class: "uit" }, h("h3", {}, T.P15), h("ol", { class: "card" }, h("li", {}, T.P16), h("li", {}, T["P16/2"]), h("li", {}, T["P16/3"])),
   h("p", { class: "fine" }, T.P17));
 
-/** Два одинаковых PIN подряд. */
-async function twice({ head, text, extra = null }) {
+/** Два одинаковых PIN подряд; с `padOrQuit` — или null. */
+async function twice({ head, text, extra = null, by = pad }) {
   let err = "";
   for (;;) {
-    const first = await pad({ head, title: T.P1, text, err, foot: T.P6, extra });
+    const first = await by({ head, title: T.P1, text, err, foot: T.P6, extra });
+    if (!first) return null;
     if (weak(first)) { err = T.P5; continue; }
-    if (await pad({ head, title: T.P3, foot: T.P6, extra }) === first) return first;
+    const again = await by({ head, title: T.P3, foot: T.P6, extra });
+    if (!again) return null;
+    if (again === first) return first;
     err = T.P4;
   }
 }
@@ -79,7 +94,7 @@ export async function choose(p, { second = false, save }) {
   const salt = inel.newSalt(), secret = await inel.pinSecret(pin, salt), dovada = await inel.dovada(secret, who(p));
   let r;
   while (!(r = await api("half/set", { tel: p.id, ce: PIN, dovada })).ok) {
-    if (!r.net && !["depozit_off", "slow_down"].includes(r.code)) return { code: r.code };
+    if (!r.net && !LATER.includes(r.code)) return { code: r.code };
     await wait(p.name, r.code);
     busy(p.name);
   }
@@ -107,16 +122,19 @@ const offline = (p, day) => new Promise((ok) => screen({ title: p.name }, h("mai
   warn("nonet", T.P12, day ? T.P14 : T.P13), btn(T.Z14, () => ok()), p.tel && link(T["Z14/2"], "tel:" + p.tel, "w", "call"), forgot())));
 
 // есть сеть — PIN сверяет сервер; нет — половина из памяти, и пять неверных её стирают
-/** Вход после открытия приложения или замка; `held` — половины из памяти. → {box, held} или {code}. */
-export async function enter(p, held = halves(), side = null) {
+/** Вход после открытия приложения или замка; `held` — половины из памяти, `fresh(p)` — строка с диска. → {p, box, held} или {code}. */
+export async function enter(p, held = halves(), side = null, fresh = async (x) => x) {
   let err = "", day = false;
+  quit = null;
   for (;;) {
     if (Object.keys(held.keys).length && stale(held)) { drop(held); day = true; }
     if (navigator.onLine === false && !Object.keys(held.keys).length) { await offline(p, day); err = ""; continue; }
-    const got = await ask(p, err, side);
+    const got = await ask(p, err, side, fresh);
     busy(p.name);
     if (!got) { err = T.P18; continue; }
-    const { ce, secret, wd } = got, open = (halfKey) => inel.unlock({ secret, halfKey, ...who(p), pk: p.my, wd, wsk: p.wsk });
+    const { ce, secret, wd } = got;
+    p = got.p || p;
+    const open = (halfKey) => inel.unlock({ secret, halfKey, ...who(p), pk: p.my, wd, wsk: p.wsk });
     const r = await api("half/open", { tel: p.id, ce, dovada: await inel.dovada(secret, who(p)) });
     if (r.ok) {
       const halfKey = await inel.half(r.data.s), box = await open(halfKey).catch(() => null);
@@ -124,16 +142,15 @@ export async function enter(p, held = halves(), side = null) {
       if (!box) { err = ce === PIN ? T.P19 : T.P18; continue; }
       Object.assign(held, { at: mark(), fails: 0 });
       held.keys[ce] = halfKey;
-      return { box, held };
+      return { p, box, held };
     }
     if (r.net) {
       const halfKey = held.keys[ce], box = halfKey && !stale(held) && await open(halfKey).catch(() => null);
-      if (box) { held.fails = 0; return { box, held }; }
+      if (box) { held.fails = 0; return { p, box, held }; }
       if (!halfKey) { await offline(p, day); err = ""; continue; }
       if (++held.fails >= LOCAL_TRIES) { drop(held); await offline(p, day); err = ""; } else err = ce === PIN ? wrong(LOCAL_TRIES - held.fails) : T.P18;
     } else if (r.code === "pin_gresit") err = ce === PIN ? `${wrong(r.ramase)}${p.schimb ? " " + T.P19 : ""}` : T.P18;
-    else if (r.code === "slow_down") err = T.Z15;
-    else if (["depozit_off", "se_verifica"].includes(r.code)) err = T.Z12;
+    else if (LATER.includes(r.code)) err = later(r.code);
     // половины пальца на сервере нет, а телефон может быть цел: это скажет PIN
     else if (ce !== PIN && ["phone_lipsa", "half_gone"].includes(r.code)) err = T.P18;
     else return { code: r.code };
@@ -141,29 +158,29 @@ export async function enter(p, held = halves(), side = null) {
 }
 
 /** PIN с экрана или палец → {ce, secret, wd}; палец не сработал — null. */
-async function ask(p, err, side) {
+async function ask(p, err, side, fresh) {
   let touch = null;
   const byFinger = finger?.on(p) && new Promise((ok) => { touch = h("button", { type: "button", class: "k n", "aria-label": T["M1/5"],
     onclick: async () => ok(await finger.read(p)) }, icon("finger", 30)); });
   const help = h("details", {}, h("summary", {}, T.P15), forgot());
   const byPin = pad({ head: p.name, title: T.P8, err, left: touch, extra: help, side })
-    .then(async (pin) => ({ ce: PIN, secret: await inel.pinSecret(pin, p.salt, p.iter), wd: p.wd }));
+    // PIN могли сменить в соседнем окне, пока этот экран стоял: с прежней солью верный PIN был бы неверным
+    .then(async (pin) => { const q = await fresh(p); return { p: q, ce: PIN, secret: await inel.pinSecret(pin, q.salt, q.iter), wd: q.wd }; });
   return Promise.race([byPin, byFinger].filter(Boolean));
 }
 
 /** Спросить нынешний PIN у открытого приложения → {secret, dovada, halfKey}, {code} или null — передумал. */
 async function current(p, held) {
-  let err = "", side = null;
+  let err = "";
   for (;;) {
-    const quit = new Promise((ok) => { side = back(() => ok(null), T["Z14/4"]); });
-    const pin = await Promise.race([pad({ head: p.name, title: T.P19, err, side }), quit]);
+    const pin = await padOrQuit({ head: p.name, title: T.P19, err });
     if (!pin) return null;
     busy(p.name);
     const secret = await inel.pinSecret(pin, p.salt, p.iter), dovada = await inel.dovada(secret, who(p));
     const r = await api("half/open", { tel: p.id, ce: PIN, dovada });
     if (r.ok) { held.at = mark(); return { secret, dovada, halfKey: await inel.half(r.data.s) }; }
     if (r.code === "pin_gresit") err = wrong(r.ramase);
-    else if (r.net || ["depozit_off", "se_verifica", "slow_down"].includes(r.code)) err = r.net ? T.P12 : r.code === "slow_down" ? T.Z15 : T.Z12;
+    else if (r.net || LATER.includes(r.code)) err = r.net ? T.P12 : later(r.code);
     else return { code: r.code };
   }
 }
@@ -172,12 +189,13 @@ async function current(p, held) {
 export async function change(p, held, save) {
   const old = await current(p, held);
   if (!old || old.code) return old;
-  const pin = await twice({ head: p.name, text: T.P2 });
+  const pin = await twice({ head: p.name, text: T.P2, by: padOrQuit });
+  if (!pin) return null;
   busy(p.name);
   const salt = inel.newSalt(), secret = await inel.pinSecret(pin, salt), dovada = await inel.dovada(secret, who(p));
   await save({ ...p, schimb: true });
   const r = await api("half/set", { tel: p.id, ce: PIN, dovada, vechi: old.dovada });
-  if (!r.ok) return r.net || ["depozit_off", "slow_down"].includes(r.code) ? { row: p, note: r.net ? T.P12 : T.Z12 } : { code: r.code };
+  if (!r.ok) return r.net || LATER.includes(r.code) ? { row: p, note: r.net ? T.P12 : later(r.code) } : { code: r.code };
   const halfKey = await inel.half(r.data.s), wd = await inel.rewrap({ old, now: { secret, halfKey }, ...who(p), wd: p.wd });
   const row = { ...p, salt, iter: inel.ITER, wd, schimb: false };
   await save(row);

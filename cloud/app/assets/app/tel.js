@@ -19,6 +19,7 @@ const today = () => local(Date.now(), zone()).zi;
 const words = (cod, vid = "") => {
   if (cod === "nu_e") return vid === "zi" ? T.D4 : T.F14;
   if (cod === "lipsa" && vid === "zi") return T.D18;
+  if (cod === "departe") return T.D18.split(". ")[0] + ".";
   if (cod === "se_pregateste") return prepares(ses.copy.state);
   return cod ? T[STATE[cod] || BAND[cod] || "Z13"] : "";
 };
@@ -28,12 +29,18 @@ const prepares = ({ n, total }) => (total ? say(T.Z8, { n: many(n).replace(" de"
 
 const save = (row) => db.link(row, "");
 
-async function enter(p, held) {
+// половины клиник, открытых с запуска страницы: вернулись к клинике без сети — её PIN всё ещё сверяется
+const half = new Map();
+
+async function enter(p) {
   cover(false);
   const list = await linked(), side = list.length > 1 ? back(() => choose(list), T["Z14/4"]) : null;
-  const got = await pin.enter(p, held, side);
+  for (const [id, h1] of half) if (id !== p.id && pin.stale(h1)) half.delete(id);
+  p = list.find((x) => x.id === p.id);
+  if (!p) return location.replace(D.home);      // клинику стёрли в соседнем окне
+  const got = await pin.enter(p, half.get(p.id), side, async (x) => await db.get("phones", x.id).catch(() => null) || x);
   if (got.code) return refused(p, got.code);
-  await open(p, got.box, got.held);
+  await open(got.p, got.box, got.held);
 }
 
 /** Клиники, у которых PIN заведён до конца. */
@@ -61,9 +68,9 @@ function connect(list) {
 async function refused(p, code) {
   if (ses) shut();
   const [title, text] = WIPE[code] || SHUT[code] || ["Z13"];
-  if (WIPE[code]) await db.forget(p.id);
-  else if (p.last) await db.put("phones", p);
-  const again = RELINK.includes(code) ? link(T.L1, D.link) : WIPE[code] ? null : btn(T.Z14, () => location.reload());
+  if (WIPE[code]) { half.delete(p.id); await db.forget(p.id); }
+  const others = (await linked().catch(() => [])).some((x) => x.id !== p.id);
+  const again = RELINK.includes(code) ? link(T.L1, D.link) : WIPE[code] ? btn(others ? T.M11 : T.L1, () => location.replace(others ? D.home : D.link)) : btn(T.Z14, () => location.reload());
   screen({ title: p.name }, h("main", { class: "pg" }, big(WIPE[code] ? "r" : "w", WIPE[code] ? "x" : "lock"),
     h("h2", { role: "alert" }, T[title]), text && h("p", {}, T[text]), end(again, p.tel && link(T["Z14/2"], "tel:" + p.tel, "w", "call"))));
 }
@@ -71,11 +78,12 @@ async function refused(p, code) {
 // ---------- работа ----------
 
 async function open(p, box, held, note = "") {
-  const s = { p: { ...p, last: Date.now() }, held, stack: [], view: null, timers: [], touched: pin.mark(), note, band: "", until: 0, ready: false };
+  const s = { p: { ...p, last: Date.now() }, held, stack: [], view: null, timers: [], touched: pin.mark(), note, band: "", until: 0, ready: false, turning: false, skip: false };
   s.copy = cards.copy({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body)), today, changed: (what) => ses === s && s.ready && fresh(what) });
   ses = s;
+  half.set(p.id, held);
   try {
-    await db.put("phones", s.p);
+    await db.patch(p.id, { last: s.p.last });
     await s.copy.load();
   } catch (e) {
     if (ses !== s) return;             // замок закрыл экран посреди чтения
@@ -84,7 +92,7 @@ async function open(p, box, held, note = "") {
   }
   if (ses !== s) return;
   s.ready = true;
-  history.replaceState({ i: 0 }, "", D.home);
+  history.replaceState(null, "", D.home);
   frameUp();
   go("zi");
   s.timers.push(setInterval(tick, POLL), setInterval(watch, WATCH));
@@ -113,9 +121,9 @@ async function tick() {
     const r = await s.copy.sync();
     if (ses !== s) return;
     if (!r.ok && !r.net && (WIPE[r.code] || SHUT[r.code])) return refused(s.p, r.code);
-    s.band = !r.ok && !r.net ? T[BAND[r.code] || "Z13"] : "";
+    s.band = !r.ok && !r.net ? T[BAND[r.code] || "Z13"] : r.ok && s.copy.limited() ? T.Z19 : "";
     const c = s.copy.clinic();
-    if (c && (c.tel || "") !== (s.p.tel || "")) { s.p.tel = c.tel || ""; await db.put("phones", s.p); }
+    if (c && (c.tel || "") !== (s.p.tel || "")) { s.p.tel = c.tel || ""; await db.patch(s.p.id, { tel: s.p.tel }); }
   } catch (e) {
     if (ses === s) console.error(e.name, e.code || "");
   } finally {
@@ -132,14 +140,16 @@ function shut() {
   s.timers.forEach(clearInterval);
   s.view?.close?.();
   s.copy.close();
+  el = {};
   root().replaceChildren();
 }
 
 /** Закрыть экран: ключи, карточки и указатель уходят из памяти, половина остаётся. */
 function lock() {
-  const { p, held } = ses;
+  const { p, stack } = ses;
   shut();
-  enter(p, held);
+  if (stack.length > 1) history.go(1 - stack.length);
+  enter(p);
 }
 
 const cover = (on) => document.body.setAttribute("class", on ? "ascuns" : "");
@@ -178,7 +188,8 @@ function me() {
   return { om: c.om(), med, nume: c.nume() || c.clinic()?.med?.find((m) => m.id === med)?.nume || "", drept: c.names() };
 }
 
-function head({ title, sub = "", back: act = null, right = [] }) {
+function head(what) {
+  const { title, sub = "", back: act = null, right = [] } = el.what = what;
   el.hd.replaceChildren(...[act ? back(act, T["Z14/4"]) : h("i", { class: "pad" }), h("div", { class: "t" }, h("h1", {}, title), sub && h("p", {}, sub)), ...right, tile(me().nume)]);
 }
 
@@ -188,6 +199,7 @@ function copyLine() {
   if (l.cod === "se_pregateste") return ["w", prepares(l)];
   if (l.cod === "fara_net") return ["w", at ? say(T.Z6, when) : T.P12];
   if (l.cod === "proaspat") return ["ok", l.acum ? T.Z2 : say(T.Z3, when)];
+  if (l.cod === "ora") return ["w", say(T.Z17.split(" · ")[0], when)];
   if (l.cod === "se_aduce") return ["w", say(T.Z17, when)];
   return ["r", near ? say(T.Z4, { ora }) : say(T.Z5, { zi: when.zi, ora })];
 }
@@ -199,7 +211,7 @@ function paint() {
   const list = [];
   if (ses.note) list.push(closable(ses.note, () => { ses.note = ""; }));
   if (ses.band) list.push(warn("clock", "", ses.band));
-  if (old && ses.p.z7 !== today()) list.push(closable(T.Z7, () => { ses.p.z7 = today(); db.put("phones", ses.p); }));
+  if (old && ses.p.z7 !== today()) list.push(closable(T.Z7, () => { ses.p.z7 = today(); db.patch(ses.p.id, { z7: ses.p.z7 }).catch(() => {}); }));
   el.band.replaceChildren(...list);
   const cur = ses.stack.at(-1)?.name;
   el.nav.replaceChildren(...NAV.map(([name, pic, word]) => h("button", { type: "button", class: cur === name || (cur === "fisa" && name === "pacienti") ? "on" : "",
@@ -209,8 +221,14 @@ const closable = (text, act) => h("div", { class: "wa", role: "status" }, icon("
   h("button", { type: "button", class: "b", "aria-label": T["Z14/5"], onclick: () => { act(); paint(); } }, icon("x", 18)));
 
 function fresh(what) {
+  const s = ses, may = s.copy.names().join();
   paint();
-  ses?.view?.update?.(what);
+  if (s.turning) return;
+  // права пришли или сменились: экран рисовал себя без них; поиску хватит обновления, в нём печатают
+  if (may !== s.may && s.stack.at(-1).name !== "pacienti") return mount();
+  if (may !== s.may) head(el.what);
+  s.may = may;
+  s.view?.update?.(what);
 }
 
 // ---------- экраны ----------
@@ -219,11 +237,14 @@ const SCREENS = { ...DAY_SCREENS, pacienti: { mount: patients }, mai: { mount: m
 
 /** Экран: `export function mount(root, ctx)` → ничего или {update(предметы), close()}. В адрес и в историю браузера номер пациента не попадает. */
 function go(name, arg = null, replace = false) {
-  const s = ses;
-  if (replace || (s.stack.length && s.stack.at(-1).name === name)) s.stack.pop();
-  if (NAV.some(([n]) => n === name)) s.stack = [];
+  const s = ses, was = s.stack.length, tab = NAV.some(([n]) => n === name);
+  if (tab) s.stack = name === "zi" ? [] : [{ name: "zi", arg: null }];
+  else if (replace || s.stack.at(-1)?.name === name) s.stack.pop();
   s.stack.push({ name, arg });
-  history.pushState({ i: s.stack.length - 1 }, "");
+  // записей в истории столько же, сколько экранов: лишние сделали бы «Назад» пустым нажатием
+  const more = s.stack.length - (was || 1);
+  if (more > 0) history.pushState(null, "");
+  else if (more < 0) { s.skip = true; history.go(more); }
   mount();
 }
 function mount() {
@@ -234,11 +255,15 @@ function mount() {
   el.main.scrollTop = 0;
   head({ title: s.copy.clinic()?.nume || s.p.name, sub: cap(long(today(), today())) });
   paint();
+  s.may = s.copy.names().join();
   s.view = SCREENS[name].mount(el.main, ctx(arg)) || null;
 }
 function goBack() {
-  if (!ses) return;
-  if (ses.stack.length > 1) ses.stack.pop(); else if (ses.stack[0].name !== "zi") ses.stack = [{ name: "zi", arg: null }]; else return;
+  if (!ses?.ready) return;
+  if (ses.skip) { ses.skip = false; return; }
+  if (ses.turning) { history.pushState(null, ""); return pin.quit?.(); }
+  if (ses.stack.length < 2) return;
+  ses.stack.pop();
   mount();
 }
 
@@ -246,7 +271,7 @@ const ctx = (arg) => {
   const s = ses, live = () => { if (ses !== s) throw new cards.Closed(); };
   return { t: T, arg, card: async (...a) => { const got = await s.copy.card(...a); live(); return got; }, find: s.copy.find, patient: s.copy.patient,
     // запись с телефона появится следующей волной: поручения сюда ещё не принимаются
-    send: async () => ({ ok: false, code: "unknown" }), vazut: () => {}, me: me(), get clinic() { return s.copy.clinic(); }, today, word: words, head, go, back: () => history.back() };
+    send: async () => ({ ok: false, code: "unknown" }), vazut: () => {}, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head, go, back: () => history.back() };
 };
 
 function patients(box, c) {
@@ -285,7 +310,8 @@ function more(box, c) {
   const keepRow = async (row) => { await db.put("phones", row); s.p = row; };
   // PIN спрашивается на весь экран, поэтому после него каркас строится заново
   const turn = async (what) => {
-    const got = await what(s.p, s.held, keepRow);
+    s.turning = true;
+    const got = await what(await db.get("phones", s.p.id) || s.p, s.held, keepRow).finally(() => { s.turning = false; });
     if (ses !== s) return;
     if (got?.code) return refused(s.p, got.code);
     s.note = got?.note || "";
@@ -312,6 +338,7 @@ async function erase(box) {
     await api("phone/off", { phone: s.p.id });
     if (ses !== s) return;
     shut();
+    half.delete(s.p.id);
     await db.forget(s.p.id);
     location.replace(D.home);
   }, "red");
@@ -324,7 +351,7 @@ async function begin() {
   navigator.serviceWorker?.register(D.sw).catch(() => {});
   document.addEventListener("visibilitychange", visible);
   window.addEventListener("popstate", goBack);
-  for (const on of ["online", "offline"]) window.addEventListener(on, () => { if (ses?.ready) { ses.copy.state.net = navigator.onLine !== false; paint(); tick(); } });
+  for (const on of ["online", "offline"]) window.addEventListener(on, () => { if (ses?.ready) { Object.assign(ses.copy.state, { net: navigator.onLine !== false, heard: false }); paint(); tick(); } });
   for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, () => { if (ses) ses.touched = pin.mark(); }, { capture: true, passive: true });
   if (ui.isIos() && D.ios !== "1") return leaga.start({ done: () => {} });
   const list = await linked().catch(() => []);

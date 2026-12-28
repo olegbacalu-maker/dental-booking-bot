@@ -37,9 +37,10 @@ self.addEventListener("activate", (e) => {
 
 function shell(r) {
   const live = fetch(r);
-  live.catch(() => {});
+  // сервер перезапускают, и отвечает прокси: пустая страница вместо своей оболочки
+  const good = live.then((x) => (x.status >= 500 ? Promise.reject(x) : x));
   const late = new Promise((_, no) => setTimeout(no, 3000));
-  return Promise.race([live, late]).catch(() => caches.match(HOME).then((c) => c || live));
+  return Promise.race([good, late]).catch(() => caches.match(HOME).then((c) => c || live));
 }
 
 self.addEventListener("fetch", (e) => {
