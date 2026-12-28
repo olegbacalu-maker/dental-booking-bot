@@ -1391,13 +1391,13 @@ def suite_quick(res: Result) -> None:
             if sys.platform == "win32":
                 note.unlink()
                 with contextlib.redirect_stdout(io.StringIO()) as out:
-                    code = dev.cmd_quick([_PY, "-c", _CLASS, str(note), _CLASS])
+                    code = dev.cmd_quick(["--no-wait", _PY, "-c", _CLASS, str(note), _CLASS])
                 res.check("приоритет ниже обычного — у прогона и у его ребёнка; код — команды",
                           (note.read_text().split(), code), (["4000", "4000"], 7))
                 res.ok("короткое уложилось — без предупреждения", "heavy" not in out.getvalue(), out.getvalue())
             dev.QUICK_SECS = 0.5
             with contextlib.redirect_stdout(io.StringIO()) as out:
-                code = dev.cmd_quick([_PY, "-c", "import time; time.sleep(1.5)"])
+                code = dev.cmd_quick(["--no-wait", _PY, "-c", "import time; time.sleep(1.5)"])
             res.ok("дольше предела — предупреждение с советом взять heavy, прогон не оборван",
                    code == 0 and "dev heavy" in out.getvalue(), out.getvalue())
 
