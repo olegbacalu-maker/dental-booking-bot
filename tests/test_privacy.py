@@ -905,6 +905,15 @@ def suite_acord(res: Result) -> None:
         res.ok("согласия-галочки только про необязательное",
                "marketing" in r.body, "нет блока опциональных согласий")
 
+        for lang, said, nr in (("ro", ("Declar că am primit", "Semnătura pacientului", "Pentru pacient minor", "marketing", "fotografiile"), "Fișa nr. "),
+                               ("ru", ("Заявляю, что", "Подпись пациента", "Для несовершеннолетнего", "маркетинг", "фотографии"), "Карта № ")):
+            page = c.get(f"/admin/patient/{pid}/acord?lang={lang}").body
+            block, _, foot = page.partition('<div class="semnat">')[2].partition('<p class="foot">')
+            res.ok(f"формуляр ({lang}): заявление, подпись, представитель и согласия — один блок, неделимый на печати",
+                   ".semnat{break-inside:avoid}" in page and [w for w in said if w not in block] == [], block)
+            res.ok(f"формуляр ({lang}): в нижней строке — номер фиши и имя пациента",
+                   foot.startswith(nr) and foot.split(" · ")[1] == "Acord Test", foot[:200])
+
         res.ok("формуляр есть среди бланков фиши (ссылка на лист)",
                "acord" in [f["sheet"] for f in _card(c, pid)["forms"]],
                "к формуляру нет пути с фиши")

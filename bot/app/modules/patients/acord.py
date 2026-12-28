@@ -42,7 +42,9 @@ _CSS = """
  .clogo{display:block;max-height:16mm;max-width:45mm;object-fit:contain;margin-bottom:2mm}
  .clogo.c{margin:0 auto 3mm}
  @media print{.noprint{display:none}body{margin:0 auto}
-   .cons,.sign{break-inside:avoid}.decl,.decl+.sign{break-after:avoid}}
+   .semnat{break-inside:avoid}
+   /* две строки внизу (длинное имя) не выше прежней одной: иначе лист уходит на вторую страницу */
+   .cons,.semnat~.small{margin-bottom:6px}.foot{margin-top:6px;line-height:1.1}}
 """
 
 # Двуязычные тексты листа — один словарь, ключи
@@ -101,7 +103,7 @@ _T = {
         "opt_photo": ("sunt de acord ca fotografiile tratamentului meu "
                       "(înainte/după) să fie folosite în materialele clinicii, "
                       "<b>fără nume</b> și fără alte date de identificare."),
-        "foot": ("Fișa nr. {no} · formular generat de DentPilot la {date} · "
+        "foot": ("Fișa nr. {no}{name} · formular generat de DentPilot la {date} · "
                  "exemplarul semnat se păstrează la clinică"),
         "ref": "",
     },
@@ -158,7 +160,7 @@ _T = {
         "opt_photo": ("согласен(на), чтобы фотографии моего лечения (до/после) "
                       "использовались в материалах клиники <b>без имени</b> и "
                       "без иных данных, позволяющих меня опознать."),
-        "foot": ("Карта № {no} · бланк сформирован программой DentPilot "
+        "foot": ("Карта № {no}{name} · бланк сформирован программой DentPilot "
                  "{date} · подписанный экземпляр хранится в клинике"),
         # опорная — румынская версия (лист на стойке, гос.язык): без строки перевод выдал бы себя за оригинал
         "ref": ("Перевод для удобства пациента. Юридически опорной является "
@@ -336,6 +338,7 @@ def render(p: dict, lang: str = "ro", back: str = "", sign: dict | None = None) 
     addr = e((eng.CONFIG or {}).get("address", {}).get(lang, "")
              or (eng.CONFIG or {}).get("address", {}).get("ro", ""))
     file_no = (p.get("file_no") or "").strip() or str(p["id"])
+    name = (p.get("name") or "").strip()
     today = datetime.now(eng.TZ).strftime("%d.%m.%Y")
     cons = (sign or {}).get("consents") or {}
     ref = f"<p class='small' style='text-align:center'>{t['ref']}</p>" if t["ref"] else ""
@@ -380,6 +383,7 @@ IDNO {idno}, {addr or "<span class='fill'>«adresa»</span>"},
 <h2>{t["h_rights"]}</h2>
 <p>{t["rights"]}</p>
 
+<div class="semnat">
 <p class="decl"><b>{t["decl"]}</b></p>
 <div class="sign">
 <span>{t["date"]}: <b>{today}</b></span>
@@ -392,7 +396,8 @@ IDNO {idno}, {addr or "<span class='fill'>«adresa»</span>"},
 <div class="row">{chk(cons.get("mkt") is True)} DA &nbsp; {chk(cons.get("mkt") is False)} NU — {t["opt_mkt"]}</div>
 <div class="row">{chk(cons.get("photo") is True)} DA &nbsp; {chk(cons.get("photo") is False)} NU — {t["opt_photo"]}</div>
 </div>
+</div>
 {ref}
-<p class="foot">{t["foot"].format(no=e(file_no), date=today)}</p>
+<p class="foot">{t["foot"].format(no=e(file_no), name=f" · {e(name)}" if name else "", date=today)}</p>
 
 </body></html>"""
