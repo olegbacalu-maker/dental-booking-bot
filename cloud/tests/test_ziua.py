@@ -310,7 +310,7 @@ def suite(res: Result) -> None:
 
 # настоящие `tel.js` и `zi.js` вместе; `CTX` — то, что каркас даёт экрану
 _LIVE = r"""
-const zi1 = () => new Date(Date.now()).toISOString().slice(0, 10), rowOf = () => phones()[0].tine ?? null, lit = () => [...document.querySelector(".tabs").walk()].filter((e) => e.a.class === "on").map((e) => e.textContent.trim());
+const zi1 = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Chisinau" }).format(Date.now()), rowOf = () => phones()[0].tine ?? null, lit = () => [...document.querySelector(".tabs").walk()].filter((e) => e.a.class === "on").map((e) => e.textContent.trim());
 world(); await place("c1", "Clinica Unu", "AAAA1111", (c) => { c.grant(["fise", "cont", "zi:ana", "zi:ion"]);
   c.put("zi:ion", "zi", zi1(), { zi: zi1(), med: "ion", viz: [{ id: 6, c: "x6", m: 610, d: 45, st: "confirmed", sn: "Consultație", p: { id: 2, c: "p2", n: "Vera Exemplu" } }] }); c.pulses(); });
 await first(); await says("Vera Exemplu"); out["первый вид — список, на диске о нём ничего"] = [document.querySelectorAll(".grila").length, rowOf()];

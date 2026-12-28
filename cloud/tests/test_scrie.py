@@ -3,7 +3,6 @@ import ast
 import asyncio
 import json
 import re
-import sys
 from datetime import date, datetime, timedelta, timezone
 
 import test_telpage as tp
