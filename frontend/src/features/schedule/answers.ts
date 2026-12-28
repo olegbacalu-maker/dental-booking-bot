@@ -4,7 +4,7 @@ import type { DeskEarlier } from './waitlist'
 /* Плашки «пациент ответил» и о местах: новое — только из разницы двух конвертов (в конверте нет «сейчас»);
    первый показ не всплывает ничем — пачка утренних плашек была бы шумом, а не сигналом. */
 
-/** Сколько висит плашка «Vin» (мс). «Nu poate veni» висит до крестика. */
+/** Сколько висит плашка «Vin» (мс). «Nu poate veni» и «Întârzie» висят до крестика. */
 export const ANSWER_MS = 8000
 /** Плашек в стопке не больше: новая снизу, у угла; лишняя сверху уходит. */
 export const ANSWER_MAX = 3
@@ -75,7 +75,7 @@ export function shortWhen(when: string): string {
 }
 
 export function answerKey(a: DeskAnswer): string {
-  return `${a.id}|${a.answer_at}|${a.call}`
+  return `${a.id}|${a.answer_at}|${a.late ? 'late' : a.call}`
 }
 
 /** Ключи ответов конверта; `null` — плашки выключены (память забывается). */
@@ -83,21 +83,29 @@ export function answerKeys(now: readonly DeskAnswer[] | null | undefined): Set<s
   return now ? new Set(now.map(answerKey)) : null
 }
 
-/** Что появилось с прошлого конверта. `prev === null` — первый показ: пусто. */
+/** Что появилось с прошлого конверта. `prev === null` — первый показ: пусто.
+ *  Опоздание закрыли — остаётся «Vin» того же нажатия: он уже был сказан, второй плашки нет. */
 export function newAnswers(
   prev: ReadonlySet<string> | null, now: readonly DeskAnswer[] | null | undefined,
 ): DeskAnswer[] {
   if (prev === null || !now) return []
-  return now.filter((a) => !prev.has(answerKey(a)))
+  return now.filter((a) => !prev.has(answerKey(a)) && !prev.has(`${a.id}|${a.answer_at}|late`))
 }
 
 /** Стопка после прихода новых: прежняя плашка того же визита уступает новой (ответ сменили),
  *  новые — снизу, лишние сверху уходят. */
-export function stackAnswers(shown: readonly Plate[], got: readonly DeskAnswer[]): Plate[] {
-  if (!got.length) return [...shown]
+export function stackAnswers(shown: Plate[], got: readonly DeskAnswer[]): Plate[] {
+  if (!got.length) return shown
   const ids = new Set(got.map((a) => a.id))
   const next = [...shown.filter((p) => isPlacePlate(p) || !ids.has(p.a.id)), ...got.map((a) => ({ key: answerKey(a), a }))]
   return next.slice(-ANSWER_MAX)
+}
+
+/** Опоздание закрыли крестиком в окне визита или на втором компьютере — его плашке висеть не о чем. */
+export function dropSeenLate(shown: Plate[], now: readonly DeskAnswer[] | null | undefined): Plate[] {
+  const open = new Set((now ?? []).filter((a) => a.late).map(answerKey))
+  const left = shown.filter((p) => isPlacePlate(p) || !p.a.late || open.has(p.key))
+  return left.length === shown.length ? shown : left
 }
 
 /** Новости о местах — в ту же стопку: снизу, лишние сверху уходят. */

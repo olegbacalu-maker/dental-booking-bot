@@ -344,6 +344,9 @@
  .toastbox .dp-ans-t.cant .dp-ans-open>svg{color:var(--amber)}
  .toastbox .dp-ans-act{opacity:.9}
  .toastbox .dp-ans-t.cant .dp-ans-act{color:var(--amber);font-weight:600;opacity:1}
+ /* --blue на тёмной плашке не читается: слово светлее, кромка — сама --blue */
+ .toastbox .banner.dp-ans-t.late{border-left-color:var(--blue)}
+ .toastbox .dp-ans-t.late :is(.dp-ans-open>svg,.dp-ans-act){color:color-mix(in srgb,var(--blue) 45%,var(--on-solid));font-weight:600;opacity:1}
  .toastbox .dp-ans-open:focus-visible{outline:2px solid var(--on-solid);outline-offset:-2px;border-radius:var(--r-ctl)}
  .statbar{background:var(--line2);border-radius:4px;height:8px;overflow:hidden}
  .statbar div{background:var(--teal);height:8px}

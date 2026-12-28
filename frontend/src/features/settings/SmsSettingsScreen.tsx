@@ -67,20 +67,30 @@ const T = {
     + 'link — 2 SMS. Câte SMS costă fiecare text scrie deasupra lui. Limba — din fișa pacientului. Text propriu — '
     + 'la cerere, scrieți-ne.',
   variantParts: '{label} ({n} SMS)',
+  // страница визита на телефоне пациента — у всех тарифов
+  pageTitle: 'Vizita pe telefonul pacientului',
+  page: 'Pacientul își vede vizita pe telefon',
+  pageHint: 'O pagină cu ziua, ora și telefonul clinicii.',
+  way: 'Arată butonul „Cum ajung”',
+  wayHint: 'Deschide pe hartă adresa clinicii. Butonul apare când fișa clinicii este publicată în aplicația DentPilot.',
+  // ссылка на визит без вопроса (Plus)
+  visit: 'Pune în SMS linkul spre pagina vizitei',
+  visitHint: 'Pacientul vede ziua, ora și telefonul clinicii. Prin acest link nu poate răspunde.',
+  visitOff: 'Porniți întâi „Pacientul își vede vizita pe telefon”.',
+  visitLocked: 'cu link — text separat',
   // ответ пациента ссылкой (Premium) — сразу под «Cu o zi înainte»
-  link: 'Pacientul răspunde prin link (Vin / Nu pot veni)',
+  link: 'Pacientul răspunde prin link (Vin / Nu pot veni / Întârzii)',
   premium: 'Premium',
-  linkHint: 'În memento apare un link scurt. Pacientul apasă „Vin” sau „Nu pot veni”, iar răspunsul se vede '
-    + 'în fereastra vizitei: „Confirmat · SMS” sau „Nu poate veni · SMS”. Programul nu anulează nimic '
-    + 'singur — recepția sună pacientul.',
-  linkWarn: 'Atenție: SMS-ul cu link este întotdeauna lung — {n} SMS din pachet pentru fiecare memento '
-    + '„Cu o zi înainte” (în loc de 1).',
+  linkHint: 'În memento apare un link scurt. Răspunsul se vede în jurnal și în fereastra vizitei: „Confirmat · pacient”, '
+    + '„Nu poate veni · pacient” sau „Întârzie ~20 min”. Programul nu anulează nimic singur — recepția sună pacientul.',
+  linkOnly: 'Fără linkul din SMS pacientul nu poate răspunde nici pe pagina vizitei: butoanele apar acolo numai după acest SMS.',
+  linkWarn: 'SMS-ul cu link este lung — {n} SMS din pachet pentru fiecare memento (în loc de 1).',
   linkLocked: 'cu link — textul {variant}',
   plusOff: 'Disponibil în Premium',
-  plusHint: 'Pacientul confirmă sau anunță că nu poate veni dintr-un link din SMS, fără să sune la clinică.',
+  plusHint: 'Pacientul confirmă, anunță că nu poate veni sau că întârzie, fără să sune la clinică.',
   notify: 'Anunță pe ecran răspunsurile pacienților',
   notifyHint: 'Plăcuță jos în dreapta, pentru recepție și director (medicul — doar pentru pacienții lui): '
-    + '„Vin” dispare singură, „Nu poate veni” rămâne până o închideți. Răspunsurile din timpul nopții nu '
+    + '„Vin” dispare singură, „Nu poate veni” și „Întârzie” rămân până le închideți. Răspunsurile din timpul nopții nu '
     + 'apar dimineața ca plăcuțe — sunt în fereastra vizitei.',
   // подарки Premium в «Starea pachetului» (облако: `gifts`, `name_year: free`)
   giftSms: '{n} SMS incluse la prima plată Premium',
@@ -143,6 +153,9 @@ const T = {
   directorOnly: 'Comanda și testul — doar directorul.',
 } as const
 
+/** Откуда пациент открывает страницу визита: единственное место экрана, где это названо. У Basic SMS нет, пути пока тоже. */
+const PAGE_FROM = { sms: 'Se deschide din linkul din SMS.', basic: '' } as const
+
 const SENDER: Record<string, string> = {
   requested: T.senderRequested, submitted: T.senderSubmitted, active: T.senderActive, rejected: T.senderRejected,
 }
@@ -175,9 +188,9 @@ function variantLabel(v: SmsVariant): string {
   return v.parts && v.parts > 1 ? T.variantParts.replace('{label}', v.label).replace('{n}', String(v.parts)) : v.label
 }
 
-/** Правка ключа `link` (ответ ссылкой и места SMS-ом): шлётся целиком, как остальные настройки. */
+/** Правка ключа `link`: шлётся целиком — без `page`, `way` и `plus` сервер вернул бы им умолчания. */
 function withLink(f: SmsSettingsForm, patch: Partial<SmsLinkForm>): SmsSettingsForm {
-  return { ...f, link: { confirm: false, notify: true, ...f.link, ...patch } }
+  return { ...f, link: { confirm: false, notify: true, page: true, way: false, plus: false, ...f.link, ...patch } }
 }
 
 /** Данные экрана грузит роутер, App.tsx › LOADS. */
@@ -291,10 +304,14 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
   /* Текст со ссылкой — свой предпросмотр сервера (`previews.link`, адрес-образец): выбранный вариант
      при включённой ссылке не действует */
   const linkOn = Boolean(data?.link?.on)
+  const visitOn = Boolean(data?.visit?.on)
+  const page = lf?.page !== false
+  const basic = data?.blocked === 'sms_basic'
   const preview = (event: string, variant: string) => {
-    const p: Record<string, SmsPreview> | undefined = linkOn && event === data?.link?.event
-      ? (data.previews.link as unknown as Record<string, SmsPreview> | undefined)
-      : data?.previews[event]?.[variant]
+    const linked = event === data?.link?.event
+    const p: Record<string, SmsPreview> | undefined = linkOn && linked
+      ? (data?.previews.link as unknown as Record<string, SmsPreview> | undefined)
+      : visitOn && linked ? data?.visit?.preview : data?.previews[event]?.[variant]
     if (!p) return null
     return (
       <div className="dp-sms-preview">
@@ -381,7 +398,7 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
             {data.options.hours.map((h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
           </select>
           <span className="dp-muted">{T.variant}</span>
-          <select value={linkOn && link ? link.variant : s.day_before.variant} disabled={busy || linkOn}
+          <select value={linkOn && link ? link.variant : s.day_before.variant} disabled={busy || linkOn || visitOn}
             aria-label={T.dayBefore + ' — textul'}
             onChange={(e) => save((f) => ({ ...f, day_before: { ...f.day_before, variant: e.target.value } }))}>
             {data.options.variants.map((v) => <option key={v.key} value={v.key}>{variantLabel(v)}</option>)}
@@ -392,6 +409,7 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
                 data.options.variants.find((v) => v.key === link.variant)?.label ?? link.variant)}
             </span>
           )}
+          {visitOn && <span className="dp-sms-lockv">{T.visitLocked}</span>}
         </div>
         {link && lf && (link.allowed ? (
           <div className="dp-sms-link">
@@ -401,7 +419,7 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
               {' '}<b>{T.link}</b> <span className="dp-sms-tag">{T.premium}</span>
             </label>
             <p className="hint">{T.linkHint}</p>
-            <div className="dp-sms-warn"><Icon name="excl" /><span>{T.linkWarn.replace('{n}', String(link.parts))}</span></div>
+            <div className="dp-sms-warn"><Icon name="excl" /><span>{T.linkOnly} {T.linkWarn.replace('{n}', String(link.parts))}</span></div>
             <div className={`dp-sms-sub${lf.confirm ? '' : ' off'}`}>
               <label>
                 <input type="checkbox" checked={lf.confirm && lf.notify} disabled={busy || !lf.confirm}
@@ -412,15 +430,23 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
             </div>
           </div>
         ) : (
-          <div className="dp-sms-link off">
-            <label>
+          <div className="dp-sms-link">
+            {!basic && data.visit && (
+              <>
+                <label>
+                  <input type="checkbox" checked={page && Boolean(lf.plus)} disabled={busy || !page}
+                    onChange={(e) => save((f) => withLink(f, { plus: e.target.checked }))} />
+                  {' '}<b>{T.visit}</b>
+                </label>
+                <p className="hint">{page ? T.visitHint : T.visitOff}</p>
+                {page && <div className="dp-sms-warn"><Icon name="excl" /><span>{T.linkWarn.replace('{n}', String(data.visit.parts))}</span></div>}
+              </>
+            )}
+            <label className="dp-sms-no">
               <input type="checkbox" checked={false} disabled />
               {' '}{T.link} <span className="chip mute"><Icon name="lock" /> {T.plusOff}</span>
             </label>
             <p className="hint">{T.plusHint}</p>
-            <div className="dp-sms-sub off">
-              <label><input type="checkbox" checked={false} disabled /> {T.notify}</label>
-            </div>
           </div>
         ))}
         {s.day_before.on && preview('day_before', s.day_before.variant)}
@@ -454,6 +480,27 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
       </div>
       <p className="hint">{T.previewHint}</p>
     </>
+  ) : null
+
+  const pageBody = data && lf && data.available && data.visit ? (
+    <div className="dp-sms-events">
+      <div className="dp-sms-ev">
+        <label>
+          <input type="checkbox" checked={page} disabled={busy}
+            onChange={(e) => save((f) => withLink(f, { page: e.target.checked }))} />
+          {' '}<b>{T.page}</b>
+        </label>
+      </div>
+      <p className="hint">{T.pageHint} {basic ? PAGE_FROM.basic : PAGE_FROM.sms}</p>
+      <div className="dp-sms-link">
+        <label>
+          <input type="checkbox" checked={page && Boolean(lf.way)} disabled={busy || !page}
+            onChange={(e) => save((f) => withLink(f, { way: e.target.checked }))} />
+          {' '}{T.way}
+        </label>
+        <p className="hint">{T.wayHint}</p>
+      </div>
+    </div>
   ) : null
 
   const recallBody = data && s && data.available ? (
@@ -500,7 +547,7 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
             const v = data.forecast.visits
             if (!n) return <li key={ev}>{T.forecastOff.replace('{event}', name)}</li>
             const chosen = ev === 'day_before' ? s.day_before.variant : s.same_day.variant
-            const why = linkOn && ev === link?.event ? T.forecastLink
+            const why = (linkOn || visitOn) && ev === link?.event ? T.forecastLink
               : data.options.variants.find((x) => x.key === chosen)?.label ?? ''
             return (
               <li key={ev}>
@@ -632,6 +679,7 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
     ? card('order', T.orderTitle, <>{packsBody}{sub(T.testTitle, testBody)}</>) : null
   const senderCard = card('sender', T.senderTitle, senderBody && <>{senderBody}
     {!data?.can_order && <p className="hint dp-m0">{T.directorOnly}</p>}</>)
+  const pageCard = card('page', T.pageTitle, pageBody)
   const memCard = card('mem', T.eventsTitle, memBody)
   const recallCard = card('recall', T.recallTitle, recallBody)
   const placesCard = card('places', T.placesTitle, placesBody)
@@ -641,7 +689,7 @@ export function SmsSettingsScreen({ navigate = defaultNavigate }: Props) {
       {head}
       {banners}
       <div className="dp-sms-cols">
-        <div className="dp-sms-main">{memCard}{recallCard}{placesCard}</div>
+        <div className="dp-sms-main">{pageCard}{memCard}{recallCard}{placesCard}</div>
         <div className="dp-sms-side">{stateCard}{orderCard}{senderCard}</div>
       </div>
       {toast && <Toast tone={toast.tone} text={toast.text} onClose={closeToast} />}

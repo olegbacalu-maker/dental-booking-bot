@@ -121,6 +121,8 @@ interface Props {
   onCall?: (result: CallResult) => Promise<boolean>
   /** Переключатель «Vrea mai devreme», когда сервер положил `card.earlier`; окно остаётся открытым. */
   onEarlier?: (on: boolean) => Promise<boolean>
+  /** Крестик «Am văzut» на опоздании, о котором предупредил пациент. */
+  onLateSeen?: () => Promise<boolean>
   /** Смена процедуры: список окно спрашивает само при `service_edit`; `true` — сменено, отказ — словом в окне. */
   onService?: (serviceId: string, fail: (text: string) => void) => Promise<boolean>
   /** Длительность руками — по тому же `service_edit` и ответу `GET …/service`; отказ (сосед, закрыт) — словом в окне. */
@@ -151,7 +153,7 @@ const NO_ROOMS: readonly Room[] = []
 const NO_STEPS: StatusAction[] = []
 
 export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = '', note = '', back, busy,
-  onClose, onComment, onStatus, onCall, onEarlier, onService, onDuration, rooms = NO_ROOMS, onRoom, onControl,
+  onClose, onComment, onStatus, onCall, onEarlier, onLateSeen, onService, onDuration, rooms = NO_ROOMS, onRoom, onControl,
   onMove, onTray, onNext, onJournal, wa = false }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   /* Черновик и то, чем его засеяли, — ОДНИМ состоянием: «тронут ли» решается
@@ -678,6 +680,17 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
               ) : null}
             </div>
           )}
+          {card.late && !note ? (
+            <div className="dp-card-cant late" role="status">
+              <Icon name="clock" />
+              <b>{CALL_WORDS.late.replace('{n}', String(card.late.min))}</b>
+              <span>{CALL_WORDS.lateWhen.replace('{at}', card.late.at).replace('{time}', card.time)}</span>
+              {onLateSeen && (
+                <button type="button" className="dp-card-seen" title={CALL_WORDS.lateSeen} aria-label={CALL_WORDS.lateSeen}
+                  disabled={busy} onClick={() => { void onLateSeen() }}><Icon name="close" /></button>
+              )}
+            </div>
+          ) : null}
           {waWarn ? (
             <div className="dp-card-warn" role="note">
               <Icon name="excl" />

@@ -202,9 +202,7 @@ def call_fields(r) -> dict:
     can = (r["status"] == "confirmed" and bool(r.get("patient_id"))
            and st.date() >= datetime.now(eng.TZ).date())
     out = {"call": call,
-           # Premium: отметку поставил пациент ссылкой из SMS — канал и когда нажал
-           # («pacientul a apăsat „Vin” în link · дд.мм, чч:мм»). Только из
-           # сохранённого: ни одного «сейчас», живое тело неподвижно
+           # отметку поставил сам пациент: канал и когда нажал — из сохранённого, живое тело неподвижно
            "call_via": via,
            "call_at": at.astimezone(eng.TZ).strftime("%d.%m, %H:%M") if hasattr(at, "astimezone") else "",
            "callable": can}
@@ -216,6 +214,21 @@ def call_fields(r) -> dict:
     if can and not wa_text.has_address((eng.CONFIG or {}).get("address")):
         out["wa_warn"] = msg_text("wa_no_address")
     return out
+
+
+async def with_late(rows: list) -> list:
+    """К строкам визитов — `late`: пациент предупредил, что опоздает к нынешнему часу, и стойка это не закрыла."""
+    got = await db.visit_late_open([r["id"] for r in rows if r["status"] == "confirmed" and r.get("patient_id")])
+    for r in rows:
+        if r["id"] in got:
+            r["late"] = got[r["id"]]
+    return rows
+
+
+def late_fields(r) -> dict:
+    """`late` — минуты и когда пациент нажал «Întârzii»; без предупреждения ключа нет."""
+    x = r.get("late")
+    return {"late": {"min": int(x["minutes"]), "at": x["at"].astimezone(eng.TZ).strftime("%d.%m, %H:%M")}} if x else {}
 
 
 _WD_FULL = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică")
@@ -395,6 +408,7 @@ def _collect_cards(rows: list, labs: dict | None = None, docs: dict | None = Non
             # .get: не всякий вызывающий тянет флаг дневника из day_appointments
             "rec": bool(r.get("has_rec")),
             **call_fields(r),
+            **late_fields(r),
             # «Vrea mai devreme» — строкой под «Confirmare telefonică» окна визита
             **earlier_fields(r),
             # процедура и на что её можно сменить — тем же правилом,

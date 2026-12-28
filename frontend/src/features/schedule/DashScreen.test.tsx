@@ -1639,7 +1639,7 @@ describe('Premium 2а: ответ пациента ссылкой на глав�
     expect(plates()).toEqual([])
   })
 
-  it('«Vin» приехал опросом: галочка на блоке на миг и плашка «a confirmat prin SMS»; опрос 204 — ничего нового', async () => {
+  it('«Vin» приехал опросом: галочка на блоке на миг и плашка «a confirmat»; опрос 204 — ничего нового', async () => {
     const f = vi.fn(async () => reply(200, marked('', '', [])))
     vi.stubGlobal('fetch', f)
     await show()
@@ -1647,13 +1647,13 @@ describe('Premium 2а: ответ пациента ссылкой на глав�
     await vi.advanceTimersByTimeAsync(12_000)
     await waitFor(() => expect(vin()).toEqual(['1']))
     expect(document.querySelector('.gridbody [data-appt="1"] .gvin svg')).toBeTruthy()
-    expect(plates()).toEqual(['Ion Popa · azi, 09:00 — a confirmat prin SMS'])
+    expect(plates()).toEqual(['Ion Popa · azi, 09:00 — a confirmat'])
     // галочка не залипает — снимает таймер; плашка «Vin» при этом ещё висит (уходит через ~8 с)
     await vi.advanceTimersByTimeAsync(2_000)
     await waitFor(() => expect(vin()).toEqual([]))
     expect(document.querySelector('.gvin')).toBeNull()
     await vi.advanceTimersByTimeAsync(3_000)
-    expect(plates()).toEqual(['Ion Popa · azi, 09:00 — a confirmat prin SMS'])
+    expect(plates()).toEqual(['Ion Popa · azi, 09:00 — a confirmat'])
     // следующий опрос 204: ни новой галочки, ни второй плашки
     f.mockImplementation(async () => new Response(null, { status: 204 }))
     await vi.advanceTimersByTimeAsync(12_000)
@@ -1678,15 +1678,39 @@ describe('Premium 2а: ответ пациента ссылкой на глав�
     await show()
     f.mockImplementation(async () => reply(200, marked('cant', 'sms', ANS('cant')), { 'X-DP-Hash': 'h2' }))
     await vi.advanceTimersByTimeAsync(12_000)
-    await waitFor(() => expect(plates()).toEqual(['Ion Popa · azi, 09:00 — nu poate veni (SMS)']))
+    await waitFor(() => expect(plates()).toEqual(['Ion Popa · azi, 09:00 — nu poate veni']))
     const word = document.querySelector('.gridbody [data-appt="1"] .stat') as HTMLElement
-    expect([word.textContent, word.className]).toEqual(['nu poate veni', 'stat s-cant'])
+    expect([word.textContent, word.className]).toEqual(['nu poate veni · pacient', 'stat said s-cant'])
     expect(vin()).toEqual([])
     await vi.advanceTimersByTimeAsync(30_000)                  // висит до крестика
     expect(plates().length).toBe(1)
     fireEvent.click(document.querySelector('.dp-ans-open') as HTMLElement)
     await waitFor(() => expect(document.querySelector('dialog .dp-card-cant')).toBeTruthy())
-    expect(document.querySelector('dialog .dp-card-cant b')!.textContent).toBe('Nu poate veni · SMS')
+    expect(document.querySelector('dialog .dp-card-cant b')!.textContent).toBe('Nu poate veni · pacient')
+  })
+
+  it('«Întârzii» приехал опросом: слово на блоке, плашка, полоса в окне; крестик плашки закрывает его командой', async () => {
+    const late = (open: boolean) => {
+      const m = marked('ok', 'sms', [{ ...ANS('ok')[0], ...(open ? { late: 20 } : {}) }])
+      const b = m.canvas.columns[0]!.blocks[0]!
+      if (open && b.kind === 'appt') b.late = { min: 20, at: '27.11, 10:04' }
+      return m
+    }
+    const f = vi.fn<(url?: unknown, init?: RequestInit) => Promise<Response>>(async () => reply(200, marked('', '', [])))
+    vi.stubGlobal('fetch', f)
+    await show()
+    f.mockImplementation(async () => reply(200, late(true), { 'X-DP-Hash': 'h2' }))
+    await vi.advanceTimersByTimeAsync(12_000)
+    await waitFor(() => expect(plates()).toEqual(['Ion Popa · azi, 09:00 — întârzie ~20 min']))
+    const word = document.querySelector('.gridbody [data-appt="1"] .stat') as HTMLElement
+    expect([word.textContent, word.className]).toEqual(['întârzie ~20 min', 'stat said s-late'])
+    f.mockImplementation(async (_, init) => init?.method === 'POST'
+      ? reply(200, { ok: true, code: '', tone: 'ok', text: '' }) : reply(200, late(false), { 'X-DP-Hash': 'h3' }))
+    fireEvent.click(document.querySelector('.dp-ans [aria-label="Am văzut"]') as HTMLElement)
+    await waitFor(() => expect(f.mock.calls.some(([u]) => String(u).includes('/schedule/appointments/1/late/seen?screen=panel'))).toBe(true))
+    await waitFor(() => expect(document.querySelector('.gridbody [data-appt="1"] .stat')?.textContent).toBe('confirmat · pacient'))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(plates()).toEqual([])
   })
 
   it('`answers: null` (плашки выключены) — плашек нет, галочка на блоке остаётся', async () => {

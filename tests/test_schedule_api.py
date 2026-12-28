@@ -6,8 +6,8 @@ import sys
 import time
 from datetime import datetime, timedelta
 
-from harness import (Client, Result, Server, add_appt, appt_id, clinic_now, clinic_today,
-                     day_model, old_status, shell_model)
+from harness import (TZ, Client, Clock, Result, Server, add_appt, appt_id, clinic_now, clinic_today,
+                     day_model, old_status, panel_live, said_late, shell_model)
 
 # правило сведения рисков (`core.risks`) проверяется и чистым вызовом
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "bot"))
@@ -879,6 +879,69 @@ def suite_call_moved(res: Result) -> None:
         said = [a["text"] for a in _j(c.get(f"/api/patients/{pid}/activity?views=1"))["data"]["items"]]
         res.check("в летописи — снятое «confirmat», и только оно",
                   said.count("Confirmarea nu mai e valabilă: vizita a fost mutată"), 3)
+
+
+def suite_late_said(res: Result) -> None:
+    """«Întârzii» пациента: строка стойки, повестка, канва и окно — до крестика «Am văzut» или до переноса."""
+    with Clock(datetime(2027, 1, 13, 13, 40, tzinfo=TZ)), Server(env={"ADMIN_KEY": ""}) as s:
+        c = Client(s.url)
+        c.post("/admin/setup", pin1="1111", pin2="1111")
+        c.post_json("/api/settings/users", {"uid": "d3", "name": "Dr. Activ Trei", "role": "medic", "doctor_id": "d3", "pin": "3333"})
+        day = clinic_today().isoformat()
+        for hh, name, phone in (("14:00", "Rusu Ion", "069850011"), ("15:00", "Lupu Ana", "069850012"),
+                                ("16:00", "Popa Vlad", "069850013")):
+            add_appt(c, day, hh, name, phone, duration=30)
+        rusu, lupu, popa = (appt_id(c, day, n) for n in ("Rusu Ion", "Lupu Ana", "Popa Vlad"))
+
+        def seen() -> dict:
+            """Где видно опоздание: {визит: минуты} по каждой модели."""
+            p, d = panel_live(c, day), day_model(c, day)
+            blocks = [b for m in (p["canvas"], d["canvas"]) for col in m["columns"] for b in col["blocks"]]
+            return {"стойка": {x["id"]: x["late"]["min"] for x in p["desk"]["confirm_today"]["items"] if "late" in x},
+                    "повестка": {x["id"]: x["late"]["min"] for x in p["agenda"]["items"] if "late" in x},
+                    "канвы": sorted((b["id"], b["late"]["min"]) for b in blocks if "late" in b),
+                    "карточка": {int(k): v["late"]["min"] for k, v in d["cards"].items() if "late" in v}}
+
+        def at(want: dict) -> dict:
+            return {"стойка": want, "повестка": want, "канвы": sorted(list(want.items()) * 2), "карточка": want}
+
+        res.check("никто не предупреждал — поля нет нигде", seen(), at({}))
+        said_late(s, rusu, 20, clinic_now() - timedelta(minutes=2))
+        said_late(s, lupu, 10, clinic_now() - timedelta(hours=20))
+        said_late(s, popa, 30, clinic_now() - timedelta(hours=1), call="")
+        res.check("видно везде; подтвердивший вчера из «De confirmat azi» не пропал", seen(), at({rusu: 20, lupu: 10, popa: 30}))
+        card = day_model(c, day)["cards"][str(rusu)]
+        res.check("в карточке — минуты и записанное время нажатия", card["late"], {"min": 20, "at": "13.01, 13:38"})
+        items = {x["id"]: x for x in panel_live(c, day)["agenda"]["items"]}
+        res.check("повестка: «· pacient» — у ответа пациента, не у звонка стойки",
+                  [items[i]["badge"]["label"] for i in (rusu, popa)], ["Confirmată · pacient", "Confirmată"])
+        r = c.get(f"/api/schedule/live?screen=panel&date={day}")
+        res.check("второй опрос — 204: в конверте ни одного «сейчас»",
+                  c.get(f"/api/schedule/live?screen=panel&date={day}", {"X-DP-Hash": r.header("X-DP-Hash")}).status, 204)
+
+        from app.modules.schedule import desk     # не вверху: движку нужен профиль прогона
+        lst = panel_live(c, day)["desk"]["confirm_today"]
+        got = desk._answers(lst, {"date": lst["date"], "items": []}, clinic_today())
+        res.check("плашки: опоздание с минутами — и поверх звонка стойки, по времени нажатия",
+                  [(a["id"], a["late"]) for a in got], [(lupu, 10), (popa, 30), (rusu, 20)])
+
+        def shut(who: Client, aid: int, q: str = "screen=panel&"):
+            return who.post_json(f"/api/schedule/appointments/{aid}/late/seen?{q}date={day}", {})
+
+        med = Client(s.url)
+        med.post("/admin/login", password="3333", next="/admin")
+        res.check("врач чужое опоздание не закрывает", (shut(med, rusu).status, seen()["стойка"].get(rusu)), (403, 20))
+        res.check("без входа — 401", shut(Client(s.url), rusu).status, 401)
+        r = shut(c, rusu)
+        res.check("крестик главной — без состояния", (r.status, "data" in _j(r)), (200, False))
+        res.check("закрыто всюду, час и отметка прежние", (seen(), day_model(c, day)["cards"][str(rusu)]["call"]), (at({lupu: 10, popa: 30}), "ok"))
+        r = shut(c, lupu, "")
+        res.check("крестик «Programări» — свежим днём", "late" in _j(r)["data"]["cards"][str(lupu)], False)
+        res.check("второе место закрывает то же — не ошибка", shut(c, lupu).status, 200)
+        c.post_json(f"/api/schedule/appointments/{popa}/move?screen=panel", {"date": day, "time": "17:00", "doctor": "d2"})
+        res.check("перенос: предупреждение было о прежнем часе", seen(), at({}))
+        said_late(s, rusu, 30, clinic_now())
+        res.check("нажал ещё раз — снова видно", seen()["карточка"], {rusu: 30})
 
 
 def suite_service(res: Result) -> None:

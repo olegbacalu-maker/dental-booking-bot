@@ -3,11 +3,12 @@ import { Icon } from '../../components/Icon'
 import type { IconName } from '../../components/icons'
 import { motionOk, stepMs } from '../../utils/motion'
 import { ANSWER_MS, isPlacePlate, shortWhen, type Plate, type PlacePlate } from './answers'
-import type { DeskAnswer } from './desk'
+import { CALL_WORDS, type DeskAnswer } from './desk'
 
 const T = {
-  ok: 'a confirmat prin SMS',
-  cant: 'nu poate veni (SMS)',
+  ok: 'a confirmat',
+  cant: 'nu poate veni',
+  late: 'întârzie ~{n} min',
   open: 'Deschide vizita',
   want: 'vrea locul de {when} (SMS)',
   auto: 'programare mutată automat pe {when}',
@@ -21,16 +22,18 @@ interface Props {
   onOpen: (a: DeskAnswer) => void
   /** Нажатие на плашку о месте: «vrea locul» — раздел мест, «mutată automat» — окно визита. */
   onPlace?: (p: PlacePlate) => void
+  /** Крестик на «Întârzie» — это «Am văzut»: опоздание закрывается и в журнале. */
+  onSeen?: (a: DeskAnswer) => void
   /** Плашка ушла: сама («Vin» через `ANSWER_MS`) или крестиком. */
   onGone: (key: string) => void
 }
 
 /** Стопка плашек «пациент ответил» внизу справа, новая снизу; рядом с плашкой действия (`Toast`), не вместо неё. */
-export function AnswerToasts({ plates, onOpen, onPlace, onGone }: Props) {
+export function AnswerToasts({ plates, onOpen, onPlace, onSeen, onGone }: Props) {
   if (!plates.length) return null
   return (
     <div className="toastbox dp-ans" role="status" aria-live="polite">
-      {plates.map((p) => <Toast key={p.key} plate={p} onOpen={onOpen} onPlace={onPlace} onGone={onGone} />)}
+      {plates.map((p) => <Toast key={p.key} plate={p} onOpen={onOpen} onPlace={onPlace} onSeen={onSeen} onGone={onGone} />)}
     </div>
   )
 }
@@ -46,6 +49,10 @@ function look(plate: Plate): { stays: boolean; cls: string; icon: IconName; name
       : { stays: false, cls: ' auto', icon: 'check', name: p.name, act: `· ${T.auto.replace('{when}', when)}`, title: T.open, appt: p.appt }
   }
   const { a } = plate
+  if (a.late) {
+    return { stays: true, cls: ' late', icon: 'clock', name: `${a.name} · ${a.when}`,
+      act: `— ${T.late.replace('{n}', String(a.late))}`, title: T.open, appt: a.id }
+  }
   const cant = a.call === 'cant'
   return {
     stays: cant, cls: cant ? ' cant' : '', icon: cant ? 'phone-off' : 'check', name: `${a.name} · ${a.when}`,
@@ -53,8 +60,8 @@ function look(plate: Plate): { stays: boolean; cls: string; icon: IconName; name
   }
 }
 
-function Toast({ plate, onOpen, onPlace, onGone }: {
-  plate: Plate; onOpen: Props['onOpen']; onPlace: Props['onPlace']; onGone: Props['onGone']
+function Toast({ plate, onOpen, onPlace, onSeen, onGone }: {
+  plate: Plate; onOpen: Props['onOpen']; onPlace: Props['onPlace']; onSeen: Props['onSeen']; onGone: Props['onGone']
 }) {
   const { key } = plate
   const v = look(plate)
@@ -80,6 +87,11 @@ function Toast({ plate, onOpen, onPlace, onGone }: {
     else onOpen(plate.a)
     leave()
   }
+  const late = !isPlacePlate(plate) && Boolean(plate.a.late)
+  const shut = () => {
+    if (!isPlacePlate(plate) && late) onSeen?.(plate.a)
+    leave()
+  }
   /* гаснет обёртка, не плашка: у `.toastbox .banner` въезд — анимация с заполнением, и переход
      прозрачности на ней самой не играл бы */
   return (
@@ -89,7 +101,7 @@ function Toast({ plate, onOpen, onPlace, onGone }: {
           <Icon name={v.icon} />
           <span><b>{v.name}</b> <span className="dp-ans-act">{v.act}</span></span>
         </button>
-        <button className="t-x" type="button" aria-label={T.close} onClick={leave}>
+        <button className="t-x" type="button" aria-label={late ? CALL_WORDS.lateSeen : T.close} onClick={shut}>
           <Icon name="close" />
         </button>
       </div>

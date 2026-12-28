@@ -2,8 +2,8 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { allowMotion } from '../../test/motion'
 import {
-  ANSWER_MAX, ANSWER_MS, answerDay, answerKey, answerKeys, newAnswers, newPlaces, placeKeys, shortWhen, stackAnswers,
-  stackPlaces, type AnswerPlate, type Plate,
+  ANSWER_MAX, ANSWER_MS, answerDay, answerKey, answerKeys, dropSeenLate, newAnswers, newPlaces, placeKeys, shortWhen,
+  stackAnswers, stackPlaces, type AnswerPlate, type Plate,
 } from './answers'
 import { AnswerToasts } from './AnswerToasts'
 import type { DeskAnswer, DeskConfirm } from './desk'
@@ -77,13 +77,41 @@ describe('AnswerToasts: вид A и таймер', () => {
       onOpen={() => {}} onGone={() => {}} />)
     const rows = Array.from(document.querySelectorAll('.toastbox.dp-ans .banner.dp-ans-t'))
     expect(rows.map((r) => r.textContent)).toEqual([
-      'Popescu Ana · luni 30.11, 14:30 — nu poate veni (SMS)',
-      'Rotaru Mihai · luni 30.11, 14:30 — a confirmat prin SMS',
+      'Popescu Ana · luni 30.11, 14:30 — nu poate veni',
+      'Rotaru Mihai · luni 30.11, 14:30 — a confirmat',
     ])
     expect(rows[0]!.classList.contains('cant')).toBe(true)
     expect(rows[1]!.classList.contains('cant')).toBe(false)
     // значки — наши SVG (Icon), не знаки Windows
     expect(rows.every((r) => r.querySelector('.dp-ans-open svg'))).toBe(true)
+  })
+
+  it('«Întârzie»: минуты словом, висит, крестик говорит журналу «Am văzut»; у «Nu poate veni» крестик молчит', () => {
+    vi.useFakeTimers()
+    const onSeen = vi.fn()
+    const onGone = vi.fn()
+    const late = { ...A(1, 'ok', undefined, 'Rusu Ion'), late: 20 }
+    render(<AnswerToasts plates={plates(late, A(2, 'cant'))} onOpen={() => {}} onGone={onGone} onSeen={onSeen} />)
+    const row = document.querySelector('[data-appt="1"]') as HTMLElement
+    expect([row.textContent, row.classList.contains('late')]).toEqual(['Rusu Ion · luni 30.11, 14:30 — întârzie ~20 min', true])
+    act(() => { vi.advanceTimersByTime(60_000) })
+    expect(onGone).not.toHaveBeenCalled()
+    fireEvent.click(document.querySelector('[data-appt="2"] .t-x')!)
+    expect(onSeen).not.toHaveBeenCalled()
+    fireEvent.click(row.querySelector('[aria-label="Am văzut"]')!)
+    expect(onSeen).toHaveBeenCalledWith(late)
+    expect(onGone).toHaveBeenCalledTimes(2)
+  })
+
+  it('опоздание закрыли в другом месте — его плашка уходит сама, чужие стоят', () => {
+    const late = { ...A(1, 'ok'), late: 20 }
+    const s = plates(late, A(2, 'cant'))
+    expect(dropSeenLate(s, [late, A(2, 'cant')])).toBe(s)
+    expect(dropSeenLate(s, [A(1, 'ok'), A(2, 'cant')]).map((p) => aOf(p).id)).toEqual([2])
+    // то же нажатие без минут — не новый ответ: «a confirmat» после крестика не всплывает
+    expect(newAnswers(answerKeys([late]), [A(1, 'ok')])).toEqual([])
+    // «Vin» и опоздание одной секунды — два разных ответа
+    expect(newAnswers(answerKeys([A(1, 'ok')]), [late])).toEqual([late])
   })
 
   it('пусто — ничего в разметке', () => {

@@ -13,7 +13,7 @@ import { freeSlots, freeStart } from './free'
 import { dm } from '../../utils/date'
 import type { DashActions, DashAgenda, DashAgendaHold, DashAgendaItem, DashCanvasModel, DashMiniCal } from './dash'
 import { FILL, holdTip, holdWho } from './HoldTile'
-import type { CallResult, Desk } from './desk'
+import { CALL_WORDS, type CallResult, type Desk } from './desk'
 import { CONTROL } from './move'
 
 /* Правая колонка панели: мини-календарь, повестка, «Primul loc liber», списки стойки (пустые не рисуются).
@@ -198,6 +198,10 @@ function Agenda(
                     {it.badge.cls === 'bad'
                       ? <span className="chip urg"><Icon name="excl" />{it.badge.label}</span>
                       : <span className={`pl-badge ${it.badge.cls}`}>{it.badge.label}</span>}
+                    {it.late && it.status === 'confirmed' && (
+                      <span className="ag-late" title={CALL_WORDS.lateDone.replace('{n}', String(it.late.min))}><Icon name="clock" />
+                        <span className="g-lead">{CALL_WORDS.lateLead}</span>{CALL_WORDS.lateMin.replace('{n}', String(it.late.min))}</span>
+                    )}
                     {wait && <span className={`wait-min${wait.long ? ' long' : ''}`}>{wait.text}</span>}
                   </div>
                 </div>

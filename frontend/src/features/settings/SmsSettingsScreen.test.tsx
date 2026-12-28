@@ -403,6 +403,10 @@ const LINK = {
   allowed: true, until: '30.11.2027', confirm: true, on: true, notify: true, notify_on: true,
   event: 'day_before', variant: 'detaliat', parts: 2,
 }
+const VISIT_PV = {
+  ro: { text: 'Buna ziua! Clinica Test va reaminteste: maine, 17.10, ora 12:00.\nVizita dvs.: https://v.dentpilot.md/K7Q2MX', segments: 2 },
+  ru: { text: 'Клиника Test: вы записаны завтра, 17.10, в 12:00.\nВаш визит: https://v.dentpilot.md/K7Q2MX', segments: 2 },
+}
 const W2: SmsData = {
   ...BASE,
   account: { ...BASE.account!, sender: 'ZambetDent', sender_state: 'active', from: 'ZambetDent',
@@ -417,6 +421,7 @@ const W2: SmsData = {
     link: LINK_PV as never },
   forecast: { visits: 118, month: 236, daily: 7.9, days_left: 5, parts: { day_before: 2, same_day: 0 } },
   link: LINK,
+  visit: { on: false, parts: 2, preview: VISIT_PV },
 }
 const PLUS: SmsData = {
   ...W2,
@@ -424,6 +429,62 @@ const PLUS: SmsData = {
   settings: { ...W2.settings, day_before: { ...W2.settings.day_before, variant: 'detaliat' }, link: { confirm: false, notify: true } },
   link: { ...LINK, allowed: false, until: '', confirm: false, on: false, notify_on: false },
 }
+
+/** Страница визита: эти ключи едут в каждой правке `link`, иначе сервер вернул бы им умолчания. */
+const KEYS = { page: true, way: false, plus: false }
+
+describe('SmsSettingsScreen — «Vizita pe telefonul pacientului»', () => {
+  const sent = () => (post.mock.calls.at(-1)?.[1] as { link: unknown }).link
+  const box = (name: RegExp | string) => screen.getByLabelText(name) as HTMLInputElement
+
+  it('страница включена, пока ключа нет; выключенная гасит «Cum ajung» и ссылку Plus', async () => {
+    get.mockResolvedValueOnce(ok(PLUS))
+    post.mockResolvedValueOnce(ok({ ...PLUS, settings: { ...PLUS.settings, link: { confirm: false, notify: true, page: false, way: true, plus: true } } }))
+    open()
+    await screen.findByText('42')
+    expect([box(/își vede vizita/).checked, box(/Cum ajung/).checked, box(/linkul spre pagina/).checked]).toEqual([true, false, false])
+    fireEvent.click(box(/își vede vizita/))
+    expect(sent()).toEqual({ confirm: false, notify: true, page: false, way: false, plus: false })
+    await waitFor(() => expect(box(/își vede vizita/).checked).toBe(false))
+    expect([box(/Cum ajung/), box(/linkul spre pagina/)].map((x) => [x.checked, x.disabled])).toEqual([[false, true], [false, true]])
+    expect(screen.getByText(/Porniți întâi/)).toBeTruthy()
+  })
+
+  it('Plus: ссылка включается, текст заперт, предпросмотр — без просьбы ответить', async () => {
+    const on: SmsData = { ...PLUS, settings: { ...PLUS.settings, link: { confirm: false, notify: true, ...KEYS, plus: true } },
+      visit: { ...PLUS.visit!, on: true } }
+    get.mockResolvedValueOnce(ok(PLUS))
+    post.mockResolvedValueOnce(ok(on))
+    open()
+    await screen.findByText('42')
+    fireEvent.click(box(/linkul spre pagina/))
+    expect(sent()).toEqual({ confirm: false, notify: true, ...KEYS, plus: true })
+    await screen.findByText(/Vizita dvs\.: https:/)
+    expect(screen.queryByText(/Confirmare\/anulare/)).toBeNull()
+    expect((screen.getByLabelText('Cu o zi înainte — textul') as HTMLSelectElement).disabled).toBe(true)
+    expect(screen.getByText('cu link — text separat')).toBeTruthy()
+  })
+
+  it('Premium: «Cum ajung» есть, галочки ссылки без ответа нет', async () => {
+    get.mockResolvedValueOnce(ok(W2))
+    post.mockResolvedValueOnce(ok(W2))
+    open()
+    await screen.findByText('42')
+    expect(screen.queryByLabelText(/linkul spre pagina/)).toBeNull()
+    fireEvent.click(box(/Cum ajung/))
+    expect(sent()).toEqual({ confirm: true, notify: true, ...KEYS, way: true })
+  })
+
+  it('Basic: карточка страницы живая, пути к ней не обещано, ответ заперт за Premium', async () => {
+    get.mockResolvedValueOnce(ok({ ...PLUS, enabled: false, active: false, blocked: 'sms_basic', why: 'oprit' }))
+    open()
+    await screen.findByText('42')
+    expect(box(/își vede vizita/).disabled).toBe(false)
+    expect(screen.queryByText(/Se deschide din/)).toBeNull()
+    expect(screen.queryByLabelText(/linkul spre pagina/)).toBeNull()
+    expect(box(/Pacientul răspunde prin link/).disabled).toBe(true)
+  })
+})
 
 describe('SmsSettingsScreen — Premium: ссылка, подарки, расход', () => {
   it('Premium: галочка ссылки с меткой, пояснение, предупреждение «2 SMS», текст заперт на «Detaliat», предпросмотр со ссылкой', async () => {
@@ -435,7 +496,7 @@ describe('SmsSettingsScreen — Premium: ссылка, подарки, расх�
     expect(link.disabled).toBe(false)
     expect(link.closest('label')!.querySelector('.dp-sms-tag')!.textContent).toBe('Premium')
     expect(screen.getByText(/Programul nu anulează nimic singur/)).toBeTruthy()
-    expect(screen.getByText(/2 SMS din pachet pentru fiecare memento „Cu o zi înainte” \(în loc de 1\)/)).toBeTruthy()
+    expect(screen.getByText(/nu poate răspunde nici pe pagina vizitei.*2 SMS din pachet pentru fiecare memento \(în loc de 1\)/)).toBeTruthy()
     const sel = screen.getByLabelText('Cu o zi înainte — textul') as HTMLSelectElement
     expect(sel.disabled).toBe(true)
     expect(sel.value).toBe('detaliat')
@@ -467,7 +528,7 @@ describe('SmsSettingsScreen — Premium: ссылка, подарки, расх�
     expect(screen.getByText(/Comandă numele — 200 MDL/)).toBeTruthy()
   })
 
-  it('Plus: серо «Disponibil în Premium» со значком замка, «Detaliat» без ссылки выбирается, плашка ответов неактивна', async () => {
+  it('Plus: серо «Disponibil în Premium» со значком замка, «Detaliat» без ссылки выбирается, плашки ответов нет', async () => {
     get.mockResolvedValueOnce(ok(PLUS))
     open()
     await screen.findByText('42')
@@ -478,8 +539,8 @@ describe('SmsSettingsScreen — Premium: ссылка, подарки, расх�
     const chip = within(mem).getByText('Disponibil în Premium').closest('.chip') as HTMLElement
     expect(chip.querySelector('svg')).toBeTruthy()          // замок — наш SVG, не знак Windows
     expect(screen.getByText(/fără să sune la clinică/)).toBeTruthy()
-    expect(screen.queryByText(/Atenție: SMS-ul cu link/)).toBeNull()
-    expect((screen.getByLabelText('Anunță pe ecran răspunsurile pacienților') as HTMLInputElement).disabled).toBe(true)
+    expect(screen.queryByText(/nici pe pagina vizitei/)).toBeNull()
+    expect(screen.queryByLabelText('Anunță pe ecran răspunsurile pacienților')).toBeNull()
     expect(document.querySelector('.dp-sms-incl')).toBeNull()
     const sel = screen.getByLabelText('Cu o zi înainte — textul') as HTMLSelectElement
     expect(sel.disabled).toBe(false)
@@ -503,7 +564,7 @@ describe('SmsSettingsScreen — Premium: ссылка, подарки, расх�
     // текст не заперт, пока ссылки нет
     expect((screen.getByLabelText('Cu o zi înainte — textul') as HTMLSelectElement).disabled).toBe(false)
     fireEvent.click(screen.getByLabelText(/Pacientul răspunde prin link/))
-    expect(post).toHaveBeenLastCalledWith('/settings/sms', expect.objectContaining({ link: { confirm: true, notify: true } }))
+    expect(post).toHaveBeenLastCalledWith('/settings/sms', expect.objectContaining({ link: { ...KEYS, confirm: true, notify: true } }))
     await screen.findByText('Setări SMS salvate')
     const on = screen.getByLabelText('Anunță pe ecran răspunsurile pacienților') as HTMLInputElement
     expect(on.disabled).toBe(false)
@@ -511,7 +572,7 @@ describe('SmsSettingsScreen — Premium: ссылка, подарки, расх�
     expect(screen.getByText(/Plăcuță jos în dreapta/)).toBeTruthy()
     post.mockResolvedValueOnce(ok(W2))
     fireEvent.click(on)
-    expect(post).toHaveBeenLastCalledWith('/settings/sms', expect.objectContaining({ link: { confirm: true, notify: false } }))
+    expect(post).toHaveBeenLastCalledWith('/settings/sms', expect.objectContaining({ link: { ...KEYS, confirm: true, notify: false } }))
   })
 
   it('«Consum estimat» — разбивка по напоминаниям; строка под предпросмотрами честна о числе SMS', async () => {

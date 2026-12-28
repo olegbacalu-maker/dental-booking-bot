@@ -34,7 +34,7 @@ import type { Slot } from './slot'
 import { dayShort } from './when'
 import { freshOf, movedOf, readSeen, vinOf, writeSeen, FRESH_MS, MOVED_MS, VIN_MS } from './fresh'
 import {
-  answerDay, answerKeys, newAnswers, newPlaces, placeKeys, stackAnswers, stackPlaces, type Plate, type PlacePlate,
+  answerDay, answerKeys, dropSeenLate, newAnswers, newPlaces, placeKeys, stackAnswers, stackPlaces, type Plate, type PlacePlate,
 } from './answers'
 import { AnswerToasts } from './AnswerToasts'
 import type { DeskAnswer } from './desk'
@@ -248,7 +248,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     const list = d.desk.answers
     const fresher = newAnswers(answered.current, list)
     answered.current = answerKeys(list)
-    if (fresher.length) setPlates((p) => stackAnswers(p, fresher))
+    setPlates((p) => dropSeenLate(stackAnswers(p, fresher), list))
     /* плашки о местах — включены вместе с плашками ответа: та же галочка «Anunță pe ecran» */
     const on = list != null
     const gotPlaces = newPlaces(placed.current, d.desk.earlier)
@@ -563,6 +563,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           })}
           onCall={(result) => act(() => dash.call(d.date, cardL.shown!.id, result))}
           onEarlier={(on) => act(() => dash.earlier(d.date, cardL.shown!.id, on))}
+          onLateSeen={() => act(() => dash.lateSeen(d.date, cardL.shown!.id))}
           /* смена процедуры — команда без состояния: подпись и длительность приезжают каналом */
           onService={(sid, fail) => act(() => dash.service(d.date, cardL.shown!.id, sid), fail)}
           /* длительность — так же: команда, новая длительность едет каналом */
@@ -658,7 +659,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       )}
       {toast && <Toast {...toast} onClose={() => setToast(null)} />}
       {/* после плашки действия: стопка ответов встаёт над ней (`.toastbox ~ .dp-ans`) */}
-      <AnswerToasts plates={plates} onOpen={openAnswer} onPlace={openPlace} onGone={dropPlate} />
+      <AnswerToasts plates={plates} onOpen={openAnswer} onPlace={openPlace} onGone={dropPlate}
+        onSeen={(a) => { void act(() => dash.lateSeen(d.date, a.id)) }} />
     </section>
   )
 }

@@ -1089,6 +1089,21 @@ def suite_offer_settings(res: Result) -> None:
                                                   "offer_accept": plan.OFFER_ACK_EDITION})
                 res.check("без Premium: снова не включить — ни места, ни автоперенос",
                           (link(c)["offer"], link(c)["offer_auto"]), (False, False))
+                # Plus: ссылка на визит — образец без просьбы ответить, по своей галочке и пока страница включена
+                full = lambda: _j(c.get("/api/settings/sms"))["data"]  # noqa: E731
+                seen = []
+                for kw in ({}, {"plus": True}, {"plus": True, "page": False}):
+                    save(c, full()["settings"], **{"plus": False, "page": True, **kw})
+                    seen.append(full()["visit"]["on"])
+                res.check("ссылка на визит без Premium: сама не включена; выключенная страница её гасит", seen, [False, True, False])
+                view = full()["visit"]
+                texts = [view["preview"][k]["text"] for k in ("ro", "ru")]
+                res.ok("предпросмотр: адрес есть, просьбы ответить нет, частей столько, сколько названо",
+                       all("https://" in t for t in texts) and "Confirmare" not in texts[0] and "Ответить" not in texts[1]
+                       and {view["preview"][k]["segments"] for k in ("ro", "ru")} == {view["parts"]}, repr(view))
+                save(c, full()["settings"], way=True)
+                save(c, full()["settings"], confirm=False)
+                res.check("«Cum ajung» переживает правку соседней галочки", link(c)["way"], True)
     finally:
         stand.close()
         for d in dirs:

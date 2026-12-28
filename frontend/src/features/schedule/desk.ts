@@ -19,6 +19,7 @@ export interface DeskConfirmItem {
   /** Когда нажал пациент (UTC ISO, только при `call_via = 'sms'`). */
   answer_at?: string
   call_by: string
+  late?: VisitLate
 }
 
 /** Ответ пациента ссылкой — строка плашки на главной (`desk.answers`, вид A). */
@@ -26,7 +27,9 @@ export interface DeskAnswer {
   id: number
   pid: number
   name: string
-  call: 'ok' | 'cant'
+  call: CallMark
+  /** Минуты «Întârzii», пока стойка не закрыла крестиком. */
+  late?: number
   /** «luni 30.11, 14:30» / «azi, 14:30» — готовой строкой сервера. */
   when: string
   /** Когда нажал (UTC ISO): пара `id`+`answer_at`+`call` отличает новое от прежнего. */
@@ -110,6 +113,9 @@ export interface Desk {
   earlier?: DeskEarlier
 }
 
+/** Пациент предупредил, что опоздает к нынешнему часу (`visits.late_fields`); `at` — когда нажал (`12.01, 13:38`). */
+export interface VisitLate { min: number; at: string }
+
 export type CallResult = '' | 'ok' | 'noanswer'
 
 /** Отметка, как её видит экран: к командам стойки добавлено `cant` — «nu poate veni», его ставит
@@ -124,16 +130,21 @@ export const CALL_WORDS = {
   undo: 'Anulează bifa',
   okDone: 'confirmat',
   noDone: 'nu răspunde',
-  // ответ пациента ссылкой из напоминания (Premium)
-  okSms: 'Confirmat · SMS',
-  cantSms: 'Nu poate veni · SMS',
-  okSmsDone: 'confirmat · SMS',
-  cantDone: 'nu poate veni · SMS',
-  okSmsWhen: 'pacientul a apăsat „Vin” în link · {at}',
-  cantSmsWhen: 'pacientul a apăsat „Nu pot veni” în link · {at}.',
+  // ответ самого пациента (Premium): из SMS или со страницы визита — «· pacient» верно для обоих
+  okSms: 'Confirmat · pacient',
+  cantSms: 'Nu poate veni · pacient',
+  okSmsDone: 'confirmat · pacient',
+  cantDone: 'nu poate veni · pacient',
+  okSmsWhen: 'pacientul a apăsat „Vin” · {at}',
+  cantSmsWhen: 'pacientul a apăsat „Nu pot veni” · {at}.',
   cantSay: 'Sunați pacientul. Vizita rămâne în jurnal până o mutați sau o anulați.',
-  /** Слово на блоке канвы — то же, что у сервера (`labels.CALL_LABEL["cant"]`). */
-  cantWord: 'nu poate veni',
   /** Подсказка галочки на блоке при новом «Vin». */
-  vinHint: 'Pacientul a confirmat prin SMS',
+  vinHint: 'Pacientul a confirmat',
+  // «~» — слово пациента; «Întârzie» без него — вкладка потока, она считает по часам
+  lateLead: 'întârzie ',
+  lateMin: '~{n} min',
+  late: 'Întârzie ~{n} min · pacient',
+  lateDone: 'întârzie ~{n} min · pacient',
+  lateWhen: 'Pacientul a apăsat „Întârzii” · {at}. Ora vizitei rămâne {time}.',
+  lateSeen: 'Am văzut',
 } as const

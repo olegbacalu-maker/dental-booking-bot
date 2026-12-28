@@ -21,7 +21,7 @@ from ...core.layout import msg_view, react_shell, shell_model
 from ...core.risks import denied_since, merge as merge_risks
 from ...core.visits import (SVC_PALETTE, _collect_cards, _parse_date,
                             all_status_actions, duration_refusal, earlier_able, is_hold, mine, my_scope,
-                            of_doctor, room_fields, service_refusal, status_actions)
+                            of_doctor, room_fields, service_refusal, status_actions, with_late)
 from . import canvas as pcanvas
 from . import chair as pchair
 from . import day as pday
@@ -184,8 +184,8 @@ async def _day_model(d: date, doctor: str = "", f: str = "",
                      scope: str | None = None) -> dict | None:
     """День «Programări»: все врачи или один `doctor` (с легаси-строками по снимку имени); None — врача нет."""
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
-    rows = [r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
-            if mine(r, scope)]
+    rows = await with_late([r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
+                            if mine(r, scope)])
     one = _only(scope, doctor)      # чей это день: ключ врача или никого
     if scope == "":
         # учётка врача без привязки: ни колонок, ни формы — на экране `notice`
@@ -339,8 +339,8 @@ async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
     # выборка одна не ради скорости: два запроса подряд — два разных дня, если между ними записались
     # со второго места, и канал отдал бы состояние, которого не было ни на одном экране
-    rows = [r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
-            if mine(r, scope)]
+    rows = await with_late([r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
+                            if mine(r, scope)])
     cards = _collect_cards(rows, _visit_labs(d, rows, await _day_orders(rows), _only(scope)), await _visit_docs(rows))
     # ёмкость загрузки — кресла, которые человек видит: все активные, своё
     # или ни одного (иначе врач видел бы «3% ocupare» на свой полный день)

@@ -3,7 +3,7 @@ import type { Choice } from '../../components/confirm'
 import type { ServerNotice } from '../../components/Notice'
 import { api, type ApiResult } from '../../services/api'
 import type { DashCanvasModel, DashMiniCal } from './dash'
-import type { CallMark, CallResult } from './desk'
+import type { CallMark, CallResult, VisitLate } from './desk'
 import { withWas, type Was } from './was'
 
 /* Сетка дня: колонки, часы, исход ячейки и цвет считает сервер. Колонки — список, ячейка ссылается на позицию:
@@ -113,6 +113,7 @@ export interface VisitCardView {
   call_via?: string
   call_at?: string
   callable: boolean
+  late?: VisitLate
   /** Ключ процедуры (пусто у старой записи); списка услуг нет — он раздул бы каждый опрос главной, окно спросит само. */
   service_id: string
   service_edit: boolean
@@ -167,6 +168,7 @@ export interface DayCard {
   call_via?: string
   call_at?: string
   callable: boolean
+  late?: VisitLate
   /** Процедура и можно ли её менять — `core.visits.service_fields`. */
   service_id: string
   service_edit: boolean
@@ -507,6 +509,9 @@ export const day = {
   /** Отметка звонка из окна и меню — маршрут «De confirmat» главной; дню журнала он отвечает свежим днём. */
   call: (at: string, doctor: string, f: string, id: number, result: CallResult) =>
     act(`/schedule/desk/call/${id}${screen(at, doctor, f)}`, { result }),
+  /** Крестик «Am văzut» на опоздании, о котором предупредил пациент. */
+  lateSeen: (at: string, doctor: string, f: string, id: number) =>
+    act(`/schedule/appointments/${id}/late/seen${screen(at, doctor, f)}`, {}),
   earlier: (at: string, doctor: string, f: string, id: number, on: boolean) =>
     act(`/schedule/appointments/${id}/earlier${screen(at, doctor, f)}`, { on }),
 }

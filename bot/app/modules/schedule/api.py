@@ -120,6 +120,20 @@ async def api_desk_call(request: Request, aid: int,
     return await _done("", _screen(date_q), doctor, field="", f=f, screen=screen)
 
 
+@router.post("/api/schedule/appointments/{aid}/late/seen")
+async def api_late_seen(request: Request, aid: int,
+                        date_q: str = Query("", alias="date"),
+                        doctor: str = Query(""), f: str = Query(""),
+                        screen: str = Query("")):
+    """Крестик «Am văzut» на опоздании; второе место, закрывшее то же, — не ошибка."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    if (deny := await api_own_appt(aid)) is not None:
+        return deny
+    await db.visit_late_shut(aid)
+    return await _done("", _screen(date_q), doctor, field="", f=f, screen=screen)
+
+
 @router.get("/api/schedule/week")
 async def api_week(request: Request, date_q: str = Query("", alias="date")):
     """Неделя, в которую попал день: колонки, чипы, итог, соседние недели; кривая дата — текущая неделя."""

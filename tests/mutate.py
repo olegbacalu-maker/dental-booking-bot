@@ -584,6 +584,16 @@ MUTATIONS = [
       "    body = await api_body(request)\n"
       "    if body is None:\n"
       '        return msg_json(False, "bad", field="comment", status=422)\n')),
+    # крестик на опоздании: врач закрыл бы предупреждение о чужом визите
+    ("команда к визиту журнала спрашивает", "app/modules/schedule/api.py",
+     ("    if (deny := await api_own_appt(aid)) is not None:\n"
+      "        return deny\n"
+      "    await db.visit_late_shut(aid)\n",
+      "    await db.visit_late_shut(aid)\n")),
+    # у часов опоздание с именем: повод пошёл за строками в базу сам
+    ("у часов — только поводы из закрытого списка", "app/core/notices.py",
+     ('    came = [t for t, _ in _lates["rows"] if at - t < LATE_WINDOW]\n',
+      '    came = [t for t, _ in db.notice_lates(at) if at - t < LATE_WINDOW]\n')),
     # обрезок под именем целого: живой канал не заметил бы правки за 60-м знаком
     # (204 «день не менялся»), а диалог записал бы обрезок
     ("обрезок не носит имени", "app/modules/schedule/canvas.py",
