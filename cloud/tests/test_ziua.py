@@ -149,7 +149,7 @@ out["окна сегодня — не раньше «сейчас»"] = zi.free(
 }
 {
   const find = () => {}, s = await start({ find }); await s.press("vineri 15 ian."); s.days["2027-01-15"] = { ion: [viz(9, 700, 30)] }; s.n = 3; s.view.update([{ name: "zi:ion", vid: "zi", pr: "2027-01-15" }]); await flush(); await s.all("button").find((b) => b.a["data-v"]).fire("click");
-  out["нажали на визит — номер, отпечаток, день и врач"] = s.went; s.off(); const b = await start({ days: s.days, find }); out["вернулись из визита — тот же день"] = [b.head().sub, b.ids()]; b.off();
+  out["нажали на визит — номер, отпечаток, день и врач"] = [...s.went]; s.off(); const b = await start({ days: s.days, find }); out["вернулись из визита — тот же день"] = [b.head().sub, b.ids()]; b.off();
   const c = await start({ find }), e = (await s.all("button").find((x) => x.a["data-v"]).fire("click"), await start()); out["открыли заново или после замка — сегодня"] = [c.head().sub, e.head().sub]; c.off(); e.off();
 }
 {

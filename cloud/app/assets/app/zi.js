@@ -322,9 +322,9 @@ export function mount(root, ctx) {
     const cash = bani?.cod === "" && bani.body ? bani.body.total : bani?.cod === "nu_e" ? 0 : null, fin = n("done"), no = n("noshow");
     const box1 = (value, text) => h("div", {}, h("b", {}, value), h("small", {}, text)), or = (ok, value) => (ok ? value : "—");
     const tiles = h("div", { class: "tls" },
-      box1(or(sure, String(all.length)), [all.length === 1 ? t["D16/5"] : t.D16, sure && fin > 0 && (fin === 1 ? t["D7/3"] : say(t["D7/2"], { n: many(fin) }))].filter(Boolean).join(" · ")),
-      box1(or(sure && spare !== false, String(spare).replace(".", ",")), spare === 1 ? t["D16/6"] : t["D16/2"]),
-      box1(or(cash !== null, `${money(cash || 0)} ${ctx.clinic?.valuta || ""}`.trim()), t["D16/3"]), box1(or(sure, String(no)), no === 1 ? t["D16/7"] : t["D16/4"]));
+      box1(or(sure, String(all.length)), [sure && all.length === 1 ? t["D16/5"] : t.D16, sure && fin > 0 && (fin === 1 ? t["D7/3"] : say(t["D7/2"], { n: many(fin) }))].filter(Boolean).join(" · ")),
+      box1(or(sure && spare !== false, String(spare).replace(".", ",")), sure && spare === 1 ? t["D16/6"] : t["D16/2"]),
+      box1(or(cash !== null, `${money(cash || 0)} ${ctx.clinic?.valuta || ""}`.trim()), t["D16/3"]), box1(or(sure, String(no)), sure && no === 1 ? t["D16/7"] : t["D16/4"]));
     const ends = docs.flatMap((d) => [...(d.wins || []), ...d.rows.map(({ v }) => [v.m, v.m + v.d])]), a = Math.min(...ends.map((e) => e[0])), b = Math.max(...ends.map((e) => e[1]));
     const bar = (d) => {
       const el = h("div", { class: "bar", "aria-hidden": "true" }), part = (tag, m, len) => { const e = h(tag); e.style.left = 100 * (m - a) / (b - a) + "%"; if (len) e.style.width = 100 * len / (b - a) + "%"; el.append(e); };
