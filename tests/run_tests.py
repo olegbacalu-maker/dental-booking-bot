@@ -114,6 +114,8 @@ import test_hold  # noqa: E402
 import test_app_phones  # noqa: E402
 import test_app_rez  # noqa: E402
 import test_copie  # noqa: E402
+import test_copie_fisa  # noqa: E402
+import test_copie_trimite  # noqa: E402
 import test_cereri  # noqa: E402
 import test_cereri_ecran  # noqa: E402
 import test_next_visit  # noqa: E402
@@ -672,6 +674,17 @@ SUITES = [
     ("Copia: файл ключей испорчен", test_copie.suite_damaged),
     ("Copia: живая программа — за 5 секунд", test_copie.suite_live),
     ("Copia: живая программа на зашифрованной картотеке", test_copie.suite_live_crypt),
+    ("Copia: фиша, деньги, касса дня", test_copie_fisa.suite_fisa),
+    ("Copia: фиша больше предела", test_copie_fisa.suite_mare),
+    ("Copia: указатель и дописки", test_copie_fisa.suite_idx),
+    ("Copia: одна фиша не собирается", test_copie_fisa.suite_stricat),
+    ("Copia: убита посреди отправки 25 раз", test_copie_trimite.suite_rupt),
+    ("Copia: картотеку вернули из старой копии", test_copie_trimite.suite_copie_veche),
+    ("Copia: сервер потерял файл или откатился", test_copie_trimite.suite_server),
+    ("Copia: старые дни, поколения и корни", test_copie_trimite.suite_vechi),
+    ("Copia: сверка со списком сервера", test_copie_trimite.suite_verif),
+    ("Copia: последняя отправка при остановке", test_copie_trimite.suite_oprire),
+    ("Copia: закрытие программы не ждёт сеть", test_restart.suite_oprire),
     ("Copia: шаг схемы 20", test_copie.suite_step),
     ("Copia: шаг схемы 20 на зашифрованной картотеке", test_copie.suite_step_crypt),
     ("Rezervări: бронь и отмена с телефона", test_app_rez.suite_place),

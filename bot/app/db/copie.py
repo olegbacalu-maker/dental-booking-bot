@@ -106,6 +106,20 @@ async def copy_set(key: str, value: str) -> None:
                    key, value)
 
 
+async def copy_rows(prefix: str) -> dict[str, str]:
+    """Строки состояния, чей ключ начинается с `prefix`."""
+    rows = await _fetch("SELECT key, value FROM copy_state WHERE substr(key, 1, ?) = ?", len(prefix), prefix)
+    return {r["key"]: r["value"] for r in rows}
+
+
+async def copy_put(rows: dict[str, str | None]) -> None:
+    """Записать строки состояния одним куском; None — убрать."""
+    if rows:
+        await _script([("DELETE FROM copy_state WHERE key = ?", (k,)) if v is None else
+                       ("INSERT INTO copy_state(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", (k, v))
+                       for k, v in rows.items()])
+
+
 async def copy_release(ids: list[int]) -> None:
     """Снять пометки: все их карточки приняты сервером."""
     steps = []

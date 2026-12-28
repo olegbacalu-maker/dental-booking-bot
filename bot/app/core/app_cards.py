@@ -12,6 +12,7 @@ from .. import engine as eng
 from . import doctor_groups, risks, visits
 
 FISE, ZI = "fise", "zi:"            # имена ключей — те же, что у app_keys
+AZI, MULT, INDEX = "azi", "mult", "index"      # зависит от дня и профиля; по одной на пациента; указатель картотеки
 PROFIL = "profil"                   # пометка без строки в журнале: сменился профиль клиники или день
 BACK = 31                           # дней назад у телефона
 ALERTS = 6
@@ -27,21 +28,26 @@ class Kind:
     plan: Callable[[object, str, str], Iterable[Item]]
     tables: tuple[str, ...]
     rank: Callable[[str], int]      # меньше — раньше в очереди
+    fel: str
 
 
 KINDS: dict[str, Kind] = {}
 
 
-def kind(name: str, build, tables: tuple[str, ...], plan, rank=lambda _p: 9) -> None:
+def kind(name: str, build, tables: tuple[str, ...], plan, rank=lambda _p: 9, fel: str = AZI) -> None:
     """Завести вид. `tables` — всё, что читает `build`; без триггеров копии таблицу брать нельзя."""
     if lost := set(tables) - set(db.COPY_MARKS):
         raise ValueError(f"{name}: {sorted(lost)}")
-    KINDS[name] = Kind(name, build, plan, tables, rank)
+    KINDS[name] = Kind(name, build, plan, tables, rank, fel)
 
 
 def plan(con, k: str, v: str) -> set[Item]:
     """Карточки, которые задевает одна пометка."""
     return {it for x in KINDS.values() for it in x.plan(con, k, v)}
+
+
+def fel(item: Item) -> str:
+    return KINDS[item[1]].fel
 
 
 def rank(item: Item) -> tuple:
@@ -69,21 +75,21 @@ def created(raw) -> str:
     return hashlib.sha256(str(raw).encode()).hexdigest()[:8]
 
 
-def _full(d: dict) -> dict:
+def full(d: dict) -> dict:
     """Пустых полей в карточке нет; ноль и False — не пустые."""
     return {k: v for k, v in d.items() if v is not None and v != "" and v != [] and v != {}}
 
 
-def _utc(d: date) -> str:
+def utc(d: date) -> str:
     """Полночь клиники в том виде, в каком база хранит время."""
     return datetime.combine(d, time(), eng.TZ).astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
-def _local(raw: str) -> datetime:
+def local(raw: str) -> datetime:
     return datetime.fromisoformat(raw).astimezone(eng.TZ)
 
 
-def _ms(raw: str | None) -> int | None:
+def ms(raw: str | None) -> int | None:
     return int(datetime.fromisoformat(raw).timestamp() * 1000) if raw else None
 
 
@@ -103,12 +109,12 @@ def _short(names: dict[str, str]) -> dict[str, str]:
 
 def _clinica(_con, _imya: str, _predmet: str) -> dict:
     short, groups = _short(eng.DOCTORS), doctor_groups.live()
-    med = [_full({"id": dk, "nume": n, "scurt": short[dk], "activ": eng.DOCTOR_META[dk]["active"],
+    med = [full({"id": dk, "nume": n, "scurt": short[dk], "activ": eng.DOCTOR_META[dk]["active"],
                   "cab": list(eng.doctor_rooms(dk)), "gr": next((g["name"] for g in groups if dk in g["doctors"]), "")})
            for dk, n in eng.DOCTORS.items()]
-    serv = [_full({"id": k, "nume": s["ro"], "dur": eng.svc_duration(k), "med": [dk for dk, _n in eng.allowed_doc_items(k)]})
+    serv = [full({"id": k, "nume": s["ro"], "dur": eng.svc_duration(k), "med": [dk for dk, _n in eng.allowed_doc_items(k)]})
             for k, s in eng.SERVICES.items() if eng.in_agenda(k)]
-    return _full({"nume": eng.CLINIC_NAME, "tel": eng.CLINIC_PHONE, **eng.locale_view(), "med": med, "orar": eng.orar_view(today()),
+    return full({"nume": eng.CLINIC_NAME, "tel": eng.CLINIC_PHONE, **eng.locale_view(), "med": med, "orar": eng.orar_view(today()),
                   "cab": [{"id": k, "nume": n} for k, n in eng.ROOMS.items()], "serv": serv,
                   "pas": eng.START_STEP, "oferta": eng.OFFER_STEP})
 
@@ -131,17 +137,17 @@ _VIZ_SQL = ("SELECT a.id, a.created_at, a.starts_at, a.duration_min, a.service_i
 _ANAM = ("flags", "boli", "medicamente", "alergii", "anestezie")
 
 
-def _first_day() -> date:
+def first_day() -> date:
     return today() - timedelta(days=BACK)
 
 
 def _day_of(raw: str, dk: str) -> list[Item]:
     """Карточки дня визита; врач в старой строке не назван — день пересобирают всем."""
     try:
-        day = _local(raw).date()
+        day = local(raw).date()
     except ValueError:
         return []           # одна кривая строка не вправе остановить копию остальных дней
-    if day < _first_day():
+    if day < first_day():
         return []
     return [(ZI + d, "zi", day.isoformat()) for d in ([dk] if dk in eng.DOCTORS else [] if dk else eng.DOCTORS)]
 
@@ -151,31 +157,32 @@ def _zi_plan(con, k: str, v: str) -> list[Item]:
         return _day_of(*v.split("|", 1))
     if k == "p":
         rows = con.execute("SELECT DISTINCT starts_at, COALESCE(doctor_id, '') FROM appointments WHERE patient_id = ? AND starts_at >= ?",
-                           (int(v), _utc(_first_day())))
+                           (int(v), utc(first_day())))
     elif k in (db.COPY_ALL, PROFIL):
         rows = con.execute("SELECT DISTINCT starts_at, COALESCE(doctor_id, '') FROM appointments WHERE starts_at >= ?",
-                           (_utc(_first_day()),))
+                           (utc(first_day()),))
     else:
         return []
     return [it for raw, dk in rows for it in _day_of(raw, dk)]
 
 
-def _alerts(con, pid: int) -> list[dict]:
+def warnings(con, pid: int, most: int | None = None) -> list[dict]:
+    """Предупреждения пациента тем же списком, что в программе."""
     alerts = [{"kind": k, "text": t} for k, t in
               con.execute("SELECT kind, text FROM patient_alerts WHERE patient_id = ? ORDER BY id", (pid,))]
     anam = next((dict(zip(_ANAM, r, strict=True)) for r in
                  con.execute("SELECT flags, boli, medicamente, alergii, anestezie FROM anamneza WHERE patient_id = ?", (pid,))), None)
-    return [{"ton": a["tone"], "text": a["text"]} for a in risks.merge(alerts, anam)[:ALERTS]]
+    return [{"ton": a["tone"], "text": a["text"]} for a in risks.merge(alerts, anam)[:most]]
 
 
 def _visit(con, r: dict) -> dict:
-    at = _local(r["starts_at"])
+    at = local(r["starts_at"])
     note = r["source"] == "note"
-    who = r["pid"] and _full({"id": r["pid"], "c": created(r["pcreated"]), "n": r["name"], "t": r["phone"], "dn": r["birth_date"],
-                              "an": None if r["birth_date"] else r["birth_year"], "al": _alerts(con, r["pid"])})
-    came = _full({"waiting": _ms(r["waiting_at"]), "arrived": _ms(r["arrived_at"])})
-    call = _full({"r": r["result"], "v": r["via"], "at": _ms(r["called_at"])})
-    return _full({"id": r["id"], "c": created(r["created_at"]), "m": at.hour * 60 + at.minute, "d": int(r["duration_min"] or 60),
+    who = r["pid"] and full({"id": r["pid"], "c": created(r["pcreated"]), "n": r["name"], "t": r["phone"], "dn": r["birth_date"],
+                              "an": None if r["birth_date"] else r["birth_year"], "al": warnings(con, r["pid"], ALERTS)})
+    came = full({"waiting": ms(r["waiting_at"]), "arrived": ms(r["arrived_at"])})
+    call = full({"r": r["result"], "v": r["via"], "at": ms(r["called_at"])})
+    return full({"id": r["id"], "c": created(r["created_at"]), "m": at.hour * 60 + at.minute, "d": int(r["duration_min"] or 60),
                   "s": r["service_id"], "sn": r["service"], "st": r["status"], "ap": call if r["result"] else None, "in": came,
                   "cab": visits.room_fields(r)["room_id"], "nota": r["comment"],
                   "tip": "rez" if visits.is_hold(r) else "nota" if note else None, "p": who})
@@ -184,9 +191,9 @@ def _visit(con, r: dict) -> dict:
 def _zi(con, imya: str, predmet: str) -> dict | None:
     """День врача; None — визитов в нём нет."""
     dk, day = imya.removeprefix(ZI), date.fromisoformat(predmet)
-    if dk not in eng.DOCTORS or day < _first_day():
+    if dk not in eng.DOCTORS or day < first_day():
         return None
-    rows = [dict(zip(_VIZ, r, strict=True)) for r in con.execute(_VIZ_SQL, (_utc(day), _utc(day + timedelta(days=1))))]
+    rows = [dict(zip(_VIZ, r, strict=True)) for r in con.execute(_VIZ_SQL, (utc(day), utc(day + timedelta(days=1))))]
     viz = [_visit(con, r) for r in rows if visits.of_doctor(r, dk)]
     return {"zi": predmet, "med": dk, "viz": viz} if viz else None
 
