@@ -790,8 +790,8 @@ async function open(o) {
     querySelector: (s) => root.querySelector(s), querySelectorAll: (s) => root.querySelectorAll(s)});
   set("localStorage", {getItem(k) { if (o.closed) throw new Error("closed"); return k in mem ? mem[k] : null; },
                        setItem(k, v) { if (o.closed) throw new Error("closed"); mem[k] = v; }});
-  set("navigator", {onLine: !o.offline}); const win = {}; depth = 0;
-  const kept = []; set("window", {dp: {keep: (c, n) => kept.push([c, n])}, scrollTo() {}, addEventListener: (t, f) => { win[t] = f; }});
+  set("navigator", {onLine: !o.offline, standalone: o.standalone}); const win = {}; depth = 0;
+  const kept = []; const held = []; set("window", {dp: {keep: (c, n) => kept.push([c, n]), works: () => !o.closed, visits: () => o.visits || [], hold: (...a) => held.push(a)}, scrollTo() {}, addEventListener: (t, f) => { win[t] = f; }});
   set("history", {pushState() { depth++; }, back() { soon(() => { depth--; win.popstate({}); }); }});
   set("fetch", async (url, q) => {
     calls.push({url, body: q && q.body ? JSON.parse(q.body) : null});
@@ -812,7 +812,7 @@ async function open(o) {
     now: () => [!!$("foaie").open, depth, $("departe").value, root.querySelectorAll(".alta-n").filter((e) => !e.hidden).map((e) => e.querySelector(".ro").textContent).join()],
     tiles: () => root.querySelectorAll("input[name=zi]").filter((e) => e.checked).map((e) => e.value).join(),
     parts: () => root.querySelectorAll("input[name=parte]").map((e) => (e.disabled ? "-" : e.checked ? "+" : "") + e.up.querySelector("[data-ore]").textContent)};
-  const p = {root, $, mem, kept, calls, ev, pick, seen, html, cal,
+  const p = {root, $, mem, kept, held, calls, ev, pick, seen, html, cal,
     fill(v = {}) { if (v.fost) pick("fost", v.fost); pick("zi"); pick("parte", v.parte || "oricand"); pick("motiv", "durere"); $("nume").value = v.nume ?? " Ana  Exemplu "; $("tel").value = v.tel ?? "+373 00 000 081"; $("acord").checked = v.acord ?? true; },
     async send() { const was = calls.length; $("forma").on.submit[0]({preventDefault() {}}); await tick(() => !$("trimite").disabled); return calls.slice(was); },
     word: (l) => root.querySelectorAll("[data-cod]").filter(seen).map((e) => e.a["data-cod"]).join(),
@@ -926,6 +926,15 @@ p = await open({noSeal: true, spin: 0}); out.old = {form: form(p), fara: p.seen(
 p = await open({replies: [ok], lang: "ru"}); p.fill({nume: "Ж".repeat(80), tel: "+" + "1".repeat(15)}); got = await p.send();
 out.big = {limba: (await read(got[0].body, K.clinic)).limba, nume: (await read(got[0].body, K.clinic)).nume.length, ct: Buffer.from(got[0].body.ct, "base64url").length};
 p = await open({}); p.fill(); p.$("web").value = "spam"; got = await p.send(); out.trap = got[0].body.web;
+const NR = "n".repeat(22), tine = {json: {ok: true, nr: NR}}, box = async (replies, on, o = {}) => { p = await open({page: "keep", replies, ...o}); p.fill(); p.$("pastrez").checked = on;
+  got = await p.send(); const last = got.filter((x) => x.url === "/app/api/cerere").at(-1);
+  return [got.map((x) => x.url.split("/").slice(3).join("/")), last ? (await read(last.body, K.clinic)).nr ?? null : null, p.held, p.state()]; };
+p = await open({page: "keep"}); out.box = {seen: p.seen(p.$("f-pastrez")), on: p.$("pastrez").checked};
+for (const [k, o] of Object.entries({iphone: {standalone: false}, icon: {standalone: true}, shut: {closed: true}, ios: {standalone: false, page: "ios"}})) { p = await open({page: "keep", ...o}); out.box[k] = p.seen(p.$("f-pastrez")); }
+out.box.yes = await box([tine, ok], true, {visits: [{nr: "vechi"}]}); out.box.asked = p.calls[0].body;
+out.box.plain = JSON.stringify(p.calls[1]).includes(NR);
+out.box.no = await box([ok], false); out.box.net = await box([{drop: true}, ok], true); out.box.refused = await box([no("slow_down", 429), ok], true); out.box.bad = await box([{json: {ok: true}}, ok], true);
+out.box.unsure = await box([tine, {drop: true}], true); out.box.turned = await box([tine, no("one_a_day", 429)], true);
 console.log(JSON.stringify(out));
 process.exit(0);
 """
@@ -939,6 +948,7 @@ def suite_script(res: Result) -> None:
         crd, to = catalog.by_code(con, "ABCDEF", NOW), cereri.target(con, "ABCDEF", NOW)
         now = datetime(2026, 12, 24, 10, 30, tzinfo=timezone.utc)
         pages = {"form": cereri_page.page(crd, to, "semn", "qr", now),
+                 "keep": cereri_page.page(crd, to, "semn", "qr", now, keep=True), "ios": cereri_page.page(crd, to, "semn", "qr", now, keep=True, ios=True),
                  "off": cereri_page.page({**crd, "cereri": False}, None, "semn", "", now)}
     asked = ["one_a_day", "day_limit", "blocked", "slow_down", "cereri_off", "form_old", "unknown", "too_big", "altceva"]
     data = {**{k: _Tree(p).root for k, p in pages.items()}, "keys": WIRE["keys"], "codes": asked, "tels": TELS}
@@ -1041,6 +1051,15 @@ def suite_script(res: Result) -> None:
     res.ok("самое длинное имя кириллицей влезает в предел", out["big"]["limba"] == "ru" and out["big"]["nume"] == 80
            and out["big"]["ct"] <= WIRE["kinds"]["cerere"]["cap"] - 512, out["big"])
     res.check("поле-ловушка едет на сервер", out["trap"], "spam")
+    b, nr = out["box"], "n" * 22
+    res.check("галочка «хранить визиты» пустая; на iPhone и при закрытой памяти её нет, пока сервер iPhone не открыл",
+              [b[k] for k in ("seen", "on", "iphone", "icon", "shut", "ios")], [True, False, False, False, False, True])
+    res.check("поставлена — номер телефона внутри шифровки, снаружи его нет", (b["yes"], b["asked"], b["plain"]),
+              ([["vizite/tine", "cerere"], nr, [[nr, "ABCDEF", FORM["name"]]], "wait"], {"clinica": "ABCDEF", "nr": ["vechi"]}, False))
+    res.check("не поставлена — ни вопроса серверу, ни номера", b["no"], [["cerere"], None, [], "wait"])
+    res.check("номер получить не вышло — заявка всё равно ушла, без него", [b[k] for k in ("net", "refused", "bad")],
+              [[["vizite/tine", "cerere"], None, [], "wait"]] * 3)
+    res.check("заявка могла дойти — номер запомнен; отказана — нет", (b["unsure"][1:3], b["turned"][2]), ([nr, [[nr, "ABCDEF", FORM["name"]]]], []))
 
 
 SUITES = [

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from . import catalog, sms, views
+from . import catalog, sms, views, vizite_page
 from .catalog_page import (_QR, _INSTALL, CERERE_CSS, MEA_CSS, MEA_JS, _buttons, _logo, _near, _page, _status, _table, asset_url, both,
                            esc, initials, install, say)
 from .cereri_page import _NOT_YET, PARTI, STATES, _label, _svg
@@ -112,12 +112,13 @@ def _request() -> str:
             "</article><button type='button' class='chip'></button></div>")
 
 
-def _sheet() -> str:
+def _sheet(visits: bool) -> str:
     """Вопрос перед «убрать»: «назад» телефона закрывает его, как лист дня у заявки."""
     return (f"<dialog id='foaie' class='foaie'{_nameless('nameless_q')} aria-labelledby='foaie-t' aria-describedby='foaie-d'><div class='fo'><div class='fo-h'>"
             f"<h2 id='foaie-t'>{_into('out_q', '{nume}', 'nume')}</h2>"
             f"<button type='button' class='sq x' id='inchide'{_label('inchide')}>{views._ic('x', 24)}</button></div>"
-            f"<p id='foaie-d'><span id='cu'>{_say('out_t')}</span><span id='fara'>{_say('out_e')}</span></p>"
+            f"<p id='foaie-d'><span id='cu'>{_say('out_t')}</span><span id='fara'>{_say('out_e')}</span>"
+            f"{f" <span id='cu-vizite'>{say('nup_t', words=vizite_page.T)}</span></p>{vizite_page.failed()}" if visits else '</p>'}"
             f"<button type='button' class='btn bad' id='da'>{_say('out_yes')}</button>"
             f"<button type='button' class='btn gr' id='nu'>{_say('out_no')}</button></div></dialog>")
 
@@ -130,7 +131,8 @@ def _iphone() -> str:
             f"<ol>{steps}</ol><p class='gol'>{_say('gol')}</p></div></section>")
 
 
-def page(cards: list[dict], now: datetime) -> str:
+def page(cards: list[dict], now: datetime, visits: bool = False) -> str:
+    """Экран; `visits` — с разделом «Vizitele mele» и вводом конца ссылки из SMS."""
     find = f"<a class='btn yes' href='/app/clinici'>{views._ic('search', 21)}{say('find')}</a>"
     empty = (f"<div id='gol'><section class='card emp'><span class='ico'>{views._ic('building', 26)}</span><h2>{_say('empty')}</h2>"
              f"<p>{_say('empty_t')}</p>{find}</section><p class='note' id='qr'>{_QR}<span>{_say('empty_qr')}</span></p>"
@@ -139,11 +141,12 @@ def page(cards: list[dict], now: datetime) -> str:
     ro, ru = map(esc, T["all"])
     inner = (f"<h1 tabindex='-1'>{_say('title')}</h1><p class='veste' id='veste' role='status'><span hidden>{_say('out_done')}</span></p>"
              f"<div class='chips' id='alege' role='group' aria-label='{ro}' data-label-ro='{ro}' data-label-ru='{ru}' hidden></div>"
+             f"{vizite_page.section() + vizite_page.code_form() if visits else ''}"
              f"{''.join(_clinic(c, now) for c in cards)}{lost}{empty}"
              f"<section id='cereri' hidden><h2 class='sc'>{_say('reqs')}</h2><div id='lista'></div></section>"
              f"{''.join(_hours(c, now) for c in cards)}"
              f"<div id='pune' hidden>{install(_say('pune'))}</div>{_iphone()}"
-             f"<button type='button' class='rm' id='scoate' hidden>{_svg(_BIN, 19)}<span>{_say('out')}</span></button>{_request()}{_sheet()}")
+             f"<button type='button' class='rm' id='scoate' hidden>{_svg(_BIN, 19)}<span>{_say('out')}</span></button>{_request()}{_sheet(visits)}{vizite_page.tail() if visits else ''}")
     return _page(T["title"][0], T["title"][1], _logo(), inner, "my",
                  head=f"<link rel='stylesheet' href='{asset_url(CERERE_CSS)}'><link rel='stylesheet' href='{asset_url(MEA_CSS)}'>"
-                      f"<script src='{asset_url(MEA_JS)}'></script>")
+                      f"{vizite_page.head() if visits else ''}<script src='{asset_url(MEA_JS)}'></script>")
