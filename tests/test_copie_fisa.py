@@ -22,6 +22,15 @@ def _chei(x) -> set[str]:
     return set().union(*map(_chei, x)) if isinstance(x, list) else set()
 
 
+def _are(x, ce: str) -> bool:
+    """Есть ли в карточке этот текст или эта сумма; число — целиком: в часах и номерах сборки найдутся любые четыре цифры."""
+    if isinstance(x, dict):
+        return any(_are(v, ce) for v in x.values())
+    if isinstance(x, list):
+        return any(_are(v, ce) for v in x)
+    return ce in x if isinstance(x, str) and not ce.isdigit() else str(x).lstrip("-") == ce
+
+
 async def _visits(w, pid: int, count: int, first: int = 1) -> list[int]:
     """`count` прошлых визитов по одному в день, от вчерашнего назад."""
     out = []
@@ -84,13 +93,14 @@ async def _s_fisa(w) -> None:
     w.check("якорь: все карточки открылись", (len(text) == len(w.stand.lay), None in every.values()), (True, False))
     w.check("запрещённого нет ни в одной", [(k, key[1]) for k, x in NOWHERE.items() for key, t in text.items() if x in t], [])
     w.check("в фише и указателе — ни денег, ни заметок, ни документов",
-            [(k, key[1]) for k, x in NOT_IN_FISA.items() for key, t in text.items() if key[1] in ("fisa", "idx") and x in t], [])
+            [(k, key[1]) for k, x in NOT_IN_FISA.items() for key, body in every.items() if key[1] in ("fisa", "idx") and _are(body, x)], [])
+    w.check("якорь: в деньгах сумма, цена и долг находятся", [_are(w.body("cont", "cont", str(pid)), NOT_IN_FISA[k]) for k in ("suma", "pret")], [True, True])
     medic = w.keys.drepturi({"role": "medic", "doctor_id": "d2"})
     seen = {key: body for key, body in every.items() if key[0] in medic}
     words = {k for body in seen.values() for k in _chei(body)}
     w.check("якорь: врач открывает фиши, указатель и свой день", {key[1] for key in seen} >= {"fisa", "idx", "zi"}, True)
     w.check("в том, что открывает врач, нет ни долга, ни сумм, ни цен",
-            (words & {"datorie", "plati", "pret", "suma"}, [key[1] for key in seen if any(NOT_IN_FISA[k] in text[key] for k in ("suma", "pret", "plata"))]),
+            (words & {"datorie", "plati", "pret", "suma"}, [key[1] for key in seen if any(_are(seen[key], NOT_IN_FISA[k]) for k in ("suma", "pret", "plata"))]),
             (set(), []))
     w.check("в карточках денег — ни заметок, ни документов",
             [(k, key[1]) for k in ("comment", "document", "plata") for key, t in text.items() if key[1] in ("cont", "bani") and NOT_IN_FISA[k] in t], [])
