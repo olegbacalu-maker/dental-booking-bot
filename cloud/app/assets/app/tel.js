@@ -95,7 +95,7 @@ async function refused(p, code) {
 // ---------- работа ----------
 
 async function open(p, box, held, note = "") {
-  const s = { p: { ...p, last: Date.now() }, held, stack: [], view: null, timers: [], touched: pin.mark(), note, band: "", until: 0, ready: false, turning: false, skip: false, v: null };
+  const s = { p: { ...p, last: Date.now() }, held, stack: [], view: null, timers: [], touched: pin.mark(), note, band: "", until: 0, ready: false, turning: false, skip: false };
   s.copy = cards.copy({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body)), today, changed: (what) => ses === s && s.ready && fresh(what) });
   s.coada = coada({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body), false), changed: () => ses === s && s.ready && moved() });
   ses = s;
@@ -124,12 +124,22 @@ async function keep() {
   try { if (!await navigator.storage.persisted()) await navigator.storage.persist(); } catch { /* не умеет — живём без этого */ }
 }
 
+/** Понимает ли программа клиники поручения. Пока она не сказала ни разу — считаем, что да: без связи иначе не записать. */
+const poate = (s) => s.p.porunci === undefined || s.p.porunci >= 1;
+/** Последнее её слово лежит в строке телефона и переживает перезапуск. */
+async function told(s, n) {
+  if (s.p.porunci === n) return;
+  const was = poate(s);
+  s.p.porunci = n;
+  await db.patch(s.p.id, { porunci: n }).catch(() => {});
+  if (ses === s && s.ready && was !== poate(s)) fresh([]);
+}
+
 /** Каждый ответ сервера продлевает жизнь половине в памяти. */
 async function answer(s, wait, all = true) {
   const r = await wait;
   if (!r.net) s.held.at = pin.mark();
-  // виды поручений, которые понимает программа клиники
-  if (r.ok && r.data?.v && typeof r.data.v === "object") s.v = r.data.v;
+  if (r.ok && r.data?.v && typeof r.data.v === "object") await told(s, Number(r.data.v.porunci) || 0);
   if (all && r.code === "slow_down") s.until = Date.now() + 1000 * (r.peste || 60);
   return r;
 }
@@ -251,19 +261,23 @@ function paint() {
   if (ses.note) list.push(closable(ses.note, () => { ses.note = ""; }));
   if (ses.band) list.push(warn("clock", "", ses.band));
   if (old && ses.p.z7 !== today()) list.push(closable(T.Z7, () => { ses.p.z7 = today(); db.patch(ses.p.id, { z7: ses.p.z7 }).catch(() => {}); }));
+  const top = ses.stack.at(-1)?.name, lost = ses.coada.lista().filter((x) => x.deschis && x.s.k === "tarziu");
+  if (lost.length && top !== "trimise") list.push(h("div", { class: "wa", role: "status" }, icon("warn", 23), h("div", {}, h("b", {}, T[lost.some((x) => x.s.luat) ? "S22" : "S18"]),
+    btn(T["M1/2"], () => go("trimise"), "w"))));
   el.band.replaceChildren(...list);
-  const top = ses.stack.at(-1)?.name, cur = { fisa: "pacienti", vizita: "zi", muta: "zi", asteapta: "zi", trimise: "mai" }[top] || top, open1 = ses.coada.deschise();
+  const cur = { fisa: "pacienti", vizita: "zi", muta: "zi", asteapta: "zi", trimise: "mai" }[top] || top, open1 = ses.coada.deschise();
   el.nav.replaceChildren(...NAV.map(([name, pic, word]) => h("button", { type: "button", class: cur === name ? "on" : "",
     "aria-current": top === name ? "page" : null, onclick: () => go(name) }, h("i", {}, icon(pic, 22), name === "mai" && open1 > 0 && h("em", { class: "nr" }, String(open1))), T[word])));
 }
 const closable = (text, act) => h("div", { class: "wa", role: "status" }, icon("clock", 23), h("div", {}, text),
   h("button", { type: "button", class: "b", "aria-label": T["Z14/5"], onclick: () => { act(); paint(); } }, icon("x", 18)));
 
+const rights = (s) => s.copy.names().join() + poate(s);
 function fresh(what) {
-  const s = ses, may = s.copy.names().join();
+  const s = ses, may = rights(s);
   paint();
   if (s.turning) return;
-  // права пришли или сменились: экран рисовал себя без них; поиску хватит обновления, в нём печатают
+  // права пришли или сменились, программа обновилась: экран рисовал себя без них; поиску хватит обновления, в нём печатают
   if (may !== s.may && s.stack.at(-1).name !== "pacienti") return mount();
   if (may !== s.may) head(el.what);
   s.may = may;
@@ -294,7 +308,7 @@ function mount() {
   el.main.scrollTop = 0;
   head({ title: s.copy.clinic()?.nume || s.p.name, sub: cap(long(today(), today())) });
   paint();
-  s.may = s.copy.names().join();
+  s.may = rights(s);
   s.view = SCREENS[name].mount(el.main, ctx(arg)) || null;
 }
 function goBack() {
@@ -336,7 +350,7 @@ const ctx = (arg) => {
     again: async (id, cu) => { const o = await s.coada.dinNou(id, cu).catch(() => null); if (ses !== s) return false; if (o) { s.ultim = o.id; sendNow(s); } return !!o; },
     drop: async (id) => { await s.coada.retrage(id).catch(() => {}); if (ses === s) sendNow(s); },
     close: async (id) => { await s.coada.inchide(id).catch(() => {}); if (ses === s) sendNow(s); },
-    sent: s.coada, get last() { return s.ultim; }, set last(v) { s.ultim = v; }, poate: () => !s.v || s.v.porunci >= 1, fapte: (...a) => DAY_SCREENS.scrie.fapte(...a), vorba: (x) => DAY_SCREENS.scrie.vorba(T, x),
+    sent: s.coada, get last() { return s.ultim; }, set last(v) { s.ultim = v; }, poate: () => poate(s), fapte: (...a) => DAY_SCREENS.scrie.fapte(...a), vorba: (x) => DAY_SCREENS.scrie.vorba(T, x),
     vazut: (x) => { s.coada.vazut(x).catch(() => {}); }, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head, go, back: () => history.back(),
     tine: (k, v) => look(s, k, v) };
 };

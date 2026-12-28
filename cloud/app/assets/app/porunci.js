@@ -125,8 +125,11 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
   /** Старое — с телефона; у последнего принятого остаётся номер: на него ссылается следующее. */
   async function prune() {
     const rows = list(), last = rows.filter((o) => o.dus).sort((a, b) => b.nr - a.nr)[0];
+    const asks = new Set(lista(rows).filter((x) => x.deschis && x.s.k === "tarziu").map((x) => x.o.id));
     for (const o of rows) {
-      if (now() - (o.at || o.ora) < (final(o) ? KEEP : 2 * KEEP) || (unsent(o) && !o.dus)) continue;
+      // без ответа и «не дошло» сами не исчезают; отзыв живёт не меньше отозванного, иначе оно ушло бы
+      if (waits(stare(o, rows)) || asks.has(o.id) || (o.op === "renunta" && all.has(o.ob.por))) continue;
+      if (now() - Math.max(o.at || o.ora, retras(rows, o.id)?.at || 0) < KEEP) continue;
       if (o !== last) await drop(o.id); else if (o.st !== "sters") await save(bare(o));
     }
   }
@@ -184,7 +187,7 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
       if (!o) continue;
       const r = await ask("porunci", { tel: p.id, id: o.id, fel: "p", varsta: Math.max(0, Math.floor((now() - o.ora) / 1000)), ...o.plic, ...(o.op === "renunta" ? { retrage: o.ob.por } : {}) });
       alive();
-      if (r.ok) await edit(o.id, { acc: true, dus: true, st: r.data.st, amp: await amp(r.data.st, false, "") });
+      if (r.ok) await edit(o.id, { acc: true, dus: true, plecat: now(), st: r.data.st, amp: await amp(r.data.st, false, "") });
       else if (DEAD.includes(r.code)) await edit(o.id, { cod: r.code });
       else { if (slow(r)) later("p", r); return r; }
       alive();
@@ -208,17 +211,22 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
     if (x.st === "sters") await save(bare({ ...o, ...part })); else await edit(o.id, part);
   }
 
+  /** Срок у сервера вышел, а ответа нет: он его стёр или потерял само поручение. */
+  const mut = (o) => !!o?.acc && !final(o) && now() - (o.plecat || o.ora) >= ASK_FOR;
+
   async function afla() {
-    const am = list().filter((o) => o.acc && now() - o.ora < ASK_FOR).sort((a, b) => final(a) - final(b) || b.k - a.k).slice(0, ASK_MAX).map((o) => [o.id, o.amp]);
+    const am = list().filter((o) => o.acc && (!final(o) || now() - o.ora < ASK_FOR)).sort((a, b) => final(a) - final(b) || b.k - a.k).slice(0, ASK_MAX).map((o) => [o.id, o.amp]);
     if (!am.length) return { ok: true };
     const r = await ask("porunci/stare", { tel: p.id, am });
     alive();
     if (!r.ok) return r;
     asked = now();
     for (const x of r.data.rand || []) { await primit(x); alive(); }
-    const lost = (r.data.lipsa || []).map((id) => all.get(id)).filter((o) => o?.plic);
+    // могло и войти: `luat` велит проверить журнал, а не говорит «ничего не изменилось»
+    const lipsa = (r.data.lipsa || []).map((id) => all.get(id)).filter((o) => o?.plic && o.st !== "tarziu"), silent = am.map(([id]) => all.get(id)).filter(mut), lost = lipsa.filter((o) => !mut(o));
+    for (const o of silent) { await edit(o.id, { st: "tarziu", luat: true, at: now() }); alive(); }
     for (const o of lost) { await edit(o.id, { acc: false }); alive(); }
-    if (r.data.rand?.length || lost.length) changed();
+    if (r.data.rand?.length || lost.length || silent.length) changed();
     // отказ уже на экране: уведомление о нём не нужно; не дошло — придёт лишнее, и только
     const came = new Set((r.data.rand || []).map((x) => x.id));
     for (const { o } of lista(list()).filter((x) => x.deschis && came.has(x.o.id))) { await ask("porunci/seen", { tel: p.id, id: o.id }); alive(); }

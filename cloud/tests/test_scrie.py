@@ -120,7 +120,7 @@ export async function norod({ clinic, pair, phone }) {
     }
     if (path === "porunci/seen") return ok({});
     const rand = [], lipsa = [];
-    for (const [id, a] of body.am) { const r = n.rows.get(id); if (!r) lipsa.push(id); else if (amp(r) !== a) rand.push({ id, st: r.st, luat: r.luat ? 1 : 0, s: 1, enc: r.enc, ct: r.ct }); }
+    for (const [id, a] of body.am) { const r = n.rows.get(id); if (!r) lipsa.push(id); else if (!r.mut && amp(r) !== a) rand.push({ id, st: r.st, luat: r.luat ? 1 : 0, s: 1, enc: r.enc, ct: r.ct }); }
     return ok({ rand, lipsa, prog_at: 1 });
   };
   /** Программа забрала всё, что лежит, и прочла: тела по порядку прихода. */
@@ -199,6 +199,13 @@ S["отзыв не взяли"] = async () => {
   const w = await lume(), a = await w.q.pune(nou()); await w.q.bate(); await w.n.ia(); await w.q.retrage(a.id); await w.q.bate(); const offs = () => w.q.toate().filter((x) => x.op === "renunta"), was = w.st(a.id); await w.n.spune(offs()[0].id, { cod: "eroare" }); await w.q.bate(); const mid = w.st(a.id);
   await w.q.retrage(a.id); await w.q.bate(); const again = w.st(a.id); await w.n.ia(); await w.n.spune(offs().at(-1).id, { cod: "ok" }); await w.q.bate(); out["программа отзыв не взяла — отозвать можно снова"] = [was, mid, again, offs().length, w.st(a.id) ?? null];
   const b = await w.q.pune(nou("11:00")); w.n.down = true; await w.q.bate(); w.n.down = false; await w.q.retrage(b.id); await w.q.bate(); await w.n.ia(); await w.n.spune(offs().at(-1).id, { cod: "eroare" }); await w.q.bate(); await w.q.bate(); out["отзыва не взяли, а само поручение не уходило — не уйдёт и теперь"] = [offs().at(-1).ob.por === b.id, w.n.rows.has(b.id)];
+  w.ahead += 15 * DAY; w.q.close(); w.q = await w.alt(); await w.q.bate(); out["и через две недели: отзыв с телефона раньше отозванного не уходит"] = [offs().filter((x) => x.ob.por === b.id).length, w.n.rows.has(b.id)];
+};
+S["долго молчали"] = async () => {
+  const w = await lume(), ids = []; for (const m of ["09:00", "10:00", "11:00"]) ids.push((await w.q.pune(nou(m))).id); const [a, b, c] = ids; await w.q.bate(); w.ahead += 40 * DAY; w.q.close(); w.q = await w.alt(); const kept = w.q.lista().length;
+  w.n.rows.get(a).st = "tarziu"; w.n.rows.get(b).mut = true; w.n.rows.delete(c); const n = w.n.trimise().length; await w.q.bate(); const s = (id) => { const x = w.q.lista().find(({ o }) => o.id === id); return [x?.s.k, x?.s.luat, x?.deschis]; };
+  out["приложения не открывали 40 дней — поручение не пропало молча: не дошло или неизвестно"] = [kept, s(a), s(b), s(c), w.n.trimise().length - n];
+  w.ahead += 15 * DAY; w.q.close(); w.q = await w.alt(); const still = w.q.deschise(); for (const id of ids) await w.q.inchide(id); w.q.close(); w.q = await w.alt(); out["вопрос ждёт человека, закрытый уходит"] = [still, w.q.lista().length];
 };
 S["очередь полна"] = async () => {
   const w = await lume(), a = await w.q.pune(nou()); await w.q.bate(); await w.n.ia(); await w.n.spune(a.id, { cod: "ok" }); const b = await w.q.pune(nou("11:00")); w.n.code = (path, body) => (path === "porunci" && !body.retrage ? "slow_down" : ""); const r = await w.q.bate(), n = w.n.trimise().length; w.n.code = ""; await w.q.bate();
@@ -281,6 +288,9 @@ _QUEUE_WANT = {
     "сервер сказал «снято» — ещё ждём; программа сказала — ушло из списка": ["se_retrage", "se_retrage", None],
     "программа отзыв не взяла — отозвать можно снова": ["se_retrage", "luat", "se_retrage", 2, None],
     "отзыва не взяли, а само поручение не уходило — не уйдёт и теперь": [True, False],
+    "и через две недели: отзыв с телефона раньше отозванного не уходит": [1, False],
+    "приложения не открывали 40 дней — поручение не пропало молча: не дошло или неизвестно": [3, ["tarziu", False, True], ["tarziu", True, True], ["tarziu", True, True], 0],
+    "вопрос ждёт человека, закрытый уходит": [3, 0],
     "очередь полна: об ответах спрашиваем, лишнего не шлём": ["slow_down", "intrat", "in_telefon", 0],
     "срок вышел — ушло само": "trimis",
     "просмотры не берут — поручениям это не мешает": [True, "trimis", 1],
@@ -430,6 +440,16 @@ S["без сети"] = async () => {
 S["старая программа"] = async () => {
   const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); c.told = { v: { zi: 1 } }; await beat(); await openViz(MAI, 5, W["V3/2"]); const acts = [has(W["V3/3"]), has(W["V3/4"]), has(W.V4)]; await press(W["Z1/3"]); out["программа поручений не понимает — кнопок нет, сказано обновить"] = [...acts, text().includes(W.Z11), has(W.F6)];
 };
+S["программа поумнела"] = async () => {
+  const c = await clin(); c.told = { v: { zi: 1 } }; await beat(); const row = phones()[0].porunci; c.net = false; const run = open(); await typed("402917"); await run; browser(); await idle(20); await press(W["Z1/3"]); await says(W.Z11.slice(0, 20));
+  out["программа поручений не понимает: открыли заново без ответа копии — кнопок нет"] = [row, has(W.F6)]; c.net = true; c.told = { v: { porunci: 1 } }; await beat();
+  out["программа обновилась — кнопки на том же экране с первым ответом"] = [has(W.F6), text().includes(W.Z11), phones()[0].porunci];
+};
+S["не дошло"] = async () => {
+  const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); await openViz(MAI, 5); await press(W["V3/3"]); await until(() => document.querySelector(".os")); await press("11:00"); await press("Mută · "); await arrived(c, 1); await press(W.Z1); await idle(10); const was = text().includes(W.S18), r = [...c.n.rows.values()][0];
+  Object.assign(r, { st: "tarziu", luat: false }); await beat(); await says(W.S18); const day1 = [was, !!document.querySelector(".ref"), buttons().filter((x) => x === W["M1/2"]).length]; await press(W["M1/2"]); await until(() => document.querySelector(".ref"));
+  out["не дошло за 14 дней — строкой на экране дня, оттуда в список, где сказано почему"] = [...day1, text().includes(W["S18/t"])]; await press(W["Z14/3"]); await press(W.Z1); await idle(10); out["вопрос закрыт — строки больше нет"] = [text().includes(W.S18)];
+};
 S["просмотр"] = async () => {
   const c = await clin(); await find1("stefan"); await press("Ștefan"); await says(W.F13); await press(W["Z1/2"]); ahead += 5 * P60 + 5000; N.every[20000](); await until(() => c.n?.trimise("v").length, "просмотр у сервера"); const v = (await c.n.ia()).find((x) => x.op === "vazut"); out["открытая фиша ушла просмотром"] = [v.ob.pac.map(({ id, c: k }) => [id, k])];
 };
@@ -470,8 +490,12 @@ _SCREEN_WANT = {
     "сеть вернулась — ушло само": [1],
     "на диске поручение только шифровкой": [False, False],
     "программа поручений не понимает — кнопок нет, сказано обновить": [False, False, False, True, False],
+    "программа поручений не понимает: открыли заново без ответа копии — кнопок нет": [0, False],
+    "программа обновилась — кнопки на том же экране с первым ответом": [True, False, 1],
+    "не дошло за 14 дней — строкой на экране дня, оттуда в список, где сказано почему": [False, False, 1, True],
+    "вопрос закрыт — строки больше нет": [False],
     "открытая фиша ушла просмотром": [[[1, "9f3a11c0"]]],
-    "ни на одном экране нет False, undefined, null и пустых скобок": [],
+    "ни на одном экране нет false, undefined, null и пустых скобок": [],
 }
 
 
