@@ -95,6 +95,8 @@ T = {
     "D2/4": "Toți",
     "D2/5": "{n} din {m}",
     "D3": "Liber · {n} min",
+    "D3/2": "Liber · {h} h",
+    "D3/3": "Liber · {h} h {n} min",
     "D4": "Nicio programare în această zi.",
     "D5": "nu lucrează",
     "D6": "Zi liberă — clinica este închisă",

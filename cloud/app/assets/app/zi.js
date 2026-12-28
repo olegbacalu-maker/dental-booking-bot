@@ -70,6 +70,8 @@ const money = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, "\u00a0")
 // ---------- общее у дня и визита ----------
 
 const mins = (t, n) => say(t.D3.split(" · ")[1], { n });
+/** Свободное окно: дольше часа — часами. */
+export const liber = (t, n) => (n <= 60 ? say(t.D3, { n }) : say(t[n % 60 ? "D3/3" : "D3/2"], { h: Math.floor(n / 60), n: n % 60 }));
 const visits = (t, n) => (n === 1 ? t.D20 : say(t["F9/4"], { n: many(n) }));
 const title = (t, v) => (v.tip ? t[v.tip === "rez" ? "D11/2" : "D11"] : v.p?.n || "—");
 
@@ -127,7 +129,7 @@ export function mount(root, ctx) {
       const n = (asked.get(id) || 0) + 1;
       asked.set(id, n);
       const got = await ctx.card("zi", at, id).catch(() => null);
-      if (dead || day !== at || asked.get(id) !== n) return;
+      if (dead || asked.get(id) !== n) return;
       told.set(id, n);
       if (!got) return void failed.add(id);
       failed.delete(id);
@@ -223,8 +225,8 @@ export function mount(root, ctx) {
       h("span", { class: "h" }, hm(v.m), !many1 && h("small", {}, mins(t, v.d))), many1 && h("i", { class: "c " + color(m) }),
       h("span", { class: "m" }, h("b", {}, title(t, v)), h("small", {}, [many1 && m.scurt, under(v)].filter(Boolean).join(" · "))), pill(st));
   }
-  const gap = ([a, b]) => h("div", { class: "rx gap" }, h("span", { class: "h" }, hm(a)), h("span", { class: "m" }, say(t.D3, { n: b - a })));
-  const gaps = (list) => list.length > 0 && h("div", { class: "fr2" }, list.map(([[a, b], m]) => h("div", {}, h("b", {}, hm(a)), " ", say(t.D3, { n: b - a }), h("small", {}, m.scurt))));
+  const gap = ([a, b]) => h("div", { class: "rx gap" }, h("span", { class: "h" }, hm(a)), h("span", { class: "m" }, liber(t, b - a)));
+  const gaps = (list) => list.length > 0 && h("div", { class: "fr2" }, list.map(([[a, b], m]) => h("div", {}, h("b", {}, hm(a)), " ", h("span", {}, liber(t, b - a)), h("small", {}, m.scurt))));
   function fold(name, text, inner) {
     const el = h("details", { class: "fold" }, h("summary", {}, h("span", {}, text), icon("go", 20)), h("div", {}, inner));
     el.open = open.has(name);

@@ -88,6 +88,7 @@ const folds = (s) => s.all("summary").map((e) => clean(e.textContent)), pills = 
   await s.look("Grilă"); const grid = s.ids();
   out["три вида — один набор визитов"] = [full.length, list.join() === full.join(), seen.sort().join() === full.join(), grid.join() === full.join()];
   out["«Medic»: счёт у каждого врача"] = by;
+  out["длинное окно — часами"] = [59, 60, 61, 120, 195, 300].map((n) => zi.liber(T, n));
   out["сетка: «сейчас» — минута клиники, а не пояса телефона"] = [clean(s.root.querySelector("em").textContent), s.root.querySelector("em").style.top];
   out["сетка: час под «сейчас» не просвечивает, в узком окне слова нет"] = [s.root.querySelector(".hh").querySelectorAll("span").slice(0, 4).map((e) => clean(e.textContent)), s.all(".gl").map((e) => [parseInt(e.style.height, 10) >= 18, clean(e.textContent)].join()).filter((x, i, l) => l.indexOf(x) === i).sort()];
   out["сетка: место и высота визита"] = (() => { const e = s.all(".gv").find((x) => x.a["aria-label"].includes("Alina")); return [e.style.top, e.style.height, clean(e.textContent), e.a["aria-label"]]; })();
@@ -169,11 +170,11 @@ out["окна сегодня — не раньше «сейчас»"] = zi.free(
   const orar = { ...CLIN.orar, ion: { s: week, ex: { [DAY]: [] } } }, find = () => {}, o = { clinic: { ...CLIN, orar }, find };
   const a = await start(o); await chip(a, "I. Model"); const one = a.ids(); await cl(a, "ion.10"); a.off(); const b = await start(o); out["врач с визитами в нерабочий день: вернулись — отбор цел"] = [one.length, b.ids().length, [...new Set(b.ids().map((x) => x.split(".")[0]))]]; b.off();
   const g = await start({ find, prefs: { vedere: "grila" } }); g.root.scrollTop = 500; await cl(g, "ion.13"); g.off(); const h1 = scene({ find, prefs: { vedere: "grila" } }); h1.root.scrollTop = 0; await flush(); out["сетка: вернулись туда, где стояли, а не к «сейчас»"] = h1.root.scrollTop; h1.off();
-  const wait = [], slow = await start({ src: (vid) => new Promise((f) => wait.push(() => f({ cod: "", body: { viz: [viz(1, 700, 30)] } }))) }), n0 = slow.asked.length; run("tick"); await flush(); run("tick"); await flush();
-  const n1 = slow.asked.length; wait.splice(0).forEach((f) => f()); await flush(); out["медленный ответ: второй раз не спрашиваем, ответ не пропал"] = [n0, n1, slow.ids().length]; slow.off();
+  let quick = true; const wait = [], slow = await start({ src: (vid) => (quick ? { cod: "lipsa", body: null } : new Promise((f) => wait.push(() => f({ cod: "", body: { viz: [viz(1, 700, 30)] } })))) }); quick = false; run("tick"); await flush();
+  const n0 = slow.asked.length; run("tick"); await flush(); run("tick"); await flush(); const n1 = slow.asked.length; wait.splice(0).forEach((f) => f()); await flush(); out["медленный ответ: второй раз не спрашиваем, ответ не пропал"] = [n1 - n0, slow.ids().length]; slow.off();
   let broken = true; const f = await start({ src: () => { if (broken) throw new Error("диск"); return { cod: "", body: { viz: [viz(1, 700, 30)] } }; } }); broken = false; run("tick"); await flush(); out["чтение сорвалось — спросили снова"] = f.ids().length; f.off();
   const busy = await start({ src: () => ({ cod: "slow_down", body: null }) }), k0 = busy.asked.length; for (let i = 0; i < 19; i++) { run("tick"); await flush(); } const k1 = busy.asked.length; run("tick"); await flush(); out["сервер просит подождать — не частим"] = [k1 - k0, busy.asked.length - k1]; busy.off();
-  const m2 = await start({ prefs: { vedere: "medic" } }), w2 = m2.root.querySelector("select"); at += 40000; await w2.fire("pointerdown"); at += 1000; run("tick"); await flush(); const held = m2.root.querySelector("select") === w2; at += 60000; run("tick"); await flush(); out["открытый список врачей не закрываем, потом рисуем снова"] = [held, m2.root.querySelector("select") === w2]; at -= 101000; m2.off();
+  const m2 = await start({ prefs: { vedere: "medic" } }), w2 = m2.root.querySelector("select"); at += 50000; await w2.fire("pointerdown"); at += 15000; run("tick"); await flush(); const held = m2.root.querySelector("select") === w2; at += 60000; run("tick"); await flush(); out["открытый список врачей не закрываем, потом рисуем снова"] = [held, m2.root.querySelector("select") === w2]; at -= 125000; m2.off();
   const med = CLIN.med.map((x) => (x.id === "ana" ? { ...x, cab: ["c1", "c2"] } : x)), rooms = await start({ drept: ["fise", "bani", "cont", "zi:ana", "zi:ion"], clinic: { ...CLIN, med, orar: { ana: { s: Array(7).fill([[660, 900]]) }, ion: { s: Array(7).fill([]) } } }, days: { [DAY]: { ana: [viz(1, 660, 60, { cab: "c2" }), viz(2, 840, 60)] } } });
   out["общий час двух кабинетов врача — один"] = clean(rooms.root.querySelector(".tls").textContent).includes("4 ore libere azi"); rooms.off();
 }
@@ -201,7 +202,7 @@ _WANT = {
     "полоса врачей стоит, где её оставили": [300, 300],
     "врач с визитами в нерабочий день: вернулись — отбор цел": [9, 9, ["ion"]],
     "сетка: вернулись туда, где стояли, а не к «сейчас»": 500,
-    "медленный ответ: второй раз не спрашиваем, ответ не пропал": [6, 6, 3],
+    "медленный ответ: второй раз не спрашиваем, ответ не пропал": [0, 3],
     "чтение сорвалось — спросили снова": 3,
     "сервер просит подождать — не частим": [0, 3],
     "открытый список врачей не закрываем, потом рисуем снова": [True, False],
@@ -219,6 +220,7 @@ _WANT = {
     "сетка: «сейчас» — минута клиники, а не пояса телефона": ["10:20", "112px"],
     "сетка: место и высота визита": ["312px", "58px", "A. Schiță Proteză", "14:30, Alina Schiță, Proteză, programată, Dr. Ion Model"],
     "сетка: час под «сейчас» не просвечивает, в узком окне слова нет": [["8:00", "9:00", "", "11:00"], ["false,", "true,Liber"]],
+    "длинное окно — часами": ["Liber · 59 min", "Liber · 60 min", "Liber · 1 h 1 min", "Liber · 2 h", "Liber · 3 h 15 min", "Liber · 5 h"],
     "вид запомнен": "grila",
     "открыли снова — тот же вид": [1, "Grilă"],
     "«Întârzie» с пятой минуты, только сегодня и только у ждущего записи": [False, True, True, False, False, False, True],
@@ -305,7 +307,7 @@ world(); await place("c1", "Clinica Unu", "AAAA1111", (c) => { c.grant(["fise", 
   c.put("zi:ion", "zi", zi1(), { zi: zi1(), med: "ion", viz: [{ id: 6, c: "x6", m: 610, d: 45, st: "confirmed", sn: "Consultație", p: { id: 2, c: "p2", n: "Vera Exemplu" } }] }); c.pulses(); });
 await first(); await says("Vera Exemplu"); out["первый вид — список, на диске о нём ничего"] = [document.querySelectorAll(".grila").length, rowOf()];
 await press(W["D2/3"]); await until(() => rowOf()); out["вид дня лёг в строку телефона"] = rowOf();
-CTX.tine("vedere", "Vera Exemplu"); CTX.tine("pacient", "lista"); CTX.tine("constructor", "lista"); await idle(20); out["чужой ключ и чужое слово в открытую строку не попали"] = rowOf();
+CTX.tine("vedere", "Vera Exemplu"); CTX.tine("pacient", "lista"); CTX.tine("constructor", "lista"); await idle(20); out["чужой ключ и чужое слово в открытую строку не попали"] = rowOf(); CTX.tine("vedere", "grila"); await idle(20);
 const run = open(); await typed("402917"); await run; await until(() => document.querySelector(".grila"), "сетка"); out["закрыли и открыли — тот же вид"] = text().includes("V. Exemplu");
 document.querySelectorAll(".gv").find((e) => e.a["data-v"] === "ion.6").fire("click"); await says(W["V3/2"]); out["визит: имя целиком, «Ziua» горит"] = [text().includes("Vera Exemplu"), lit()];
 out["визит в адрес и в историю не попал"] = history.log.filter((x) => x !== null && !["/app/zi", "/app/leaga"].includes(x));
