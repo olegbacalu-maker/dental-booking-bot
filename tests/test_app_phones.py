@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import secrets
 import sqlite3
 import subprocess
@@ -24,6 +25,7 @@ FIX, LINK, SRV = tc.FIX, tc.FIX["link"], tc.FIX["link_server"]
 KEYS = FIX["keys"]
 DESK, LAN = "127.0.0.1", "192.168.1.55"
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+OM = re.compile(r"o_[A-Za-z0-9_-]{12}")
 
 
 def _b64(raw: bytes) -> str:
@@ -54,7 +56,9 @@ class PhoneStand(tc.AppStand):
     def __init__(self):
         super().__init__()
         self.cereri = {"visible": False, "on": False}
-        self.rez = {"on": True, "roles": ["director", "receptie"], "max": 5}
+        self.rez = {"on": True, "roles": ["director", "receptie", "medic"], "max": 5}
+        self.gen, self.lists, self.bundles, self.why = 0, [], {}, {}
+        self.people_mode, self.places, self.fise = "ok", 3, []
         self.ios, self.end_mode, self.new_reply, self.lie = False, "ok", None, None
         self.links: dict[str, dict] = {}
         self.told: dict[str, str] = {}          # телефон → состояние на сервере
@@ -141,13 +145,32 @@ class PhoneStand(tc.AppStand):
             self.told[b["id"]] = "off"
         return 200, {"ok": True}
 
+    def op_people(self, b: dict, dev: str):
+        """Полный список: телефон вне него гаснет; связка с прежним номером не ложится, список прежних ключей — отказ."""
+        if self.people_mode == "down":
+            return 503, None
+        if b["gen"] < self.gen:
+            return self._no(409, "stale_g")
+        self.gen = b["gen"]
+        self.lists.append(b)
+        named = {t for o in b["oameni"] for t in o["tel"]}
+        for i in [i for i, st in self.told.items() if st != "off" and i not in named]:
+            self.told[i], self.why[i] = "off", "program"
+        for c in b["chei"]:
+            if c["tel"] in named and c["seq"] > self.bundles.get(c["tel"], {"seq": 0})["seq"]:
+                self.bundles[c["tel"]] = c
+        return 200, {"ok": True, "max": self.places, "peste": [], "peste_la": None}
+
     def op_take(self, b: dict, dev: str):
-        self.phones = [{"id": i, "state": s, "want": False} for i, s in self.told.items()] if b["kid"] else []
+        self.phones = [{"id": i, "state": s, "want": False, **({"why": self.why[i]} if s == "off" and i in self.why else {})}
+                       for i, s in self.told.items()] if b["kid"] else []
         st, body = super().op_take(b, dev)
-        return st, {**body, "rez": self.rez} if st == 200 else body
+        copie = {"on": True, "stare": "oprita", "acord": True, "max": self.places, "oameni": 0, "cur": 0, "gen": self.gen, "epoca": "",
+                 "peste_la": None, "fise": self.fise}
+        return st, {**body, "rez": self.rez, "copie": copie} if st == 200 else body
 
     def names(self) -> list[str]:
-        return [op for op, _ in self.calls if op not in ("take", "key", "answer")]
+        return [op for op, _ in self.calls if op not in ("take", "key", "answer", "people")]
 
 
 class Phone:
@@ -245,8 +268,9 @@ async def _s_link(w: World) -> None:
     w.check("окно: код, без цифр", (win["state"], win["code"], win["cod"], win["name"], win["ios"], 590 < win["left"] <= 600),
             ("code", p.k["code"], "", "Dir Popa", False, True))
     w.check("QR — картинкой в ответе", win["qr"].startswith("data:image/png;base64,"), True)
-    w.check("сервер знает роль и номер ключа, имени человека — нет", next(b for o, b in w.stand.calls if o == "link/new"),
-            {"kid": w.stand.key["kid"], "role": "director"})
+    asked = next(b for o, b in w.stand.calls if o == "link/new")
+    w.check("сервер знает роль, номер ключа и случайный номер человека, имени — нет", (asked, bool(OM.fullmatch(asked["om"]))),
+            ({"kid": w.stand.key["kid"], "role": "director", "om": w.ap._pair.om}, True))
     w.check("окно открыто — раз в 2 секунды", w.loop._pause(), 2.0)
     await w.loop.tick()
     w.check("телефон молчит — числа клиники сервер не видел", ("link/step" in w.stand.names(), w.ap.window()["state"]), (False, "code"))
@@ -268,8 +292,8 @@ async def _s_link(w: World) -> None:
     w.check("«Da»", (await w.ap.finish(win["id"], True, "Dir Popa"), w.ap.window(), w.ap._pace()), (w.ap.LINKED, None, None))
     r = (await w.db.app_phone_rows())[0]
     w.check("строка: чей, каким ключом, кто подключил",
-            (r["id"], r["uid"], r["role"], r["name"], r["pk"], r["kid"], r["label"], r["linked_by"], r["off_at"]),
-            (p.k["phone"], "u1", "director", "Dir Popa", p.pk, w.stand.key["kid"], "Samsung A54", "Dir Popa", None))
+            (r["id"], r["uid"], r["role"], r["name"], r["pk"], r["kid"], r["label"], r["linked_by"], r["off_at"], r["om"]),
+            (p.k["phone"], "u1", "director", "Dir Popa", p.pk, w.stand.key["kid"], "Samsung A54", "Dir Popa", None, asked["om"]))
     w.check("повтор «Da» второй строки не даёт", (await w.ap.finish(win["id"], True, "x"), len(await w.phones())), (w.ap.GONE, 1))
     await w.loop.tick()
     w.check("телефон работает, сервер его видел", (await w.states(), (await w.db.app_phone_get(r["id"]))["ok_at"] is not None), (["on"], True))
@@ -277,7 +301,7 @@ async def _s_link(w: World) -> None:
     secret = [p.k["code"], p.k["nc"], p.k["nt"], p.pk, p.k["pkc"], p.lid, p.cod(), p.k["com"], ts.TOKEN, "leaga"]
     w.check("в логе нет ни кода, ни чисел, ни ключей, ни адреса", [s for s in secret if any(s in x for x in w.log.said)], [])
     w.check("и в тексте открытого окна тоже", [s for s in secret if s in repr(w.ap._Pair(
-        "i", "u", "r", "n", p.lid, p.k["code"], "leaga", False, p.k["pkc"], "k", 0, 0))], [])
+        "i", "u", "o", "r", "n", p.lid, p.k["code"], "leaga", False, p.k["pkc"], "k", 0, 0))], [])
 
 
 async def _s_wire(w: World) -> None:
@@ -407,11 +431,11 @@ async def _s_breaks(w: World) -> None:
     w.stand.mode = "ok"
     await w.loop.tick()
 
-    real, w.auth.rez_people = w.auth.rez_people, None
+    real, w.auth.phone_people = w.auth.phone_people, None
     w.stand.calls.clear()
     await w.ap.swept()
     await w.loop.tick()
-    w.auth.rez_people = real
+    w.auth.phone_people = real
     w.check("телефоны сломались: правка учёток не падает, заявки забираются", "take" in w.stand.ops(), True)
 
     p = await w.to_compare()
@@ -497,7 +521,7 @@ async def _s_rights(w: World) -> None:
     boss, desk, med = (next(u for u in a.all_users() if u["id"] == i) for i in ("u1", "u2", "u3"))
     can = lambda: tuple(a.can(u, a.PERM_REZ) for u in (boss, desk, med))  # noqa: E731
     w.check("не выбирали: директор и регистратура, врач — нет", (a.rez_by(), can()), ("receptie", (True, True, False)))
-    w.check("врач телефон подключить не может", await w.ap.start("u3"), w.ap.GONE)
+    w.check("врач без своей карточки телефон подключить не может", await w.ap.start("u3"), w.ap.GONE)
     kid = lambda: w.stand.key["kid"]  # noqa: E731
     one, two = await w.linked("u1", label="iPhone"), await w.linked("u2", pk=KEYS["stranger"]["pk"])
 
@@ -518,9 +542,11 @@ async def _s_rights(w: World) -> None:
     (w.d / "auth.json").write_text(good, encoding="utf-8")
 
     a.set_rez_by("director")
-    w.check("право забрали — сразу нельзя, ещё до прохода", (can(), (await who(two))[2]), ((True, False, False), "no_right"))
+    w.check("выбор «кто бронирует» телефонов больше не касается", (can(), (await who(two))[2]), ((True, False, False), ""))
     a.save_user("u1", name="Dir Popa", role="director", pin="864209")
     w.check("смена PIN выбор не стёрла", a.rez_by(), "director")
+    a.delete_user("u2")
+    w.check("учётку удалили — сразу нельзя, ещё до прохода", (await who(two))[2], "no_right")
     w.stand.mode = "down"
     await w.ap.swept()
     await w.loop.tick()
@@ -529,9 +555,9 @@ async def _s_rights(w: World) -> None:
     w.stand.mode = "ok"
     await w.loop.tick()
     w.check("связь вернулась — сервер узнал", (w.stand.told[two], await w.states()), ("off", ["on", "off"]))
-    a.set_rez_by("receptie")
+    a.save_user("u2", name="Ana Rusu", role="receptie", pin="135791")
     await w.loop.tick()
-    w.check("право вернули — телефон сам не ожил", (await w.states(), (await who(two))[2]), (["on", "off"], "no_right"))
+    w.check("учётку вернули — телефон сам не ожил", (await w.states(), (await who(two))[2]), (["on", "off"], "no_right"))
     (w.d / "auth.json").write_text(json.dumps({**json.loads(good), "rez_by": "toti"}), encoding="utf-8")
     w.check("незнакомый режим — только директор", (a.rez_by(), can()), ("director", (True, False, False)))
     (w.d / "auth.json").write_text(good, encoding="utf-8")
@@ -539,7 +565,7 @@ async def _s_rights(w: World) -> None:
     three = await w.linked("u2", pk=KEYS["stranger"]["pk"])
     a.save_user("u2", name="Ana Rusu", role="director")
     await w.ap.sweep()
-    w.check("роль сменилась — телефон подключают заново", ((await w.db.app_phone_get(three))["off_at"] is not None, (await who(three))[2]), (True, "no_right"))
+    w.check("роль сменилась — телефон работает дальше", ((await w.db.app_phone_get(three))["off_at"], (await who(three))[2]), (None, ""))
     a.save_user("u2", name="Ana Rusu", role="receptie")
     four = await w.linked("u2", pk=KEYS["stranger"]["pk"])
     a.delete_user("u2")
@@ -562,7 +588,7 @@ async def _s_rights(w: World) -> None:
     five = await w.linked("u1")
     w.check("убрали кнопкой", (await w.ap.remove(five, "Dir Popa"), (await who(five))[2]), (w.ap.OUT, "no_right"))
     said = await w.said()
-    w.check("летопись называет телефон и человека", said[-1], "Telefon scos: Samsung A54 — Dir Popa")
+    w.check("летопись называет телефон и человека", said[-1], "Telefon oprit: Samsung A54 — Dir Popa")
     await w.db._execute("UPDATE app_phones SET off_at = ?", (datetime.now(timezone.utc) - timedelta(days=31)).isoformat())
     await w.loop.tick()
     w.ap._run["tidy"] = None

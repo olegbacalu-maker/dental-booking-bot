@@ -291,13 +291,13 @@ async def _s_refuse(w: World) -> None:
     for i in (forged, as_other, nobody, old):
         w.stand.rows.pop(i)
 
-    real, w.auth.rez_people = w.auth.rez_people, lambda: None
+    real, w.auth.phone_people = w.auth.phone_people, lambda: None
     later = h.ask(w.at(9, 9), med="d3")
     await w.loop.tick()
     w.check("учётки не читаются — ответа пока нет", later in w.stand.replies, False)
-    w.auth.rez_people = lambda: [u for u in real() if u["id"] != "u1"]
+    w.auth.phone_people = lambda: [u for u in real() if u["id"] != "u1"]
     await refused("право отняли", "no_right", later)
-    w.auth.rez_people = real
+    w.auth.phone_people = real
     gone = h.ask(w.at(9, 9), med="d3")
     await w.ap.remove(h.pid, "Dir Popa")
     await refused("телефон убран", "no_right", gone)

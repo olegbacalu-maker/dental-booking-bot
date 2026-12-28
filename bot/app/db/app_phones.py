@@ -26,15 +26,15 @@ APP_PHONES_DDL = [
   snap_at TEXT
 )""",
 ]
-_APP_PHONE_COLS = "id, uid, role, name, pk, kid, label, linked_at, linked_by, ok_at, used_at, off_at, off_sent"
+_APP_PHONE_COLS = "id, uid, role, name, pk, kid, label, linked_at, linked_by, ok_at, used_at, off_at, off_sent, om"
 
 
-async def app_phone_add(id: str, *, uid: str, role: str, name: str, pk: str, kid: str, label: str, by: str) -> bool:
+async def app_phone_add(id: str, *, uid: str, role: str, name: str, pk: str, kid: str, label: str, by: str, om: str) -> bool:
     """Записать подключённый телефон; False — номер занят: чужую строку новым ключом не переписать."""
     return await _execute(
-        """INSERT INTO app_phones(id, uid, role, name, pk, kid, label, linked_at, linked_by)
-           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
-        id, uid, role, name, pk, kid, label, _utcnow_iso(), by) > 0
+        """INSERT INTO app_phones(id, uid, role, name, pk, kid, label, linked_at, linked_by, om)
+           VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING""",
+        id, uid, role, name, pk, kid, label, _utcnow_iso(), by, om) > 0
 
 
 async def app_phone_get(id: str) -> dict | None:

@@ -15,7 +15,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LIMIT = 5.0                         # секунд от ответа журнала до открытой карточки
-CLINIC, TEL, SECRET = "c_0123456789ab", "t_00000000000000a1", "test-secret"
+CLINIC, TEL, OM, SECRET = "c_0123456789ab", "t_00000000000000a1", "o_AAAAAAAAAAAA", "test-secret"
 REAL_APP, REAL_CLOUD = ROOT / "bot" / "app" / "core" / "app_copy.py", ROOT / "cloud" / "app" / "copii.py"
 
 
@@ -41,28 +41,22 @@ def serve() -> None:
     from test_branches import _sql
     from test_patient import _put
     from test_phones import switched
-    with tempfile.TemporaryDirectory(prefix="dp_nitka_") as d:
-        tags = pathlib.Path(d, "metki.json")
-        tags.write_text("[]", encoding="utf-8")
-        # меток телефона сервер ещё не знает: их приносит список людей, а он — из следующей волны
-        more = ("import json, pathlib, app.copii\n"
-                f"app.copii.metki = lambda *a, **k: set(json.loads(pathlib.Path({str(tags)!r}).read_text(encoding='utf-8')))\n")
-        with switched(more=more) as env, Server(env=env) as s:
-            _put(s, CLINIC, "ABCDEF")
-            _sql(s, "UPDATE subscriptions SET tier='premium'")
-            print(json.dumps({"url": s.url}), flush=True)
-            for line in sys.stdin:
-                cmd = json.loads(line)
-                if "token" in cmd:
-                    _sql(s, "UPDATE clinics SET renew_token=? WHERE id=?", cmd["token"], CLINIC)
-                    print("{}", flush=True)
-                    continue
-                key = secrets.token_urlsafe(24)
-                tags.write_text(json.dumps(cmd["metki"]), encoding="utf-8")
-                _sql(s, "INSERT INTO phones(id, clinic_id, secret_hash, role, label, kid, pk, created_at, seen_at) "
-                        "VALUES(?,?,?,'director','Stand',?,?,strftime('%Y-%m-%dT%H:%M:%SZ','now'),strftime('%Y-%m-%dT%H:%M:%SZ','now'))",
-                     TEL, CLINIC, hashlib.sha256(key.encode()).hexdigest(), cmd["kid"], cmd["pk"])
-                print(json.dumps({"cookie": f"{auth.PHONE_COOKIE}={auth.phone_cookie(key)}"}), flush=True)
+    now = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
+    with switched() as env, Server(env=env) as s:
+        _put(s, CLINIC, "ABCDEF")
+        _sql(s, "UPDATE subscriptions SET tier='premium'")
+        print(json.dumps({"url": s.url}), flush=True)
+        for line in sys.stdin:
+            cmd = json.loads(line)
+            if "token" in cmd:
+                _sql(s, "UPDATE clinics SET renew_token=? WHERE id=?", cmd["token"], CLINIC)
+                print("{}", flush=True)
+                continue
+            key = secrets.token_urlsafe(24)
+            _sql(s, "INSERT INTO phones(id, clinic_id, secret_hash, role, label, kid, pk, om, pin_at, created_at, seen_at) "
+                    f"VALUES(?,?,?,'medic','Stand',?,?,?,{now},{now},{now})",
+                 TEL, CLINIC, hashlib.sha256(key.encode()).hexdigest(), cmd["kid"], cmd["pk"], OM)
+            print(json.dumps({"cookie": f"{auth.PHONE_COOKIE}={auth.phone_cookie(key)}"}), flush=True)
 
 
 class RealServer:
@@ -88,8 +82,8 @@ class RealServer:
     def token(self, token: str) -> None:
         self._say(token=token)
 
-    def phone(self, kid: str, pk: str, metki: list[str]) -> None:
-        self.cookie = self._say(kid=kid, pk=pk, metki=metki)["cookie"]
+    def phone(self, kid: str, pk: str) -> None:
+        self.cookie = self._say(kid=kid, pk=pk)["cookie"]
 
     def get(self, want: list[str]) -> dict:
         from harness import Client
@@ -113,6 +107,8 @@ class StubServer:
         import test_cereri as tc
         self.cards: dict[str, dict] = {}
         self.metki: list[str] = []
+        self.phones: list[dict] = []
+        self.gen = 0
         self.stand = tc.AppStand()
         self.renew = self.stand.url
         take = self.stand.op_take
@@ -120,7 +116,12 @@ class StubServer:
 
         def op_take(b: dict, dev: str):
             st, body = take(b, dev)
-            return (st, {**body, "copie": {**copie, "cur": len(self.cards), "gen": 0}}) if st == 200 else (st, body)
+            body = {**body, "phones": self.phones, "copie": {**copie, "cur": len(self.cards), "gen": self.gen}} if st == 200 else body
+            return st, body
+
+        def op_people(b: dict, _dev: str):
+            self.gen, self.metki = b["gen"], [t for o in b["oameni"] for t in o["t"]]
+            return 200, {"ok": True, "max": 3, "peste": [], "peste_la": None}
 
         def op_put(b: dict, _dev: str):
             for c in (*b["cards"], *b["puls"]):
@@ -129,14 +130,14 @@ class StubServer:
                 self.cards.pop(i, None)
             done = [c["id"] for c in (*b["cards"], *b["puls"])] + b["del"]
             return 200, {"ok": True, "done": done, "refuz": [], "cur": len(self.cards), "epoca": copie["epoca"]}
-        self.stand.op_take, self.stand.op_put = op_take, op_put
+        self.stand.op_take, self.stand.op_put, self.stand.op_people = op_take, op_put, op_people
         self.stand.op_stare = lambda b, _dev: (200, {"ok": True, "stare": b["stare"]})
 
     def token(self, token: str) -> None:
         pass
 
-    def phone(self, kid: str, pk: str, metki: list[str]) -> None:
-        self.metki = metki
+    def phone(self, kid: str, pk: str) -> None:
+        self.phones = [{"id": TEL, "state": "on", "want": False}]
 
     def get(self, want: list[str]) -> dict:
         have = [self.cards[i] for i in want if i in self.cards and self.cards[i]["t"] in self.metki]
@@ -222,7 +223,7 @@ class Thread:
         import test_app_key as tk
         from app import db
         from app import engine as eng
-        from app.core import app_key, app_keys
+        from app.core import app_key, app_keys, auth
         from harness import Client, add_appt, clinic_today
         from datetime import timedelta
         ours, other = [d for d in eng.DOCTORS if eng.DOCTOR_META.get(d, {}).get("status", "") != "arhivat"][:2]
@@ -233,11 +234,13 @@ class Thread:
         kid, pk = app_key.read()[1].kid, tk.KEYS["phone"]["pk"]
         names = ["fise", f"zi:{ours}"]
         # сперва в программе: телефон, которого у неё нет, она на сервере отключает
-        await db.app_phone_add(TEL, uid="o_proba", role="director", name="Stand", pk=pk, kid=kid, label="Stand", by="Stand")
-        self.server.phone(kid, pk, [app_keys.metka(n) for n in names])
+        auth.save_user("u1", name="Stand", role="medic", doctor_id=ours, pin="246810")
+        await db.app_people_add(OM, "u1")
+        await db.app_phone_add(TEL, uid="u1", role="medic", name="Stand", pk=pk, kid=kid, label="Stand", by="Stand", om=OM)
+        self.server.phone(kid, pk)
 
         def bundle(imena: list[str]) -> list[dict]:
-            x = app_keys.seal_chei("o_proba", TEL, pk, imena)
+            x = app_keys.seal_chei(OM, TEL, pk, imena)
             r = tk._node([["open", {"kind": "chei", "me": "phone", "from": app_key.read()[1].pk, "clinic": CLINIC, "phone": TEL,
                                     "ref": x["seq"], "seen": 0, **{f: x[f] for f in ("s", "enc", "ct")}}]])[0]
             return r["got"]["chei"]

@@ -84,6 +84,10 @@ from .cereri import (
     cerere_set, cerere_reopen, cerere_bind, cereri_owed, cereri_settled, cereri_dropped, cereri_to_block, cerere_blocking, cerere_blocked,
     cereri_prune, cereri_of, cerere_visit, _cereri_forget_sql, cereri_forget,
 )
+from .app_people import (
+    APP_PEOPLE_DDL, _APP_PEOPLE_COLS, _app_person, app_people_rows, app_people_add, app_people_keys, app_people_off, app_people_keep,
+    app_people_prune, app_people_patients,
+)
 from .app_phones import (
     APP_PHONES_DDL, _APP_PHONE_COLS, app_phone_add, app_phone_get, app_phone_rows, app_phone_off, app_phone_told, app_phone_ok,
     app_phone_used, app_phone_snap, app_phone_snapped, app_phones_prune,

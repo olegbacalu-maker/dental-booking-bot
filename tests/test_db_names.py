@@ -34,6 +34,8 @@ SNAPSHOT = frozenset((
     "COPIE_DDL", "_COPY_DAY", "COPY_MARKS", "COPY_OPS", "COPY_ALL", "COPY_MAX", "COPY_HERE", "_COPY_HAS", "copy_triggers",
     "_copy_drops", "copy_unhook", "copy_hook", "copy_forget", "copy_seq", "copy_get", "copy_set", "copy_release", "reader", "copy_marks",
     # заявки пациентов из приложения: db/cereri.py
+    "APP_PEOPLE_DDL", "_APP_PEOPLE_COLS", "_app_person", "app_people_rows", "app_people_add", "app_people_keys", "app_people_off",
+    "app_people_keep", "app_people_prune", "app_people_patients",
     "APP_PHONES_DDL", "_APP_PHONE_COLS", "app_phone_add", "app_phone_get", "app_phone_rows", "app_phone_off", "app_phone_told",
     "app_phone_ok", "app_phone_used", "app_phone_snap", "app_phone_snapped", "app_phones_prune",
     "CERERI_DDL", "CERERE_NOUA", "CERERE_SUNAT", "CERERE_NU_RASPUNDE", "CERERE_PROGRAMAT",
