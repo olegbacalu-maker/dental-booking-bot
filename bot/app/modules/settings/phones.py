@@ -95,7 +95,9 @@ async def _copy(elsewhere: bool = False) -> dict:
         stare = app_copy.OPRITA         # приём у другого компьютера: этот до сервера не дойдёт и ждал бы вечно
     return {"on": st["on"], "stare": stare, "stale": st["stare"] == app_keys.STALE, "notice": _notice(st["stare"]),
             "rekey": st["on"] and rekey and st["stare"] == app_copy.RAMANE, "fise": e["fise"], "total": e["fise_total"],
-            "at": _moment(st["at"]), "failed": len(bad), "left": away and e["la_server"] and e["stearsa"] != "",
+            "at": _moment(st["at"]), "failed": len(bad),
+            # состояние меняет только проход, дошедший до сервера: без связи «la zi» стояло бы на экране днями
+            "late": st["on"] and not app_loop.status()["works"], "left": away and e["la_server"] and e["stearsa"] != "",
             "erased": _moment(int(erased.timestamp() * 1000)) if away and erased and not e["la_server"] else None,
             # чего не хватает, чтобы включить: сервер молчал — не знаем и не говорим, решает его ответ на кнопку
             "need": msg_view("opt_off" if e["on"] is False else "no_acord") if away and False in (e["on"], e["acord"]) else None}

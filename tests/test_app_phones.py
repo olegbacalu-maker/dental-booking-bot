@@ -705,7 +705,7 @@ async def _s_routes(w: World) -> None:
             ((403, "only_local"), (403, "no_access")))
     w.check("ничего из этого до сервера не дошло", w.stand.names(), [])
     st, _c, _t, d = await call("GET", "/api/settings/phones", LAN, boss)
-    w.check("список из сети: виден, с подсказкой", (st, d["remote"]["text"], d["phones"]), (200, L45, []))
+    w.check("список из сети: виден, с подсказкой", (st, d["remote"]["text"], d["n"], d["others"]), (200, L45, 0, []))
     w.check("список не директору — нет", (await call("GET", "/api/settings/phones", DESK, desk))[::2], (403, L47))
 
     page = "/admin/settings/telefoane"
@@ -861,6 +861,13 @@ async def _s_copie(w) -> None:
     c = await copy()
     w.check("ушла: когда и сколько", (c["stare"], c["at"] is not None and re.fullmatch(r"\d\d\.\d\d\.\d{4} \d\d:\d\d", f"{c['at']['zi']} {c['at']['ora']}") is not None,
                                      c["fise"], c["total"], c["notice"]), ("la_zi", True, 2, 2, None))
+    late = [(await copy())["late"]]
+    w.stand.mode = "down"
+    await w.loop.tick()
+    late.append((await copy())["late"])
+    w.stand.mode = "ok"
+    await w.loop.tick()
+    w.check("связи нет — «la zi» экран не говорит", (late, (await copy())["late"]), ([False, True], False))
     w.check("проверить копию", (await do(api.api_copy_check))[0], "copie_se_verifica")
     await w.drain()
 
@@ -880,7 +887,7 @@ async def _s_copie(w) -> None:
     tels = [await tie(u, k) for u, k in (("u1", "phone"), ("u2", "stranger"), ("u3", "clinic2"))]
 
     async def alive() -> list[str]:
-        return [r["uid"] for r in await w.db.app_phone_rows() if r["off_at"] is None]
+        return sorted(r["uid"] for r in await w.db.app_phone_rows() if r["off_at"] is None)
     root = lambda: json.loads((w.d / "app-copy.json").read_text(encoding="utf-8"))["r"]  # noqa: E731
     was, gen = root(), w.keys.gen()
     w.check("без ответа на вопрос ключи прежние", ([(await do(api.api_copy_keys, js))[0] for js in ({}, {"yes": "da"}, {"yes": False})], root() == was, w.keys.gen()),

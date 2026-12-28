@@ -19,6 +19,7 @@ const T = {
   fresh: 'la zi',
   freshAlone: 'La zi',
   behind: 'Se trimite ce s-a schimbat',
+  late: 'așteaptă internetul',
   same: 'tot atâtea ca în program',
   xray: 'Radiografiile: nu',
   xrayWhy: 'rămân doar în clinică',
@@ -62,6 +63,7 @@ interface Props {
 
 /** Копия на сервере: переключатель, правда о её состоянии и ключи. */
 export function CopySwitch({ copy, locked, refusal, account, onSwitch, onCheck, onKeys }: Props) {
+  const fresh = copy.stare === 'la_zi' && !copy.late
   const said = copy.stale ? null : copy.on ? copy.notice : refusal ?? copy.need
 
   async function keys() {
@@ -109,9 +111,9 @@ export function CopySwitch({ copy, locked, refusal, account, onSwitch, onCheck, 
       {copyReady(copy) && (
         <>
           <div style={ROW}>
-            <Tile head={copy.at ? T.sent.replace('{ora}', copy.at.ora) : copy.stare === 'la_zi' ? T.freshAlone : T.behind}
-              sub={copy.stare !== 'la_zi' ? T.behind : copy.at ? T.fresh : ''} />
-            <Tile head={copy.fise === null ? T.checking : count(copy.fise, FISE)} sub={copy.fise === copy.total ? T.same : ''} />
+            <Tile head={copy.at ? T.sent.replace('{ora}', copy.at.ora) : fresh ? T.freshAlone : copy.late ? T.late : T.behind}
+              sub={!copy.at ? '' : fresh ? T.fresh : copy.late ? T.late : T.behind} />
+            <Tile head={copy.fise === null ? T.checking : count(copy.fise, FISE)} sub={copy.fise === copy.total && !copy.late ? T.same : ''} />
             <Tile head={T.xray} sub={T.xrayWhy} />
           </div>
           {copy.rekey && <p className="dp-bk-last" role="status">{T.rekey}</p>}

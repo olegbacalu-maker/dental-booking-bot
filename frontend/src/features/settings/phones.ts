@@ -27,13 +27,11 @@ export interface PhonePerson {
   /** Остаётся, когда мест меньше, чем людей: директор или выбранный. */
   ramane: boolean
   peste: boolean
-  /** Сегодня упёрся в дневной предел чтения фиш. */
   limita: boolean
   phones: PhoneRow[]
   sees: string
   vede: string[]
   nu_vede: string[]
-  /** Условия, которые директор отмечает до кода. */
   ack: string[]
 }
 
@@ -47,30 +45,25 @@ export interface CopyState {
   rekey: boolean
   /** Фиш, принятых сервером; `null` — после запуска ещё сверяется. */
   fise: number | null
-  /** Фиш, которые программа отправляет. */
   total: number
   at: { zi: string; ora: string; ms: number } | null
-  /** Фиш, которые не удалось отправить. */
   failed: number
+  /** Последний проход до сервера не дошёл: «la zi» говорить нельзя. */
+  late: boolean
   /** Выключена, а на сервере ещё лежит: файл ключей пропал. */
   left: boolean
-  /** Когда сервер ответил, что копию стёр. */
   erased: { zi: string; ora: string; ms: number } | null
-  /** Чего не хватает, чтобы включить: опция или согласие; не знаем — `null`. */
   need: ServerNotice | null
 }
 
 export interface PhonesData {
   max: number
-  /** Людей с работающим телефоном. */
   n: number
   /** До какого дня выбрать, кто остаётся; пусто — мест хватает. */
   until: string
   people: PhonePerson[]
-  /** Телефоны тех, кого в списке людей уже нет. */
   others: PhoneRow[]
   copy: CopyState
-  /** Дата текста условий: возвращается с запросом кода. */
   ack: string
   elsewhere: ServerNotice | null
   account: string | null

@@ -4,7 +4,7 @@ import { CopySwitch } from './CopySwitch'
 import type { CopyState } from './phones'
 
 const COPY: CopyState = {
-  on: true, stare: 'la_zi', stale: false, notice: null, rekey: false, fise: 2418, total: 2418, failed: 0, left: false, erased: null, need: null,
+  on: true, stare: 'la_zi', stale: false, notice: null, rekey: false, fise: 2418, total: 2418, failed: 0, late: false, left: false, erased: null, need: null,
   at: { zi: '28.12.2026', ora: '10:19', ms: 1 },
 }
 const calls = { onSwitch: vi.fn(), onCheck: vi.fn(), onKeys: vi.fn() }
@@ -41,6 +41,12 @@ describe('CopySwitch', () => {
     show({ fise: null })
     expect(screen.getByText('Se compară cu programul')).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/\d fișe|tot atâtea/)
+  })
+
+  it('связи нет — ни «la zi», ни «tot atâtea», хотя последнее известное состояние «догнала»', () => {
+    show({ late: true })
+    expect(screen.getByText('așteaptă internetul')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/la zi|tot atâtea/i)
   })
 
   it('стёрта — когда; не хватает согласия — сказано до нажатия', () => {

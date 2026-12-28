@@ -14,7 +14,7 @@ vi.mock('../../services/api', async (importOriginal) => {
 })
 
 const ok = <T,>(data: T, code = '', text = ''): ApiResult<T> => ({ data, code, text, tone: 'ok' })
-const fail = (code: string, text: string) => new ApiError({ kind: 'conflict', status: 409, code, text }, '')
+const fail = (code: string, text: string) => new ApiError({ kind: 'conflict', code, text }, '')
 const ROW: PhoneRow = { id: 't_1', label: 'Samsung A54', name: 'Ana', role: 'receptie', state: 'on', linked: '24.12.2026', used: '', off: '' }
 const ACK = ['Telefonul se blochează singur, cu cod, amprentă sau față.', 'Îl folosește numai Ana.', 'Dacă îl pierde, spune imediat directorului.']
 const PERSON: PhonePerson = {
@@ -25,7 +25,7 @@ const BOSS: PhonePerson = { ...PERSON, uid: 'u1', om: 'o_1', name: 'Director', r
 const WITH: PhonePerson = { ...PERSON, phones: [ROW] }
 const DATA: PhonesData = {
   max: 3, n: 0, until: '', people: [BOSS, PERSON], others: [], ack: '28.12.2026', elsewhere: null, account: '/cont/x', remote: null,
-  copy: { on: true, stare: 'la_zi', stale: false, notice: null, rekey: false, fise: 2418, total: 2418, failed: 0, left: false, erased: null, need: null,
+  copy: { on: true, stare: 'la_zi', stale: false, notice: null, rekey: false, fise: 2418, total: 2418, failed: 0, late: false, left: false, erased: null, need: null,
     at: { zi: '28.12.2026', ora: '10:19', ms: 1 } },
 }
 const WIN: PhoneWindow = {
