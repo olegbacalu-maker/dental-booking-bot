@@ -73,7 +73,7 @@ El.prototype.querySelectorAll = function (sel) {
 const T0 = Date.parse("2027-01-11T10:00:00Z"), time = {now: T0};
 class Clock extends Date { constructor(...a) { if (a.length) super(...a); else super(time.now); } static now() { return time.now; } }
 async function open(mem, o = {}) {
-  const root = new El(structuredClone(D.page), null), html = root.querySelector("html"), ev = {}, win = {}, asked = [], gone = [];
+  const root = new El(structuredClone(D.page), null), html = root.querySelector("html"), ev = {}, win = {}, asked = [], gone = [], swaps = [];
   const store = (m) => ({getItem: (k) => { if (o.closed) throw new Error("closed"); return k in m ? m[k] : null; }, removeItem: (k) => { delete m[k]; },
                          setItem: (k, v) => { if (o.closed) throw new Error("closed"); m[k] = v; }});
   const on = (t, f) => { (ev[t] = ev[t] || []).push(f); }, window = {addEventListener: (t, f) => { win[t] = f; }}, tab = o.tab || {};
@@ -81,7 +81,7 @@ async function open(mem, o = {}) {
     getElementById: (id) => root.walk().find((e) => e.id === id) || null, querySelector: (s) => root.querySelector(s), querySelectorAll: (s) => root.querySelectorAll(s)};
   const env = {document: doc, location: {hash: "", pathname: o.path || "/app/mea", search: "", reload() {}, replace: (u) => gone.push(u)},
     localStorage: store(mem), sessionStorage: store(tab), window, Date: Clock, matchMedia: () => ({matches: false}),
-    history: {replaceState() {}, pushState() { depth++; }, back() { soon(() => { depth--; win.popstate({}); }); }},
+    history: {replaceState(...a) { swaps.push(a[2]); }, pushState() { depth++; }, back() { soon(() => { depth--; win.popstate({}); }); }},
     navigator: {maxTouchPoints: 5, standalone: o.standalone}, confirm: () => true,
     fetch: async (u) => { asked.push(u.split("/").pop()); const st = (o.st || {})[asked.at(-1)]; if (o.during) o.during(mem);
       if (!st) throw new TypeError("network"); return {ok: st !== "gone", status: st === "gone" ? 404 : 200, json: async () => st === "gone" ? {code: "gone"} : {st}}; }};
@@ -90,7 +90,7 @@ async function open(mem, o = {}) {
   (ev.DOMContentLoaded || []).forEach((f) => f());
   await wait(); await wait();
   const $ = doc.getElementById, seen = (e) => { for (let x = e; x; x = x.up) if (x.hidden) return false; return true; };
-  return {$, mem, asked, win, ev, doc, tab,
+  return {$, mem, asked, win, ev, doc, tab, swaps,
     click: async (id) => { (typeof id === "string" ? $(id) : id).on.click.forEach((f) => f({target: {}})); await wait(); await wait(); },
     card: () => root.querySelectorAll("section[data-cod]").filter(seen).map((e) => e.a["data-cod"]).join(),
     hours: () => root.querySelectorAll("details").filter(seen).map((e) => e.a["data-cod"]).join(),

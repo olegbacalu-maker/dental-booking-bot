@@ -355,9 +355,7 @@ def _sent(crd: dict) -> str:
 
 
 def page(crd: dict, to: dict | None, mark: str, src: str, now: datetime, keep: bool = False, ios: bool = False) -> str:
-    """Форма клиники и состояние заявки; `to` пуст — клиника заявок не принимает: остаётся состояние и «Sună».
-
-    `keep` — предложить хранить визиты, `ios` — и на iPhone."""
+    """Форма клиники и состояние заявки; `to` пуст — заявок не принимает; `keep` — предложить хранить визиты, `ios` — и на iPhone."""
     bar = (f"<a class='back' href='/c/{esc(crd['code'])}'>{_svg(_BACK, 22)}<span>{esc(crd['name'])}</span></a>")
     head = (f"<div class='fhead'><span class='ava' aria-hidden='true'>{esc(initials(crd['name']))}</span><div>"
             f"<p class='fnm'>{esc(crd['name'])}</p><p class='ad'>{_near(crd)}</p></div></div>")

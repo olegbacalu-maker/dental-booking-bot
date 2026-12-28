@@ -7,7 +7,7 @@
   const $ = (id) => document.getElementById(id);
   const all = (sel, root = document) => Array.from(root.querySelectorAll(sel));
   const lang = () => (document.documentElement.lang === "ru" ? "ru" : "ro");
-  let shown = "", held = "", asking = false, pushed = false, after = null;
+  let shown = "", held = "", asked = false, asking = false, pushed = false, after = null;
 
   // ---------- час и состояние ----------
 
@@ -130,6 +130,7 @@
     for (const x of nr) dp.seen(x, got.vizite.filter((v) => v && v.nr === x));
     // номер, которого сервер не знает, визитов больше не принесёт
     dp.drop(got.gone.filter((x) => nr.includes(x)));
+    asked = true;
     redraw();
   }
 
@@ -224,7 +225,9 @@
       box.hidden = !!own.b;
       before(box, own);
     }
-    if ($("pas")) $("pas").hidden = !!entry || !mayKeep();
+    // номер клиники в телефоне ещё не значит, что хранится этот визит: он мог быть записан на другого
+    const here = !!own || (entry && (entry.nr === held || !asked));
+    if ($("pas")) $("pas").hidden = !!here || !mayKeep();
   }
   /** `standalone` есть только у браузеров Apple: там хранить обещаем, лишь когда сервер это открыл. */
   const mayKeep = () => (navigator.standalone === undefined || body().ios !== undefined) && dp.works();
@@ -260,6 +263,8 @@
     if (!$("model-v")) return;
     sheet();
     if (body().vizita) {
+      // страница после ответа — итог отправки формы: перезагрузка отправила бы его ещё раз
+      history.replaceState(null, "", location.pathname + location.search);
       drawVisit();
       if ($("pas")) $("pas-da").addEventListener("click", keep);
     } else codeForm();

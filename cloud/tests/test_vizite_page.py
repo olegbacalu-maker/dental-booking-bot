@@ -222,20 +222,22 @@ const asked = (st) => ({"dp-cereri": J([{id: "r", c: "AAAAAA", st, at: T0 - 3600
 const reqs = async (v, st) => { const q = await open(mem(v, asked(st)), {post: down, st: {r: st}}); return q.rows().length; };
 out.booked = [await reqs([D.states.early], "booked"), await reqs([D.states.past], "booked"), await reqs([], "booked"), await reqs([D.states.early], "open")];
 // сервер забыл номер; клиника выбрана другая; мусор
+p = await open(mem([D.states.early], asked("booked")), {post: down}); await p.click("scoate"); out.named = [p.seen(p.$("cu")), p.seen(p.$("fara"))]; depth = 0;
 p = await open(mem([D.states.early]), {post: server({})}); out.forgot = [kept(p), vis(p).length, p.seen(p.$("vizite"))];
 p = await open(mem([D.states.early], {"dp-clinici": J([{c: "BBBBBB", n: ""}, {c: "AAAAAA", n: ""}])}), {post: down}); out.other = [vis(p).length, p.seen(p.$("vizite")), p.card()];
 p = await open(mem([]), {post: down}); out.empty = [vis(p).length, p.seen(p.$("nup")), p.$("vizite").classList.contains("on")];
 out.junk = [];
-for (const bad of D.junk) { p = await open({"dp-clinici": J([{c: "AAAAAA", n: ""}]), "dp-vizite": bad}, {post: server({[NR]: [null, 5, {cod: "x"}, {...D.states.early, start: "ieri"}]})}); out.junk.push([p.card(), vis(p).length]); }
+for (const bad of D.junk) { p = await open({"dp-clinici": J([{c: "AAAAAA", n: ""}]), "dp-vizite": bad}, {post: server({[NR]: [null, 5, {cod: "x"}, {...D.states.early, start: "ieri"}, {...D.states.early, cod: "../x"}]})}); out.junk.push([p.card(), vis(p).length]); }
 p = await open(mem([{...D.states.early, name: D.evil, tel: D.evil + "+1a2"}]), {post: down}); out.evil = [vis(p)[0].querySelector(".nm").textContent === D.evil, vis(p)[0].walk().filter((e) => e.tag === "img").length, vis(p)[0].querySelector("[data-suna]").a.href];
 // значок на iPhone
 p = await open({}, {post: down}); out.icon = [p.seen(p.$("cod"))]; p = await open({}, {post: down, standalone: true}); out.icon.push(p.seen(p.$("cod")));
 for (const v of [" vv2vvv ", "VV0VVV", "../../x", "VVVVV"]) { p.$("semne").value = v; p.$("cod").on.submit[0]({preventDefault() {}}); } out.code = [p.gone, p.$("semne").a["aria-invalid"]];
 // страница визита
 const one = (more = {}) => ({page: "ask", post: down, ...more}), pas = (q) => !!q.$("pas") && q.seen(q.$("pas"));
-p = await open({}, one()); out.offer = [pas(p), p.seen(p.$("nup"))]; out.iphone = [pas(await open({}, one({standalone: false}))), pas(await open({}, one({standalone: false, page: "ios"}))), pas(await open({}, one({closed: true})))];
+p = await open({}, one()); out.swap = p.swaps; out.offer = [pas(p), p.seen(p.$("nup"))]; out.iphone = [pas(await open({}, one({standalone: false}))), pas(await open({}, one({standalone: false, page: "ios"}))), pas(await open({}, one({closed: true})))];
 api = server({[NR]: [D.states.ask, D.second]}, [], {tine: () => reply({ok: true, nr: NR, clinica: "AAAAAA", nume: "Zâmbet Dent"})});
 p = await open({}, one({post: api})); await p.click("pas-da"); out.keep = [pas(p), p.seen(p.$("nup")), kept(p), p.codes(), rows(p).map((x) => x[0]), api.log.map((x) => [x[0], x[1]]), focused];
+p = await open(mem([D.second]), one({post: server({[NR]: [D.second]})})); out.child = [pas(p), p.seen(p.$("nup"))]; out.childNet = pas(await open(mem([D.second]), one()));
 p = await open({}, one({post: server({}, [], {tine: down})})); await p.click("pas-da"); out.keepNet = [pas(p), kept(p), p.$("pas").querySelectorAll(".nemers>span").filter((e) => !e.hidden).map((e) => e.show()).join("")];
 p = await open({}, one({post: server({[N2]: []}, [], {tine: () => reply({ok: true, nr: N2, clinica: "", nume: "Fără Fișă"})})})); await p.click("pas-da"); out.cardless = [JSON.parse(p.mem["dp-clinici"])[0].c === N2, pas(p)];
 p = await open(mem([D.states.ask]), one({page: "moved", post: server({[NR]: [{...D.states.moved, start: B}]})})); out.struck = [p.root.querySelector(".vz .mut").querySelector("s").show(), pas(p)];
@@ -289,6 +291,7 @@ def suite_script(res: Result) -> None:
     res.check("«Scoate clinica»: сперва номер на сервере; нет связи — клиника и визиты на месте; визитов нет — сервер не спрошен", out["leave"],
               {"ok": [True, False, 0, 0, 0, ["vizite", "renunta"]], "net": [True, True, 1, 1, 2, ["vizite", "renunta"]], "none": [False, False, 0, 0, 0, []]})
     res.check("записанная заявка не повторяет будущий визит; прошёл или визитов нет — видна; живая видна всегда", out["booked"], [0, 1, 1, 1])
+    res.check("«Scoate clinica»: спрятанная за визитом заявка тоже названа — она сотрётся", out["named"], [True, False])
     res.check("сервер номера не знает — телефон его забыл, раздела нет", out["forgot"], [[], 0, False])
     res.check("визиты — только показанной клиники", out["other"], [0, False, "BBBBBB"])
     res.check("визитов ещё нет — есть только «больше не хранить»", out["empty"], [0, True, False])
@@ -300,6 +303,8 @@ def suite_script(res: Result) -> None:
     res.check("«хранить здесь»: номер, клиника и список в телефоне, предложение ушло", out["keep"],
               [False, True, [["n", "AAAAAA", 2]], ["AAAAAA:Zâmbet Dent"], ["/app/vizita/WWWWWW"],
                [["/app/api/vizite/tine", {"cod": "VVVVVV", "nr": []}], ["/app/api/vizite", {"nr": ["n" * 22]}]], "h1"])
+    res.check("номер клиники есть, а этот визит на другого — хранить предложено, когда сервер это подтвердил", (out["child"], out["childNet"]), ([True, True], False))
+    res.check("страница после ответа перезагружается обычным GET: адрес в истории заменён на свой", out["swap"], ["/app/mea"])
     res.check("«хранить» без связи: ничего не записано, сказано словами", out["keepNet"], [True, [], "Nu este internet. Încercați din nou."])
     res.check("клиника без карточки каталога тоже хранится", out["cardless"], [True, False])
     res.check("страница визита: прежний час дописан из памяти телефона", out["struck"], ["miercuri, 13.01, ora 14:00", False])

@@ -19,8 +19,9 @@
   const card = () => all("section[data-cod]").find((el) => el.dataset.cod === shown);
   const nameOf = (x) => { const el = all("section[data-cod]").find((s) => s.dataset.cod === x.c); return el ? el.dataset.nume : x.n; };
   /** Заявки клиники, новые сверху; неотправленная старше суток — уже ничья: повторить её с тем же номером нельзя. */
-  const mine = (code) => dp.sent().filter((r) => r.c === code && (r.st !== "unsure" || Date.now() - r.at < DAY)
-    && !(r.st === "booked" && dpv && dpv.ahead(code))).reverse();      // записанная заявка уже стоит выше визитом
+  const known = (code) => dp.sent().filter((r) => r.c === code && (r.st !== "unsure" || Date.now() - r.at < DAY)).reverse();
+  /** На экране: записанная заявка уже стоит выше визитом. */
+  const mine = (code) => known(code).filter((r) => !(r.st === "booked" && dpv && dpv.ahead(code)));
 
   const daysTo = (d) => Math.round((new Date(d).setHours(12, 0, 0, 0) - new Date().setHours(12, 0, 0, 0)) / DAY);
   /** «azi, 10:12», «mâine, 10:12», а дальше суток — «sâmbătă, 09.01». */
@@ -48,9 +49,9 @@
     }
   }
 
-  function chips(known) {
+  function chips(clinics) {
     // выбранная становится первой в памяти, а кнопки стоят на месте — по алфавиту
-    const list = known.slice().sort((a, b) => nameOf(a).localeCompare(nameOf(b), "ro") || (a.c < b.c ? -1 : 1)), names = list.map(nameOf);
+    const list = clinics.slice().sort((a, b) => nameOf(a).localeCompare(nameOf(b), "ro") || (a.c < b.c ? -1 : 1)), names = list.map(nameOf);
     $("alege").hidden = list.length < 2;
     $("alege").replaceChildren(...list.map((x, i) => {
       const b = $("model").querySelector("button").cloneNode(true), el = all("section[data-cod]").find((s) => s.dataset.cod === x.c);
@@ -136,7 +137,7 @@
 
   function openSheet() {
     name($("foaie"), "nume-");
-    $("cu").hidden = !mine(shown).length;
+    $("cu").hidden = !known(shown).length;
     $("fara").hidden = !$("cu").hidden;
     if (dpv) dpv.warn(shown);
     $("foaie").showModal();
@@ -148,7 +149,10 @@
 
   async function remove() {
     const code = shown;
-    if (dpv && !(await dpv.leave(code, $("foaie")))) return;
+    $("da").disabled = true;
+    const free = !dpv || await dpv.leave(code, $("foaie"));
+    $("da").disabled = false;
+    if (!free) return;
     dp.forget(code);
     draw();
     $("veste").firstElementChild.hidden = false;
