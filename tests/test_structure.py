@@ -5,6 +5,7 @@ import importlib.util
 import json
 import pathlib
 import re
+import types
 
 from harness import BOT, ROOT, Result
 
@@ -3985,6 +3986,8 @@ def suite(res: Result) -> None:
         res.ok(label, not bad, "; ".join(bad))
     for label, bad in _people_problems(by_path).items():
         res.ok(label, not bad, "; ".join(bad))
+    for label, bad in _rights_problems(by_path).items():
+        res.ok(label, not bad, "; ".join(bad))
     for label, bad in _rez_problems(by_path).items():
         res.ok(label, not bad, "; ".join(bad))
 
@@ -4638,6 +4641,51 @@ def _phones_problems(by_path: dict) -> dict[str, list[str]]:
 
 _PEOPLE, _PEOPLE_DB = "app/core/app_people.py", "app/db/app_people.py"
 _PEOPLE_WRITERS = {"app_people_add", "app_people_keys", "app_people_off", "app_people_keep", "app_people_prune"}
+
+
+_RIGHTS = "app/core/app_keys.py"
+
+
+def _rights_problems(by_path: dict) -> dict[str, list[str]]:
+    """Что откроет телефон: `drepturi` из этого дерева исполняется на подставных правах, а не сверяется с текстом."""
+    debt, own, none, money, asks = ([] for _ in range(5))
+    out = {"права телефона: врачу долгов не дают": debt, "права телефона: врачу — только свой журнал": own,
+           "права телефона: врач без карточки — без журналов": none, "права телефона: касса — только с правом на деньги": money,
+           "права телефона: заявки — только со своим правом": asks}
+    tree = by_path.get(_RIGHTS) or ast.Module([], [])
+    fn = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "drepturi"), None)
+    if fn is None:
+        for bad in out.values():
+            bad.append(f"{_RIGHTS}: drepturi не найдена — якорь правила пропал")
+        return out
+    names = [n for n in tree.body if isinstance(n, ast.Assign) and "CONT" in ast.unparse(n.targets[0])]
+    body = [n for n in fn.body if not isinstance(n, ast.ImportFrom)]     # вход подставной
+    fn = ast.FunctionDef(**{**{f: getattr(fn, f, None) for f in fn._fields}, "body": body, "returns": None})
+    auth = types.SimpleNamespace(PERMS={"x": set()}, PERM_MONEY="money", PERM_CERERI="cereri",
+                                 can=lambda u, perm: perm in u["may"], schedule_scope=lambda u, known: u["scope"])
+    space = {"auth": auth, "eng": types.SimpleNamespace(DOCTORS={"d1": {}, "d2": {}})}
+    try:
+        exec(compile(ast.fix_missing_locations(ast.Module([*names, fn], [])), _RIGHTS, "exec"), space)
+
+        def gives(scope: str | None, *may: str) -> set[str]:
+            return set(space["drepturi"]({"role": "x", "scope": scope, "may": may}))
+        doctor, desk, nobody = gives("d2"), gives(None), gives("")
+        cash, inbox = [(gives(s, "money"), gives(s, "cereri")) for s in (None, "d2")], [gives(s) for s in (None, "d2")]
+    except Exception as e:  # noqa: BLE001 — любая поломка исполнения означает, что правило ослепло
+        for bad in out.values():
+            bad.append(f"drepturi не исполнилась: {e!r}")
+        return out
+    if "cont" in doctor or "cont" not in desk:
+        debt.append(f"врачу {sorted(doctor)}, стойке {sorted(desk)}")
+    if {x for x in doctor if x.startswith("zi:")} != {"zi:d2"} or not {"zi:d1", "zi:d2"} <= desk:
+        own.append(f"врачу d2 {sorted(doctor)}, стойке {sorted(desk)}")
+    if nobody != {"fise"}:
+        none.append(f"врачу без карточки {sorted(nobody)}")
+    if any("bani" not in m or "bani" in c for m, c in cash) or any("bani" in x for x in inbox):
+        money.append(f"с правом и без него: {cash}, {inbox}")
+    if any("cereri" in m or "cereri" not in c for m, c in cash) or any("cereri" in x for x in inbox):
+        asks.append(f"с правом и без него: {cash}, {inbox}")
+    return out
 
 
 def _people_problems(by_path: dict) -> dict[str, list[str]]:
