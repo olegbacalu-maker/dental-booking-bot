@@ -18,6 +18,7 @@ OG_PATH = "/og/confirm.png"
 MARK = "plink"
 MISS_PER_HOUR = 10
 BOT_MISS_PER_HOUR = 120
+HARD_MISS_PER_HOUR = 100         # дальше с адреса не отвечает и живой код: иначе перебор узнавал бы день и час визита
 MISS_TOTAL_PER_HOUR = 300
 POST_PER_HOUR = 30
 # роботы карточек превью: открывают ссылку сами, кнопок не нажимают (подстрока User-Agent, без регистра)
@@ -31,6 +32,7 @@ HEADERS = {"Cache-Control": "no-store",
 
 _miss: dict[str, list[float]] = {}
 _bot_miss: dict[str, list[float]] = {}
+_every_miss: dict[str, list[float]] = {}
 _posts: dict[str, list[float]] = {}
 _all_miss: list[float] = []
 _swept = [0.0]
@@ -57,7 +59,7 @@ def _fresh(hits: dict[str, list[float]], key: str, now: float) -> int:
 def _sweep(now: float) -> None:
     if now - _swept[0] < 60:
         return
-    for hits in (_miss, _bot_miss, _posts):
+    for hits in (_miss, _bot_miss, _every_miss, _posts):
         for k in [k for k, v in hits.items() if not v or now - v[-1] >= 3600]:
             del hits[k]
     _all_miss[:] = [t for t in _all_miss if now - t < 3600]
@@ -85,6 +87,22 @@ def note_miss(ip: str, ua: str) -> None:
     now = time.time()
     (_bot_miss if is_bot(ua) else _miss).setdefault(trial.bucket(ip), []).append(now)
     _all_miss.append(now)
+
+
+def missed(ip: str, ua: str) -> bool:
+    """Кода нет: промах в счёт адреса; True — мягкий предел исчерпан. Жёсткий счёт берёт все промахи, и робота тоже."""
+    _every_miss.setdefault(trial.bucket(ip), []).append(time.time())
+    if miss_limited(ip, ua):
+        return True
+    note_miss(ip, ua)
+    return False
+
+
+def blocked(ip: str) -> bool:
+    """Жёсткий предел: спрашивать до поиска кода, чтобы живой код не отличался от промаха."""
+    now = time.time()
+    _sweep(now)
+    return _fresh(_every_miss, trial.bucket(ip), now) >= HARD_MISS_PER_HOUR
 
 
 def post_limited(ip: str) -> bool:

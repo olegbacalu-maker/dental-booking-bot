@@ -613,6 +613,41 @@ def suite_page(res: Result) -> None:
         res.check("раздел выключен — двери 404", [c.get("/app/vizita/AAAAAA").status, _post(c, "/app/api/vizite", {"nr": ["A" * 22]})[0]], [404, 404])
 
 
+def suite_hard_limit(res: Result) -> None:
+    """Жёсткий предел у дверей визита: 100 промахов в час с адреса — живой код 429 на показ, ответ и хранение."""
+    start = _soon()
+    u = _z(start)
+    with _env(start.replace(hour=6)) as env, Server(env={**env, **SMS_ENV}) as s:
+        admin, c = Client(s.url).login(), Client(s.url)
+        _, tok = _premium(s, admin, "Clinica Unu", "7777777777723")
+        code = _visit(c, tok, u)[0]
+        _sql(s, "UPDATE links SET ask_at='2026-01-01T00:00:00Z'")
+        t = _seen(c.get(f"/app/vizita/{code}"))["mark"]
+
+        def miss(n: int, ip: str, ua: str = IPHONE) -> None:
+            for i in range(n):
+                c.get(f"/app/vizita/ZZZZZZ?x={i}", headers={"X-Forwarded-For": ip, "User-Agent": ua})
+
+        def live(ip: str) -> list[int]:
+            h = {"X-Forwarded-For": ip}
+            keep = c._do("/app/api/vizite/tine", json.dumps({"cod": code}).encode(), {"Content-Type": "application/json", **h})
+            return [c.get(f"/app/vizita/{code}", headers=h).status, c.post(f"/app/vizita/{code}", headers=h, a="yes", t=t, u=u).status,
+                    keep.status, c.get(f"/r/{code}", headers=h).status]
+
+        miss(99, "203.0.113.7")
+        res.check("99 промахов — визит открывается, ответ и хранение работают", live("203.0.113.7"), [200, 200, 200, 302])
+        miss(1, "203.0.113.7")
+        _sql(s, "UPDATE links SET state='open', nr=''")
+        res.check("100 промахов — живой визит 429 на всех дверях", live("203.0.113.7"), [429] * 4)
+        res.check("сверх предела ничего не записано", _sql(s, "SELECT state, nr FROM links"), [("open", "")])
+        res.check("другой адрес не задет", live("203.0.113.8"), [200, 200, 200, 302])
+        miss(100, "203.0.113.9", "Mozilla/5.0 (compatible; Googlebot/2.1)")
+        res.check("подпись робота предела не обходит", live("203.0.113.9"), [429] * 4)
+        res.check("промахи хранения и короткого адреса — в том же счёте",
+                  [[c._do("/app/api/vizite/tine", b'{"cod":"YYYYYY"}', {"Content-Type": "application/json", "X-Forwarded-For": "203.0.113.10"}).status for _ in range(20)][0],
+                   [c.get("/r/YYYYYY", headers={"X-Forwarded-For": "203.0.113.10"}).status for _ in range(80)][-1], live("203.0.113.10")[0]], [404, 429, 429])
+
+
 def suite_offer_keep(res: Result) -> None:
     """Галочка в форме заявки: решает версия программы того компьютера, который забирает заявки."""
     saved = vizite.KEEP_FROM
@@ -745,6 +780,7 @@ SUITES = [
     ("Визиты: вопрос включает SMS — принята, молчание, отказы, чужой код", suite_sms),
     ("Визиты: программа — new · set · inbox · close, тарифы, потолок", suite_program),
     ("Визиты: страница и двери телефона", suite_page),
+    ("Визиты: 100 промахов с адреса — живой визит молчит", suite_hard_limit),
     ("Визиты: хранение в форме заявки — по версии программы", suite_offer_keep),
     ("Визиты: «Clinica mea» и форма заявки — прежние, пока выключено", suite_patient_pages),
     ("Визиты: прежние ссылки без права — звонок", suite_old),

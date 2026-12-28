@@ -34,11 +34,11 @@ def _html(text: str, status: int = 200) -> Response:
 
 def _missed(request: Request) -> bool:
     """Кода нет: промах в общий счёт страниц с кодом; True — предел адреса исчерпан."""
-    ip, ua = web.ip(request), request.headers.get("user-agent", "")
-    if plink_page.miss_limited(ip, ua):
-        return True
-    plink_page.note_miss(ip, ua)
-    return False
+    return plink_page.missed(web.ip(request), request.headers.get("user-agent", ""))
+
+
+def _full(lang: str) -> Response:
+    return _html(_look().dead(lang if lang in plink.LANGS else "ro", True), 429)
 
 
 def _model(con: sqlite3.Connection, row: sqlite3.Row | None, now: datetime) -> tuple[dict | None, dict | None]:
@@ -65,6 +65,8 @@ def _page(request: Request, v: dict, crd: dict | None, asked: str, now: datetime
 @router.get(vizite.PAGE + "/{code}", response_class=HTMLResponse)
 def visit_page(request: Request, code: str, l: str = "") -> Response:  # noqa: E741 — имя параметра в адресе
     """Ничего не пишет: ссылку открывают роботы превью раньше человека."""
+    if plink_page.blocked(web.ip(request)):
+        return _full(l)
     now = _now()
     with db.connect() as con:
         row = vizite.find(con, code, now)
@@ -78,8 +80,8 @@ def visit_answer(request: Request, code: str, a: str = Form(""), t: str = Form("
     """Ответ на час `u`; час уже другой или кнопки больше нет — ничего не пишем, страница показывает нынешнее."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
-    if plink_page.post_limited(web.ip(request)):
-        return _html(_look().dead(l if l in plink.LANGS else "ro", True), 429)
+    if plink_page.blocked(web.ip(request)) or plink_page.post_limited(web.ip(request)):
+        return _full(l)
     now, code = _now(), plink.norm(code)
     signed = vizite.mark_ok(code, t, now)
     with db.connect(immediate=True) as con:
@@ -122,6 +124,8 @@ async def visit_list(request: Request) -> Response:
 async def visit_keep(request: Request) -> Response:
     """{cod} или {clinica}, и свои номера → номер телефона для этой клиники."""
     def act(body: dict) -> tuple[int, dict]:
+        if plink_page.blocked(web.ip(request)):
+            return vizite.refuse("viz_limit")
         with db.connect(immediate=True) as con:
             got = vizite.hold(con, body, _now())
         # подбор кода здесь стоил бы столько же, сколько на странице

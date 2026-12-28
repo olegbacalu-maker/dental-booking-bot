@@ -109,10 +109,8 @@ def _page(body: str, status: int = 200) -> Response:
 
 def _dead(request: Request, lang: str) -> Response:
     """Кода нет (промах): безликая 404, сверх предела промахов с адреса — 429."""
-    ip, ua = web.ip(request), request.headers.get("user-agent", "")
-    if plink_page.miss_limited(ip, ua):
+    if plink_page.missed(web.ip(request), request.headers.get("user-agent", "")):
         return _page(plink_page.dead(lang, limited=True), 429)
-    plink_page.note_miss(ip, ua)
     return _page(plink_page.dead(lang), 404)
 
 
@@ -125,6 +123,8 @@ def _visit(row, status: int) -> Response:
 @router.get(plink_page.PATH + "/{code}", response_class=HTMLResponse)
 def link_page(request: Request, code: str, l: str = "") -> Response:  # noqa: E741 — имя параметра в адресе
     """Страница по ссылке из SMS; ничего не пишет — её открывают роботы превью раньше человека."""
+    if plink_page.blocked(web.ip(request)):
+        return _page(plink_page.dead(l, limited=True), 429)
     now = datetime.now(timezone.utc)
     with db.connect() as con:
         row = plink.lookup(con, plink.norm(code))
@@ -147,7 +147,7 @@ def link_answer(request: Request, code: str, a: str = Form(""), t: str = Form(""
     ответ не записан."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
-    if plink_page.post_limited(web.ip(request)):
+    if plink_page.blocked(web.ip(request)) or plink_page.post_limited(web.ip(request)):
         return _page(plink_page.dead(l, limited=True), 429)
     now = datetime.now(timezone.utc)
     code = plink.norm(code)
