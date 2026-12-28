@@ -173,15 +173,40 @@ MSG_BANNER = {
     "app_here": ("ok", "Acest calculator primește acum cererile și rezervările. Legați din nou telefoanele."),
     "cereri_here": ("ok", "Acest calculator primește acum cererile."),
     "app_elsewhere": ("warn", "Cererile și rezervările de pe telefon le primește alt calculator al clinicii."),
-    # телефоны для броней (`core/app_phones`)
+    # «Acces de pe telefon»: телефоны (`core/app_phones`) и копия для них (`core/app_copy`)
     "phone_linked": ("ok", "Telefonul a fost legat"),
-    "phone_out": ("ok", "Telefonul a fost scos — nu mai poate rezerva ore"),
+    "phone_out": ("ok", "Telefonul a fost oprit"),
     "phone_refused": ("ok", "Legarea a fost refuzată — telefonul nu are acces"),
     "phone_gone": ("err", "Cererea acestui telefon nu mai este activă — reîmprospătați pagina"),
-    "phone_local": ("err", "Telefoanele se leagă doar de pe calculatorul pe care este instalat DentPilot"),
-    "phone_director": ("err", "Telefoanele le leagă doar directorul"),
-    "phone_limit": ("err", "Abonamentul clinicii nu permite mai multe telefoane legate"),
-    "phone_staff": ("err", "Telefoanele recepției nu pot rezerva ore acum. Telefonul directorului poate."),
+    "phone_local": ("err", "Accesul de pe telefon se schimbă doar de pe calculatorul pe care este instalat DentPilot"),
+    "phone_director": ("err", "Accesul de pe telefon îl schimbă doar directorul"),
+    "phone_person_out": ("ok", "Accesul a fost oprit"),
+    "phone_all_out": ("ok", "Toate telefoanele au fost oprite"),
+    "phone_prea_multe": ("err", "Această persoană are deja trei telefoane. Opriți întâi unul."),
+    "phone_prima": ("err", "Telefoanele se leagă după ce se trimite prima copie"),
+    "phone_ack": ("err", "Bifați întâi condițiile de mai sus"),
+    "phone_keep_bad": ("err", "Alegerea nu s-a potrivit cu locurile din abonament — reîmprospătați pagina"),
+    "copie_pornita": ("ok", "Copia s-a pornit"),
+    "copie_se_sterge": ("ok", "Copia se șterge de pe server"),
+    "copie_se_verifica": ("ok", "Copia se compară acum cu programul"),
+    "copie_nu_verifica": ("warn", "Copia nu se poate verifica acum — se verifică singură după ce se trimite"),
+    "copie_chei": ("ok", "Cheile copiei au fost schimbate"),
+    "stale_g": ("err", "Cheile copiei de pe acest calculator sunt vechi. Copia s-a oprit."),
+    "copie_oprita": ("err", "Copia pe serverul DentPilot este oprită"),
+    "copie_asteapta": ("warn", "Copia nu se trimite acum. Programul încearcă din nou singur."),
+    "copie_elsewhere": ("warn", "Copia o trimite alt calculator al clinicii."),
+    # повреждённый файл ключей программа заводит заново сама, но с ним пропал список отключённых
+    "copie_key_fail": ("err", "Cheile copiei de pe acest calculator nu se pot citi. Programul face altele când are internet, "
+                              "iar telefoanele se leagă din nou. Dacă mesajul rămâne, reporniți programul sau scrieți-ne: "
+                              "contact@dentpilot.md."),
+    "opt_off": ("err", "Programările și fișele pe telefon sunt o opțiune la abonament. Directorul o alege și o plătește "
+                       "în contul clinicii, fila „Abonament și plăți”, apoi o pornește aici."),
+    "opt_neplatit": ("err", "Programările și fișele pe telefon sunt o opțiune la abonament. Directorul o alege și o "
+                            "plătește în contul clinicii, fila „Abonament și plăți”, apoi o pornește aici."),
+    "no_acord": ("err", "Mai întâi directorul acceptă acordul privind copia pe server, în contul clinicii."),
+    "quota": ("err", "Copia este prea mare și nu se mai actualizează. Scrieți-ne: contact@dentpilot.md."),
+    "phone_limit": ("err", "Locurile sunt ocupate: opriți întâi accesul cuiva."),
+    "phone_staff": ("err", "Telefonul acestei persoane nu se poate lega acum. Telefonul directorului se poate."),
     "app_key_fail": ("err", "Acest calculator nu a putut pregăti cheia pentru cereri. Reporniți programul și "
                             "încercați din nou; dacă se repetă, scrieți-ne."),
     "bad_recall": ("err", "Marcajul nu a putut fi salvat — verificați data și încercați din nou"),
@@ -907,12 +932,6 @@ def hold_busy_text(interval: str) -> str:
     """Обычная запись на час брони — отказ называет бронь."""
     return (f"Ora este rezervată de pe telefon ({interval}) — completați pacientul din rezervare "
             "sau alegeți altă oră")
-
-
-def phone_limit_text(n: int) -> str:
-    """Отказ подключить телефон сверх тарифа — с числом разрешённых."""
-    return (f"Abonamentul clinicii nu permite mai multe telefoane legate (acum: {n}) — scoateți unul, "
-            "apoi legați-l pe cel nou")
 
 
 def earlier_moved_text(was: str, by: str, at: str) -> str:

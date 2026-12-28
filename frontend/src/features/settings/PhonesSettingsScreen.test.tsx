@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { ApiError } from '../../types/api'
 import { openScreen } from '../../test/openScreen'
-import type { PhoneRow, PhonesData, PhoneWindow } from './phones'
+import type { PhonePerson, PhoneRow, PhonesData, PhoneWindow } from './phones'
 import { loadPhonesSettings, PhonesSettingsScreen } from './PhonesSettingsScreen'
 
 /* Подмена слоя сети — ТОЛЬКО в этих проверках. */
@@ -14,16 +14,20 @@ vi.mock('../../services/api', async (importOriginal) => {
 })
 
 const ok = <T,>(data: T, code = '', text = ''): ApiResult<T> => ({ data, code, text, tone: 'ok' })
-const DATA: PhonesData = {
-  on: true, max: 5, elsewhere: null, staff: true, staff_note: 'Telefoanele recepției nu pot rezerva ore acum.',
-  people: [{ id: 'u1', name: 'Director', role: 'director', role_label: 'Director', open: true },
-    { id: 'u2', name: 'Ana', role: 'receptie', role_label: 'Recepție', open: true }],
-  phones: [],
-  rez_by: { title: 'Cine poate rezerva de pe telefon', value: 'receptie',
-    options: [{ value: 'director', label: 'Doar directorul' }, { value: 'receptie', label: 'Directorul și recepția' }] },
-  remote: null,
-}
+const fail = (code: string, text: string) => new ApiError({ kind: 'conflict', status: 409, code, text }, '')
 const ROW: PhoneRow = { id: 't_1', label: 'Samsung A54', name: 'Ana', role: 'receptie', state: 'on', linked: '24.12.2026', used: '', off: '' }
+const ACK = ['Telefonul se blochează singur, cu cod, amprentă sau față.', 'Îl folosește numai Ana.', 'Dacă îl pierde, spune imediat directorului.']
+const PERSON: PhonePerson = {
+  uid: 'u2', om: 'o_2', name: 'Ana', role: 'receptie', role_label: 'Recepție', gata: true, why: '', ramane: false, peste: false, limita: false,
+  phones: [], sees: 'vede toți medicii', vede: ['Programările tuturor medicilor'], nu_vede: ['Banii încasați pe zi'], ack: ACK,
+}
+const BOSS: PhonePerson = { ...PERSON, uid: 'u1', om: 'o_1', name: 'Director', role: 'director', role_label: 'Director', ramane: true, sees: 'vede toată clinica' }
+const WITH: PhonePerson = { ...PERSON, phones: [ROW] }
+const DATA: PhonesData = {
+  max: 3, n: 0, until: '', people: [BOSS, PERSON], others: [], ack: '28.12.2026', elsewhere: null, account: '/cont/x', remote: null,
+  copy: { on: true, stare: 'la_zi', stale: false, notice: null, rekey: false, fise: 2418, total: 2418, failed: 0, left: false, erased: null, need: null,
+    at: { zi: '28.12.2026', ora: '10:19', ms: 1 } },
+}
 const WIN: PhoneWindow = {
   id: 'w1', state: 'code', code: 'ABCDEFGH', qr: 'data:image/png;base64,AA', left: 590, ios: false, cod: '', label: '', name: 'Ana',
   role: 'receptie', role_label: 'Recepție', notice: null,
@@ -36,11 +40,8 @@ let list: PhonesData = DATA
 
 const open = (navigate?: (url: string) => void) => openScreen('/admin/settings/telefoane', '/admin/settings/telefoane',
   <PhonesSettingsScreen {...(navigate ? { navigate } : {})} />, loadPhonesSettings, navigate)
-/** Кнопка на экране до данных, но погашена: нажимать, когда загорится. */
 async function openDialog() {
-  const add = await screen.findByRole<HTMLButtonElement>('button', { name: 'Adaugă un telefon' })
-  await waitFor(() => expect(add.disabled).toBe(false))
-  fireEvent.click(add)
+  fireEvent.click(await screen.findByRole('button', { name: 'Leagă un telefon' }))
   return screen.findByRole('dialog')
 }
 const poll = () => act(() => vi.advanceTimersByTimeAsync(1000))
@@ -48,10 +49,11 @@ const poll = () => act(() => vi.advanceTimersByTimeAsync(1000))
 async function openWindow() {
   open()
   const dlg = await openDialog()
-  fireEvent.change(within(dlg).getByLabelText('Al cui este telefonul?'), { target: { value: 'u2' } })
+  fireEvent.click(within(dlg).getByRole('radio', { name: 'Ana' }))
+  for (const t of ACK) fireEvent.click(within(dlg).getByLabelText(t))
   windows = [WIN]
   post.mockResolvedValueOnce(ok({ window: WIN }))
-  fireEvent.click(within(dlg).getByRole('button', { name: 'Adaugă un telefon' }))
+  fireEvent.click(within(dlg).getByRole('button', { name: 'Arată codul QR' }))
   await within(dlg).findByText('ABCD EFGH')
   return dlg
 }
@@ -72,83 +74,172 @@ afterEach(() => {
 })
 
 describe('PhonesSettingsScreen', () => {
-  it('пусто: подсказка и кнопка', async () => {
+  it('никого: слова, счёт мест и кнопка', async () => {
     open()
-    expect(await screen.findByText(/Niciun telefon legat/)).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Adaugă un telefon' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(await screen.findByText('Niciun telefon legat.')).toBeTruthy()
+    expect(screen.getByText('Cine intră de pe telefon · 0 din 3 persoane')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Leagă un telefon' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByRole('button', { name: 'Oprește toate telefoanele' })).toBeNull()
   })
 
-  it('метка каждого состояния; убрать можно только не убранный', async () => {
-    list = { ...DATA, phones: (['on', 'over', 'staff', 'relink', 'off_wait', 'off'] as const)
-      .map((state) => ({ ...ROW, id: state, label: state, state, off: '20.12.2026', used: state === 'on' ? '23.12.2026' : '' })) }
+  it('слова каждого состояния; у отключённого — «Pierdut sau furat», у работающего — «Oprește telefonul»', async () => {
+    list = { ...DATA, n: 1, people: [BOSS, { ...PERSON, phones: (['on', 'over', 'staff', 'relink', 'off_wait', 'off'] as const)
+      .map((state) => ({ ...ROW, id: state, label: state, state, off: '20.12.2026' })) }] }
     open()
-    expect(await screen.findByText('ultima rezervare: 23.12.2026')).toBeTruthy()
-    for (const t of ['nu poate rezerva: abonamentul permite mai puține telefoane', 'nu poate rezerva acum',
-      'trebuie legat din nou', 'scos · se oprește pe server când revine internetul', 'scos la 20.12.2026']) {
-      expect(screen.getByText(t)).toBeTruthy()
+    for (const t of ['legat la 24.12.2026', 'nu deschide nimic: abonamentul permite mai puține persoane', 'nu se poate folosi acum',
+      'trebuie legat din nou', 'oprit · se oprește pe server când revine internetul',
+      'oprit la 20.12.2026. Datele se șterg de pe el când se deschide cu internet.']) {
+      expect(await screen.findByText(t)).toBeTruthy()
     }
-    expect(screen.getAllByRole('button', { name: /^Scoate telefonul/ }).map((b) => b.getAttribute('aria-label')))
-      .toEqual(['on', 'over', 'staff', 'relink'].map((s) => `Scoate telefonul: ${s}`))
-    expect(screen.getByText(/Telefoanele recepției nu mai pot rezerva ore/)).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /^Oprește telefonul/ }).map((b) => b.getAttribute('aria-label')))
+      .toEqual(['on', 'over', 'staff', 'relink'].map((s) => `Oprește telefonul: ${s}`))
+    expect(screen.getAllByRole('button', { name: /^Pierdut sau furat/ }).map((b) => b.getAttribute('aria-label')))
+      .toEqual(['off_wait', 'off'].map((s) => `Pierdut sau furat: ${s}`))
     expect(document.body.textContent).not.toMatch(/Basic|Plus|Premium/)
   })
 
-  it('из сети: список и слова сервера, кнопок нет', async () => {
-    list = { ...DATA, phones: [ROW], remote: { code: 'phone_local', tone: 'err', text: 'Doar de pe calculator' } }
+  it('из сети: список и слова сервера, кнопок нет, переключатель погашен', async () => {
+    list = { ...DATA, n: 1, people: [WITH], remote: { code: 'phone_local', tone: 'err', text: 'Doar de pe calculator' } }
     open()
     expect(await screen.findByText('Doar de pe calculator')).toBeTruthy()
-    expect(screen.queryAllByRole('button')).toHaveLength(0)
-    expect((screen.getByLabelText('Doar directorul') as HTMLInputElement).disabled).toBe(true)
+    expect(screen.getByText('Samsung A54')).toBeTruthy()
+    expect(screen.queryAllByRole('button').filter((b) => !(b as HTMLButtonElement).disabled)).toHaveLength(0)
+    expect((screen.getByRole('switch') as HTMLInputElement).disabled).toBe(true)
   })
 
-  it('убрать — после вопроса с именем телефона', async () => {
-    list = { ...DATA, phones: [ROW] }
+  it.each([
+    ['Oprește telefonul: Samsung A54', '„Samsung A54”', '/settings/phones/t_1/off', {}],
+    ['Oprește accesul: Ana', 'pentru Ana', '/settings/phones/person/o_2/off', {}],
+    ['Oprește toate telefoanele', 'toate telefoanele', '/settings/phones/all-off', {}],
+    ['Oprește și șterge copia', 'se șterge de pe server', '/settings/phones/copy', { on: false }],
+  ])('%s — после вопроса, отказ ничего не шлёт', async (name, said, path, body) => {
+    list = { ...DATA, n: 1, people: [WITH] }
     const asked = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
     open()
-    const b = await screen.findByRole('button', { name: 'Scoate telefonul: Samsung A54' })
+    const b = await screen.findByRole('button', { name })
     fireEvent.click(b)
     await waitFor(() => expect(asked).toHaveBeenCalledTimes(1))
-    expect(asked.mock.calls[0]?.[0]).toContain('„Samsung A54”')
+    expect(asked.mock.calls[0]?.[0]).toContain(said)
     expect(post).not.toHaveBeenCalled()
-    post.mockResolvedValueOnce(ok({ ...DATA, phones: [{ ...ROW, state: 'off_wait' }] }, 'phone_out', 'Telefonul a fost scos'))
+    post.mockResolvedValueOnce(ok(DATA, 'x', 'Gata'))
     fireEvent.click(b)
-    expect(await screen.findByText('Telefonul a fost scos')).toBeTruthy()
-    expect(post).toHaveBeenCalledWith('/settings/phones/t_1/off', {})
+    expect(await screen.findByText('Gata')).toBeTruthy()
+    expect(post).toHaveBeenCalledWith(path, body)
   })
 
-  it('кто бронирует: отмечено то, что ответил сервер', async () => {
+  it('«Pierdut sau furat» спрашивает про смену ключей', async () => {
+    list = { ...DATA, people: [], others: [{ ...ROW, state: 'off', off: '20.12.2026' }] }
+    const asked = vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
     open()
-    post.mockResolvedValueOnce(ok({ ...DATA, rez_by: { ...DATA.rez_by, value: 'director' } }, 'ok_set', 'Setări salvate'))
-    fireEvent.click(await screen.findByLabelText('Doar directorul'))
-    await waitFor(() => expect((screen.getByLabelText('Doar directorul') as HTMLInputElement).checked).toBe(true))
-    expect(post).toHaveBeenCalledWith('/settings/phones/rez-by', { value: 'director' })
+    post.mockResolvedValueOnce(ok(DATA, 'phone_out', 'Gata'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Pierdut sau furat: Samsung A54' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/settings/phones/t_1/lost', {}))
+    expect(asked.mock.calls[0]?.[0]).toMatch(/^Schimbați cheile copiei\? Telefonul „Samsung A54”/)
   })
 
-  it('приём на другом компьютере: добавить нельзя, перевести — после вопроса', async () => {
-    list = { ...DATA, elsewhere: { code: 'app_elsewhere', tone: 'warn', text: 'Le primește alt calculator' } }
+  it('мест стало меньше: выбор «кто остаётся», директор отмечен без права снять', async () => {
+    list = { ...DATA, n: 2, max: 1, until: '11.01.2027', people: [{ ...BOSS, phones: [{ ...ROW, id: 't_0' }] }, WITH] }
+    open()
+    expect(await screen.findByText(/permite acum 1 persoane.*până la 11.01.2027/)).toBeTruthy()
+    const boss = screen.getByLabelText('rămâne: Director') as HTMLInputElement
+    expect([boss.checked, boss.disabled]).toEqual([true, true])
+    const save = screen.getByRole('button', { name: 'Salvează' }) as HTMLButtonElement
+    expect(save.disabled).toBe(true)
+    fireEvent.click(screen.getByLabelText('rămâne: Ana'))
+    post.mockResolvedValueOnce(ok(DATA, 'ok_set', 'Setări salvate'))
+    fireEvent.click(save)
+    expect(await screen.findByText('Setări salvate')).toBeTruthy()
+    expect(post).toHaveBeenCalledWith('/settings/phones/keep', { om: ['o_2'] })
+  })
+
+  it('дневной предел чтения — с именем', async () => {
+    list = { ...DATA, n: 1, people: [{ ...WITH, limita: true }] }
+    open()
+    expect(await screen.findByText(/^Ana a descărcat astăzi neobișnuit de multe fișe/)).toBeTruthy()
+  })
+
+  it('копию ведёт другой компьютер: менять нельзя, перевести — после вопроса', async () => {
+    list = { ...DATA, elsewhere: { code: 'copie_elsewhere', tone: 'warn', text: 'Copia o trimite alt calculator' } }
     vi.spyOn(window, 'confirm').mockReturnValueOnce(true)
     open()
-    const b = await screen.findByRole('button', { name: 'Acest calculator le primește' })
-    expect((screen.getByRole('button', { name: 'Adaugă un telefon' }) as HTMLButtonElement).disabled).toBe(true)
-    post.mockResolvedValueOnce(ok(undefined, 'app_here', 'Primește acum'))
+    const b = await screen.findByRole('button', { name: 'Mută pe acest calculator' })
+    expect((screen.getByRole('button', { name: 'Leagă un telefon' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('switch') as HTMLInputElement).disabled).toBe(true)
+    post.mockResolvedValueOnce(ok(undefined, 'app_here', 'Mutată'))
     list = DATA
     fireEvent.click(b)
-    expect(await screen.findByText('Primește acum')).toBeTruthy()
+    expect(await screen.findByText('Mutată')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/app-here', {})
-    expect(screen.queryByText('Le primește alt calculator')).toBeNull()
+    expect(screen.queryByText('Copia o trimite alt calculator')).toBeNull()
+  })
+
+  it('сервер не включил копию: причина стоит на экране, рядом — кабинет', async () => {
+    list = { ...DATA, copy: { ...DATA.copy, on: false, stare: 'oprita', at: null } }
+    open()
+    post.mockRejectedValueOnce(fail('no_acord', 'Mai întâi directorul acceptă acordul'))
+    fireEvent.click(await screen.findByRole('switch'))
+    expect(await screen.findByText('Mai întâi directorul acceptă acordul')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Deschide contul' }).getAttribute('href')).toBe('/cont/x')
+    expect(post).toHaveBeenCalledWith('/settings/phones/copy', { on: true })
+  })
+
+  it('ключи пропали, а копия на сервере осталась: стереть её всё равно можно', async () => {
+    list = { ...DATA, copy: { ...DATA.copy, on: false, stare: 'oprita', at: null, left: true } }
+    open()
+    expect(await screen.findByRole('button', { name: 'Oprește și șterge copia' })).toBeTruthy()
+    cleanup()
+    list = { ...DATA, copy: { ...DATA.copy, on: false, stare: 'oprita', at: null } }
+    open()
+    await screen.findByRole('switch')
+    expect(screen.queryByRole('button', { name: 'Oprește și șterge copia' })).toBeNull()
+  })
+
+  it('идёт первая копия: экран сам видит, когда она закончилась, и открывает подключение', async () => {
+    list = { ...DATA, copy: { ...DATA.copy, stare: 'prima', fise: 43, at: null } }
+    open()
+    expect(await screen.findByText(/^Se trimite prima copie: 43 din 2.418 fișe\./)).toBeTruthy()
+    const add = () => screen.getByRole('button', { name: 'Leagă un telefon' }) as HTMLButtonElement
+    expect(add().disabled).toBe(true)
+    list = DATA
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    expect(await screen.findByText('Trimisă la 10:19')).toBeTruthy()
+    expect(add().disabled).toBe(false)
   })
 })
 
 describe('окно подключения', () => {
-  it('тариф не даёт телефон регистратуре: слова вместо кода, кнопка погашена', async () => {
-    list = { ...DATA, staff: false, people: DATA.people.map((p) => ({ ...p, open: p.role === 'director' })) }
+  it('код — только после всех условий; другой человек — отметки сначала', async () => {
     open()
     const dlg = await openDialog()
-    const go = within(dlg).getByRole('button', { name: 'Adaugă un telefon' }) as HTMLButtonElement
-    expect(go.disabled).toBe(false)
-    fireEvent.change(within(dlg).getByLabelText('Al cui este telefonul?'), { target: { value: 'u2' } })
-    expect(within(dlg).getByText(DATA.staff_note)).toBeTruthy()
+    const go = within(dlg).getByRole('button', { name: 'Arată codul QR' }) as HTMLButtonElement
+    expect(within(dlg).getByText('Ce va vedea Director')).toBeTruthy()
+    const tick = (n: number) => { for (const t of ACK.slice(0, n)) fireEvent.click(within(dlg).getByLabelText(t)) }
+    tick(2)
     expect(go.disabled).toBe(true)
+    fireEvent.click(within(dlg).getByLabelText(ACK[2] as string))
+    expect(go.disabled).toBe(false)
+    fireEvent.click(within(dlg).getByRole('radio', { name: 'Ana' }))
+    expect(go.disabled).toBe(true)
+    tick(3)
+    post.mockResolvedValueOnce(ok({ window: WIN }))
+    windows = [WIN]
+    fireEvent.click(go)
+    await within(dlg).findByText('ABCD EFGH')
+    expect(post).toHaveBeenCalledWith('/settings/phones/link', { uid: 'u2', ack: '28.12.2026' })
+  })
+
+  it('кому нельзя — видно почему, и выбрать его нельзя', async () => {
+    const three = ['a', 'b', 'c'].map((id) => ({ ...ROW, id }))
+    list = { ...DATA, n: 3, people: [{ ...BOSS, phones: three }, WITH, { ...PERSON, uid: 'u3', name: 'Ion' },
+      { ...PERSON, uid: 'u4', name: 'Med', gata: false, why: 'Legați întâi contul de un medic: Setări › Utilizatori.' }] }
+    open()
+    const dlg = await openDialog()
+    const can = (name: string) => !(within(dlg).getByRole('radio', { name }) as HTMLInputElement).disabled
+    expect([can('Director'), can('Ana'), can('Ion'), can('Med')]).toEqual([false, true, false, false])
+    expect((within(dlg).getByRole('radio', { name: 'Ana' }) as HTMLInputElement).checked).toBe(true)
+    for (const t of [/are deja trei telefoane/, /are deja un telefon/, /Locurile sunt ocupate/, /Legați întâi contul de un medic/]) {
+      expect(within(dlg).getByText(t)).toBeTruthy()
+    }
   })
 
   it('код, срок и строка про iPhone — по ответу сервера', async () => {
@@ -172,7 +263,7 @@ describe('окно подключения', () => {
     expect(within(dlg).getByText('Recepție')).toBeTruthy()
     const yes = within(dlg).getByRole('button', { name: 'Da, sunt aceleași' })
     expect(document.activeElement).not.toBe(yes)
-    post.mockResolvedValueOnce(ok({ ...DATA, phones: [ROW] }, 'phone_linked', 'Telefonul a fost legat'))
+    post.mockResolvedValueOnce(ok({ ...DATA, n: 1, people: [BOSS, WITH] }, 'phone_linked', 'Telefonul a fost legat'))
     fireEvent.click(yes)
     expect(await screen.findByText('Telefonul a fost legat')).toBeTruthy()
     expect(post).toHaveBeenLastCalledWith('/settings/phones/link/end', { id: 'w1', yes: true })
@@ -211,7 +302,7 @@ describe('окно подключения', () => {
     await poll()
     expect(within(dlg).queryByText('Codul a expirat.')).toBeNull()
     expect(within(dlg).getByText('482 913')).toBeTruthy()
-    await act(async () => { answer(ok({ ...DATA, phones: [ROW] }, 'phone_linked', 'Telefonul a fost legat')) })
+    await act(async () => { answer(ok({ ...DATA, n: 1, people: [BOSS, WITH] }, 'phone_linked', 'Telefonul a fost legat')) })
     expect(await screen.findByText('Telefonul a fost legat')).toBeTruthy()
   })
 
@@ -225,7 +316,7 @@ describe('окно подключения', () => {
     post.mockResolvedValueOnce(ok({ window: { ...WIN, id: 'w2', code: 'JKLMNPQR' } }))
     fireEvent.click(within(dlg).getByRole('button', { name: 'Cod nou' }))
     expect(await within(dlg).findByText('JKLM NPQR')).toBeTruthy()
-    expect(post).toHaveBeenLastCalledWith('/settings/phones/link', { uid: 'u2' })
+    expect(post).toHaveBeenLastCalledWith('/settings/phones/link', { uid: 'u2', ack: '28.12.2026' })
   })
 
   it('отказ на полпути — словами сервера, без цифр', async () => {

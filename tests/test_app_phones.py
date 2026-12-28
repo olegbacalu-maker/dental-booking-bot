@@ -1,4 +1,4 @@
-"""«Telefoane pentru rezervări»: подключение с двойником сервера и телефона, обманщик, обрывы, права, маршруты, шаг 18."""
+"""«Acces de pe telefon»: подключение с двойником сервера и телефона, обманщик, обрывы, права, маршруты, шаг 18."""
 from __future__ import annotations
 
 import asyncio
@@ -515,12 +515,9 @@ async def _s_breaks(w: World) -> None:
 
 
 async def _s_rights(w: World) -> None:
-    """Кому можно: роль, выбор директора, удаление, обрыв связи, тариф, `booker`."""
+    """Кому можно: роль, удаление, обрыв связи, тариф, `booker`."""
     await w.staffed()
     a = w.auth
-    boss, desk, med = (next(u for u in a.all_users() if u["id"] == i) for i in ("u1", "u2", "u3"))
-    can = lambda: tuple(a.can(u, a.PERM_REZ) for u in (boss, desk, med))  # noqa: E731
-    w.check("не выбирали: директор и регистратура, врач — нет", (a.rez_by(), can()), ("receptie", (True, True, False)))
     w.check("врач без своей карточки телефон подключить не может", await w.ap.start("u3"), w.ap.GONE)
     kid = lambda: w.stand.key["kid"]  # noqa: E731
     one, two = await w.linked("u1", label="iPhone"), await w.linked("u2", pk=KEYS["stranger"]["pk"])
@@ -537,14 +534,15 @@ async def _s_rights(w: World) -> None:
     good = (w.d / "auth.json").read_text(encoding="utf-8")
     (w.d / "auth.json").write_text(good[:40], encoding="utf-8")
     await w.loop.tick()
-    w.check("файл учёток не читается: телефоны целы, отвечать рано", ([x[1] for x in await w.phones()], (await who(one))[2], a.rez_by()),
-            ([False, False], "later", "director"))
+    w.check("файл учёток не читается: телефоны целы, отвечать рано", ([x[1] for x in await w.phones()], (await who(one))[2]),
+            ([False, False], "later"))
     (w.d / "auth.json").write_text(good, encoding="utf-8")
 
-    a.set_rez_by("director")
-    w.check("выбор «кто бронирует» телефонов больше не касается", (can(), (await who(two))[2]), ((True, False, False), ""))
+    (w.d / "auth.json").write_text(json.dumps({**json.loads(good), "rez_by": "director"}), encoding="utf-8")
+    await w.ap.swept()
+    w.check("выбор «кто бронирует» прежней версии телефонов не касается", ([x[1] for x in await w.phones()], (await who(two))[2]), ([False, False], ""))
     a.save_user("u1", name="Dir Popa", role="director", pin="864209")
-    w.check("смена PIN выбор не стёрла", a.rez_by(), "director")
+    w.check("и уходит из файла с первой записью", "rez_by" in json.loads((w.d / "auth.json").read_text(encoding="utf-8")), False)
     a.delete_user("u2")
     w.check("учётку удалили — сразу нельзя, ещё до прохода", (await who(two))[2], "no_right")
     w.stand.mode = "down"
@@ -558,8 +556,6 @@ async def _s_rights(w: World) -> None:
     a.save_user("u2", name="Ana Rusu", role="receptie", pin="135791")
     await w.loop.tick()
     w.check("учётку вернули — телефон сам не ожил", (await w.states(), (await who(two))[2]), (["on", "off"], "no_right"))
-    (w.d / "auth.json").write_text(json.dumps({**json.loads(good), "rez_by": "toti"}), encoding="utf-8")
-    w.check("незнакомый режим — только директор", (a.rez_by(), can()), ("director", (True, False, False)))
     (w.d / "auth.json").write_text(good, encoding="utf-8")
 
     three = await w.linked("u2", pk=KEYS["stranger"]["pk"])
@@ -660,6 +656,7 @@ async def _s_routes(w: World) -> None:
     _labels(w)
     from app.core import messages
     from app.main import app
+    from app.modules.settings import phones as api
     boss, desk = (w.auth.find_user(i) for i in ("u1", "u2"))
 
     heads: dict[str, dict] = {}
@@ -694,14 +691,19 @@ async def _s_routes(w: World) -> None:
     L45, L47 = (messages.MSG_BANNER[k][1] for k in ("phone_local", "phone_director"))
     closed = [("GET", "/api/settings/phones/link", None), ("POST", "/api/settings/phones/link", {"uid": "u1"}),
               ("POST", "/api/settings/phones/link/end", {"id": "x", "yes": True}), ("POST", "/api/settings/phones/t_1/off", {}),
-              ("POST", "/api/settings/phones/rez-by", {"value": "director"})]
+              ("POST", "/api/settings/phones/t_1/lost", {}), ("POST", "/api/settings/phones/person/o_1/off", {}),
+              ("POST", "/api/settings/phones/all-off", {}), ("POST", "/api/settings/phones/keep", {"om": []}),
+              ("POST", "/api/settings/phones/copy", {"on": True}), ("POST", "/api/settings/phones/copy/check", {}),
+              ("POST", "/api/settings/phones/copy/keys", {"yes": True})]
+    w.check("якорь: перечислены все адреса раздела", {re.sub(r"/[to]_1", "/{}", p) for _m, p, _j in closed} | {"/api/settings/phones"},
+            {re.sub(r"\{\w+\}", "{}", r.path) for r in api.router.routes if r.path.startswith("/api/settings/phones")})
     for m, path, js in closed:
         lan, staff, none = await call(m, path, LAN, boss, js), await call(m, path, DESK, desk, js), await call(m, path, DESK, None, js)
         w.check(f"{m} {path}", ((lan[0], lan[2]), (staff[0], staff[2]), none[0]), ((403, L45), (403, L47), 401))
     here = "/api/settings/app-here"
     w.check("перевод приёма: из сети и не директор", ((await call("POST", here, LAN, boss, {}))[:2], (await call("POST", here, DESK, desk, {}))[:2]),
             ((403, "only_local"), (403, "no_access")))
-    w.check("ничего из этого до сервера не дошло", (w.stand.names(), w.auth.rez_by()), ([], "receptie"))
+    w.check("ничего из этого до сервера не дошло", w.stand.names(), [])
     st, _c, _t, d = await call("GET", "/api/settings/phones", LAN, boss)
     w.check("список из сети: виден, с подсказкой", (st, d["remote"]["text"], d["phones"]), (200, L45, []))
     w.check("список не директору — нет", (await call("GET", "/api/settings/phones", DESK, desk))[::2], (403, L47))
@@ -717,7 +719,7 @@ async def _s_routes(w: World) -> None:
         tiles = [t["href"] for t in (await call("GET", "/api/settings/hub", DESK, who))[3]["tiles"]]
         stays = (await call("GET", "/api/settings/security", DESK, boss))[3]["clinic_by"]["stays"]
         faq = (await call("GET", "/api/settings/faq", DESK, boss))[3]["items"]
-        return page in tiles, "Telefoane pentru rezervări" in stays, any("telefoanele pentru rezervări" in i["answer"] for i in faq)
+        return page in tiles, "Acces de pe telefon" in stays, any("accesul de pe telefon" in i["answer"] for i in faq)
     w.check("сервер с бронями: плитка, перечень и справка называют раздел", await named(boss), (True, True, True))
     w.check("из сети страница открывается, подключить нельзя", ((await call("GET", page, LAN, boss))[0],
             (await call("POST", "/api/settings/phones/link", LAN, boss, {"uid": "u1"}))[::2]), (200, (403, L45)))
@@ -729,17 +731,26 @@ async def _s_routes(w: World) -> None:
     w.check("без броней: ни плитки, ни слова", await named(boss), (False, False, False))
     w.check("без броней: закрыты и страница, и каждый адрес", await doors(), (303, [404] * len(every)))
     w.check("без броней не директору — прежний отказ", (await call("GET", "/api/settings/phones", DESK, desk))[::2], (403, L47))
-    w.check("ни один закрытый адрес ничего не сделал", (w.stand.names(), w.auth.rez_by(), w.ap.window()), ([], "receptie", None))
+    w.check("ни один закрытый адрес ничего не сделал", (w.stand.names(), w.ap.window()), ([], None))
     w.check("перевод приёма открыт и без броней, слова — только о заявках", (await call("POST", here, DESK, boss, {}))[:2], (200, "cereri_here"))
     w.ap._rez["on"] = True
 
     st, _c, _t, d = await call("GET", "/api/settings/phones", DESK, boss)
-    w.check("приём здесь, слова отказа приложены", (d["elsewhere"], d["staff_note"]), (None, messages.MSG_BANNER[w.ap.STAFF][1]))
+    w.check("приём здесь, ссылка в кабинет есть", (d["elsewhere"], d["account"].startswith("/cont/")), (None, True))
     w.check("слова о телефонах не называют пакет: опция есть у любого",
             [k for k, v in messages.MSG_BANNER.items() if k.startswith("phone_") and any(t in v[1] for t in ("Basic", "Plus", "Premium"))], [])
-    w.check("модель экрана", (st, d["remote"], [p["name"] for p in d["people"]], d["rez_by"]["value"], [o["label"] for o in d["rez_by"]["options"]]),
-            (200, None, ["Dir Popa", "Ana"], "receptie", ["Doar directorul", "Directorul și recepția"]))
-    st, _c, _t, d = await call("POST", "/api/settings/phones/link", DESK, boss, {"uid": "u2"})
+    w.check("модель экрана", (st, d["remote"], [(p["name"], p["gata"], p["why"]) for p in d["people"]], d["max"], d["n"]),
+            (200, None, [("Dir Popa", True, ""), ("Ana", True, ""), ("Med", False, api.NO_DOCTOR)], 5, 0))
+    yes = {"uid": "u2", "ack": d["ack"]}
+    link = lambda js: call("POST", "/api/settings/phones/link", DESK, boss, js)  # noqa: E731
+    w.check("без отметки условий кода нет", [(await link(js))[:2] for js in ({"uid": "u2"}, {"uid": "u2", "ack": True}, {"uid": "u2", "ack": "01.01.2020"})],
+            [(422, "phone_ack")] * 3)
+    w.check("копии на сервере ещё нет — не подключить", (await link(yes))[:3], (409, "phone_prima", "Telefoanele se leagă după ce se trimite prima copie"))
+    w.check("до сервера не дошло, в летописи ничего", (w.stand.names(), w.ap.window(), await w.said()), ([], None, []))
+    real = api.app_copy.status
+    api.app_copy.status = lambda: {**real(), "on": True, "stare": "la_zi"}      # копия — в сцене `copie`
+    st, _c, _t, d = await link(yes)
+    w.check("что условия отмечены — в летописи, с датой текста", await w.said(), [f"Condițiile pentru telefon, confirmate: Ana (textul din {yes['ack']})"])
     p = Phone(w.stand, w.ap._pair.lid)
     w.check("окно открыто", (st, d["window"]["code"], d["window"]["role_label"]), (200, p.k["code"], "Recepție"))
     p.send()
@@ -760,17 +771,16 @@ async def _s_routes(w: World) -> None:
     w.check("кривое «Da» — отказ", [(await call("POST", "/api/settings/phones/link/end", DESK, boss, js))[1]
                                    for js in ({"id": win["id"], "yes": "true"}, {"id": win["id"]}, {"yes": True}, {})], [w.ap.GONE] * 4)
     got = await call("POST", "/api/settings/phones/link/end", DESK, boss, {"id": win["id"], "yes": True})
-    w.check("«Da»", (got[0], got[2], [x["name"] for x in got[3]["phones"]]), (200, "Telefonul a fost legat", ["Ana"]))
+    w.check("«Da»", (got[0], got[2], [(x["name"], len(x["phones"])) for x in got[3]["people"]], got[3]["n"]),
+            (200, "Telefonul a fost legat", [("Dir Popa", 0), ("Ana", 1), ("Med", 0)], 1))
     w.stand.rez["max"] = 1
     await w.loop.tick()
-    got = await call("POST", "/api/settings/phones/link", DESK, boss, {"uid": "u1"})
-    w.check("число по тарифу — словами", (got[0], got[1], "(acum: 1)" in got[2]), (409, "phone_limit", True))
+    w.check("мест нет — словами", (await link({**yes, "uid": "u1"}))[:3], (409, "phone_limit", "Locurile sunt ocupate: opriți întâi accesul cuiva."))
     got = await call("POST", "/api/settings/users/u2/delete", DESK, boss, {})
     w.check("удалили учётку — телефон погас тем же запросом", (got[1], [x[1] for x in await w.phones()]), ("ok_user_del", [True]))
-    got = await call("POST", "/api/settings/phones/rez-by", DESK, boss, {"value": "director"})
-    w.check("выбор записан", (got[1], got[3]["rez_by"]["value"], w.auth.rez_by()), ("ok_set", "director", "director"))
-    w.check("выбор — только из списка", (await call("POST", "/api/settings/phones/rez-by", DESK, boss, {"value": "medic"}))[:2], (422, "bad_set"))
-    w.check("в летописи клиники", (await w.said())[-1], "Cine poate rezerva de pe telefon: Doar directorul")
+    d = (await call("GET", "/api/settings/phones", DESK, boss))[3]
+    w.check("телефон ушедшего человека виден отдельно", ([p["name"] for p in d["people"]], [(p["name"], p["state"][:3]) for p in d["others"]]),
+            (["Dir Popa", "Med"], [("Ana", "off")]))
     w.check("перевод приёма", (await call("POST", here, DESK, boss))[:2], (200, "app_here"))
     w.stand.rez = {"on": True, "roles": ["director"], "max": 5}
     await w.loop.tick()
@@ -779,8 +789,8 @@ async def _s_routes(w: World) -> None:
     await w.loop.tick()
     st, _c, _t, d = await call("GET", "/api/settings/phones", DESK, boss)
     w.check("сервер брони закрыл, телефон остался: страница и список есть", ((await call("GET", page, DESK, boss))[0], st,
-            [p["id"] for p in d["phones"] if not p["off"]], await named(boss)), (200, 200, [left], (True, True, True)))
-    w.check("новый там не подключить", (await call("POST", "/api/settings/phones/link", DESK, boss, {"uid": "u1"}))[0], 503)
+            [p["id"] for o in d["people"] for p in o["phones"] if not p["off"]], await named(boss)), (200, 200, [left], (True, True, True)))
+    w.check("новый там не подключить", (await link({**yes, "uid": "u1"}))[0], 503)
     got = await call("POST", f"/api/settings/phones/{left}/off", DESK, boss)
     w.check("убрать можно", (got[0], [x[1] for x in await w.phones()]), (200, [True, True]))
     w.check("убрали последний — раздел закрылся", await doors(), (303, [404] * len(every)))
@@ -788,8 +798,235 @@ async def _s_routes(w: World) -> None:
     w.check("сервер не ответил", (await call("POST", here, DESK, boss))[:2], (503, "license_request_offline"))
 
 
+async def _s_sees(w: World) -> None:
+    """«Ce va vedea»: слова экрана — из прав, по которым телефону дадут ключи."""
+    await w.up()
+    from app import engine as eng
+    from app.modules.settings import phones as api
+    MONEY, DEBT, ALL, OWN = "Banii încasați pe zi", "Fișele și datoria pacientului", "Programările tuturor medicilor", "Doar programările sale"
+    got = {r: api.sees({"id": "x", "role": r, "doctor_id": next(iter(eng.DOCTORS))}) for r in ("director", "receptie", "medic")}
+    w.check("касса — только директору", {r: (MONEY in y, MONEY in n) for r, (y, n) in got.items()},
+            {"director": (True, False), "receptie": (False, True), "medic": (False, True)})
+    w.check("долг — не врачу", {r: (DEBT in y, "Datoria pacientului" in n) for r, (y, n) in got.items()},
+            {"director": (True, False), "receptie": (True, False), "medic": (False, True)})
+    w.check("врач — только свой журнал", {r: (ALL in y, OWN in y, "Jurnalul altor medici" in n) for r, (y, n) in got.items()},
+            {"director": (True, False, False), "receptie": (True, False, False), "medic": (False, True, True)})
+    w.check("снимков, IDNP и адреса — никому", [{"IDNP-ul și adresa", "Radiografiile și documentele"} <= set(n) for _y, n in got.values()], [True] * 3)
+    w.check("одно и то же не стоит в обоих списках", [set(y) & set(n) for y, n in got.values()], [set()] * 3)
+
+
+def _copy_world(d: pathlib.Path):
+    """Мир с двойником хранилища; импорт здесь: `test_copie` сам стоит на этом модуле."""
+    import test_copie as tcop
+
+    class CopyWorld(tcop.World, World):
+        pass
+    w = CopyWorld(d)
+    w.stand.rez, w.stand.places = {"on": True, "roles": ["director", "receptie", "medic"], "max": 3}, 3
+    return w
+
+
+async def _s_copie(w) -> None:
+    """Раздел целиком: включили, первая отправка, связь людей, ключи по вопросу, откат файла, выключили — на сервере пусто."""
+    from starlette.requests import Request
+
+    from app.modules.settings import phones as api
+    await w.staffed()
+    w.auth.save_user("u3", name="Med", role="medic", doctor_id=next(iter(w.eng.DOCTORS)))
+    boss = w.auth.find_user("u1")
+    api.current_user, api.api_guard = lambda _r: boss, lambda _r: None
+
+    async def do(fn, js=None, **kw) -> tuple:
+        raw = json.dumps(js).encode()
+
+        async def receive():
+            return {"type": "http.request", "body": raw, "more_body": False}
+        r = Request({"type": "http", "method": "POST", "path": "/", "query_string": b"", "client": (DESK, 1),
+                     "headers": [(b"content-type", b"application/json")]}, receive)
+        got = json.loads((await fn(r, **kw)).body)
+        return got["code"], got["text"], got.get("data") or {}
+
+    async def copy() -> dict:
+        return (await do(api.api_phones))[2]["copy"]
+    ack = {"ack": api.ACK_DATE}
+    await w.appt("Proba Unu", 1)
+    await w.appt("Proba Doi", 1, 12)
+    w.check("выключена: слов об отказе нет", [(await copy())[k] for k in ("on", "stare", "notice", "at")], [False, "oprita", None, None])
+    w.check("ключи выключенной копии не меняют", (await do(api.api_copy_keys, {"yes": True}))[0], "copie_oprita")
+    code, text, d = await do(api.api_copy_switch, {"on": True})
+    w.check("включили — идёт первая отправка", (code, text, d["copy"]["on"], d["copy"]["stare"]), ("copie_pornita", "Copia s-a pornit", True, "prima"))
+    w.check("телефон — после первой копии", (await do(api.api_phone_link, {"uid": "u1", **ack}))[0], "phone_prima")
+    w.check("проверять нечего, пока идёт первая", (await do(api.api_copy_check))[0], "copie_nu_verifica")
+    await w.drain()
+    c = await copy()
+    w.check("ушла: когда и сколько", (c["stare"], c["at"] is not None and re.fullmatch(r"\d\d\.\d\d\.\d{4} \d\d:\d\d", f"{c['at']['zi']} {c['at']['ora']}") is not None,
+                                     c["fise"], c["total"], c["notice"]), ("la_zi", True, 2, 2, None))
+    w.check("проверить копию", (await do(api.api_copy_check))[0], "copie_se_verifica")
+    await w.drain()
+
+    async def tie(uid: str, who: str) -> str:
+        got = await do(api.api_phone_link, {"uid": uid, **ack})
+        if "window" not in got[2]:
+            raise AssertionError(f"окно не открылось: {got[:2]}")
+        p = Phone(w.stand, w.ap._pair.lid, pk=KEYS[who]["pk"])
+        p.send()
+        await w.loop.tick()
+        p.show()
+        await w.loop.tick()
+        p.yes()
+        w.check(f"{uid} подключён", (await do(api.api_phone_link_end, {"id": w.ap.window()["id"], "yes": True}))[0], "phone_linked")
+        await w.drain()
+        return p.k["phone"]
+    tels = [await tie(u, k) for u, k in (("u1", "phone"), ("u2", "stranger"), ("u3", "clinic2"))]
+
+    async def alive() -> list[str]:
+        return [r["uid"] for r in await w.db.app_phone_rows() if r["off_at"] is None]
+    root = lambda: json.loads((w.d / "app-copy.json").read_text(encoding="utf-8"))["r"]  # noqa: E731
+    was, gen = root(), w.keys.gen()
+    w.check("без ответа на вопрос ключи прежние", ([(await do(api.api_copy_keys, js))[0] for js in ({}, {"yes": "da"}, {"yes": False})], root() == was, w.keys.gen()),
+            (["bad_set"] * 3, True, gen))
+    code, text, d = await do(api.api_copy_keys, {"yes": True})
+    w.check("«Schimbă cheile»: корень новый, летопись", (code, root() == was, w.keys.gen() > gen, (await w.said())[-1]),
+            ("copie_chei", False, True, "Cheile copiei au fost schimbate"))
+    await w.drain()
+    w.check("копия ушла заново, телефоны подключены", ((await copy())["stare"], await alive(), len(w.stand.lay) > 0), ("la_zi", ["u1", "u2", "u3"], True))
+
+    file = w.d / "app-copy.json"
+    image = file.read_bytes()
+    await do(api.api_copy_keys, {"yes": True})
+    await w.drain()
+    await w.down()
+    file.write_bytes(image)
+    await w.up()
+    await w.loop.tick()
+    await w.loop.tick()
+    c = await copy()
+    w.check("файл ключей откатили — A32 и «Schimbă cheile» первой", (c["on"], c["stale"], c["notice"] and c["notice"]["text"]),
+            (True, True, "Cheile copiei de pe acest calculator sunt vechi. Copia s-a oprit."))
+    w.check("и телефон сейчас не подключить", (await do(api.api_phone_link, {"uid": "u1", **ack}))[0], "stale_g")
+    await do(api.api_copy_keys, {"yes": True})
+    await w.drain()
+    c = await copy()
+    w.check("сменили — копия снова уходит, телефоны подключены", (c["stare"], c["stale"], c["notice"], await alive()), ("la_zi", False, None, ["u1", "u2", "u3"]))
+
+    code, text, d = await do(api.api_phone_off, pid=tels[1])
+    w.check("«Oprește telefonul»", (code, text, d["n"]), ("phone_out", "Telefonul a fost oprit", 2))
+    await w.drain()
+    was = w.keys.gen()
+    w.check("«Pierdut sau furat» меняет ключи и у отключённого", ((await do(api.api_phone_lost, pid=tels[1]))[0], w.keys.gen() > was), ("phone_out", True))
+    await w.drain()
+    om = next(o["om"] for o in d["people"] if o["uid"] == "u3")
+    code, text, d = await do(api.api_person_off, om=om)
+    w.check("«Oprește accesul»", (code, text, await alive()), ("phone_person_out", "Accesul a fost oprit", ["u1"]))
+    w.check("человека уже нет", (await do(api.api_person_off, om=om))[0], "phone_gone")
+    await w.drain()
+    w.check("кривой выбор «кто остаётся»", [(await do(api.api_phones_keep, js))[0] for js in ({}, {"om": "x"}, {"om": [1]}, {"om": ["o_strain"]})], ["phone_keep_bad"] * 4)
+    w.check("«Oprește toate telefoanele»", ((await do(api.api_phones_all_off))[:2], await alive()), (("phone_all_out", "Toate telefoanele au fost oprite"), []))
+    await w.drain()
+
+    code, text, d = await do(api.api_copy_switch, {"on": False})
+    w.check("выключили — стирается, и это сказано", (code, text, d["copy"]["on"], d["copy"]["stare"]), ("copie_se_sterge", "Copia se șterge de pe server", False, "se_sterge"))
+    await w.loop.tick()
+    c = await copy()
+    w.check("сервер погасил, а файл ещё не стёр — «se șterge», без времени", (c["stare"], c["erased"], c["left"]), ("se_sterge", None, False))
+    c = await api._copy(elsewhere=True)
+    w.check("приём у другого компьютера — вечного «se șterge» нет", (c["stare"], c["erased"], c["left"]), ("oprita", None, False))
+    await w.loop.tick()
+    c = await copy()
+    w.check("на сервере пусто, и экран говорит когда", (w.stand.lay, c["stare"], c["erased"] is not None, c["left"]), ({}, "oprita", True, False))
+    w.stand.stare_mode = "no_acord"
+    w.check("без согласия — слова про кабинет", (await do(api.api_copy_switch, {"on": True}))[:2],
+            ("no_acord", "Mai întâi directorul acceptă acordul privind copia pe server, în contul clinicii."))
+    w.stand.stare_mode = "opt_off"
+    w.check("опции нет — что это и где её взять", "contul clinicii" in (await do(api.api_copy_switch, {"on": True}))[1], True)
+    w.stand.stare_mode = "altceva"
+    w.check("незнакомый отказ — не пустая плашка", (await do(api.api_copy_switch, {"on": True}))[0], "license_request_offline")
+    w.check("«включить» ждёт да или нет", (await do(api.api_copy_switch, {"on": "da"}))[0], "bad_set")
+
+
+async def _s_ecran(w) -> None:
+    """Чего нет в `status()`: слова забора при выключенной копии, лежит ли она — по базе, когда стёрта, сколько фиш принято."""
+    from app import paths
+    from app.core import app_copy as copy
+
+    async def said() -> tuple:
+        e = await copy.ecran()
+        return e["on"], e["acord"]
+    copy._zis.update(on=None, acord=None)
+    await w.up()
+    w.check("забора не было — не знаем, а не «опции нет»", await said(), (None, None))
+    await w.loop.tick()
+    w.check("копия выключена, а опция и согласие известны", (copy.status()["on"], await said()), (False, (True, True)))
+    await copy._seen({"copie": {"on": False, "acord": False, "stare": "oprita"}})
+    w.check("и отказ в них виден до включения", await said(), (False, False))
+    await copy._seen({"copie": None})
+    w.check("сервер о копии промолчал — прежнее слово стоит", await said(), (False, False))
+
+    w.check("копии нет", ((await copy.ecran())["la_server"], (await copy.ecran())["stearsa"]), (False, None))
+    await w.patient("Proba Unu")
+    await w.patient("Proba Doi")
+    await w.on()
+    e = await copy.ecran()
+    w.check("принятые фиши — без указателя, денег и дней", (e["fise"], e["fise_total"], e["la_server"], copy.status()["n"] > 2), (2, 2, True, True))
+    fel = next(it for it in copy._sent if it[1] == "fisa")
+    was = copy._sent.pop(fel)
+    e = await copy.ecran()
+    w.check("не принятая фиша в счёт не идёт", (e["fise"], e["fise_total"]), (1, 2))
+    copy._sent[fel] = was
+
+    w.stand.mode = "down"
+    w.check("выключили без связи", await copy.opreste("Dir Popa"), copy.STERGE)
+    await w.loop.tick()
+    e = await copy.ecran()
+    w.check("сервер не ответил — «ещё лежит», времени стирания нет", (e["la_server"], e["stearsa"], copy.status()["stare"]), (True, None, "se_sterge"))
+    copy._run["owe"] = False
+    w.check("память забыла — база помнит", (copy.status()["stare"], copy.la_server()), ("oprita", True))
+    copy._run["owe"] = True
+    w.stand.mode = "ok"
+    await w.loop.tick()
+    e = await copy.ecran()
+    w.check("сервер ответил «погасил», файл ещё там — лежит, времени нет", (e["la_server"], e["stearsa"], copy._run["owe"]), (True, "", False))
+    await w.loop.tick()
+    e = await copy.ecran()
+    at = datetime.fromisoformat(e["stearsa"] or "2000-01-01T00:00:00+00:00")
+    w.check("забор сказал «стёрта» — со временем", (e["la_server"], abs((datetime.now(timezone.utc) - at).total_seconds()) < 60), (False, True))
+    await w.on()
+    w.check("включили снова — времени стирания нет", (await copy.ecran())["stearsa"], None)
+    plain = w.stand.copy_stare
+
+    def at_once(b: dict):
+        st, body = plain(b)
+        return st, {**body, "stare": "oprita"} if b["stare"] == "se_sterge" else body
+    w.stand.copy_stare = at_once
+    await copy.opreste("Dir Popa")
+    await w.loop.tick()
+    e = await copy.ecran()
+    w.check("сервер стёр сразу — время с первого ответа", (e["la_server"], bool(e["stearsa"])), (False, True))
+    await w.on()
+    w.stand.copy_stare = lambda b: (403, {"ok": False, "code": "opt_off"})
+    await copy.opreste("Dir Popa")
+    await w.loop.tick()
+    e = await copy.ecran()
+    w.check("«опции нет» в ответ на стирание — ещё не «стёрта»", (e["la_server"], e["stearsa"], copy._run["owe"]), (True, "", False))
+    await copy._seen({"copie": {"on": False, "acord": True, "stare": "oprita"}})
+    e = await copy.ecran()
+    w.check("и не навсегда: следующий забор это решает", (e["la_server"], bool(e["stearsa"])), (False, True))
+    w.stand.copy_stare = plain
+    await w.on()
+
+    real, gone = paths.db_file, w.d / "nu-exista.db"
+    try:
+        paths.db_file = lambda: gone
+        w.check("базы не прочесть — «лежит», и пустой файл не родился", (copy.la_server(), gone.exists()), (True, False))
+        gone.write_bytes(b"nu e o baza" * 200)
+        w.check("файл не база — тоже «лежит»", copy.la_server(), True)
+    finally:
+        paths.db_file = real
+    w.check("в schema_meta — только время", [r["value"] for r in await w.db._fetch("SELECT value FROM schema_meta WHERE key = 'copie_stearsa'")], [])
+
+
 SCENES = {"wire": _s_wire, "link": _s_link, "liar": _s_liar, "breaks": _s_breaks, "rights": _s_rights, "plan": _s_plan, "old": _s_old,
-          "routes": _s_routes}
+          "routes": _s_routes, "sees": _s_sees, "copie": _s_copie, "ecran": _s_ecran}
 
 
 def _worker(name: str, d: str) -> None:
@@ -798,7 +1035,7 @@ def _worker(name: str, d: str) -> None:
     os.environ.update({"CLINIC_CONFIG": str(base / "clinic.json"), "DATABASE_URL": f"sqlite:///{base / 'dental.db'}",
                        "DENTART_DATA_DIR": str(base), "ADMIN_KEY": "", "DENTART_NO_RESTART": "1", "DENTART_UPDATE_CHECK": "off", **ts.KEY_ENV})
     sys.path.insert(0, str(BOT))
-    w = World(base)
+    w = _copy_world(base) if name in ("copie", "ecran") else World(base)
 
     async def go() -> None:
         try:
@@ -832,6 +1069,7 @@ def _scene(name: str):
 
 suite_wire, suite_link, suite_liar, suite_breaks = (_scene(n) for n in ("wire", "link", "liar", "breaks"))
 suite_rights, suite_plan, suite_old, suite_routes = (_scene(n) for n in ("rights", "plan", "old", "routes"))
+suite_sees, suite_copie, suite_ecran = (_scene(n) for n in ("sees", "copie", "ecran"))
 
 
 # ---------- живая программа ----------
@@ -848,7 +1086,7 @@ def suite_live(res: Result) -> None:
             c = Client(s.url).login()
             res.ok("сервер ответил про брони", ts._wait(lambda: "take" in stand.ops()))
             res.check("ключа ещё нет", (d / "app-key.json").exists(), False)
-            res.check("список", ts._j(c.get("/api/settings/phones"))["data"]["phones"], [])
+            res.check("список", ts._j(c.get("/api/settings/phones"))["data"]["others"], [])
             log = ts._log(s)
         res.check("в логе нет токена", ts.TOKEN in log, False)
     finally:
