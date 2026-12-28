@@ -774,7 +774,8 @@ KEPT_KEYS = {"dp-cereri": ("ultimelor cereri trimise", "у последних о
              "dp-clinici": ("codul și denumirea clinicilor", "код и название клиник"),
              "dp-dev": ("un număr aleatoriu al dispozitivului", "случайный номер устройства"),
              "dp-scan-": ("până la închiderea filei — și faptul că scanarea a fost numărată",
-                          "до закрытия вкладки — и то, что сканирование сосчитано")}
+                          "до закрытия вкладки — и то, что сканирование сосчитано"),
+             "dp-vizite": ("în memoria browserului", "В памяти телефона визиты остаются")}
 KEPT_FIELDS = {"c": ("și clinica, numărul aleatoriu", "— клиника, случайный номер"),
                "id": ("numărul aleatoriu, momentul", "случайный номер, время"),
                "at": ("momentul trimiterii", "время отправки"), "st": ("și starea ultimelor", "и состояние"),
@@ -878,11 +879,16 @@ def suite_app_cereri(res: Result) -> None:
     res.check("документы заявок: сколько заявок помнит телефон — KEEP страницы заявки, в каждом месте",
               [k for k, t in mine.items() if f"ultimelor cereri trimise (cel mult {last})" not in t
                and f"у последних отправленных заявок (не больше {last})" not in t], [])
-    scripts = {f: (CLOUD / "app" / "assets" / "app" / f).read_text(encoding="utf-8") for f in ("cerere.js", "pacient.js", "mea.js")}
+    scripts = {f: (CLOUD / "app" / "assets" / "app" / f).read_text(encoding="utf-8") for f in ("cerere.js", "pacient.js", "mea.js", "vizite.js")}
     keys, fields = _phone_keeps(scripts.values())
     res.check("документы заявок: ключи памяти телефона в скриптах — все описаны, лишних в списке нет", keys, sorted(KEPT_KEYS))
     res.check("документы заявок: поля записи о заявке в телефоне — все описаны, лишних в списке нет", fields, sorted(KEPT_FIELDS))
-    words = [w for m in (KEPT_KEYS, KEPT_FIELDS) for w in m.values()]
+    # о визитах документы говорят в своём пункте, не в пункте о заявках
+    visits = {"Anexa 2": _part(d["Anexa 2"], "<b>Pagina „Vizitele mele”</b>", "</tr>"), "политика": _part(d["политика"], 'id="vizite"', "</ul>"),
+              "политика RU": _part(d["политика"], 'id="vizite-ru"', "</p>")}
+    res.check("документы: сохранённые визиты в памяти телефона названы там, где описана страница",
+              [k for k, t in visits.items() if KEPT_KEYS["dp-vizite"]["RU" in k] not in t], [])
+    words = [w for m in (KEPT_KEYS, KEPT_FIELDS) for k, w in m.items() if k != "dp-vizite"]
     res.check("документы заявок: что хранит телефон, названо в каждом документе",
               [f"{k}: {w}" for k, t in mine.items() for ro, ru in words for w in [ru if "RU" in k else ro] if w not in t], [])
     res.check("документы заявок: открытые поля заявки на сервере — все описаны, лишних в списке нет",

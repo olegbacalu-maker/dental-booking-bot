@@ -9,7 +9,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from . import (adresa, auth, config, contlink, db, license, logmask, push, robots, smsmd, routes_admin, routes_admin_pay,
                routes_cont, routes_copie, routes_patient, routes_pay, routes_program, routes_public, routes_tel_pages,
-               routes_telefon)
+               routes_telefon, routes_vizite)
 
 APP_VERSION = "0.1.0"
 log = logging.getLogger("cloud")
@@ -84,3 +84,4 @@ app.include_router(routes_patient.router)
 app.include_router(routes_tel_pages.router)
 app.include_router(routes_telefon.router)
 app.include_router(routes_copie.router)
+app.include_router(routes_vizite.router)

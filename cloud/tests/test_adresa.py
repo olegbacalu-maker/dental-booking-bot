@@ -21,7 +21,7 @@ TEL = {"/app/amprenta.js", "/app/cards.js", "/app/cauta.js", "/app/cer.css", "/a
        "/app/zi.css", "/app/zi.js", "/app/zi.webmanifest"}
 TEL_API = ("/app/api/link/", "/app/api/phone/", "/app/api/copy/", "/app/api/rez", "/app/api/half/", "/app/api/chei")
 PACIENT = {"/app/cerere.js", "/app/cerere.css", "/app/mea.js", "/app/mea.css", "/app/pacient.js", "/app/pacient.css",
-           "/app/proba.js"}
+           "/app/proba.js", "/app/vizite.js", "/app/vizite.css"}
 BOTH = {"/app/seal.js", "/aplicatie/icon-{key}.png"}
 
 

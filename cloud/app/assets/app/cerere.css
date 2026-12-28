@@ -72,6 +72,7 @@ html:has(.foaie[open]){overflow:hidden}
 .agree input{position:absolute;opacity:0;width:28px;height:28px;margin:0}
 .agree i{width:26px;height:26px;border-radius:7px;border:1.5px solid var(--text3);background:#fff;color:#fff;display:flex;
  align-items:center;justify-content:center;flex:none}
+.agree small{display:block;margin-top:2px;font-size:14px;color:var(--text2)}
 .agree svg{stroke-width:3;visibility:hidden}
 .agree input:checked+i{background:var(--brand);border-color:var(--brand)}.agree input:checked+i svg{visibility:visible}
 .agree input:focus-visible+i{outline:3px solid var(--safir);outline-offset:2px}
