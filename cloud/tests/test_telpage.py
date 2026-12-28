@@ -707,6 +707,8 @@ S["отказы сервера"] = async () => {
     codes[code] = [phones().length, !!document.querySelector(".tabs")]; }
   N.answer = null; out["отказ → слово, стёрто ли, открыт ли экран"] = codes;
   back(); N.answer = { "copy/cur": "slow_down" }; N.more = { peste: 30 }; const r = open(); await typed("402917"); await r; await says(W.Z15); const n = sent("copy/cur").length; N.every[20000](); await idle(30); const quiet = sent("copy/cur").length - n; ahead += 31000; N.every[20000](); await until(() => sent("copy/cur").length > n); out["«подождите» — ждём, сколько сказано"] = [quiet]; N.answer = null;
+  back(); N.answer = null; const r0 = open(); await typed("402917"); await r0; N.answer = { "copy/cur": "phone_lipsa" }; await until(() => { N.every[20000](); return text().includes(W.Z16); });
+  await press(W.M2); await says(W.M3); const asked = phones().length; await press(W["Z14/3"]); await says(W.Z16); await press(W.M2); await says(W.M3); await press(W.M2); await until(() => !phones().length, "стёрто"); out["сервер телефона не знает — клинику убирают руками, после вопроса"] = [asked, phones().length, [...idb.disk.keys()].filter((x) => x.startsWith("dentpilot-zi-")).length];
 };
 // Датчик: секрет зависит от ключа и входа, как у настоящего; `mode`: есть, нет секрета, закрыли окно
 function sensor(mode = "da") {
@@ -787,6 +789,7 @@ _APP_WANT = {
     "стёрли одну при молчащем сервере — вторая цела": ['c2', 1, '/app/zi'],
     "отказ → слово, стёрто ли, открыт ли экран": {'phone_off': [0, False], 'opt_off': [0, False], 'phone_lipsa': [1, False], 'opt_neplatit': [1, False], 'license_off': [1, False], 'prea_multi': [1, False], 'key_changed': [1, True], 'se_verifica': [1, True], 'depozit_off': [1, True], 'slow_down': [1, True], 'ceva_nou': [1, True]},
     "«подождите» — ждём, сколько сказано": [0],
+    "сервер телефона не знает — клинику убирают руками, после вопроса": [1, 0, 0],
     "палец включён, секрет и вход в сеть и на диск не ушли": [True, [], False],
     "вход пальцем": [True],
     "палец не сработал — PIN": [True],

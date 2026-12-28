@@ -71,8 +71,11 @@ async function refused(p, code) {
   if (WIPE[code]) { half.delete(p.id); await db.forget(p.id); }
   const others = (await linked().catch(() => [])).some((x) => x.id !== p.id);
   const again = RELINK.includes(code) ? link(T.L1, D.link) : WIPE[code] ? btn(others ? T.M11 : T.L1, () => location.replace(others ? D.home : D.link)) : btn(T.Z14, () => location.reload());
+  // сервер телефона не знает, а данные на нём остались: убрать их можно только отсюда
+  const lost = code === "phone_lipsa", box = h("div");
+  if (lost) box.append(btn(T.M2, () => erase(p, box, () => refused(p, code)), "w"));
   screen({ title: p.name }, h("main", { class: "pg" }, big(WIPE[code] ? "r" : "w", WIPE[code] ? "x" : "lock"),
-    h("h2", { role: "alert" }, T[title]), text && h("p", {}, T[text]), end(again, p.tel && link(T["Z14/2"], "tel:" + p.tel, "w", "call"))));
+    h("h2", { role: "alert" }, T[title]), text && h("p", {}, T[text]), end(again, lost && others && btn(T.M11, () => location.replace(D.home), "w"), lost && box, p.tel && link(T["Z14/2"], "tel:" + p.tel, "w", "call"))));
 }
 
 // ---------- работа ----------
@@ -325,24 +328,24 @@ function more(box, c) {
     item("key", T["M1/4"], () => turn(pin.change)), fingers,
     item("lock", T["M1/6"], lock)),
   c.me.drept.includes("bani") && h("ul", { class: "menu" }, h("li", {}, h("a", { href: D.cont, target: "_blank", rel: "noopener" }, icon("building", 22), h("span", { class: "m" }, h("b", {}, T.M12), h("small", {}, T["M12/2"])), icon("go", 18)))),
-  h("ul", { class: "menu" }, item("trash", T.M2, () => erase(box), "", "r")), h("p", { class: "fine" }, T.M5)].filter(Boolean));
+  h("ul", { class: "menu" }, item("trash", T.M2, () => erase(s.p, box, () => mount()), "", "r")), h("p", { class: "fine" }, T.M5)].filter(Boolean));
   pin.canFinger(s.p).then((yes) => yes && fingers.replaceWith(h("li", {}, h("button", { type: "button", role: "switch", "aria-checked": String(pin.hasFinger(s.p)), onclick: () => turn(pin.switchFinger) },
     icon("finger", 22), h("span", { class: "m" }, h("b", {}, T["M1/5"])), h("i", { class: "tgl" })))));
 }
 
 /** Стереть клинику с телефона. Сервер не ответил — данные уходят всё равно: ради них и нажато. */
-async function erase(box) {
-  const s = ses, lostN = (await db.copy(s.p.id).all("porunci")).length;
+async function erase(p, box, stay) {
+  const s = ses, lostN = (await db.copy(p.id).all("porunci")).length;
   const go1 = btn(T.M2, async () => {
     go1.disabled = true;
-    await api("phone/off", { phone: s.p.id });
+    await api("phone/off", { phone: p.id });
     if (ses !== s) return;
-    shut();
-    half.delete(s.p.id);
-    await db.forget(s.p.id);
+    if (s) shut();
+    half.delete(p.id);
+    await db.forget(p.id);
     location.replace(D.home);
   }, "red");
-  box.replaceChildren(h("div", { class: "card ask2" }, h("p", {}, T.M3), lostN > 0 && h("p", { class: "err" }, say(T.M4, { n: many(lostN) })), go1, btn(T["Z14/3"], () => mount(), "w")));
+  box.replaceChildren(h("div", { class: "card ask2" }, h("p", {}, T.M3), lostN > 0 && h("p", { class: "err" }, say(T.M4, { n: many(lostN) })), go1, btn(T["Z14/3"], stay, "w")));
 }
 
 // ---------- начало ----------
