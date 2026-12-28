@@ -124,6 +124,8 @@ def suite_people(res: Result) -> None:
                   [copii.chei(con, s, a, h, NOW) for s, h in ((sa, 0), (sa, 2), (sb, 0))],
                   [(200, {"ok": True, "seq": 2, "s": 3, "enc": ENC, "ct": CT}), (204, {}), (401, {"ok": False, "code": "phone_lipsa"})])
         res.check("`cur` называет номер связки", copii.cur(con, sa, a, NOW)[1]["chei"], 2)
+        got = send(con, om_row(me, [T1, T2], [a]), om_row(she, [T1], [b], True), gen=5, v={"zi": 1, "porunci": 1})
+        res.check("новый вид в `v` принят и дошёл до телефона", (got["code"], copii.cur(con, sa, a, NOW)[1]["v"]), ("ok", {"zi": 1, "porunci": 1}))
         send(con, om_row(she, [T1], [b], True), gen=6)
         res.check("человека в списке нет — телефон погашен, метки сняты", (tel(con, sa, a), _phone(con, a)["why"], copii.metki(con, _phone(con, a)), tel(con, sb, b)),
                   ("phone_off", "program", frozenset(), "prima"))

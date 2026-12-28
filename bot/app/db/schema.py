@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import re
 
+import aiosqlite
+
 from .. import db
-from .conn import _execute, _fetch, _fetchval, _script, _utcnow_iso, log
+from .conn import _execute, _fetch, _fetchval, _script, _utcnow_iso, log, Store
 from .events import _backfill_activity
 from .slots import (
     _slot_guard_apply, _slot_guard_startup, UQ_GUARD_STEP, UQ_ROOM_STEP,
@@ -15,6 +17,7 @@ from .plink import PLINK_DDL
 from .notices import NOTICE_DDL
 from .waitlist import WAITLIST_DDL
 from .cereri import CERERI_DDL
+from .porunci import PORUNCI_DDL
 from .app_people import APP_PEOPLE_DDL
 from .app_phones import APP_PHONES_DDL
 from .copie import COPIE_DDL, copy_unhook
@@ -24,7 +27,7 @@ from .teeth import TEETH_HIST_SINCE
 
 # шаги применяются по одному и пишутся в schema_meta: по базе видно, докуда она домигрирована;
 # шаг без поднятия версии — мёртвый
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 
 
 # прикус: одна запись на пациента, графа раздела 4 формы 043/e; пусто — «не записано», не «норма».
@@ -507,6 +510,8 @@ MIGRATIONS = {
     20: COPIE_DDL,
     # 21: люди с телефоном и чей телефон
     21: APP_PEOPLE_DDL,
+    # 22: поручения с телефонов сотрудников
+    22: PORUNCI_DDL,
 }
 # строгий, в отличие от UQ_GUARD_STEP: меняет данные, недописанный снимок версию не пишет
 TEETH_HIST_STEP = 6
@@ -1025,28 +1030,36 @@ def _sqlite_driver(path: str):
     return sqlcipher, _open
 
 
+async def _opened(kind, connector):
+    """Соединение картотеки: свои функции и внешние ключи — у каждого, иначе одна дверь видела бы две разные базы."""
+    con = await kind(connector, 64)
+    con.row_factory = db._SQ.Row
+    # та же свёртка диакритики и те же цифры, которыми Python разбирает запрос: иначе «Bălan» запроса и картотеки — разные люди
+    await con.create_function("dp_fold", 1, _fold, deterministic=True)
+    await con.create_function("dp_digits", 1, _digits, deterministic=True)
+    # тот же вид номера, по которому запись журнала находит фишу (`_patient_ids_by_digits`)
+    await con.create_function("dp_phone", 1, phone_key, deterministic=True)
+    await con.create_function("dp_doctor", 2, _doctor_now)
+    await con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+
 async def init(seed_rows: list | None = None) -> None:
-    import aiosqlite
     from .. import paths            # один разборщик $DATABASE_URL на проект
     path = str(paths.db_file())
     # локальное имя `sqlite3` — не описка: except ниже обязаны смотреть на драйвер,
     # которым база открыта
     sqlite3, connector = _sqlite_driver(path)
     db._SQ = sqlite3
-    db._CONN = await aiosqlite.Connection(connector, 64)
-    db._CONN.row_factory = sqlite3.Row
-    # Функции для серверного списка пациентов (`patients_rows`): та же
-    # свёртка диакритики и те же «только цифры», что у Python (`fold`,
-    # `_digits`: ими разбирается запрос), — иначе «Bălan» запроса и «Bălan»
-    # картотеки считались бы разными людьми. Только чтение: регистрируем на
-    # единственном соединении, которым ходит `_fetch`.
-    await db._CONN.create_function("dp_fold", 1, _fold, deterministic=True)
-    await db._CONN.create_function("dp_digits", 1, _digits, deterministic=True)
-    # тот же вид номера, по которому запись журнала находит фишу (`_patient_ids_by_digits`)
-    await db._CONN.create_function("dp_phone", 1, phone_key, deterministic=True)
-    await db._CONN.create_function("dp_doctor", 2, _doctor_now)
+    db._CONN = await _opened(Store, connector)
+
+    async def second():
+        con = await _opened(aiosqlite.Connection, connector)
+        # транзакцией поручения управляет оно само, а не драйвер
+        await con._execute(setattr, con._conn, "isolation_level", None)
+        return con
+    db._CONN.opener = second
     await db._CONN.execute("PRAGMA journal_mode=WAL")
-    await db._CONN.execute("PRAGMA foreign_keys=ON")
     # до любого шага схемы; обратно их ставит `app_copy.startup`, если копия включена
     await copy_unhook()
     await db._CONN.executescript(SQLITE_SCHEMA)

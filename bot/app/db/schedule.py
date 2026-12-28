@@ -827,9 +827,11 @@ async def set_appt_duration(appt_id: int, minutes: int,
 
 async def set_status(appt_id: int, status: str,
                      rooms: dict | None = None, by: str | None = None, stamp: bool = False,
-                     hold: bool = False, was: dict | None = None, day_end: datetime | None = None) -> str:
-    """'' — получилось; conflict — занят врач, dup — пациент, same — уже так, erased, future — не раньше `day_end`, код `appt_changed`."""
+                     hold: bool = False, was: dict | None = None, day_end: datetime | None = None,
+                     at: datetime | None = None) -> str:
+    """'' — получилось; conflict — занят врач, dup — пациент, same — уже так, erased, future — не раньше `day_end`, код `appt_changed`; `at` — когда нажали."""
     from ..core.visits import hold_place, is_hold
+    when = _iso(at) if at else _utcnow_iso()
     async with _slot_lock():
         rows = await _fetch(
             f"""SELECT patient_id, doctor, doctor_id, starts_at, duration_min,
@@ -875,12 +877,12 @@ async def set_status(appt_id: int, status: str,
             if status == "waiting":
                 await _execute(
                     "UPDATE appointments SET status = ?, waiting_at = ? WHERE id = ?",
-                    status, _utcnow_iso(), appt_id,
+                    status, when, appt_id,
                 )
             elif status == "arrived":
                 await _execute(
                     "UPDATE appointments SET status = ?, arrived_at = ? WHERE id = ?",
-                    status, _utcnow_iso(), appt_id,
+                    status, when, appt_id,
                 )
             elif status == "confirmed":
                 await _execute(
@@ -892,14 +894,14 @@ async def set_status(appt_id: int, status: str,
             elif status == "done" and stamp:
                 await _execute(
                     "UPDATE appointments SET status = ?, done_at = ? WHERE id = ?",
-                    status, _utcnow_iso(), appt_id,
+                    status, when, appt_id,
                 )
             elif status == "cancelled":
                 # пациент, ответивший «nu vin» ссылкой, отменил тогда, а не когда стойка нажала «Anulează»
                 known = await plink_no_at(appt_id) if by == CANCEL_PATIENT else None
                 await _execute(
                     "UPDATE appointments SET status = ?, cancel_by = ?, cancelled_at = ? WHERE id = ?",
-                    status, by, _iso(known) if known else _utcnow_iso(), appt_id,
+                    status, by, _iso(known) if known else when, appt_id,
                 )
             else:
                 await _execute(

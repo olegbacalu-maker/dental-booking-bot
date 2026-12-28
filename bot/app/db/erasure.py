@@ -10,6 +10,7 @@ from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso, log
 from .gcal import _gcal_erase_sql, gcal_erase, gcal_ids_with_phone, gcal_menu_refresh
 from .patients import ERASED_KEY
 from .plink import _plink_forget_sql, plink_codes_of, plink_forget
+from .porunci import _porunci_forget_sql, porunci_ale, porunci_forget
 from .schedule import CANCEL_CLINIC
 from .slots import _ACT_SQL, _slot_lock
 from .waitlist import waitlist_forget
@@ -88,7 +89,7 @@ async def delete_patient_fully(pid: int) -> None:
     # коды ответа ссылкой — в список закрытия на сервере тем же скриптом, что стирает строки:
     # страница пациента не должна жить до срока после стирания
     forget = _plink_forget_sql(await plink_codes_of(pid))
-    cereri = _cereri_forget_sql(await cereri_of(pid))
+    cereri = _cereri_forget_sql(await cereri_of(pid)) + _porunci_forget_sql(await porunci_ale(pid))
     gcal = [_gcal_erase_sql("appt_id IN (SELECT id FROM appointments "
                             f"WHERE patient_id = {pid})") + ";"]
     if loose:
@@ -125,6 +126,7 @@ async def _anonymize(pid: int) -> None:
     # события и заявки с его номером — первыми: следующий шаг стирает телефон
     await gcal_erase(await gcal_ids_with_phone(await _patient_phone(pid)))
     await cereri_forget(pid)
+    await porunci_forget(pid)
     # session_key UNIQUE NOT NULL, а прежний несёт телефон или tg-id — сам по себе личность
     await _execute(
         """UPDATE patients SET name = ?, phone = NULL, email = NULL,

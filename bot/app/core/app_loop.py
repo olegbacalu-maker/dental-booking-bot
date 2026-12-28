@@ -61,6 +61,8 @@ class Hook:
     tidy: Callable[[], Awaitable[None]] | None = None
     # True — посылки вида забирать и в режиме чтения: `take` ответит на них отказом
     late: Callable[[], bool] | None = None
+    # True — посылки вида пока не забирать; серверу вид объявлен всё равно
+    wait: Callable[[], bool] | None = None
 
 
 _hooks: dict[str, Hook] = {}
@@ -79,6 +81,10 @@ def attach(name: str, hook: Hook) -> None:
 
 def kinds() -> list[str]:
     return [k for k in wire.KINDS if k in _hooks and _hooks[k].take is not None]
+
+
+def _now_kinds() -> list[str]:
+    return [k for k in kinds() if (wait := _hooks[k].wait) is None or not wait()]
 
 
 # ---------- куда, можно ли ----------
@@ -297,7 +303,7 @@ async def _pass() -> tuple[str, float]:
     if key is not None and (why := await _announce(t, key)) != wire.OK:
         return why, _far(why)
     for _ in range(ROUNDS):
-        outcome, body = await _net(wire.take, t[0], t[1], key.kid if key else "", kinds())
+        outcome, body = await _net(wire.take, t[0], t[1], key.kid if key else "", _now_kinds())
         if outcome != wire.OK:
             return await _denied(outcome, body), _far(outcome)
         _run["elsewhere"] = False

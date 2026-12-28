@@ -608,6 +608,7 @@ async def startup() -> None:
 class Booker:
     """Телефон посылки: `code` — пусто (можно), `no_right` или `later` (учётки сейчас не читаются — не отвечать)."""
     id: str
+    om: str
     pk: str
     uid: str
     name: str
@@ -622,10 +623,8 @@ async def booker(id: str, kid: str) -> Booker | None:
         return None
     people = auth.phone_people()
     who = next((u for u in people or () if u["id"] == r["uid"]), None)
-    # врачу часы не едут: снимок показывает занятое у всех врачей
-    may = who is not None and who["role"] != auth.ROLE_MEDIC
-    code = "no_right" if r["off_at"] is not None else "later" if people is None else "" if may else "no_right"
-    return Booker(r["id"], r["pk"], r["uid"], who["name"] if who else r["name"], who["role"] if who else r["role"], code)
+    code = "no_right" if r["off_at"] is not None else "later" if people is None else "" if who else "no_right"
+    return Booker(r["id"], r["om"], r["pk"], r["uid"], who["name"] if who else r["name"], who["role"] if who else r["role"], code)
 
 
 async def used(id: str) -> None:

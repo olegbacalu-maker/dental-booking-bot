@@ -9,7 +9,7 @@ from datetime import datetime, time, timedelta, timezone
 
 from .. import db
 from .. import engine as eng
-from . import app_key, app_loop, app_phones, notices, waitlist
+from . import app_key, app_loop, app_phones, auth, notices, waitlist
 from . import app_wire as wire
 
 log = logging.getLogger("app_rez")
@@ -132,6 +132,11 @@ async def _after(*steps) -> None:
             log.warning("rez: follow-up failed: %s", type(e).__name__)
 
 
+def _shut_out(b: app_phones.Booker) -> str:
+    """Врачу часы не едут: снимок показывает занятое у всех врачей."""
+    return b.code or ("no_right" if b.role == auth.ROLE_MEDIC else "")
+
+
 async def _take(it: dict, link: app_loop.Link) -> dict | None:
     """Одна посылка: проверить, записать, запечатать ответ. None — отвечать некому или рано."""
     b = await app_phones.booker(it["phone"], it["kid"])
@@ -148,8 +153,8 @@ async def _take(it: dict, link: app_loop.Link) -> dict | None:
     cancel = body.get("op") == "anuleaza"
     if app_loop.target() is None:
         said = await _shut(it["id"], body, b)
-    elif b.code:
-        said = {"cod": b.code}
+    elif code := _shut_out(b):
+        said = {"cod": code}
     elif type(body.get("v")) is not int or body["v"] != wire.V or it["v"] != wire.V or body.get("op") not in ("pune", "anuleaza"):
         said = {"cod": "old_program"}
     else:
@@ -255,7 +260,7 @@ async def _work(link: app_loop.Link) -> None:
     await _opened({p["id"] for p in phones}, phones, now)
     for p in phones:
         b = await app_phones.booker(p["id"], link.key.kid)
-        if b is None or b.code or now - _want.get(p["id"], now - ASLEEP) >= ASLEEP:
+        if b is None or _shut_out(b) or now - _want.get(p["id"], now - ASLEEP) >= ASLEEP:
             continue
         rested = p["id"] not in _tried or now - _tried[p["id"]] >= CONFIRM
         if not (p["want"] or rested):

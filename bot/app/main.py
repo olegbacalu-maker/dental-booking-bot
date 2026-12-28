@@ -42,6 +42,7 @@ from .modules.schedule import gcal_link as schedule_gcal_link
 from .modules.schedule import offer as schedule_offer
 from .modules.schedule import plink as schedule_plink
 from .modules.schedule import routes as schedule
+from .modules.schedule import tel_orders as schedule_tel
 from .modules.settings import api as settings_api
 from .modules.settings import lan as settings_lan
 from .modules.settings import phones as settings_phones
@@ -243,6 +244,8 @@ async def startup() -> None:
     await app_phones.startup()
     app_rez.attach()
     await app_rez.startup()
+    schedule_tel.attach()
+    await schedule_tel.startup()
     app_copy.attach()
     await app_copy.startup()
     await app_loop.startup()

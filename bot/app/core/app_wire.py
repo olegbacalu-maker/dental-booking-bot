@@ -16,9 +16,9 @@ BODY_MAX = 64 * 1024            # предел сервера на тело за
 PATH = "/v1/app/"
 V = 1                           # версия содержимого посылки
 CERERE, REZERVARE = "cerere", "rezervare"
-KINDS = (CERERE, REZERVARE)
+PORUNCA = "porunca"
+KINDS = (CERERE, REZERVARE, PORUNCA)
 CT_CAP = {CERERE: 1536, REZERVARE: 1024}    # байт шифровки с меткой
-PORUNCA = "porunca"             # в `KINDS` её вносит тот, кто вешает крючок: без него сервер посылок не отдаёт
 CT_MEA = 4096                   # поручение и ответ на него, байт шифровки с меткой
 CARD_MAX = 200                  # карточек в пачке `copy/put`
 IDS_MAX = 2000                  # номеров в одном `again`
@@ -42,6 +42,8 @@ REFUSED = "refused"
 OFFLINE = "offline"
 ABSENT = "absent"               # сервер прежнего выпуска: такого адреса у него нет
 
+# чем кончилось поручение — открытым словом: сервер по нему решает, будить ли телефон
+ST_INTRAT, ST_NU, ST_INCHIS, ST_NECITIT = "intrat", "nu_a_intrat", "inchis", "necitit"
 ST_OPEN, ST_BOOKED, ST_CLOSED, ST_UNREAD = "open", "booked", "closed", "unread"
 CERERE_ST = (ST_OPEN, ST_BOOKED, ST_CLOSED, ST_UNREAD)
 

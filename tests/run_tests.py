@@ -114,6 +114,7 @@ import test_hold  # noqa: E402
 import test_app_people  # noqa: E402
 import test_app_phones  # noqa: E402
 import test_app_rez  # noqa: E402
+import test_porunci  # noqa: E402
 import test_copie  # noqa: E402
 import test_copie_fisa  # noqa: E402
 import test_copie_trimite  # noqa: E402
@@ -709,6 +710,21 @@ SUITES = [
     ("Copia: закрытие программы не ждёт сеть", test_restart.suite_oprire),
     ("Copia: шаг схемы 20", test_copie.suite_step),
     ("Copia: шаг схемы 20 на зашифрованной картотеке", test_copie.suite_step_crypt),
+    ("Porunci: дела, коды и пределы — как в образце", test_porunci.suite_shape),
+    ("Porunci: каждое дело", test_porunci.suite_deeds),
+    ("Porunci: отказы и споры", test_porunci.suite_refuse),
+    ("Porunci: цепочка и отзыв", test_porunci.suite_chain),
+    ("Porunci: время нажатия", test_porunci.suite_time),
+    ("Porunci: заявка пациента", test_porunci.suite_cereri),
+    ("Porunci: обрыв на каждом шаге", test_porunci.suite_once),
+    ("Porunci: обрыв на каждом шаге, зашифрованная картотека", test_porunci.suite_once_crypt),
+    ("Porunci: транзакция и стойка рядом", test_porunci.suite_tx),
+    ("Porunci: транзакция и стойка рядом, зашифрованная картотека", test_porunci.suite_tx_crypt),
+    ("Porunci: база вернулась из копии", test_porunci.suite_copy),
+    ("Porunci: стирание пациента и тридцать дней", test_porunci.suite_erase),
+    ("Porunci: визит в карточке дня", test_porunci.suite_card),
+    ("Porunci: SMS — только после записи в журнал", test_porunci.suite_sms),
+    ("Porunci: без телефонов стойка прежняя", test_porunci.suite_quiet),
     ("Rezervări: бронь и отмена с телефона", test_app_rez.suite_place),
     ("Rezervări: каждый отказ своим кодом", test_app_rez.suite_refuse),
     ("Rezervări: повтор и обрыв на каждом шаге", test_app_rez.suite_breaks),
