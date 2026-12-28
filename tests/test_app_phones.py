@@ -62,6 +62,7 @@ class PhoneStand(tc.AppStand):
         self.ios, self.end_mode, self.new_reply, self.lie = False, "ok", None, None
         self.links: dict[str, dict] = {}
         self.told: dict[str, str] = {}          # телефон → состояние на сервере
+        self.om: dict[str, str] = {}            # телефон → чей
         self.offs: list[str] = []
         self.next_id = None
         stand, base_h = self, self.srv.RequestHandlerClass
@@ -96,15 +97,26 @@ class PhoneStand(tc.AppStand):
     def _no(self, status: int, code: str):
         return status, {"ok": False, "code": code, "text": ""}
 
+    def oameni(self) -> list[str]:
+        """Люди с живым телефоном по строке на телефон — от них сервер считает места."""
+        return [self.om[i] for i, st in self.told.items() if st != "off" and self.om.get(i)]
+
+    def loc_nou(self, om: str) -> str:
+        """Как `cloud/app/oameni.py › loc_nou`: место занимает человек, а не телефон."""
+        rows = self.oameni()
+        if rows.count(om) >= 3:
+            return "prea_multe_telefoane"
+        return "prea_multi" if om not in rows and len(set(rows)) >= self.rez["max"] else ""
+
     def link_new(self, b: dict):
         if self.new_reply is not None:
             return self.new_reply
         if not self.rez["on"] or b["role"] not in self.rez["roles"]:
             return self._no(403, "rez_off")
-        if len(self.told) >= self.rez["max"]:
-            return self._no(403, "rez_limit")
+        if why := self.loc_nou(b.get("om", "")):
+            return self._no(403, why)
         lid, code = _b64(secrets.token_bytes(16)), "".join(secrets.choice(ALPHABET) for _ in range(8))
-        self.links[lid] = {"step": "wait", "code": code, "role": b["role"], "pkc": self.key["pk"], "nc": None, "pk": None,
+        self.links[lid] = {"step": "wait", "code": code, "role": b["role"], "om": b.get("om", ""), "pkc": self.key["pk"], "nc": None, "pk": None,
                            "com": None, "nt": None, "label": None, "yes": False, "phone_yes": False, "phone": None}
         return 200, {"ok": True, "lid": lid, "code": code, "url": f"{self.base}/app/leaga#{code}",
                      "until": tc._z(tc._now() + timedelta(minutes=10)), "ios": self.ios}
@@ -130,6 +142,8 @@ class PhoneStand(tc.AppStand):
             return 200, {"ok": True}
         if k is None or not k["nt"]:
             return self._no(409, "bad_step")
+        if k["phone"] is None and (why := self.loc_nou(k["om"])):
+            return self._no(403, why)
         if k["phone"] is None:
             k.update(yes=True, step="done", phone=self.next_id or "t_" + secrets.token_hex(6))
         self._both(k)
@@ -137,7 +151,7 @@ class PhoneStand(tc.AppStand):
 
     def _both(self, k: dict) -> None:
         if k["yes"] and k["phone_yes"]:
-            self.told[k["phone"]] = "on"
+            self.told[k["phone"]], self.om[k["phone"]] = "on", k["om"]
 
     def phone_off(self, b: dict):
         self.offs.append(b["id"])
@@ -165,7 +179,7 @@ class PhoneStand(tc.AppStand):
         self.phones = [{"id": i, "state": s, "want": False, **({"why": self.why[i]} if s == "off" and i in self.why else {})}
                        for i, s in self.told.items()] if b["kid"] else []
         st, body = super().op_take(b, dev)
-        copie = {"on": True, "stare": "oprita", "acord": True, "max": self.places, "oameni": 0, "cur": 0, "gen": self.gen, "epoca": "",
+        copie = {"on": True, "stare": "oprita", "acord": True, "max": self.places, "oameni": len(set(self.oameni())), "cur": 0, "gen": self.gen, "epoca": "",
                  "peste_la": None, "fise": self.fise}
         return st, {**body, "rez": self.rez, "copie": copie} if st == 200 else body
 
@@ -590,6 +604,33 @@ async def _s_rights(w: World) -> None:
     w.ap._run["tidy"] = None
     await w.loop.tick()
     w.check("убранные больше месяца назад ушли из списка", await w.phones(), [])
+
+
+async def _s_locuri(w: World) -> None:
+    """Места — по людям, как у настоящего сервера: отключённый телефон и отключённый человек места не занимают."""
+    await w.staffed()
+    w.auth.save_user("u4", name="Ion", role="receptie", pin="864213")
+    w.stand.rez = {"on": True, "roles": ["director", "receptie", "medic"], "max": 2}
+    await w.loop.tick()
+    pk = {k: KEYS[k]["pk"] for k in ("phone", "stranger", "clinic2")}
+
+    async def seats() -> tuple:
+        await w.loop.tick()
+        return len(set(w.stand.oameni())), sorted(w.stand.told.values())
+
+    old = await w.linked("u1", pk=pk["phone"])
+    await w.ap.remove(old, "Dir Popa")
+    w.check("человек без живых телефонов места не занимает", await seats(), (0, ["off"]))
+    await w.linked("u1", pk=pk["stranger"])
+    w.check("отключённый и новый телефон — одно место", await seats(), (1, ["off", "on"]))
+    hers = await w.linked("u2", pk=pk["clinic2"])
+    w.check("второй человек — второе место", await seats(), (2, ["off", "on", "on"]))
+    w.check("третьему места нет", (await w.ap.start("u4"), w.ap.window()), (w.ap.LIMIT, None))
+    w.check("второй телефон тому, у кого место есть, — можно", await w.ap.start("u1"), "")
+    await w.ap.finish(w.ap.window()["id"], False, "Dir Popa")
+    await w.ap.remove(hers, "Dir Popa")
+    w.check("человека отключили — место свободно", await seats(), (1, ["off", "off", "on"]))
+    w.check("и его получает третий", await w.ap.start("u4"), "")
 
 
 async def _s_plan(w: World) -> None:
@@ -1117,7 +1158,7 @@ async def _s_citire(w) -> None:
             (await w.triggers(), w.keys.pornita(), await w.db.copy_get(w.db.COPY_HERE), len(w.stand.states), w.stand.calls), ([], False, None, states, []))
 
 
-SCENES = {"wire": _s_wire, "link": _s_link, "liar": _s_liar, "breaks": _s_breaks, "rights": _s_rights, "plan": _s_plan, "old": _s_old,
+SCENES = {"wire": _s_wire, "link": _s_link, "liar": _s_liar, "breaks": _s_breaks, "rights": _s_rights, "locuri": _s_locuri, "plan": _s_plan, "old": _s_old,
           "routes": _s_routes, "sees": _s_sees, "copie": _s_copie, "ecran": _s_ecran, "citire": _s_citire}
 
 
@@ -1161,6 +1202,7 @@ def _scene(name: str):
 
 suite_wire, suite_link, suite_liar, suite_breaks = (_scene(n) for n in ("wire", "link", "liar", "breaks"))
 suite_rights, suite_plan, suite_old, suite_routes = (_scene(n) for n in ("rights", "plan", "old", "routes"))
+suite_locuri = _scene("locuri")
 suite_sees, suite_copie, suite_ecran, suite_citire = (_scene(n) for n in ("sees", "copie", "ecran", "citire"))
 
 

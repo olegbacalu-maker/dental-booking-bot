@@ -658,6 +658,7 @@ SUITES = [
     ("Telefoane: сервер-обманщик", test_app_phones.suite_liar),
     ("Telefoane: обрывы, срок, перезапуск", test_app_phones.suite_breaks),
     ("Telefoane: кому можно", test_app_phones.suite_rights),
+    ("Telefoane: места — по людям, а не по телефонам", test_app_phones.suite_locuri),
     ("Telefoane: тариф и другой компьютер", test_app_phones.suite_plan),
     ("Telefoane: сервер без броней", test_app_phones.suite_old),
     ("Telefoane: адреса — кто и откуда", test_app_phones.suite_routes),
