@@ -261,6 +261,22 @@ async function post(body) {
   } catch { return { code: "unsure" }; } finally { clearTimeout(t); }
 }
 
+let phoneNo = null;
+/** Номер телефона для визитов этой клиники; не дали — заявка уходит без него. */
+async function visitsNo() {
+  if (!$("pastrez") || $("f-pastrez").hidden || !$("pastrez").checked) return null;
+  if (phoneNo) return phoneNo;
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), ASK_MS);
+  try {
+    const nr = window.dp.visits().map((x) => x.nr).slice(0, 10);
+    const r = await fetch("/app/api/vizite/tine", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clinica: data.clinica, nr }), signal: stop.signal,
+    });
+    const got = await r.json();
+    return r.ok && got.ok === true && typeof got.nr === "string" && got.nr ? (phoneNo = got.nr) : null;
+  } catch { return null; } finally { clearTimeout(t); }
+}
+
 async function send(body, id, dev) {
   let to = { kid: data.kid, pk: data.pk }, got = null;
   for (let n = 0; n < 2; n++) {
@@ -313,8 +329,12 @@ async function submit(e) {
   const rec = again ? was
     : { id: seal.newId(), c: data.clinica, st: "unsure", at: Date.now(), zi: body.zi, parte: body.parte };
   save(rec);
+  const nr = await visitsNo();
+  if (nr) body.nr = nr;
   const got = await send(body, rec.id, dev);
   sending(false);
+  // без внятного ответа заявка могла дойти: номер в ней уже у клиники
+  if (nr && (got.ok || got.code === "unsure")) window.dp.hold(nr, data.clinica, data.nume);
   if (got.ok) {
     rec.st = [...LIVE, ...SHUT].includes(got.st) ? got.st : "wait";
     // повтор правит заявку, только пока клиника её не открыла: дальше у клиники прежний день
@@ -361,6 +381,8 @@ async function start() {
   if (!rec) form();
   sheet();
   drawDay();
+  // `standalone` есть только у браузеров Apple
+  if ($("pastrez")) $("f-pastrez").hidden = !(navigator.standalone === undefined || $("f-pastrez").dataset.ios !== undefined) || !window.dp.works();
   $("noua").addEventListener("click", async () => {
     $("noua").disabled = true;
     await ask();                // клиника могла открыть прежнюю снова: тогда новую сервер не примет

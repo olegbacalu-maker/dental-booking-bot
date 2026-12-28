@@ -40,9 +40,11 @@ import test_lock  # noqa: E402
 import test_maib  # noqa: E402
 import test_mail_tx  # noqa: E402
 import test_mea  # noqa: E402
+import test_vizite_page  # noqa: E402
 import test_modele  # noqa: E402
 import test_payments  # noqa: E402
 import test_plink  # noqa: E402
+import test_vizite  # noqa: E402
 import test_patient  # noqa: E402
 import test_paylink  # noqa: E402
 import test_update  # noqa: E402
@@ -328,6 +330,7 @@ SUITES = [
     ("Образцы 195 в кабинете: только под входом, своя клиника и филиал, вкладка, SMS, вход из программы",
      test_modele.suite_cabinet),
     *test_plink.SUITES,
+    *test_vizite.SUITES,
     *test_pwa.SUITES,
     *test_patient.SUITES,
     *test_cereri.SUITES,
@@ -335,6 +338,7 @@ SUITES = [
     *test_rezervari.SUITES,
     *test_rezpage.SUITES,
     *test_mea.SUITES,
+    *test_vizite_page.SUITES,
     ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),
     ("Проба телефона: свой id и область, кабинет не задет", test_proba.suite_scope),
     ("Проба телефона: скрипт в node — ключ, метка, подсказка, журнал, итог", test_proba.suite_script),
