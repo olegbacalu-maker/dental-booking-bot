@@ -298,9 +298,11 @@ def _said(at: str, rez: dict) -> list:
     """Тот же разговор, как его ведёт сервер без броней; `rez` — что сказано о бронях."""
     text = lambda d: json.dumps(d, ensure_ascii=False, separators=(",", ":"))      # noqa: E731
     mode = {"visible": True, "on": True}
+    copie = {"copie": {"on": True, "acord": True, "max": rez["max"], "stare": "oprita", "cur": 0, "epoca": "", "gen": 0, "oameni": 0, "peste_la": None,
+                       "fise": []}} if rez["on"] else {}
     away = {"cereri": mode, **({"rez": rez} if rez["on"] else {})}
     item = lambda n: {"id": _id(n), "kind": "cerere", "v": 1, "kid": K1["kid"], "enc": ENC, "ct": CT, "phone": "", "at": at, "src": ""}      # noqa: E731
-    got = lambda more, *ns: (200, text({"ok": True, "more": more, "phones": [], "rez": rez, "cereri": mode, "items": [item(n) for n in ns]}))      # noqa: E731
+    got = lambda more, *ns: (200, text({"ok": True, "more": more, "phones": [], "rez": rez, "cereri": mode, "items": [item(n) for n in ns], **copie}))      # noqa: E731
     no = lambda http, code, **extra: (http, text({"ok": False, "code": code, "text": plicuri.CODES[code][1], **extra}))      # noqa: E731
     first = (3, *range(4, 23))
     return [got(True, *range(4, 24)), got(True, 24, 25, *first[:18]), got(True, *first), got(False),

@@ -7,8 +7,8 @@ import logging
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from . import (auth, config, contlink, db, license, logmask, push, robots, smsmd, routes_admin, routes_admin_pay,
-               routes_cont, routes_patient, routes_pay, routes_program, routes_public, routes_telefon)
+from . import (adresa, auth, config, contlink, db, license, logmask, push, robots, smsmd, routes_admin, routes_admin_pay,
+               routes_cont, routes_copie, routes_patient, routes_pay, routes_program, routes_public, routes_telefon)
 
 APP_VERSION = "0.1.0"
 log = logging.getLogger("cloud")
@@ -40,6 +40,8 @@ async def _cont_program_only(request: Request, call_next):
     return await call_next(request)
 
 
+# до прочих посредников: закрытый на этом адресе маршрут не доходит ни до одного из них
+app.add_middleware(adresa.Adresa)
 # NoIndex — последним: Starlette первым исполняет добавленный последним, и ранний ответ посредника выше ушёл бы
 # без заголовка; почему заголовком, а не robots.txt, — robots.py
 app.add_middleware(robots.NoIndex)
@@ -79,3 +81,4 @@ app.include_router(routes_admin_pay.router)
 app.include_router(routes_public.router)
 app.include_router(routes_patient.router)
 app.include_router(routes_telefon.router)
+app.include_router(routes_copie.router)

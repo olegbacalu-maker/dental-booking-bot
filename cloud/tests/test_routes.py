@@ -170,6 +170,12 @@ SNAPSHOT = [
     ("POST", "/app/api/phone/push", "tel_push"),
     ("POST", "/app/api/phone/push/off", "tel_push_off"),
     ("POST", "/app/api/phone/off", "tel_off"),
+    # копия для телефонов (routes_copie.py)
+    ("POST", "/v1/app/copy/put", "copy_put"),
+    ("POST", "/v1/app/copy/list", "copy_list"),
+    ("POST", "/v1/app/copy/stare", "copy_stare"),
+    ("GET", "/app/api/copy/cur", "copy_cur"),
+    ("POST", "/app/api/copy/get", "copy_get"),
     ("GET", "/app/cerere.css", "static"),
     ("GET", "/app/cerere.js", "static"),
     ("GET", "/app/seal.js", "static"),

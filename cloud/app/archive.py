@@ -30,7 +30,7 @@ BLOCKERS = (
     ("sms_papers", "подписанные заявления на имя SMS", "clinic_id=?"),
 )
 # стирается при удалении — дети раньше родителя (foreign_keys=ON)
-CLEARED = ("phone_out", "phone_snaps", "app_in", "phone_links", "phones", "app_blocks", "app_keys", "qr_stats", "clinic_cards", "push_out", "links", "link_stats", "link_clinics",
+CLEARED = ("copii", "phone_out", "phone_snaps", "app_in", "phone_links", "phones", "app_blocks", "app_keys", "qr_stats", "clinic_cards", "push_out", "links", "link_stats", "link_clinics",
            "pay_links", "cont_links", "email_confirms", "activation_codes", "cabinet_codes", "devices", "account_clinics", "sms_ledger", "sms_accounts",
            "terms_acceptances", "issues", "subscriptions")
 # ссылки на клинику без удаления строки: учётная запись кабинета — человек, у неё снимается открытая клиника;
@@ -118,6 +118,9 @@ def delete(con: sqlite3.Connection, clinic: sqlite3.Row, reason: str, word: str,
                 "WHERE ac.account_id=accounts.id ORDER BY ac.added_at LIMIT 1) WHERE clinic_id=?", (cid,))
     con.execute("UPDATE card_codes SET clinic_id=NULL WHERE clinic_id=?", (cid,))
     con.execute("DELETE FROM clinics WHERE id=?", (cid,))
+    from . import copii         # copii → phones → archive: наверху файла импорт замкнул бы круг
+    # файл шифровок — после COMMIT: откат вернул бы строки клиники без её файла
+    db.after_commit(con, copii.curata)
     db.audit(con, who, "clinic_deleted", cid,
              f"«{clinic['name']}», IDNO {clinic['idno'] or '—'}, заведена {clinic['created_at'][:10]}: {reason}"
              + (f"; программа доработает по своему файлу до {live}" if live else ""))
