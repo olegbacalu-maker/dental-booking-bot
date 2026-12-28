@@ -771,13 +771,14 @@ def suite_app_base(res: Result) -> None:
 # ключ или поле в памяти телефона пациента → слова о нём по-румынски и по-русски
 KEPT_KEYS = {"dp-cereri": ("ultimelor cereri trimise", "у последних отправленных заявок"),
              "dp-city": ("orașul", "город"), "dp-lang": ("limba alese", "язык"),
-             "dp-clinic": ("clinica al cărei cod QR a fost scanat", "клиника, чей QR-код отсканирован"),
+             "dp-clinici": ("codul și denumirea clinicilor", "код и название клиник"),
              "dp-dev": ("un număr aleatoriu al dispozitivului", "случайный номер устройства"),
              "dp-scan-": ("până la închiderea filei — și faptul că scanarea a fost numărată",
                           "до закрытия вкладки — и то, что сканирование сосчитано")}
 KEPT_FIELDS = {"c": ("și clinica, numărul aleatoriu", "— клиника, случайный номер"),
                "id": ("numărul aleatoriu, momentul", "случайный номер, время"),
-               "at": ("momentul trimiterii", "время отправки"), "st": ("și starea ultimelor", "и состояние")}
+               "at": ("momentul trimiterii", "время отправки"), "st": ("și starea ultimelor", "и состояние"),
+               "zi": ("ziua și partea zilei cerute", "день и время дня"), "parte": ("ziua și partea zilei cerute", "день и время дня")}
 
 
 # открытое поле заявки на сервере → слова о нём по-румынски и по-русски
@@ -877,7 +878,7 @@ def suite_app_cereri(res: Result) -> None:
     res.check("документы заявок: сколько заявок помнит телефон — KEEP страницы заявки, в каждом месте",
               [k for k, t in mine.items() if f"ultimelor cereri trimise (cel mult {last})" not in t
                and f"у последних отправленных заявок (не больше {last})" not in t], [])
-    scripts = {f: (CLOUD / "app" / "assets" / "app" / f).read_text(encoding="utf-8") for f in ("cerere.js", "pacient.js")}
+    scripts = {f: (CLOUD / "app" / "assets" / "app" / f).read_text(encoding="utf-8") for f in ("cerere.js", "pacient.js", "mea.js")}
     keys, fields = _phone_keeps(scripts.values())
     res.check("документы заявок: ключи памяти телефона в скриптах — все описаны, лишних в списке нет", keys, sorted(KEPT_KEYS))
     res.check("документы заявок: поля записи о заявке в телефоне — все описаны, лишних в списке нет", fields, sorted(KEPT_FIELDS))

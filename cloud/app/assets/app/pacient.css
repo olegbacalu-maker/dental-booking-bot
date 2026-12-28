@@ -78,7 +78,7 @@ h1{font-size:27px;line-height:1.2;margin:2px 0 4px;letter-spacing:-.02em}
 .chips .chip{flex:none;min-height:40px;font-size:14px;padding:6px 14px;background:#fff;cursor:pointer}
 .chips .chip.on{background:var(--brand)}
 .cnt{font-size:13.5px;color:var(--text3);margin:12px 2px 8px}
-.list{list-style:none;margin:0;padding:0}
+.list{list-style:none;margin:0;padding:0}.list~.empty{margin-top:14px}
 .cc{position:relative;padding:14px;margin-bottom:10px}
 .top{display:flex;align-items:flex-start;gap:12px}
 .who{flex:1;min-width:0}
@@ -99,6 +99,10 @@ h1{font-size:27px;line-height:1.2;margin:2px 0 4px;letter-spacing:-.02em}
  background:var(--brand-soft);color:var(--brand);font-size:13px;font-weight:700}
 .hero .op{margin-top:8px;font-size:15px}
 .hint{margin-top:14px;color:var(--text2);font-size:15px}
+.pastr{display:flex;justify-content:center;margin-top:12px}
+.pastr button,.pastr a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:0;background:none;
+ font:inherit;font-size:15.5px;font-weight:600;color:var(--brand);cursor:pointer;text-decoration:none}
+.pastr span{text-decoration:underline;text-underline-offset:3px}
 .sec{margin-top:12px}
 .sec h2{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:16px;color:var(--text2);font-weight:650}
 .sec h2 svg{color:var(--brand)}
@@ -107,13 +111,18 @@ h1{font-size:27px;line-height:1.2;margin:2px 0 4px;letter-spacing:-.02em}
 .sec .btn{margin-top:12px}
 .sec .tags{margin:0;gap:8px}.sec .chip{font-size:14px;padding:5px 11px;background:#fff}
 .wk{width:100%;border-collapse:collapse;font-size:15.5px}
-.wk td{padding:6px 0}.wk td+td{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wk td{padding:6px 0}.wk td+td{text-align:right;padding-left:10px;font-variant-numeric:tabular-nums}.wk td:first-child,.nb{white-space:nowrap}
 .wk .near td{font-weight:700;color:var(--brand)}.wk .off td+td{color:var(--text3)}
 
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--line);display:grid;
- grid-template-columns:1fr 1fr;padding:8px 6px calc(10px + env(safe-area-inset-bottom,0px))}
+ grid-template-columns:repeat(3,1fr);padding:8px 6px calc(10px + env(safe-area-inset-bottom,0px))}
 .tabs a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:600;color:var(--text3);
  text-decoration:none}
 .tabs i{display:flex;width:56px;height:30px;border-radius:15px;align-items:center;justify-content:center}
 .tabs circle[r='1.3']{fill:currentColor}
 .tabs .on{color:var(--brand)}.tabs .on i{background:var(--brand-soft)}
+.ins{display:flex;gap:12px;align-items:flex-start;margin-top:12px;padding:14px 16px}.ins[hidden]{display:none}
+.ins>i{display:flex;flex:none;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;background:var(--brand-soft);color:var(--brand)}
+.ins>div{flex:1;min-width:0}.ins h2{margin:0;font-size:16px;line-height:1.3;color:var(--text)}.ins p{margin-top:2px;font-size:14.5px;color:var(--text2)}
+.ins .btn{margin-top:10px;background:#fff;font-family:inherit;cursor:pointer}.ins ol{list-style:none;margin:8px 0 0;padding:0;font-size:15px}
+.ins li{display:flex;gap:9px;align-items:center;padding:6px 0}.ins li svg{flex:none;color:var(--brand)}.ins .gol{margin-top:8px;padding-top:9px;border-top:1px solid var(--line)}

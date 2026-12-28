@@ -12,9 +12,10 @@ from . import catalog, mail, plink_page, push, pwa, sms, views
 
 CSS_PATH, JS_PATH = "/app/pacient.css", "/app/pacient.js"
 CERERE_CSS, CERERE_JS, SEAL_JS = "/app/cerere.css", "/app/cerere.js", "/app/seal.js"
+MEA_CSS, MEA_JS = "/app/mea.css", "/app/mea.js"
 ASSETS = pwa.ASSETS
-MEDIA = {**dict.fromkeys((CSS_PATH, CERERE_CSS), "text/css; charset=utf-8"),
-         **dict.fromkeys((JS_PATH, CERERE_JS, SEAL_JS), "text/javascript; charset=utf-8")}
+MEDIA = {**dict.fromkeys((CSS_PATH, CERERE_CSS, MEA_CSS), "text/css; charset=utf-8"),
+         **dict.fromkeys((JS_PATH, CERERE_JS, SEAL_JS, MEA_JS), "text/javascript; charset=utf-8")}
 HEADERS = {"Cache-Control": "no-store",
            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
                                       "connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; "
@@ -29,6 +30,9 @@ T = {
     "find": ("Găsește o clinică", "Найти клинику"),
     "staff": ("Lucrez într-o clinică", "Я работаю в клинике"),
     "more": ("Mai mult", "Ещё"),
+    "my": ("Clinica mea", "Моя клиника"),
+    "keep": ("Păstrează clinica pe telefon", "Сохранить клинику в телефоне"),
+    "kept": ("Salvată în „Clinica mea”", "Сохранена в «Моей клинике»"),
     "partners": ("Clinici partenere DentPilot", "Клиники-партнёры DentPilot"),
     "city": ("Orașul", "Город"),
     "search": ("Nume sau stradă", "Название или улица"),
@@ -39,6 +43,7 @@ T = {
     "mine": ("Clinica dvs.", "Ваша клиника"),
     "open": ("Deschis · până la {ora}", "Открыто · до {ora}"),
     "shut_today": ("Închis · se deschide la {ora}", "Закрыто · откроется в {ora}"),
+    "break": ("Închis · pauză până la {ora}", "Закрыто · перерыв до {ora}"),
     "shut": ("Închis · se deschide {zi} la {ora}", "Закрыто · откроется {zi} в {ora}"),
     "fair": ("Aici sunt doar clinicile care lucrează cu DentPilot și au ales să apară. Locul în listă nu se cumpără.",
              "Здесь только клиники, которые работают с DentPilot и сами решили появиться. Место в списке не продаётся."),
@@ -50,6 +55,7 @@ T = {
     "scanned": ("Codul QR al clinicii", "QR-код клиники"),
     "open_now": ("Deschis acum · până la {ora}", "Открыто сейчас · до {ora}"),
     "shut_now": ("Închis acum · se deschide {zi} la {ora}", "Сейчас закрыто · откроется {zi} в {ora}"),
+    "break_now": ("Închis acum · pauză până la {ora}", "Сейчас закрыто · перерыв до {ora}"),
     "ask": ("Cere o programare", "Оставить заявку"),
     "ask_t": ("Clinica vă sună și stabilește ora.", "Клиника позвонит и назначит время."),
     "ask_shut": ("Închis acum — lăsați o cerere, vă sunăm", "Сейчас закрыто — оставьте заявку, мы позвоним"),
@@ -70,6 +76,8 @@ T = {
     "closed": ("închis", "закрыто"),
     "data": ("Datele sunt completate și actualizate de clinică · {data}",
              "Сведения заполняет и обновляет клиника · {data}"),
+    "pune": ("Puneți DentPilot pe ecranul telefonului", "Добавьте DentPilot на экран телефона"),
+    "pune_b": ("Adaugă pe ecran", "Добавить на экран"),
     "gone": ("Fișa clinicii nu este disponibilă acum. Pentru programare, sunați la clinică.",
              "Карточка клиники сейчас недоступна. Чтобы записаться, позвоните в клинику."),
 }
@@ -83,6 +91,12 @@ _QR = ("<svg width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='curr
        "stroke-linejoin='round' stroke-linecap='round' aria-hidden='true'><rect x='4' y='4' width='6' height='6' rx='1'/>"
        "<rect x='14' y='4' width='6' height='6' rx='1'/><rect x='4' y='14' width='6' height='6' rx='1'/>"
        "<path d='M14 14h2v2M20 14v2M14 20h2M20 19v1h-1'/></svg>")
+_TICK = ("<svg width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' "
+         "stroke-linejoin='round' stroke-linecap='round' aria-hidden='true'><path d='M20 6 9 17l-5-5'/></svg>")
+
+_INSTALL = ("<svg width='22' height='22' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' "
+            "stroke-linejoin='round' aria-hidden='true'><rect x='6' y='2.5' width='12' height='19' rx='3'/>"
+            "<path d='M12 8v6M9.5 11.5 12 14l2.5-2.5'/></svg>")
 
 esc = html.escape
 
@@ -100,6 +114,12 @@ def say(key: str, ro: dict | None = None, ru: dict | None = None, words: dict = 
 def _attrs(name: str, key: str) -> str:
     """Слова, которые подставляет скрипт: в атрибутах на обоих языках."""
     return f" data-{name}-ro='{esc(T[key][0])}' data-{name}-ru='{esc(T[key][1])}'"
+
+
+def install(why: str) -> str:
+    """Предложение поставить значок; открывает его `pacient.js`, когда браузер Android сам готов установить."""
+    return (f"<section class='card ins' data-pune hidden><i>{_INSTALL}</i><div><h2>{say('pune')}</h2><p>{why}</p>"
+            f"<button type='button' class='btn sm'>{say('pune_b')}</button></div></section>")
 
 
 def initials(name: str) -> str:
@@ -122,8 +142,10 @@ def asset_url(path: str) -> str:
 
 def _page(title: str, title_ru: str, bar: str, inner: str, tab: str = "", data: str = "", head: str = "") -> str:
     tabs = "".join(f"<a href='{href}'{' class=on' if key == tab else ''}><i>{views._ic(icon, 22)}</i>{say(word)}</a>"
-                   for key, href, icon, word in (("find", "/app/clinici", "search", "find"),
-                                                 ("more", "/app", "dots", "more")))
+                   for key, href, icon, word in (("my", "/app/mea", "building", "my"),
+                                                 ("find", "/app/clinici", "search", "find"),
+                                                 # без `mai` телефон со своей клиникой ушёл бы с этого экрана
+                                                 ("more", pwa.DOORS, "dots", "more")))
     return ("<!doctype html><html lang='ro'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width,initial-scale=1'>"
             f"<title data-ru='{esc(title_ru)}'>{esc(title)}</title>{views.PWA_HEAD}"
@@ -138,11 +160,11 @@ _WORDMARK = "<span class='wm'><span class='d'>Dent</span><span class='p'>Pilot</
 
 
 def _logo() -> str:
-    return f"<a class='home' href='/app'><span class='mk'>{views._MARK_COLOR}</span>{_WORDMARK}</a>"
+    return f"<a class='home' href='{pwa.DOORS}'><span class='mk'>{views._MARK_COLOR}</span>{_WORDMARK}</a>"
 
 
-def welcome() -> str:
-    """Экран `/app`: пациенту — каталог; клинике — строка-ссылка внизу, туда же встанет вход телефона клиники."""
+def welcome(stay: bool = False) -> str:
+    """Экран `/app`: пациенту — каталог, клинике — ссылка внизу; `stay` — не уводить телефон, который помнит клинику."""
     staff = both(*(f"<a href='{href}'>{esc(word)}</a>"
                    for href, word in zip(("/cont", "/cont?lang=ru"), T["staff"], strict=True)))
     # знак на странице второй раз: маски и заливки одинаковых id браузер взял бы у первого
@@ -151,7 +173,7 @@ def welcome() -> str:
              f"<section class='card door'><span class='ico'>{views._ic('user', 26)}</span><h2>{say('patient')}</h2>"
              f"<p>{say('patient_t')}</p><a class='btn yes' href='/app/clinici'>{views._ic('search', 21)}{say('find')}</a></section>"
              f"<div class='staff'><p>{staff}</p></div>")
-    return _page("DentPilot", "DentPilot", _logo(), inner, "more")
+    return _page("DentPilot", "DentPilot", _logo(), inner, "more", head="" if stay else f"<script src='{asset_url(MEA_JS)}'></script>")
 
 
 def _status(crd: dict, now: datetime, wide: bool) -> str:
@@ -162,6 +184,8 @@ def _status(crd: dict, now: datetime, wide: bool) -> str:
     is_open, ahead, ora = got
     if is_open:
         text = say("open_now" if wide else "open", {"ora": ora})
+    elif catalog.paused(crd["hours"], now):
+        text = say("break_now" if wide else "break", {"ora": ora})
     elif not ahead and not wide:
         text = say("shut_today", {"ora": ora})
     else:
@@ -255,7 +279,12 @@ def _ask(crd: dict, now: datetime, scanned: bool) -> tuple[str, str]:
                 f"<p>{say('ask_shut_t')}</p>{btn}{_buttons(crd, now, True)}</section>")
 
 
-def _week(hours: list, now: datetime) -> str:
+def _day(day: list) -> str:
+    """Часы дня; на узком экране строка рвётся между отрезками, а не внутри."""
+    return ", ".join(f"<span class='nb'>{'–'.join(b)}</span>" for b in catalog.bits(day)) if len(day) > 2 else "–".join(day)
+
+
+def _table(hours: list, now: datetime) -> str:
     """Часы недели; помечен сегодняшний день, а когда ждать до завтра — завтрашний."""
     if not any(hours):
         return ""
@@ -269,8 +298,20 @@ def _week(hours: list, now: datetime) -> str:
             ro, ru = f"{ro} · {T[word][0]}", f"{ru} · {T[word][1]}"
         cls = " ".join(x for x in ("near" if i == mark else "", "" if day else "off") if x)
         rows += (f"<tr{f' class="{cls}"' if cls else ''}><td>{both(ro, ru)}</td>"
-                 f"<td>{'–'.join(day) if day else say('closed')}</td></tr>")
-    return _sec("clock", "hours", f"<table class='wk'>{rows}</table>")
+                 f"<td>{_day(day) if day else say('closed')}</td></tr>")
+    return f"<table class='wk'>{rows}</table>"
+
+
+def _week(hours: list, now: datetime) -> str:
+    table = _table(hours, now)
+    return _sec("clock", "hours", table) if table else ""
+
+
+def _keep(crd: dict) -> str:
+    """Клиника остаётся в телефоне кнопкой; отсканированную `pacient.js` запоминает сам и сразу показывает ссылку."""
+    return (f"<div class='pastr js' id='pastr' role='status' data-cod='{esc(crd['code'])}' data-nume='{esc(crd['name'])}'>"
+            f"<button type='button' id='pastreaza'>{views._ic('building', 20)}<span>{say('keep')}</span></button>"
+            f"<a href='/app/mea' id='pastrata' hidden>{_TICK}<span>{say('kept')}</span></a></div>")
 
 
 def clinic(crd: dict, now: datetime, scanned: bool) -> str:
@@ -280,7 +321,7 @@ def clinic(crd: dict, now: datetime, scanned: bool) -> str:
     place = _near(crd) if scanned else esc(", ".join(x for x in (crd["sector"], city) if x))
     head = (f"<section class='card hero'><span class='ava' aria-hidden='true'>{esc(initials(name))}</span><h1>{esc(name)}</h1>"
             f"<p class='ad'>{place}</p><p class='pd'>{views._ic('shield', 17)}{say('partner')}</p>"
-            f"{_status(crd, now, True)}{ask}</section>{block}")
+            f"{_status(crd, now, True)}{ask}</section>{block}{_keep(crd)}")
     foot = f"<p class='foot'>{say('data', {'data': mail.ro_date(crd['edited_at'])})}</p>"
     week = _week(crd["hours"], now)
     css = f"<link rel='stylesheet' href='{asset_url(CERERE_CSS)}'>" if crd.get("cereri") else ""

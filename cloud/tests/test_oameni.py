@@ -5,8 +5,9 @@ import re
 import shutil
 import sqlite3
 import sys
+import tempfile
 import threading
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import timedelta
 from pathlib import Path
 
@@ -51,18 +52,47 @@ def _kill_files() -> None:
 
 
 def suite_schema(res: Result) -> None:
-    """Шаг 33: обрыв на середине и повтор; сервер не заводит места для имени человека."""
-    with _mem(32) as con:
+    """Шаг 34: обрыв на середине и повтор; сервер не заводит места для имени человека."""
+    with _mem(33) as con:
         _clinic(con)
         cols = lambda t: {r[1] for r in con.execute(f"PRAGMA table_info({t})")}      # noqa: E731
         before = cols("phones")
         con.execute("ALTER TABLE phones ADD COLUMN om TEXT NOT NULL DEFAULT ''")
         for _ in range(2):
-            db.apply_step(con, 33)
+            db.apply_step(con, 34)
         res.ok("шаг после обрыва и повтора: колонки и таблицы на месте", {"om", "why", "pin_at", "chei_ct", "fise_n", "mutat_at"} <= cols("phones") - before
                and {"peste_la", "verif"} <= cols("copii") and con.execute("SELECT pas FROM copii_meta").fetchone()[0] == 0)
         res.check("таблица людей: номер, метки, предел — и ничего о самом человеке", cols("oameni"), {"clinic_id", "om", "t", "ramane", "lim", "on_at", "off_at"})
     res.ok("удаление клиники: люди и телефоны раньше самой клиники", archive.CLEARED.index("oameni") < archive.CLEARED.index("phones"))
+
+
+def suite_lift(res: Result) -> None:
+    """Сервер на схеме 31 поднимается до 34 одним стартом; номер, занятый чужим шагом, он бы молча пропустил."""
+    need = {"phones", "phone_links", "phone_snaps", "phone_out", "copii", "oameni", "copii_meta"}
+    keep = config.DB_PATH, db.SCHEMA_VERSION
+    with tempfile.TemporaryDirectory(prefix="dp_step34_") as d:
+        config.DB_PATH = Path(d, "c.db")
+
+        def start(last: int, back: int = 0) -> tuple:
+            if back:
+                with closing(sqlite3.connect(config.DB_PATH)) as con, con:
+                    con.execute("UPDATE schema_meta SET value=? WHERE key='version'", (str(back),))
+            db.SCHEMA_VERSION = last
+            try:
+                db.init()
+            except sqlite3.OperationalError as e:
+                return ("сервер не встал", str(e))
+            with closing(sqlite3.connect(config.DB_PATH)) as con:
+                cols = lambda t: {r[1] for r in con.execute(f"PRAGMA table_info({t})")}      # noqa: E731
+                return (con.execute("SELECT value FROM schema_meta WHERE key='version'").fetchone()[0],
+                        need & {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")},
+                        "pauza" in cols("clinic_cards"), {"om", "pin_at"} <= cols("phones"), "verif" in cols("copii"))
+        try:
+            res.check("схема 31: перерыв есть, наших таблиц ещё нет", start(31), ("31", set(), True, False, False))
+            res.check("следующий старт: телефоны, копия и люди на месте", start(34), ("34", need, True, True, True))
+            res.check("шаги 32, 33 и 34 повторены с любого места — ничего не сломано", [start(34, back) for back in (31, 32, 33)], [("34", need, True, True, True)] * 3)
+        finally:
+            config.DB_PATH, db.SCHEMA_VERSION = keep
 
 
 def suite_people(res: Result) -> None:
@@ -459,7 +489,8 @@ def suite_server(res: Result) -> None:
 
 
 SUITES = [
-    ("Люди: шаг 33", suite_schema),
+    ("Люди: шаг 34", suite_schema),
+    ("Люди: сервер со схемы 31", suite_lift),
     ("Люди: список программы", suite_people),
     ("Люди: разбор списка", suite_payload),
     ("Люди: общие образцы", suite_wire),

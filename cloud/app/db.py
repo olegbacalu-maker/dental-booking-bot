@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 33
+SCHEMA_VERSION = 34
 TS = "%Y-%m-%dT%H:%M:%SZ"
 log = logging.getLogger("cloud.db")
 
@@ -42,7 +42,7 @@ def _add_revoked(con: sqlite3.Connection) -> None:
 
 
 def _add_people(con: sqlite3.Connection) -> None:
-    """Шаг 33: чей телефон, чем он отключён, его связка ключей и счёт фиш; у копии — выбор «кто остаётся» и ожидание полного списка."""
+    """Шаг 34: чей телефон, чем он отключён, его связка ключей и счёт фиш; у копии — выбор «кто остаётся» и ожидание полного списка."""
     text = "TEXT NOT NULL DEFAULT ''"
     new = {"phones": (("om", text), ("why", text), ("mutat_at", "TEXT"), ("pin_at", "TEXT"), ("chei_seq", "INTEGER NOT NULL DEFAULT 0"),
                       ("chei_s", "INTEGER NOT NULL DEFAULT 0"), ("chei_enc", text), ("chei_ct", text), ("fise_zi", text),
@@ -116,6 +116,12 @@ def _add_cereri(con: sqlite3.Connection) -> None:
     for col in ("cereri_push_at", "cereri_stop_at"):
         if col not in have:
             con.execute(f"ALTER TABLE clinic_cards ADD COLUMN {col} TEXT")
+
+
+def _add_pauza(con: sqlite3.Connection) -> None:
+    """Шаг 31: перерыв дня — своей колонкой: внутри `hours` прежний код отвечал бы 500 на странице заявки."""
+    if "pauza" not in {r[1] for r in con.execute("PRAGMA table_info(clinic_cards)")}:
+        con.execute("ALTER TABLE clinic_cards ADD COLUMN pauza TEXT NOT NULL DEFAULT '[]'")
 
 
 MIGRATIONS = {
@@ -484,8 +490,9 @@ MIGRATIONS = {
             PRIMARY KEY(clinic_id, dev))""",
         _add_cereri,
     ],
+    31: [_add_pauza],
     # Телефоны брони: имени и почты у строки нет, секрет куки и код подключения — только хешем.
-    31: [
+    32: [
         """CREATE TABLE IF NOT EXISTS phones(
             id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id), secret_hash TEXT NOT NULL,
             role TEXT NOT NULL, label TEXT NOT NULL DEFAULT '', kid TEXT NOT NULL, pk TEXT NOT NULL,
@@ -512,7 +519,7 @@ MIGRATIONS = {
         "CREATE INDEX IF NOT EXISTS ix_app_in_phone ON app_in(phone_id, at)",
     ],
     # Копия клиники для телефонов (copii.py): где файл шифровок, состояние и счётчики; сами карточки — в depozit.py.
-    32: [
+    33: [
         """CREATE TABLE IF NOT EXISTS copii(
             clinic_id TEXT PRIMARY KEY REFERENCES clinics(id), loc TEXT NOT NULL DEFAULT '', kid TEXT NOT NULL,
             gen INTEGER NOT NULL DEFAULT 0, v TEXT NOT NULL DEFAULT '{}', stare TEXT NOT NULL,
@@ -521,7 +528,7 @@ MIGRATIONS = {
             put_at TEXT, gata_at TEXT)""",
     ],
     # Люди с телефоном (oameni.py): случайный номер от программы и метки прав; имени, почты и учётки сервер не знает.
-    33: [
+    34: [
         """CREATE TABLE IF NOT EXISTS oameni(
             clinic_id TEXT NOT NULL REFERENCES clinics(id), om TEXT NOT NULL, t TEXT NOT NULL DEFAULT '[]',
             ramane INTEGER NOT NULL DEFAULT 0, lim INTEGER NOT NULL DEFAULT 0, on_at TEXT NOT NULL, off_at TEXT,
@@ -620,7 +627,7 @@ def init() -> None:
             con.execute("COMMIT")
     finally:
         con.close()
-    if SCHEMA_VERSION < 33:         # тесты миграций останавливают базу раньше: сверять ещё нечего
+    if SCHEMA_VERSION < 34:         # тесты миграций останавливают базу раньше: сверять ещё нечего
         return
     from . import jumatati      # jumatati → db: наверху файла импорт замкнул бы круг
     with connect(immediate=True) as con:

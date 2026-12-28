@@ -6,7 +6,7 @@ from calendar import monthrange
 from datetime import date, datetime, timedelta
 
 from . import catalog, config, sms, views
-from .catalog_page import CERERE_CSS, CERERE_JS, SEAL_JS, _near, _page, asset_url, both, esc, initials, say
+from .catalog_page import CERERE_CSS, CERERE_JS, SEAL_JS, _near, _page, asset_url, both, esc, initials, install, say
 
 DAYS = 5                        # плиток с открытыми днями
 AHEAD = 14                      # дальше этого открытый день для плитки не ищем
@@ -83,6 +83,9 @@ T = {
     "again": ("ați mai fost la această clinică", "вы уже бывали в этой клинике"),
     "state": ("Starea cererii", "Состояние заявки"),
     "silent": ("Nu v-a sunat până mâine? Sunați dvs.: {telefon}", "Не позвонили до завтра? Позвоните сами: {telefon}"),
+    "pune": ("Starea cererii și telefonul clinicii, la o atingere.", "Состояние заявки и телефон клиники — в одно касание."),
+    "aici": ("Starea cererii rămâne aici, în browser. O găsiți la „Clinica mea”.",
+             "Состояние заявки останется здесь, в браузере. Оно на экране «Моя клиника»."),
     "kept": ("Serverul DentPilot păstrează cererea criptată până o preia clinica, cel mult 14 zile, apoi o șterge.",
              "Сервер DentPilot хранит зашифрованную заявку, пока её не заберёт клиника, но не больше 14 дней, "
              "потом стирает."),
@@ -156,11 +159,13 @@ def _hm(a: str, b: str) -> str:
     return "–".join(t[:2] if t.endswith(":00") else t for t in (a, b))
 
 
-def _parts(opens: str, closes: str, after: str = "") -> list[str]:
+def _parts(day: list, after: str = "") -> list[str]:
     """Часы четырёх частей дня по часам клиники; '' — в эту часть она закрыта или та уже прошла (`after`)."""
-    opens = max(opens, after)
-    spans = ((opens, min(closes, NOON)), (max(opens, NOON), min(closes, AFTER)), (max(opens, AFTER), closes), (opens, closes))
-    return [_hm(a, b) if a < b else "" for a, b in spans]
+    out = []
+    for lo, hi in (("", NOON), (NOON, AFTER), (AFTER, "24:00"), ("", "24:00")):
+        cut = [(max(a, lo, after), min(b, hi)) for a, b in catalog.bits(day)]
+        out.append(", ".join(_hm(a, b) for a, b in cut if a < b))
+    return out
 
 
 def until(day: date) -> date:
@@ -178,7 +183,7 @@ def span(hours: list, now: datetime) -> list[dict]:
         if any(hours):
             open_ = hours[day.weekday()]
             # у начатого дня остались только следующие часы: заявку на прошедшее утро клиника не выполнит
-            parts = _parts(*open_, f"{at.hour + 1:02d}:00" if day == at.date() else "") if open_ else []
+            parts = _parts(open_, f"{at.hour + 1:02d}:00" if day == at.date() else "") if open_ else []
         out.append({"day": day, "parts": parts})
         day += timedelta(days=1)
     return out
@@ -333,6 +338,8 @@ def _sent(crd: dict) -> str:
             f"<div class='stline' role='status'><span>{_say('state')}</span>{chips}</div>{under}"
             f"<p class='silent' data-st='wait open' hidden>{silent}</p>"
             f"<div class='row2'><a class='btn sm' href='{esc(catalog.tel(crd['phone']))}'>{views._ic('call', 20)}{say('call')}</a></div>"
+            + f"<div data-st='wait open booked' hidden>{install(_say('pune'))}"
+              f"<p class='note' data-iphone hidden>{views._ic('phone', 20)}<span>{_say('aici')}</span></p></div>"
             + (f"<button type='button' class='btn yes send' id='noua' hidden>{_svg(_CAL)}{say('ask')}</button>"
                if crd["cereri"] else "")
             + f"<div class='note' data-st='wait' hidden>{_svg(_LOCK)}<p>{_say('kept')}</p></div></section>")
@@ -348,13 +355,13 @@ def page(crd: dict, to: dict | None, mark: str, src: str, now: datetime) -> str:
     if to:
         body = (f"<div class='card late' id='fara'><p>{both(*map(esc, _NO_CRYPTO))}</p>{call}</div>" + _form(crd, now))
         data = "".join(f" data-{k}='{esc(v)}'" for k, v in (
-            ("clinica", crd["code"]), ("clinic", to["clinic"]), ("kid", to["kid"]), ("pk", to["pk"]), ("form", mark), ("src", src),
+            ("clinica", crd["code"]), ("nume", crd["name"]), ("clinic", to["clinic"]), ("kid", to["kid"]), ("pk", to["pk"]), ("form", mark), ("src", src),
             # время заявки — от часов сервера: телефон со сбитой датой отправил бы «старую», программа её отвергнет
             ("now", str(int(now.timestamp() * 1000))),
             ("seal", asset_url(SEAL_JS))))
     else:
         body = f"<div class='card' id='fara'><p>{say('phone_only')}</p>{call}</div>"
-        data = f" data-clinica='{esc(crd['code'])}'"
+        data = f" data-clinica='{esc(crd['code'])}' data-nume='{esc(crd['name'])}'"
     return _page(T["title"][0], T["title"][1], bar, f"<div id='cap'>{head}</div>{body}{_sent(crd)}", "find", data,
                  f"<link rel='stylesheet' href='{asset_url(CERERE_CSS)}'>"
                  f"<script type='module' src='{asset_url(CERERE_JS)}'></script>")

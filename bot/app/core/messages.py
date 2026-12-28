@@ -572,8 +572,8 @@ MSG_BANNER = {
     "gc_cleared": ("ok", "Evenimentele din Google Calendar au fost șterse din program"),
     "gc_bad": ("err", "Date invalide"),
     # Связь вкладки с аккаунтом Google (modules/schedule/gcal_link.py): состояние блока
-    "gc_g_plus": ("warn", "Conectarea la contul Google face parte din DentPilot Plus"),
-    "gc_g_plus_off": ("warn", "Legătura cu contul Google este oprită: face parte din DentPilot Plus"),
+    "gc_g_plus": ("warn", "Conectarea la contul Google face parte din DentPilot Plus și Premium"),
+    "gc_g_plus_off": ("warn", "Legătura cu contul Google este oprită: face parte din DentPilot Plus și Premium"),
     "gc_g_readonly": ("warn", "Legătura cu contul Google este oprită cât programul este în regim de citire"),
     "gc_g_paused": ("warn", "Verificarea calendarului Google este oprită după „Șterge tot din Google”"),
     "gc_g_dead": ("err", "Google nu mai acceptă conectarea: accesul a fost retras sau a expirat"),

@@ -8,7 +8,7 @@ import secrets
 import sqlite3
 import sys
 import tempfile
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import timedelta
 from pathlib import Path
 
@@ -153,20 +153,44 @@ def suite_wire(res: Result) -> None:
               (SHAPE["com"], SHAPE["cod"]))
 
 
-def suite_schema(res: Result) -> None:
-    with _mem(30) as con:
-        _clinic(con)
-        db.MIGRATIONS[31][3], whole = "CREATE TABLE phones(", db.MIGRATIONS[31][3]
+def suite_step(res: Result) -> None:
+    """Сервер, уже стоящий на схеме 31, получает телефоны при следующем старте."""
+    tables = ["phone_links", "phone_out", "phone_snaps", "phones"]
+    keep = config.DB_PATH, db.SCHEMA_VERSION
+    with tempfile.TemporaryDirectory(prefix="dp_step32_") as d:
+        config.DB_PATH = Path(d, "c.db")
+
+        def start(last: int) -> list:
+            db.SCHEMA_VERSION = last
+            db.init()
+            with closing(sqlite3.connect(config.DB_PATH)) as con:
+                return [con.execute("SELECT value FROM schema_meta WHERE key='version'").fetchone()[0],
+                        [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'phone%' ORDER BY 1")],
+                        "pauza" in {r[1] for r in con.execute("PRAGMA table_info(clinic_cards)")}]
         try:
-            db.apply_step(con, 31)
+            res.check("схема 31: перерыв есть, телефонов ещё нет", start(31), ["31", [], True])
+            res.check("следующий старт ставит телефоны", start(32), ["32", tables, True])
+            with closing(sqlite3.connect(config.DB_PATH)) as con, con:
+                con.execute("UPDATE schema_meta SET value='31' WHERE key='version'")
+            res.check("повтор шага 32 безвреден", start(32), ["32", tables, True])
+        finally:
+            config.DB_PATH, db.SCHEMA_VERSION = keep
+
+
+def suite_schema(res: Result) -> None:
+    with _mem(31) as con:
+        _clinic(con)
+        db.MIGRATIONS[32][3], whole = "CREATE TABLE phones(", db.MIGRATIONS[32][3]
+        try:
+            db.apply_step(con, 32)
             torn = False
         except sqlite3.OperationalError:
             torn = True
         finally:
-            db.MIGRATIONS[31][3] = whole
-        db.apply_step(con, 31)
-        db.apply_step(con, 31)
-        res.ok("шаг 31 после обрыва и повтора: таблицы на месте и пусты",
+            db.MIGRATIONS[32][3] = whole
+        db.apply_step(con, 32)
+        db.apply_step(con, 32)
+        res.ok("шаг 32 после обрыва и повтора: таблицы на месте и пусты",
                torn and all(con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] == 0
                             for t in ("phones", "phone_links", "phone_snaps", "phone_out")))
     cols = lambda t: {r[1] for r in con.execute(f"PRAGMA table_info({t})")}      # noqa: E731
@@ -586,7 +610,8 @@ def suite_mask(res: Result) -> None:
 
 SUITES = [
     ("Телефоны брони: провод", suite_wire),
-    ("Телефоны брони: шаг 31 и удаление", suite_schema),
+    ("Телефоны брони: сервер со схемы 31", suite_step),
+    ("Телефоны брони: шаг 32 и удаление", suite_schema),
     ("Телефоны брони: подключение", suite_link),
     ("Телефоны брони: iPhone", suite_ios),
     ("Телефоны брони: тариф", suite_tariff),

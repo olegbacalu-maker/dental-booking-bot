@@ -48,6 +48,8 @@ MANIFEST_PATH = "/manifest.webmanifest"
 SW_PATH = "/sw.js"
 COLOR = "#0E9F8A"
 HOME = "/app"
+# экран с дверями: сам `/app` вошедшего уводит в кабинет
+DOORS = HOME + "?mai=1"
 
 MANIFEST = {
     "id": "/cont",

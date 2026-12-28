@@ -1,5 +1,5 @@
 // Заявка пациента: поля читаются и шифруются здесь, наружу уходит только шифровка. Телефон помнит номер заявки,
-// её состояние и случайный номер устройства — ни имени, ни телефона, ни причины.
+// её состояние, день, часть дня и случайный номер устройства — ни имени, ни телефона, ни причины.
 const $ = (id) => document.getElementById(id);
 const all = (sel, root = document) => [...root.querySelectorAll(sel)];
 const data = document.body.dataset;
@@ -36,7 +36,7 @@ function show(rec, filled) {
   $("cap").hidden = true;
   $("stare").hidden = false;
   all("#stare [data-st]").forEach((el) => { el.hidden = !el.dataset.st.split(" ").includes(st); });
-  // после перезагрузки день, причина и имя уже неизвестны: телефон их не хранит
+  // после перезагрузки причина и имя уже неизвестны: телефон их не хранит
   if (filled !== undefined) all("#stare [data-now]").forEach((el) => { el.hidden = !filled; });
   // записанную предел «одна в сутки» считает: кнопка раньше срока привела бы к отказу
   if ($("noua")) $("noua").hidden = !seal || !((SHUT.includes(st) && st !== "booked") || Date.now() - rec.at > DAY);
@@ -311,13 +311,16 @@ async function submit(e) {
   const was = last();
   const again = !!was && was.st === "unsure" && Date.now() - was.at < DAY;
   const rec = again ? was
-    : { id: seal.newId(), c: data.clinica, st: "unsure", at: Date.now() };
+    : { id: seal.newId(), c: data.clinica, st: "unsure", at: Date.now(), zi: body.zi, parte: body.parte };
   save(rec);
   const got = await send(body, rec.id, dev);
   sending(false);
   if (got.ok) {
     rec.st = [...LIVE, ...SHUT].includes(got.st) ? got.st : "wait";
+    // повтор правит заявку, только пока клиника её не открыла: дальше у клиники прежний день
+    if (rec.st === "wait") Object.assign(rec, { zi: body.zi, parte: body.parte });
     save(rec);
+    window.dp.keep(data.clinica, data.nume);
     fill(body, $("tel").value.trim());
     show(rec, true);
     window.scrollTo(0, 0);
@@ -349,7 +352,7 @@ async function start() {
   if (rec && rec.st === "unsure") {
     const st = await stateOf(rec.id);
     // стёртая и не дошедшая отвечают одинаково: через сутки прежний номер уже ни к чему
-    if (LIVE.includes(st) || (SHUT.includes(st) && st !== "gone")) { rec.st = st; save(rec); }
+    if (LIVE.includes(st) || (SHUT.includes(st) && st !== "gone")) { rec.st = st; save(rec); window.dp.keep(data.clinica, data.nume); }
     else rec = null;
   }
   if (rec) { show(rec, false); ask(); }

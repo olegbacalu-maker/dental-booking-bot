@@ -1,0 +1,30 @@
+html[data-l] #gol:not(.on){display:none}
+.veste>span{display:block;margin-bottom:10px;color:var(--text2);font-size:15px}
+#alege{margin:0 -16px 8px}
+#alege .chip{display:block;max-width:78vw;overflow:hidden;text-overflow:ellipsis}
+.pg h1{margin-bottom:12px;outline:none}
+h2.nm{margin:0;font-size:18px}h2.nm::after{content:none}
+.ask{margin-top:10px}
+#lipsa .ad{margin-top:4px}
+.sc{margin:18px 2px 8px;font-size:13px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--text3)}
+.rq{padding:13px 16px;margin-bottom:8px}
+.rq h3{margin:0;font-size:16px}h2 i,.rq i{font-style:normal}
+.rq p{font-size:14px;color:var(--text2)}
+.rq .chip{margin-top:8px;white-space:normal;font-size:13.5px;padding:4px 11px}
+.rq div+p:has(>span:not([hidden])){margin-top:8px}
+.rq .off{background:#EEF2F3;color:var(--text2)}
+.ph{margin-top:12px;padding:0}
+.ph summary{display:flex;align-items:center;gap:10px;min-height:52px;padding:8px 16px;cursor:pointer;list-style:none;border-radius:18px}
+.ph summary::-webkit-details-marker{display:none}
+.ph summary>span{flex:1}.ph summary svg:first-child{color:var(--brand)}
+.ph summary svg:last-child{color:var(--text3)}.ph[open] summary svg:last-child{transform:rotate(180deg)}
+.ph summary:focus-visible{outline:3px solid var(--safir);outline-offset:2px}
+.ph .wk{width:auto;margin:0 16px 12px;display:table;min-width:calc(100% - 32px)}
+.rm{display:flex;justify-content:center;align-items:center;gap:7px;min-height:44px;margin:12px auto 0;padding:0 12px;border:0;
+ background:none;font:inherit;font-size:15px;color:var(--text2);cursor:pointer}
+.rm span{text-decoration:underline;text-underline-offset:3px}
+#foaie-d{margin:0 0 14px;font-size:15.5px}
+.fo .btn{background:#fff;font-family:inherit;cursor:pointer}.fo .btn+.btn{margin-top:10px}
+.btn.bad{border-color:#B3261E;color:#B3261E}.btn.gr{border-color:var(--line);color:var(--text)}
+.emp{text-align:center;padding:26px 18px 20px}.emp .ico{margin:0 auto 12px}
+.emp h2{margin:0 0 6px;font-size:21px}.emp p{color:var(--text2);margin-bottom:16px}
