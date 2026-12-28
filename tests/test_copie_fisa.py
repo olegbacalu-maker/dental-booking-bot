@@ -142,13 +142,13 @@ async def _s_mare(w) -> None:
     for i in ids[:10]:
         await w.db.save_visit_record(i, pid, w.eng.DOCTORS["d2"], {"tratament": secrets.token_hex(9000)})
     await w.on()
-    f = w.body("fise", "fisa", str(pid))
+    f = w.body("fise", "fisa", str(pid)) or {"cons": [{"viz": None}], "viz": [], "tot": None}
     w.check("влезла: консультаций меньше, свежие остались, визиты целы", (0 < len(f["cons"]) < 10, f["cons"][0]["viz"], len(f["viz"])), (True, ids[0], 41))
     w.check("`tot` говорит, сколько их", f["tot"], {"cons": 10})
     for i in ids:
         await w.db._execute("UPDATE appointments SET service = ? WHERE id = ?", secrets.token_hex(4000), i)
     await w.drain()
-    f = w.body("fise", "fisa", str(pid))
+    f = w.body("fise", "fisa", str(pid)) or {"viz": [], "tot": None}
     w.check("и визиты: консультаций нет, старые визиты ушли", ("cons" in f, 1 < len(f["viz"]) < 41, f["tot"]), (False, True, {"viz": 41, "cons": 10}))
 
 
@@ -244,16 +244,27 @@ async def _s_stricat(w) -> None:
     await w.copy.verifica()
     await w.drain()
     w.check("сверка не собравшуюся не стирает", (w.body("fise", "fisa", str(bad))["n"], w.copy.status()["nu_s_au_strans"]), ("Proba Unu", [f"fisa|{bad}"]))
-    lost = await w.patient("Proba Patru", 3)
+    lost, mute = await w.patient("Proba Patru", 3), await w.patient("Proba Cinci", 4)
     await w.drain()
     await w.db._execute("INSERT INTO bridges(patient_id, teeth, material, created_at) VALUES(?, 'stricat', 'x', ?)", lost, f"{w.day(0)}T08:00:00+00:00")
     await w.down()
+    con = sqlite3.connect(w.d / "dental.db")      # испорчено без пометки: об этой фише скажет только сверка
+    con.execute("INSERT INTO bridges(patient_id, teeth, material, created_at) VALUES(?, 'stricat', 'x', ?)", (mute, f"{w.day(0)}T08:00:00+00:00"))
+    con.commit()
+    marks = con.execute("SELECT v FROM copy_dirty WHERE k = 'p'").fetchall()
+    con.execute("DELETE FROM copy_dirty WHERE k = 'p' AND v = ?", (str(mute),))
+    con.commit()
+    con.close()
     await w.up()
+    builds, w.copy.BUILDS = w.copy.BUILDS, 1      # очередь длиннее сверки: помеченную сверка пропустит
     await w.drain()
-    w.check("якорь: после перезапуска прежний вид на сервере", w.body("fise", "fisa", str(lost))["n"], "Proba Patru")
-    await w.db.delete_patient_fully(lost)
-    await w.loop.tick()
-    w.check("стёрли того, чья фиша не собиралась, — ушла в том же проходе", w.body("fise", "fisa", str(lost)), None)
+    w.copy.BUILDS = builds
+    w.check("якорь: после перезапуска прежний вид на сервере", ([w.body("fise", "fisa", str(p))["n"] for p in (lost, mute)], bool(marks)),
+            (["Proba Patru", "Proba Cinci"], True))
+    for p, how in ((lost, "по пометке"), (mute, "по сверке")):
+        await w.db.delete_patient_fully(p)
+        await w.loop.tick()
+        w.check(f"стёрли того, чья фиша не собиралась ({how}), — ушла в том же проходе", w.body("fise", "fisa", str(p)), None)
     await w.db._execute("DELETE FROM bridges")
     await w.drain()
     w.check("починили — ушла", (w.body("fise", "fisa", str(bad))["n"], w.copy.status()["nu_s_au_strans"], await w.diverg()), ("Proba Trei", [], []))
