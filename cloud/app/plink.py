@@ -8,7 +8,7 @@ import secrets
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from . import config, db, license, offerstop, sms, tiers
+from . import config, db, license, offerstop, revoke, sms, tiers
 
 UTC = timezone.utc
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
@@ -274,9 +274,18 @@ def accepts(row: sqlite3.Row, what: str) -> bool:
     return not (what == STOP and state != NO)
 
 
+def revoked(con: sqlite3.Connection, clinic_id: str) -> bool:
+    return revoke.is_revoked(con.execute("SELECT * FROM clinics WHERE id=?", (clinic_id,)).fetchone())
+
+
+def answers(con: sqlite3.Connection, clinic_id: str, now: datetime) -> bool:
+    """Дойдёт ли ответ пациента до клиники: право есть и лицензия не отозвана (отзыв подписку не меняет)."""
+    return right(con, clinic_id, now) is not None and not revoked(con, clinic_id)
+
+
 def allowed(con: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> bool:
     """Есть ли у клиники право на ответ: ушла с Premium — программа ответов подтверждения уже не забирает."""
-    return row["kind"] != CONFIRM or right(con, row["clinic_id"], now) is not None
+    return row["kind"] != CONFIRM or answers(con, row["clinic_id"], now)
 
 
 def respond(con: sqlite3.Connection, code: str, what: str, now: datetime) -> tuple[sqlite3.Row | None, bool]:

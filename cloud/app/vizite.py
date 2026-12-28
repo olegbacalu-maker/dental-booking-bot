@@ -65,7 +65,7 @@ def view(con: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> dict:
     start = db.parse_ts(row["until"])
     shut, past = row["state"] == plink.CLOSED, now >= start
     can = (not shut and not past and bool(row["ask_at"]) and row["ask_at"] <= _ts(now)
-           and plink.right(con, row["clinic_id"], now) is not None)
+           and plink.answers(con, row["clinic_id"], now))
     if shut:
         state = plink.CLOSED
     elif past:
@@ -165,7 +165,7 @@ def ask(con: sqlite3.Connection, codes: list[tuple[str, str]], now: datetime) ->
 def refused(con: sqlite3.Connection, clinic_id: str, now: datetime) -> bool:
     """Визиты на странице — у любой живой подписки; ссылку в SMS режет ещё и модуль SMS."""
     sub = con.execute("SELECT valid_until, grace_days FROM subscriptions WHERE clinic_id=?", (clinic_id,)).fetchone()
-    return sub is None or license.state(db.parse_ts(sub["valid_until"]), sub["grace_days"] or 0, now) not in ("active", "grace")
+    return sub is None or plink.revoked(con, clinic_id) or license.state(db.parse_ts(sub["valid_until"]), sub["grace_days"] or 0, now) not in ("active", "grace")
 
 
 def _item(raw, now: datetime) -> dict | None:

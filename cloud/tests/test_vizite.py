@@ -147,6 +147,11 @@ def suite_view(res: Result) -> None:
         res.check("без права вопроса нет, хотя SMS ушла", (_v(con, two)["state"], _v(con, two)["can"]), ("early", False))
         _tier(con, "premium")
         res.check("право вернулось — вопрос вернулся", (_v(con, two)["state"], _v(con, two)["can"]), ("ask", True))
+        con.execute("UPDATE clinics SET revoked_at=?", (_z(NOW),))
+        res.check("лицензия отозвана: кнопок нет, новых кодов нет", (_v(con, two)["can"], vizite.refused(con, "c1", NOW)), (False, True))
+        res.check("лицензия отозвана: прежний `confirm` ответа не берёт", plink.allowed(con, {"kind": "confirm", "clinic_id": "c1"}, NOW), False)
+        con.execute("UPDATE clinics SET revoked_at=NULL")
+        res.check("лицензию вернули", (_v(con, two)["can"], vizite.refused(con, "c1", NOW)), (True, False))
         v = _v(con, code, START)
         res.check("визит начался: прошлый, без кнопок", (v["state"], v["can"], v["can_late"], v["late"], v["call"]), ("past", False, False, 0, ""))
         res.ok("прошедший виден три дня, дальше кода нет",
