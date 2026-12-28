@@ -3,7 +3,7 @@ const ACTIVE = ["confirmed", "waiting", "arrived"], CONTROL = "~control";
 const STEP = 5, OFFER = 15;             // START_STEP и OFFER_STEP программы
 const MOVE_FIT = 30;                    // столько минут переносимого визита обязано лежать в приёме
 export const DUR_MAX = 240;
-export const DURATIONS = [15, 30, 45, 60, 90, 120];
+export const DURATIONS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
 
 export const durOk = (n) => Number.isInteger(n) && n >= STEP && n <= DUR_MAX && n % STEP === 0;
 const over = (a, d, [x, y]) => a < y && x < a + d;
