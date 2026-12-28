@@ -123,6 +123,9 @@ def suite_page(res: Result) -> None:
     res.check("что делает только скрипт, без него не видно", hidden, {"pas": True, "nup": True, "model-v": True})
     res.check("«хранить» предлагается, только когда сервер разрешил, и не у закрытого",
               ["id='pas'" in p for p in (page, _page(STATES["ask"]), _page(STATES["closed"], keep=True))], [True, False, False])
+    offer = _text(_Tree(_page(STATES["ask"], keep=True)).root)
+    res.check("«хранить» не обещает всех новых визитов: второй телефон увидит только свой",
+              ["Pe acest telefon pot apărea și vizitele noi la Zâmbet Dent." in offer, "На этом телефоне могут появиться и новые визиты в Zâmbet Dent." in offer], [True, True])
     res.check("iPhone открывает только сервер", [" data-ios" in _page(STATES["ask"], keep=True, ios=x) for x in (False, True)], [False, True])
     evil = _page(view(name=EVIL, tel=EVIL, cod="VVVVVV", state="ask", can=True), mark=EVIL, keep=True, crd=_card("AAAAAA", EVIL, addr_ro=EVIL, addr_ru=EVIL, sector=EVIL))
     nodes = _Tree(evil).all
