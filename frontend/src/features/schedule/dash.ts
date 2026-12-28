@@ -149,7 +149,8 @@ export interface DashAgendaItem {
   name: string
   service: string
   status: string
-  badge: { cls: string; label: string }
+  /** `by` — кто ответил, если это сам пациент: компактная строка повестки его не печатает. */
+  badge: { cls: string; label: string; by?: string }
   urgent: boolean
   bar: string
   /** `future` / `current` / `past`, и `null` в ЧУЖОМ дне: там «прошло»

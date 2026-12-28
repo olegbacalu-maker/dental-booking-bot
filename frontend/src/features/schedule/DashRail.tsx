@@ -174,6 +174,8 @@ function Agenda(
           /* кнопка следующего шага — только СЕГОДНЯ: в чужом дне «пришёл»
              не значит ничего, там исходы ставят из карточки визита */
           const to = flow ? NEXT_OF[it.status] : undefined
+          const late = it.status === 'confirmed' ? it.late : undefined
+          const said = it.badge.by ? ` · ${it.badge.by}` : ''
           return (
             <div key={it.id}
               className={`ag-i${it.state === 'past' ? ' past' : ''}${it.status === 'done' ? ' done' : ''}`
@@ -197,10 +199,14 @@ function Agenda(
                     {/* срочность — чип со значком, не только цветом; слово и класс плашки — с сервера */}
                     {it.badge.cls === 'bad'
                       ? <span className="chip urg"><Icon name="excl" />{it.badge.label}</span>
-                      : <span className={`pl-badge ${it.badge.cls}`}>{it.badge.label}</span>}
-                    {it.late && it.status === 'confirmed' && (
-                      <span className="ag-late" title={CALL_WORDS.lateDone.replace('{n}', String(it.late.min))}><Icon name="clock" />
-                        <span className="g-lead">{CALL_WORDS.lateLead}</span>{CALL_WORDS.lateMin.replace('{n}', String(it.late.min))}</span>
+                      /* в компактной строке две плашки вытеснили бы имя: опаздывающий и так придёт */
+                      : !(compact && late) && (
+                        <span className={`pl-badge ${it.badge.cls}`} title={compact && said ? it.badge.label + said : undefined}>
+                          {it.badge.label}{!compact && said}</span>
+                      )}
+                    {late && (
+                      <span className="ag-late" title={CALL_WORDS.lateDone.replace('{n}', String(late.min))}><Icon name="clock" />
+                        <span className="g-lead">{CALL_WORDS.lateLead}</span>{CALL_WORDS.lateMin.replace('{n}', String(late.min))}</span>
                     )}
                     {wait && <span className={`wait-min${wait.long ? ' long' : ''}`}>{wait.text}</span>}
                   </div>

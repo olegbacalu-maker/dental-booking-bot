@@ -913,8 +913,9 @@ def suite_late_said(res: Result) -> None:
         card = day_model(c, day)["cards"][str(rusu)]
         res.check("в карточке — минуты и записанное время нажатия", card["late"], {"min": 20, "at": "13.01, 13:38"})
         items = {x["id"]: x for x in panel_live(c, day)["agenda"]["items"]}
-        res.check("повестка: «· pacient» — у ответа пациента, не у звонка стойки",
-                  [items[i]["badge"]["label"] for i in (rusu, popa)], ["Confirmată · pacient", "Confirmată"])
+        res.check("повестка: «pacient» — у ответа пациента, не у звонка стойки",
+                  [(items[i]["badge"]["label"], items[i]["badge"].get("by")) for i in (rusu, popa)],
+                  [("Confirmată", "pacient"), ("Confirmată", None)])
         r = c.get(f"/api/schedule/live?screen=panel&date={day}")
         res.check("второй опрос — 204: в конверте ни одного «сейчас»",
                   c.get(f"/api/schedule/live?screen=panel&date={day}", {"X-DP-Hash": r.header("X-DP-Hash")}).status, 204)

@@ -38,13 +38,13 @@ def agenda(d: date, rows: list, cards: dict | None, colors, ag_cls: dict,
         view, word = status_view(r["status"], r.get("call_result"))
         cls, label = (("bad", "Urgent") if urgent else
                       (ag_cls.get(view, "off"), word.capitalize()))
-        if not urgent and r.get("call_via") == "sms" and view in ("called", "cant"):
-            label += " · pacient"       # ответил сам, а не отметила стойка
+        # ответил сам, а не отметила стойка; отдельно от слова: в компактной строке места на него нет
+        by = {"by": "pacient"} if not urgent and r.get("call_via") == "sms" and view in ("called", "cant") else {}
         _bg, bar = colors(r)
         out.append({
             "id": r["id"], "time": st.strftime("%H:%M"), "dur": dur,
             "name": r["name"] or "—", "service": r["service"],
-            "status": r["status"], "badge": {"cls": cls, "label": label}, **late_fields(r),
+            "status": r["status"], "badge": {"cls": cls, "label": label, **by}, **late_fields(r),
             "urgent": urgent, "bar": bar,
             "state": agenda_state(d, st, dur, now),
             "clickable": bool(cards is not None and r["id"] in cards),

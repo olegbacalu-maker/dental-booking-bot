@@ -694,6 +694,21 @@ describe('повестка: закрытые визиты в конце, вид 
     expect([compact.dataset.t, full.dataset.t]).toEqual(['compactă', 'detaliată'])
   })
 
+  it('ответ пациента: в компактной строке одна плашка, чтобы осталось имя; в подробной — обе и кто ответил', () => {
+    const by = { cls: 'act', label: 'Confirmată', by: 'pacient' }
+    const late = { min: 20, at: '13.01, 13:38' }
+    show({ agenda: { count: 3, today: true, items: [
+      item({ id: 21, status: 'confirmed', badge: by, late }), item({ id: 22, status: 'confirmed', badge: by }),
+      item({ id: 23, status: 'confirmed', badge: { cls: 'bad', label: 'Urgent' }, late }),
+    ] } })
+    const chips = () => [21, 22, 23].map((id) => Array.from(document.querySelectorAll(`.ag-l .ag-i[data-appt="${id}"] .ag-chips > *`))
+      .map((e) => e.textContent))
+    expect(chips()).toEqual([['întârzie ~20 min'], ['Confirmată'], ['Urgent', 'întârzie ~20 min']])
+    expect(document.querySelector('.ag-i[data-appt="22"] .pl-badge')!.getAttribute('title')).toBe('Confirmată · pacient')
+    fireEvent.click(screen.getByRole('button', { name: 'detaliată' }))
+    expect(chips()).toEqual([['Confirmată · pacient', 'întârzie ~20 min'], ['Confirmată · pacient'], ['Urgent', 'întârzie ~20 min']])
+  })
+
   it('щелчок по переключателю блок не сворачивает и до заголовка не доходит', () => {
     /* заголовок, сворачивая блок, держит высоту колонки (`Fold.holdColumn` пишет её в `.rail`) */
     localStorage.setItem('dp_fold:agenda', '1')
