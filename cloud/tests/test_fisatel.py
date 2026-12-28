@@ -20,7 +20,7 @@ Object.defineProperty(El.prototype, "hidden", { set(v) { v ? this.a.hidden = "" 
 Object.defineProperty(El.prototype, "isConnected", { get() { for (let e = this; e; e = e.parentElement) { if (e === document.body) return true; if (!e.parentElement?.kids.includes(e)) return false; } return false; } });
 globalThis.addEventListener = (t, f) => { listeners.push([t, f]); }; globalThis.removeEventListener = (t, f) => { const i = listeners.findIndex((x) => x[1] === f); if (i >= 0) listeners.splice(i, 1); };
 const pop = () => { let stopped = false; for (const [t, f] of [...listeners]) if (t === "popstate" && !stopped) f({ stopImmediatePropagation() { stopped = true; } }); return stopped; };
-history.back = () => { history.popped = pop(); };
+history.back = () => { history.backs = (history.backs || 0) + 1; history.popped = pop(); };
 const F = await import("./fisa.mjs"), { index } = await import("./cauta.mjs");
 const NOW = Date.parse("2027-01-15T10:00:00Z"), DAY = 86400000; Date.now = () => NOW;
 const clean = (e) => e.textContent.replace(/\u2060/g, "").replace(/[\s\u00a0]+/g, " ").trim();
@@ -65,9 +65,13 @@ const tel = (w) => w.root.querySelectorAll("a").map((a) => a.a.href);
   const n = await show({ fisa: "noua" }); out["форма новее страницы — кнопка перезагрузки"] = has(n, W["Z10/2"]); }
 { const w = await show({ fisa: BODY }); w.cards.fisa = "nu_e"; w.idx.add([], [7]); w.view.update([{ vid: "idx", pr: "" }]); await idle(5);
   out["стёрли при открытой фише — с экрана ушло всё"] = [w.text(), tel(w), w.heads.at(-1)];
+  const d = await show({ fisa: BODY }); d.idx.add([], [7]); d.view.update([{ vid: "idx", pr: "" }]); await idle(5); out["из указателя пропал, карточка ещё на диске — уже стёрт"] = [d.text(), tel(d)];
+  const y = world({ fisa: { ...BODY, id: 70 } }); y.ctx.arg = 70; F.mount(y.root, y.ctx); await idle(5); out["новый пациент, указатель о нём ещё не знает, — фиша показана"] = has(y, "Penicilină");
   const s = await show({ fisa: { cod: "neprimit", body: BODY } }); out["старая фиша показана, но сказано"] = has(s, "<neprimit:fisa>", "Penicilină");
   const c = await show({ fisa: new Error("Closed") }); out["замок посреди чтения — не ошибка"] = [c.text(), c.seen]; }
 { const w = await show({ fisa: { h: {}, id: 7, c: "c7", n: "Ion Schiță" } }); out["пустая фиша: без телефона, визитов и зубов"] = [w.text(), tel(w)];
+  const slow = await show({}, undefined, { card: () => new Promise(() => {}) }); out["карточка ещё едет — имя, телефон и звонок уже есть"] = [slow.heads.at(-1), slow.text(), tel(slow), slow.root.querySelector(".fisa").a.class];
+  const few = await show({ fisa: { ...BODY, tot: { cons: 14 } } }), none = await show({ fisa: { ...BODY, cons: undefined, tot: { cons: 14 } } }); out["консультации отрезаны — видно, сколько всего"] = [has(few, "Consultații · 1 / 14"), has(none, "Consultații · 0 / 14")].flat();
   const cut = await show({ fisa: { ...BODY, tot: { viz: 57 } } }); out["старые визиты отрезаны — видно, сколько всего"] = has(cut, "Istoric · 2 / 56 de vizite"); }
 { let slow; const w = world({}, undefined, { card: () => new Promise((ok) => { const first = !slow; slow ||= ok; if (!first) ok({ cod: "", body: { ...BODY, n: "Nou" } }); }) }); const v = F.mount(w.root, w.ctx); v.update([{ vid: "fisa", pr: "7" }]); await idle(5);
   slow({ cod: "", body: { ...BODY, n: "Vechi" } }); await idle(5); out["поздний ответ не затирает свежий"] = w.heads.at(-1)[0]; }
@@ -88,6 +92,8 @@ const pick = async (act) => { const w = world({}); const form = new El("form"); 
   await act(MAIN.children.at(-1), w); await idle(5); return [during, got, w.root.hidden, aside.hidden, MAIN.children.length, form.value, listeners.length, history.popped]; };
 out["выбор: вернул номер, экран под ним цел"] = await pick(async (b) => { await type(b, "schita"); b.querySelectorAll(".pr")[0].querySelector("button").fire("click"); });
 out["выбор: «Назад» телефона закрывает только его"] = await pick(async () => { history.popped = pop(); });
+{ history.backs = 0; const got = await pick(async (b) => { await type(b, "schita"); const x = b.querySelectorAll(".pr")[0].querySelector("button"); x.fire("click"); x.fire("click"); }); out["выбор: двойное нажатие — «Назад» один раз"] = [got[1], history.backs]; }
+{ const w = world({}); w.whole = false; w.recent = [7]; F.alege(w.ctx); await idle(3); const box = MAIN.children.at(-1), was = clean(box).includes("<se_pregateste:>"); w.whole = true; await new Promise((r) => setTimeout(r, 700)); out["выбор: указатель доехал — список появился сам"] = [was, clean(box).includes("Ion Schiță")]; pop(); }
 { const w = world({}); let got = "încă"; F.alege(w.ctx).then((x) => { got = x; }); await idle(3); MAIN.replaceChildren(); const stopped = pop(); await idle(3); out["экран закрыл замок — «Назад» уже не перехвачен"] = [stopped, listeners.length, got]; }
 process.stdout.write(JSON.stringify(out)); process.exit(0);
 """
@@ -113,7 +119,11 @@ _UNIT_WANT = {
     "форма новее страницы — кнопка перезагрузки": [True],
     "стёрли при открытой фише — с экрана ушло всё": ["<nu_e:fisa>", [], ["Fișa", ""]],
     "старая фиша показана, но сказано": [True, True],
-    "замок посреди чтения — не ошибка": ["", []],
+    "замок посреди чтения — не ошибка": ["0600 00 012 Sună", []],
+    "из указателя пропал, карточка ещё на диске — уже стёрт": ["<nu_e:fisa>", []],
+    "новый пациент, указатель о нём ещё не знает, — фиша показана": [True],
+    "карточка ещё едет — имя, телефон и звонок уже есть": [[_FISA, "n. 1985 · dosar 128"], "0600 00 012 Sună", ["tel:+37360000012"], "fisa curand"],
+    "консультации отрезаны — видно, сколько всего": [True, True],
     "пустая фиша: без телефона, визитов и зубов": ["Următoarea vizită Nicio vizită viitoare. Dinți Nicio însemnare la dinți. Dinții, planul și plățile se scriu la calculator.", []],
     "старые визиты отрезаны — видно, сколько всего": [True],
     "поздний ответ не затирает свежий": "Nou",
@@ -124,6 +134,8 @@ _UNIT_WANT = {
     "порядок: ближе по имени, потом недавние, потом алфавит; архив последним": [[3, 1, 2, 4, 5], [2, 3, 1, 4, 5], [2]],
     "выбор: вернул номер, экран под ним цел": [[True, "încă", 0, 0], 7, False, True, 2, "scris", 0, True],
     "выбор: «Назад» телефона закрывает только его": [[True, "încă", 0, 0], None, False, True, 2, "scris", 0, True],
+    "выбор: двойное нажатие — «Назад» один раз": [7, 1],
+    "выбор: указатель доехал — список появился сам": [True, True],
     "экран закрыл замок — «Назад» уже не перехвачен": [False, 0, "încă"],
 }
 

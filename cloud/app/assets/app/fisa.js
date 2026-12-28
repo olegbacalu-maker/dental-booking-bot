@@ -66,7 +66,14 @@ export function alege(ctx) {
     under.forEach((x) => { x.hidden = true; });
     main.append(box);
     box.append(h("div", { class: "alh" }, back(() => history.back(), ctx.t["Z14/4"]), h("h2", {}, ctx.t["Z1/2"])));
-    lista(box, ctx, { mem: {}, extra: false, pick: (id) => { got ??= id; history.back(); } }).inp.focus();
+    const { inp, update } = lista(box, ctx, { mem: {}, extra: false, pick: (id) => { if (got === null) { got = id; history.back(); } } });
+    // перемены копии получает экран под выбором, а не сам выбор: указатель, который ещё едет, ждём здесь
+    const wait = ctx.whole() === null && setInterval(() => {
+      if (box.isConnected && ctx.whole() === null) return;
+      clearInterval(wait);
+      if (box.isConnected) update([{ vid: "idx" }]);
+    }, 500);
+    inp.focus();
   });
 }
 
@@ -88,7 +95,7 @@ function tooth(d, t) {
 
 export function mount(root, ctx) {
   const id = Number(ctx.arg), t = ctx.t, box = h("div", { class: "fisa" });
-  let turn = 0, seen = false;
+  let turn = 0, seen = false, known = false;
   root.append(box);
 
   const zone = () => ctx.clinic?.fus, name = (med) => ctx.clinic?.med?.find((m) => m.id === med)?.nume || med;
@@ -129,28 +136,37 @@ export function mount(root, ctx) {
       teeth.length ? h("ul", { class: "card rows" }, teeth.map(([z, text]) => h("li", {}, h("b", { class: "nr" }, String(z)), h("span", { class: "m" }, text)))) : h("p", { class: "nimic" }, t.F15),
       b.plan?.length > 0 && [title(t["F9/2"]), h("ul", { class: "card rows" }, b.plan.map((p) => h("li", { class: p.st }, icon(PLAN[p.st] || "clock", 20),
         h("span", { class: "m" }, h("b", {}, [p.ce, p.z].filter(Boolean).join(", ")), h("small", {}, [p.fin ? dmy(p.fin) : p.la && dmy(p.la), p.med && name(p.med)].filter(Boolean).join(" · "))), h("em", {}, t["plan/" + p.st] || p.st))))],
-      b.cons?.length > 0 && [title(t["F9/5"]), b.cons.map((c) => h("article", { class: "card co" }, date.get(c.viz) && h("p", { class: "cnt" }, date.get(c.viz)),
+      (b.cons?.length > 0 || b.tot?.cons) && [title(t["F9/5"], b.tot?.cons && `${b.cons?.length || 0} / ${b.tot.cons}`), (b.cons || []).map((c) => h("article", { class: "card co" }, date.get(c.viz) && h("p", { class: "cnt" }, date.get(c.viz)),
         ["acuze", "examen", "dg", "trat", "rec"].filter((k) => c[k]).map((k) => h("p", {}, h("b", {}, t["cons/" + k] || ""), " ", c[k]))))],
       n > 0 && [title(t["F9/3"], v.total > 1 && say(t["F9/4"], { n: v.total > n ? `${n} / ${many(v.total)}` : many(n) })), h("ul", { class: "card rows" }, v.past.map((x) => h("li", { class: x.st },
         h("span", { class: "m" }, h("b", {}, [dmy(x.at.zi), x.sn].filter(Boolean).join(" · ")), x.med && h("small", {}, name(x.med))), h("em", {}, t["st/" + x.st] || x.st))))],
       h("p", { class: "fine" }, t.F13)];
   }
 
+  const top = (who) => ctx.head({ title: who?.n || t["V3/2"], sub: who ? facts(born(who) && say(t.an, { n: String(born(who)).slice(0, 4) }), who.nr && say(t.dosar, { n: who.nr }), who.arh && t.F8) : "", back: ctx.back });
+  /** Содержимого нет: имя и телефон есть и в указателе. */
+  const bare = (p, cod) => box.replaceChildren(...[(p?.t || cod) && h("section", { class: "card gol", role: "status" }, p?.t && h("b", {}, phone(p.t, ctx.clinic?.prefix)), cod && h("p", {}, ctx.word(cod, "fisa"))),
+    cod === "noua" && btn(t["Z10/2"], () => location.reload(), "w"), call(p)].filter(Boolean));
+
   async function draw() {
     const mine = ++turn;
     let got;
     try { got = await ctx.card("fisa", id); } catch { return; }       // экран закрыли замком посреди чтения
     if (mine !== turn) return;
-    const { cod, body } = got, p = ctx.patient(id), who = body || p;
-    ctx.head({ title: who?.n || t["V3/2"], sub: who ? facts(born(who) && say(t.an, { n: String(born(who)).slice(0, 4) }), who.nr && say(t.dosar, { n: who.nr }), who.arh && t.F8) : "", back: ctx.back });
-    if (!body) {
-      box.replaceChildren(...[h("section", { class: "card gol", role: "status" }, p?.t && h("b", {}, phone(p.t, ctx.clinic?.prefix)), h("p", {}, ctx.word(cod, "fisa"))),
-        cod === "noua" && btn(t["Z10/2"], () => location.reload(), "w"), call(p)].filter(Boolean));
-      return;
-    }
+    const p = ctx.patient(id);
+    known ||= !!p;
+    // из указателя пропал — стёрт; сама карточка может пролежать на диске до следующего пульса
+    const { cod, body } = known && !p && ctx.whole() !== null ? { cod: "nu_e", body: null } : got;
+    box.setAttribute("class", "fisa");
+    top(body || p);
+    if (!body) return bare(p, cod);
     box.replaceChildren(...whole(body, cod).flat(2).filter(Boolean));
     if (!seen) { seen = true; ctx.vazut({ id, c: body.c }); }
   }
+  // карточка едет с сервера до двадцати секунд; лежащая на телефоне успевает раньше, чем это показано
+  top(ctx.patient(id));
+  box.setAttribute("class", "fisa curand");
+  bare(ctx.patient(id), "");
   draw();
   return { close: () => { turn = -1; }, update: (what) => {
     if (what.some((s) => (["fisa", "cont"].includes(s.vid) && s.pr === String(id)) || (s.vid === "clinica") || (s.vid === "idx" && !s.pr))) draw();
