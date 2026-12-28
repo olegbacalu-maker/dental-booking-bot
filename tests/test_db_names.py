@@ -143,7 +143,7 @@ SNAPSHOT = frozenset((
     "CANCEL_PATIENT", "CANCEL_CLINIC", "CANCEL_BY", "LATE_CANCEL", "_misses", "patient_misses",
     # колокольчик в шапке: отметки «прочитано» и ответы пациентов
     "NOTICE_DDL", "_READS", "notice_reads_load", "notice_reads", "notice_read_mark", "notice_cant_answers",
-    "notice_holds",
+    "notice_holds", "notice_lates",
     # «Vrea mai devreme»: места, которые освободились, и переносы на них
     "WAITLIST_DDL", "OFFER_OPEN", "OFFER_FILLED", "OFFER_TAKEN", "OFFER_PASSED", "OFFER_DROPPED", "OFFER_STATES",
     "OFFER_CAUSES", "INVITE_WON", "INVITE_LOST", "MOVED_DESK", "MOVED_AUTO", "WAITLIST_KEEP_DAYS", "_OFFER_COLS",

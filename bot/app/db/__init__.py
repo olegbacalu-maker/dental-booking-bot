@@ -67,7 +67,7 @@ from .plink import (
 )
 from .notices import (
     NOTICE_DDL, _READS, notice_reads_load, notice_reads, notice_read_mark, notice_cant_answers,
-    notice_holds,
+    notice_holds, notice_lates,
 )
 from .waitlist import (
     WAITLIST_DDL, OFFER_OPEN, OFFER_FILLED, OFFER_TAKEN, OFFER_PASSED, OFFER_DROPPED, OFFER_STATES,
