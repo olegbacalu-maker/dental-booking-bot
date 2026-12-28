@@ -4,6 +4,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from .conn import _execute, _fetch, _iso
+from .plink import _STARTS_SQL
 from .slots import _HOLD_LIVE
 
 NOTICE_DDL = """
@@ -58,6 +59,18 @@ async def notice_cant_answers(since: datetime) -> list:
              LEFT JOIN patients p ON p.id = a.patient_id
             WHERE ac.via = 'sms' AND ac.result = 'cant' AND ac.at > ?
             ORDER BY ac.at DESC, a.id DESC""",
+        _iso(since))
+
+
+async def notice_lates(since: datetime) -> list:
+    """Предупреждения «Întârzii» о нынешнем часе визита после `since`, которых стойка не закрыла."""
+    return await _fetch(
+        f"""SELECT a.id, a.patient_id, a.starts_at, a.doctor, a.doctor_id, p.name, t.minutes, t.at
+              FROM visit_late t
+              JOIN appointments a ON a.id = t.appt_id
+              LEFT JOIN patients p ON p.id = a.patient_id
+             WHERE t.shut_at IS NULL AND t.at > ? AND a.status = 'confirmed' AND t.starts_key = {_STARTS_SQL}
+             ORDER BY t.at DESC, a.id DESC""",
         _iso(since))
 
 
