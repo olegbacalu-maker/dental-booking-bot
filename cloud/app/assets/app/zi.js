@@ -1,5 +1,6 @@
-// День клиники тремя видами («Listă», «Medic», «Grilă») и карточка визита. Только просмотр.
+// День клиники тремя видами («Listă», «Medic», «Grilă») и карточка визита. Правки — поручениями из `scrie.js`.
 const { h, icon, link, warn, btn, tile, local, hm, plain, short, cap, say, many, addDays, weekday } = await import(document.body.dataset.ui);
+const { withMine } = await import(document.body.dataset.liber);
 
 const LATE_AFTER = 5;                       // то же число, что LATE_AFTER_MIN в flow.ts программы
 const LEAST = 15;                           // просвет короче — не окно
@@ -47,7 +48,7 @@ export function lanes(viz) {
   const out = new Map();
   let group = [], ends = [], till = -1;
   const close = () => { for (const [v, i] of group) out.set(v, [i, ends.length]); group = []; ends = []; };
-  for (const v of [...viz].sort((a, b) => a.m - b.m || a.id - b.id)) {
+  for (const v of [...viz].sort((a, b) => byTime({ v: a }, { v: b }))) {
     const end = v.m + Math.max(v.d, SHOWN);
     if (v.m >= till) close();
     let i = ends.findIndex((x) => x <= v.m);
@@ -62,7 +63,7 @@ export function lanes(viz) {
 
 /** Сколько минут закрывают окна вместе: общий час двух кабинетов врача — один. */
 const span = (wins) => { let sum = 0, at = 0; for (const [a, b] of wins) { sum += Math.max(0, b - Math.max(a, at)); at = Math.max(at, b); } return sum; };
-const byTime = (a, b) => a.v.m - b.v.m || a.v.id - b.v.id;
+const byTime = (a, b) => a.v.m - b.v.m || (a.v.id < b.v.id ? -1 : a.v.id > b.v.id ? 1 : 0);
 /** «Ion Vasile Schiță» → «I. V. Schiță»: колонка сетки уже имени. */
 const brief = (name) => { const w = name.split(/\s+/).filter(Boolean), last = w.pop() || ""; return [...w.map((x) => x[0] + "."), last].join(" "); };
 const money = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, "\u00a0");
@@ -75,8 +76,9 @@ export const liber = (t, n) => (n <= 60 ? say(t.D3, { n }) : say(t[n % 60 ? "D3/
 const visits = (t, n) => (n === 1 ? t.D20 : say(t["F9/4"], { n: many(n) }));
 const title = (t, v) => (v.tip ? t[v.tip === "rez" ? "D11/2" : "D11"] : v.p?.n || "—");
 
-/** Состояние визита → [вид, слово]; незнакомое — без слова: кода программы человек не видит. */
+/** Состояние визита → [вид, слово]; незнакомое — без слова: кода программы человек не видит. Своё неотвеченное (`v.por`) — вместо состояния. */
 function state(t, v, now) {
+  if (v.por) return ["astept", v.por];
   if (v.tip) return ["", ""];
   if (late(v, now)) return ["late", t["st/late"]];
   const k = v.st === "confirmed" && t["st/" + v.ap?.r] ? v.ap.r : v.st;
@@ -92,7 +94,7 @@ const left = new WeakMap();
 
 export function mount(root, ctx) {
   const t = ctx.t, days = new Map(), asked = new Map(), told = new Map(), failed = new Set(), sunday = new Map();
-  let was = left.get(ctx.find) || null;
+  let was = left.get(ctx.find) || (ctx.arg?.zi ? { day: ctx.arg.zi, med: ctx.arg.med, pick: ctx.arg.med } : null);
   left.delete(ctx.find);
   let today = ctx.today(), day = was?.day || today, minute = -1, dead = false, bani = null, drawn = false, soon = 0;
   let pick = was?.pick || "", med = was?.med || "", open = new Set(was?.open), x = was?.x || 0, picking = 0, beat = 0;
@@ -108,11 +110,13 @@ export function mount(root, ctx) {
     const c = ctx.clinic, mine = new Set(keys()), list = (c?.med || []).map((m, i) => ({ ...m, i })).filter((m) => mine.delete(m.id));
     for (const id of mine) list.push({ id, nume: "", scurt: "", i: 0, activ: true });
     const all = list.map((m) => {
-      const got = days.get(m.id), rows = (got?.body?.viz || []).map((v) => ({ v, m })).sort(byTime), live = rows.filter(({ v }) => v.st !== "cancelled");
+      const got = days.get(m.id), card = got?.body?.viz || [], own = ctx.sent.inZi({ zi: day, med: m.id, viz: card, n: got?.body?.h?.n || 0 });
+      const rows = [...card.map((v) => { const x = own.semne(v)[0]; return { v: x ? { ...v, por: ctx.vorba(x.s) } : v, m }; }),
+        ...own.noi.map(({ o, s, m: at, d }) => ({ v: { m: at, d, id: o.id, por: ctx.vorba(s), nou: true, st: "confirmed", sn: o.vezi.sn, p: { n: o.vezi.n } }, m }))].sort(byTime), live = rows.filter(({ v }) => v.st !== "cancelled");
       const wins = hours(c?.orar?.[m.id], day, today);
-      return { ...m, cod: got ? got.cod : null, wins, rows: live, off: rows.filter(({ v }) => v.st === "cancelled"), n: live.filter(({ v }) => !v.tip).length,
+      return { ...m, cod: got ? got.cod : null, wins, rows: live, off: rows.filter(({ v }) => v.st === "cancelled"), n: live.filter(({ v }) => !v.tip && !v.nou).length,
         // не приехавший день свободным не назовём
-        free: !got || (!got.body && got.cod !== "nu_e") ? [] : free(live.map(({ v }) => v), wins, m.cab, now === null ? 0 : Math.ceil(now / 5) * 5) };
+        free: !got || (!got.body && got.cod !== "nu_e") ? [] : free(withMine(card, own.noi, m.cab), wins, m.cab, now === null ? 0 : Math.ceil(now / 5) * 5) };
     });
     const on = (d) => d.rows.length || d.off.length || d.wins?.length || (d.cod && d.cod !== "nu_e") || (!d.wins && d.activ !== false);
     const some = all.filter(on), whole1 = [...some, ...all.filter((d) => !on(d) && d.activ !== false)];
@@ -210,23 +214,28 @@ export function mount(root, ctx) {
 
   // ---------- куски ----------
 
+  const keep = () => left.set(ctx.find, { day: day === today ? "" : day, pick, med, open: [...open], x, top: root.scrollTop });
   const see = ({ v, m }) => {
-    left.set(ctx.find, { day: day === today ? "" : day, pick, med, open: [...open], x, top: root.scrollTop });
-    ctx.go("vizita", { zi: day, med: m.id, id: v.id, c: v.c, p: v.p?.id });
+    keep();
+    if (v.nou) ctx.go("asteapta", { id: v.id }); else ctx.go("vizita", { zi: day, med: m.id, id: v.id, c: v.c, p: v.p?.id });
   };
+  /** Запись в это окно; в прошлое программа не запишет, а чего она не понимает, того не предлагаем. */
+  const book = (at, m) => (day >= today && ctx.poate() && m.activ !== false ? () => { keep(); ctx.go("scrie", { zi: day, med: m.id, m: at }); } : null);
   const key = ({ v, m }) => `${m.id}.${v.id}`;
   const color = (m) => "c" + (m.i % COLORS);
   const under = (v) => (v.tip ? v.nota : v.sn) || "";
 
   /** Строка списка. С врачом — где врачей много; у одного врача на этом месте длительность. */
   function row(it, now, many1) {
-    const { v, m } = it, st = state(t, v, now), kind = CLOSED.includes(v.st) || v.st === "cancelled" ? " old" : v.st === "arrived" ? " now" : "";
+    const { v, m } = it, st = state(t, v, now), kind = v.nou ? " por" : CLOSED.includes(v.st) || v.st === "cancelled" ? " old" : v.st === "arrived" ? " now" : "";
     return h("button", { type: "button", class: "rx" + kind, "data-v": key(it), onclick: () => see(it) },
       h("span", { class: "h" }, hm(v.m), !many1 && h("small", {}, mins(t, v.d))), many1 && h("i", { class: "c " + color(m) }),
       h("span", { class: "m" }, h("b", {}, title(t, v)), h("small", {}, [many1 && m.scurt, under(v)].filter(Boolean).join(" · "))), pill(st));
   }
-  const gap = ([a, b]) => h("div", { class: "rx gap" }, h("span", { class: "h" }, hm(a)), h("span", { class: "m" }, liber(t, b - a)));
-  const gaps = (list) => list.length > 0 && h("div", { class: "fr2" }, list.map(([[a, b], m]) => h("div", {}, h("b", {}, hm(a)), " ", h("span", {}, liber(t, b - a)), h("small", {}, m.scurt))));
+  /** Свободное окно: кнопкой, если в него можно записать. */
+  const slot = (act, attrs, ...kids) => (act ? h("button", { type: "button", "aria-label": `${t.N1}, ${attrs.at}`, ...attrs, at: null, onclick: act }, kids) : h("div", { ...attrs, at: null }, kids));
+  const gap = ([a, b], m) => { const act = book(a, m); return slot(act, { class: "rx gap", at: hm(a) }, h("span", { class: "h" }, hm(a)), h("span", { class: "m" }, liber(t, b - a)), act && icon("plus", 22)); };
+  const gaps = (list) => list.length > 0 && h("div", { class: "fr2" }, list.map(([[a, b], m]) => slot(book(a, m), { at: `${hm(a)}, ${m.nume}` }, h("b", {}, hm(a)), " ", h("span", {}, liber(t, b - a)), h("small", {}, m.scurt))));
   function fold(name, text, inner) {
     const el = h("details", { class: "fold" }, h("summary", {}, h("span", {}, text), icon("go", 20)), h("div", {}, inner));
     el.open = open.has(name);
@@ -253,7 +262,7 @@ export function mount(root, ctx) {
 
   /** День одного врача: визиты и окна по часам. */
   function oneDay(d, now) {
-    const list = [...d.rows.map((it) => [it.v.m, 1, row(it, now, false)]), ...d.free.map((f) => [f[0], 0, gap(f)])].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const list = [...d.rows.map((it) => [it.v.m, 1, row(it, now, false)]), ...d.free.map((f) => [f[0], 0, gap(f, d)])].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
     return [...notices([d]), ...list.map((r) => r[2]), cancelled([d], now)];
   }
 
@@ -309,7 +318,7 @@ export function mount(root, ctx) {
     const col = (d) => {
       const at = lanes(d.rows.map(({ v }) => v)), shut = [];
       if (d.wins) { let a = from * 60; for (const [x1, y1] of [...d.wins, [to * 60, to * 60]]) { if (x1 > a) shut.push(put(h("i", { class: "nu" }), a, x1 + 2.5)); a = Math.max(a, y1); } }
-      return h("div", { class: "gc " + color(d), "data-m": d.id }, shut, d.free.map(([a, b]) => put(h("div", { class: "gl" }, b - a >= LABEL && h("small", {}, t.D3.split(" · ")[0])), a, b)), d.rows.map((it) => cell(it, at.get(it.v))));
+      return h("div", { class: "gc " + color(d), "data-m": d.id }, shut, d.free.map(([a, b]) => put(slot(book(a, d), { class: "gl", at: `${hm(a)}, ${d.nume}` }, b - a >= LABEL && h("small", {}, t.D3.split(" · ")[0])), a, b)), d.rows.map((it) => cell(it, at.get(it.v))));
     };
     const cols = docs.map(col), high = (to - from) * HOUR, body = h("div", { class: "gb", tabindex: "0", role: "group", "aria-label": t["D2/3"] },
       h("div", { class: "hh" }, Array.from({ length: to - from }, (_, i) => h("span", {}, now !== null && now - (from + i) * 60 > -10 && now - (from + i) * 60 < 37 ? "" : (from + i) + ":00")), now !== null && now >= from * 60 && now < to * 60 && nowAt(h("em", {}, hm(now)))), cols);
@@ -332,7 +341,7 @@ export function mount(root, ctx) {
 
   /** Директору сверху — цифры дня и чем занят каждый врач. Не ответил хоть один врач — вместо неверной суммы прочерк. */
   function director(docs, now) {
-    const sure = docs.every((d) => d.cod === "" || d.cod === "nu_e"), all = docs.flatMap((d) => d.rows).map(({ v }) => v).filter((v) => !v.tip), n = (st) => all.filter((v) => v.st === st).length;
+    const sure = docs.every((d) => d.cod === "" || d.cod === "nu_e"), all = docs.flatMap((d) => d.rows).map(({ v }) => v).filter((v) => !v.tip && !v.nou), n = (st) => all.filter((v) => v.st === st).length;
     const spare = docs.every((d) => d.wins) && Math.floor(docs.reduce((s, d) => s + span(d.free), 0) / 30) / 2;
     const cash = bani?.cod === "" && bani.body ? bani.body.total : bani?.cod === "nu_e" ? 0 : null, fin = n("done"), no = n("noshow");
     const box1 = (value, text) => h("div", {}, h("b", {}, value), h("small", {}, text)), or = (ok, value) => (ok ? value : "—");
@@ -359,6 +368,13 @@ export function mount(root, ctx) {
 
   // ---------- экран ----------
 
+  /** Полоса над днём: сколько ещё ждёт компьютера и сколько не вошло, за любой день. */
+  function strips() {
+    const n = ctx.sent.lista().filter((x) => x.astept).length, bad = ctx.sent.deschise(), go = () => { keep(); ctx.go("trimise"); };
+    return [bad > 0 && h("button", { type: "button", class: "r", "data-k": "por-r", onclick: go }, icon("warn", 20), h("span", {}, `${t["por/nu_a_intrat"]} · ${bad}`), icon("go", 18)),
+      n > 0 && h("button", { type: "button", "data-k": "por-w", onclick: go }, icon("clock", 20), h("span", {}, `${t.D9} · ${n}`), icon("go", 18))];
+  }
+
   function show(next) {
     const fresh = next !== view;
     if (next === "medic" && view === "lista" && pick && !pick.startsWith("gr:")) med = pick;
@@ -384,8 +400,7 @@ export function mount(root, ctx) {
     const first = !drawn && whole(), focus = document.activeElement?.dataset?.k, top = root.scrollTop, side = box.querySelector(".flt")?.scrollLeft;
     const body = !keys().length || !days.size ? [] : kind === "medic" ? medic(all, now) : kind === "grila" ? grid(all, now)
       : [...(me.drept.includes("bani") && now !== null ? director(on, now) : []), chips(on), ...(pick && scope.length === 1 ? oneDay(scope[0], now) : listAll(scope, now))];
-    // пустой «loc» — место полосы ожидающих записей: она встанет сюда, не сдвигая остального
-    box.replaceChildren(...[h("div", { class: "loc" }), ...body].filter(Boolean));
+    box.replaceChildren(...[h("div", { class: "loc" }, strips()), ...body].filter(Boolean));
     box.setAttribute("aria-busy", String(!whole()));
     root.scrollTop = first && was ? was.top : top;
     const flt = box.querySelector(".flt"), chip = side === undefined && [...(flt?.querySelectorAll("button") || [])].find((e) => e.getAttribute("aria-pressed") === "true");
@@ -431,6 +446,7 @@ export function mount(root, ctx) {
       if (ask.length) read(ask);
       onStrip();
       if (what.some((s) => s.vid === "bani")) readBani();
+      if (what.some((s) => s.vid === "porunci")) later();
     },
     close() {
       dead = true;
@@ -444,10 +460,11 @@ export function mount(root, ctx) {
 
 // ---------- визит ----------
 
-/** Карточка визита: `ctx.arg` — {zi, med, id, c, p}. Номер мог достаться другому визиту — сверяем и отпечаток. */
+/** Карточка визита, кнопки её — `ctx.fapte`: `ctx.arg` — {zi, med, id, c, p}. Номер мог достаться другому визиту — сверяем и отпечаток. */
 export const vizita = { mount(root, ctx) {
   const t = ctx.t, a = ctx.arg, zone = () => ctx.clinic?.fus, box = h("div", { class: "viz" });
-  let dead = false, turn = 0, wait = false, minute = -1, before = null, beat = 0;
+  let dead = false, turn = 0, wait = false, minute = -1, before = null, beat = 0, shown = null;
+  const acts = ctx.fapte(ctx, a, () => { if (!dead && shown) facts(...shown); });
   root.append(box);
   ctx.head({ title: t.V1, sub: cap(plain(a.zi)), back: ctx.back });
   const doc = (id) => (ctx.clinic?.med || []).find((m) => m.id === id);
@@ -455,6 +472,10 @@ export const vizita = { mount(root, ctx) {
   const head2 = (text) => h("h2", { class: "ur" }, text);
 
   function facts(v, med, prev, now) {
+    // набирают заметку: новая карточка ждёт, пока её допишут
+    const typing = acts.ocupat && box.querySelector("textarea");
+    shown = [v, med, prev, now];
+    if (typing && document.activeElement === typing) return;
     const st = state(t, v, now), m = doc(med), room = (ctx.clinic?.cab || []).length > 1 && ctx.clinic.cab.find((c) => c.id === v.cab)?.nume, hour = (ms) => hm(local(ms, zone()).min);
     const born = String(v.p?.dn || v.p?.an || "").slice(0, 4), call = v.ap && t["st/" + v.ap.r] && (v.st !== "confirmed" || st[0] === "late") && t["st/" + v.ap.r];
     const line = (...x) => { const text = x.filter(Boolean).join(" · "); return text && h("p", {}, text); };
@@ -464,13 +485,14 @@ export const vizita = { mount(root, ctx) {
       (v.p?.al || []).length > 0 && h("ul", { class: "al", "aria-label": t.V6 }, v.p.al.map((x) => h("li", { class: ["red", "orange"].includes(x.ton) ? "r" : "" }, icon("warn", 19), h("span", {}, x.text)))),
       h("div", { class: "sts" }, pill(st, true), call && h("span", {}, call), [["waiting", v.in?.waiting], ["arrived", v.in?.arrived]].map(([k, ms]) => ms && h("span", {}, `${t["st/" + k]} · ${hour(ms)}`)),
         v.ap?.at && ["ok", "noanswer", "cant"].includes(v.ap.r) && st[0] === v.ap.r && h("span", {}, v.ap.v === "sms" ? "SMS" : `${short(local(v.ap.at, zone()).zi, ctx.today())}, ${hour(v.ap.at)}`)),
-      v.p && h("div", { class: "two" }, v.p.t && link(t.V3, "tel:" + v.p.t, "w", "call"), btn(t["V3/2"], () => ctx.go("fisa", v.p.id), "w", "button", "user"))),
-    v.nota && head2(t.V4), v.nota && h("section", { class: "card nt" }, v.nota),
-    prev && head2(say(t.V5, { zi: plain(local(prev.la, zone()).zi) })), prev && h("section", { class: "card nt" }, h("b", {}, prev.sn || t.V1), line(doc(prev.med)?.nume || prev.med))].filter(Boolean));
+      acts.stare(v, med), v.p && h("div", { class: "two" }, v.p.t && link(t.V3, "tel:" + v.p.t, "w", "call"), btn(t["V3/2"], () => ctx.go("fisa", v.p.id), "w", "button", "user")), acts.astept(v)),
+    ...(acts.nota(v, med) || []),
+    prev && head2(say(t.V5, { zi: plain(local(prev.la, zone()).zi) })), prev && h("section", { class: "card nt" }, h("b", {}, prev.sn || t.V1), line(doc(prev.med)?.nume || prev.med)), acts.jos(v, med, now), acts.err].filter(Boolean));
   }
 
   /** Визита в этом дне уже нет: фиша знает, перенесён он или стёрт. */
   function gone(v) {
+    shown = null;
     const at = v && local(v.la, zone()), text = !v ? t.S9 : v.st === "cancelled" ? t.S7 : t.S6;
     box.replaceChildren(...[h("div", { class: "card gol", role: "status" }, h("b", {}, text), at && v.st !== "cancelled" && h("p", {}, [cap(plain(at.zi)), hm(at.min), doc(v.med)?.nume || v.med].filter(Boolean).join(", "))),
       a.p && btn(t["V3/2"], () => ctx.go("fisa", a.p), "w", "button", "user")].filter(Boolean));
@@ -479,6 +501,7 @@ export const vizita = { mount(root, ctx) {
   /** Чего нет — своим словом; «ещё едет» спросим снова сами. */
   function missing(cod, what) {
     wait = cod;
+    shown = null;
     box.replaceChildren(warn("clock", "", ctx.word(cod, what)));
   }
 
@@ -493,8 +516,10 @@ export const vizita = { mount(root, ctx) {
       if (!k.startsWith("zi:") || k === "zi:" + a.med) continue;
       const other = (await ctx.card("zi", a.zi, k.slice(3))).body?.viz?.find(same);
       if (!live()) return;
-      if (other) { v = other; med = k.slice(3); break; }
+      if (other) { v = other; med = k.slice(3); got = await ctx.card("zi", a.zi, med); break; }
     }
+    if (!live()) return;
+    acts.n = got.body?.h?.n;
     // прошлый раз уже на экране — не гасим его, пока фиша читается снова
     if (v) facts(v, med, before, now());
     else if (got.cod && got.cod !== "nu_e") return missing(got.cod, "zi");
@@ -515,6 +540,6 @@ export const vizita = { mount(root, ctx) {
     if ((wait && (slowly || SOON.includes(wait))) || (a.zi === ctx.today() && local(Date.now(), zone()).min !== minute)) again();
   }, TICK);
   again();
-  return { update: (what) => { if (what.some((s) => (s.vid === "zi" && s.pr === a.zi) || s.vid === "clinica" || (s.vid === "fisa" && s.pr === String(a.p)))) again(); },
+  return { update: (what) => { if (what.some((s) => (s.vid === "zi" && s.pr === a.zi) || s.vid === "clinica" || (s.vid === "fisa" && s.pr === String(a.p)))) again(); else if (shown && what.some((s) => s.vid === "porunci")) facts(...shown); },
     close: () => { dead = true; clearInterval(timer); } };
 } };

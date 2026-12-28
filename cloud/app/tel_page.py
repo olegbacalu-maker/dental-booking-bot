@@ -18,6 +18,8 @@ JS = {
     "leaga": "/app/leaga.js",
     "pin": "/app/pin.js",
     "amprenta": "/app/amprenta.js",
+    "porunci": "/app/porunci.js",
+    "liber": "/app/liber.js",
     "zi": "/app/zi.js",
     "fisa": "/app/fisa.js",
     "scrie": "/app/scrie.js",
@@ -48,6 +50,7 @@ _ICONS = {
     "doc": "<rect x='4' y='3.5' width='16' height='17' rx='2.5'/><path d='M8 9h8M8 13h8M8 17h5'/>",
     "grid": "<rect x='3.5' y='4' width='17' height='16' rx='2'/><path d='M9.2 4v16M14.8 4v16M3.5 9.5h17'/>",
     "warn": "<path d='M12 4.5L21 19.5H3zM12 10.5v4M12 17h.1'/>",
+    "move": "<path d='M4 8.5h15M15.5 5L19 8.5 15.5 12M20 15.5H5M8.5 12L5 15.5 8.5 19'/>",
     "noshow": "<circle cx='12' cy='12' r='8'/><path d='M6.5 6.5l11 11'/>",
     **{k: views._ICO[k] for k in ("dots", "clock", "x", "call", "user", "bell", "search", "plus", "building", "key", "inbox", "globe")},
 }
