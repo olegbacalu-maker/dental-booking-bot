@@ -45,6 +45,10 @@ r"""Рутина разработки одной командой. Звать ч
     .\dev heavy <команда> любая команда под замком тяжёлых прогонов (пробник, свой стенд);
                           лёгкий стенд (`LIGHT_STANDS`) пускает рядом ещё один лёгкий; стенд экрана
                           сверяет бандл и свои условия (`--ready`) до очереди, отказ — сразу
+                          --alone — замер: коротким (`quick`) рядом с ним нельзя
+    .\dev quick <команда> короткое (до 3 минут, один процесс, без Edge) без очереди тяжёлых: до трёх на машину,
+                          по одному на рабочую копию, пониженным приоритетом; при посадке, стендах, полном
+                          наборе, сборке и замере ждёт
     .\dev memory          сколько памяти грузится в КАЖДУЮ сессию и не пора ли резать
     .\dev ci-mutate [база] (для CI) гнать ли мутацию: тронуты ли сторожа с базы
 
@@ -601,15 +605,133 @@ def take_landing(what: str, wait: bool = True, tick: float = LOCK_TICK):
     return _Nested() if _heavy_is_ours() else _take("Land", what, wait, tick, None)
 
 
-def heavy_run(what: str, wait: bool, fn) -> int:
-    """`fn()` под замком тяжёлых прогонов; занято при `--no-wait` — код BUSY."""
+def heavy_run(what: str, wait: bool, fn, alone: bool = False) -> int:
+    """`fn()` под замком тяжёлых прогонов; занято при `--no-wait` — код BUSY; `alone` — и коротким рядом нельзя."""
     lock = take_heavy(what, wait)
     if lock is None:
         return BUSY
+    if alone and not isinstance(lock, _Nested):
+        _put_sign(_sign_file(), {**(heavy_holder() or {}), "alone": True})
     try:
         return fn()
     finally:
         lock.release()
+
+
+# ---------- короткие прогоны ----------
+
+QUICK_SEATS = 3
+QUICK_SECS = 180     # дольше — уже тяжёлый прогон, и место ему у `heavy`
+# при ком короткое ждёт: стенды и замеры меряют время, а красное посадки и сборки стоит повтора целиком
+QUICK_WAITS = re.compile(r"(heavy\b.*\bdev(\.py|\.ps1)?\s+)?(land|full|bench|motion)\b"
+                         r"|heavy\b.*\b(Build-(Installer|Engine)|motion_check)", re.IGNORECASE)
+
+
+def quick_blocker() -> dict | None:
+    """Держатель замка, рядом с которым короткое не начинают; None — можно."""
+    info = heavy_holder()
+    if not info or not _pid_alive(int(info.get("pid") or 0)):
+        return None
+    return info if info.get("alone") or QUICK_WAITS.match(str(info.get("what") or "")) else None
+
+
+def _quick_is_ours() -> bool:
+    held = os.environ.get("DP_QUICK_HELD", "")
+    return held.isdigit() and _pid_alive(int(held))
+
+
+class _Quick:
+    """Место короткого прогона: мьютекс рабочей копии и один из `QUICK_SEATS` мьютексов машины."""
+
+    def __init__(self, tree: _Mutex, seat: _Mutex, kind: str):
+        self._mutexes, self.kind = (seat, tree), kind
+        os.environ["DP_QUICK_HELD"] = str(os.getpid())
+
+    def release(self) -> None:
+        os.environ.pop("DP_QUICK_HELD", None)
+        with contextlib.suppress(OSError):
+            _insist(lambda: _sign_file(self.kind).unlink(missing_ok=True))
+        for m in self._mutexes:
+            m.release()
+            m.close()
+
+
+def take_quick(what: str, wait: bool = True, tick: float = LOCK_TICK, patience: float | None = None):
+    """Место короткого прогона или None — занято."""
+    if _heavy_is_ours() or _quick_is_ours():
+        return _Nested()
+    import hashlib
+    # сперва своя копия, потом очередь: второй прогон той же копии не задерживал бы в ней чужие
+    tree = _Mutex("QuickTree" + hashlib.sha1(str(ROOT.resolve()).lower().encode("utf-8")).hexdigest()[:8])
+    kinds = [f"Quick{k}" for k in range(1, QUICK_SEATS + 1)]
+    seats = {kind: _Mutex(kind) for kind in kinds}
+    t0, said, place, mine, took = time.monotonic(), None, None, None, None
+    try:
+        while True:
+            mine = mine or tree.acquire(0)
+            if mine and wait and place is None:
+                place = _Place("Quick", what)
+            blocker = quick_blocker()
+            first = not [p for p in lock_queue("Quick") if place is None or p.name < place.path.name]
+            if mine and first and not blocker:
+                took = next((kind for kind in kinds if seats[kind].acquire(0)), None)
+            if took:
+                break
+            busy = [i for i in map(heavy_holder, kinds) if i and _pid_alive(int(i.get("pid") or 0))]
+            why = (f"рядом с этим прогоном короткие не идут: {holder_text(blocker)}" if blocker else
+                   f"места заняты: {'; '.join(map(holder_text, busy)) or 'в очереди есть кто-то раньше'}" if mine else
+                   "в этой рабочей копии уже идёт короткий прогон")
+            now = time.monotonic()
+            if not wait or (patience is not None and now - t0 >= patience):
+                print(f"Короткому прогону места нет — {why}.", flush=True)
+                return None
+            if said is None or now - said >= tick:
+                print(f"Жду место короткого прогона ({int((now - t0) // 60)} мин) — {why}", flush=True)
+                said = now
+            if place:
+                place.confirm()
+            time.sleep(0.5)
+        _write_sign(_sign_file(took), what)
+        return _Quick(tree, seats[took], took)
+    finally:
+        if place:
+            place.leave()
+        for kind, m in seats.items():
+            if kind != took:
+                m.close()
+        if not took:
+            if mine:
+                tree.release()
+            tree.close()
+
+
+def cmd_quick(argv: list) -> int:
+    """`quick [--no-wait] <команда…>` — короткий прогон (один процесс, до 3 минут, без Edge) без замка тяжёлых."""
+    nowait = bool(argv) and argv[0] == "--no-wait"
+    argv = argv[1:] if nowait else argv
+    if not argv:
+        print(cmd_quick.__doc__)
+        return 2
+    seat = take_quick(" ".join(["quick", *map(str, argv)]), not nowait)
+    if seat is None:
+        return BUSY
+    t0 = time.monotonic()
+    try:
+        print(f"$ {' '.join(map(str, argv))}\n", flush=True)
+        # BELOW_NORMAL наследуют и дети: без своего класса ребёнок берёт класс родителя, если тот ниже обычного
+        p = subprocess.Popen([str(c) for c in argv], cwd=str(pathlib.Path.cwd()), env=child_env(),
+                             creationflags=getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0))
+        try:
+            return p.wait(QUICK_SECS)
+        except subprocess.TimeoutExpired:
+            print(f"\nКороткий прогон идёт дольше {QUICK_SECS / 60:g} мин и держит место: "
+                  f"в следующий раз — .\\dev heavy <команда>\n", flush=True)
+            return p.wait()
+        finally:
+            if time.monotonic() - t0 > QUICK_SECS:
+                print(f"\nШёл {(time.monotonic() - t0) / 60:.1f} мин — это тяжёлый прогон, ему место под .\\dev heavy")
+    finally:
+        seat.release()
 
 
 # ---------- test ----------
@@ -773,6 +895,8 @@ KEEP_DAYS = 2
 
 
 def default_jobs() -> int:
+    if _quick_is_ours():
+        return 1
     return max(1, min(JOBS_MAX, (os.cpu_count() or 2) - JOBS_SPARE))
 
 
@@ -2867,11 +2991,15 @@ def light_run(what: str, wait: bool, fn) -> int:
 
 
 def cmd_heavy(argv: list) -> int:
-    """`heavy [--no-wait] <команда…>` — любая команда под замком тяжёлых прогонов
+    """`heavy [--no-wait] [--alone] <команда…>` — любая команда под замком тяжёлых прогонов
     (пробник нагрузки, свой стенд headless-Edge), в текущей папке. Лёгкий стенд этого дерева
-    (`LIGHT_STANDS`) делит замок с одним таким же; красное в паре повторяется один раз в одиночку."""
-    nowait = bool(argv) and argv[0] == "--no-wait"
-    argv = argv[1:] if nowait else argv
+    (`LIGHT_STANDS`) делит замок с одним таким же; красное в паре повторяется один раз в одиночку.
+    `--alone` — замер: никого рядом, ни лёгкого стенда, ни коротких (`quick`)."""
+    keys = set()
+    while argv and argv[0] in ("--no-wait", "--alone"):
+        keys.add(argv[0])
+        argv = argv[1:]
+    nowait, alone = "--no-wait" in keys, "--alone" in keys
     if not argv:
         print(cmd_heavy.__doc__)
         return 2
@@ -2879,8 +3007,8 @@ def cmd_heavy(argv: list) -> int:
     refused = stand_ready(argv, cwd)
     if refused is not None:
         return refused
-    if not light_stand(argv, cwd):
-        return heavy_run(what, not nowait, lambda: run(list(argv), cwd=cwd))
+    if alone or not light_stand(argv, cwd):
+        return heavy_run(what, not nowait, lambda: run(list(argv), cwd=cwd), alone)
     # имя профиля Edge у стенда постоянное: два одинаковых в одном TEMP вели бы один браузер
     box = _runs_dir("dev-light")
     code = light_run(what, not nowait, lambda n: run(list(argv), cwd=cwd, tmp=box / str(n)))
@@ -4865,7 +4993,7 @@ COMMANDS = {"test": cmd_test, "mutate": cmd_mutate, "up": cmd_up,
             "vitest": cmd_vitest, "motion": cmd_motion, "comments": cmd_comments,
             "port": cmd_port, "wt": cmd_wt, "land": cmd_land, "full": cmd_full,
             "ci": cmd_ci, "heavy": cmd_heavy, "ci-mutate": cmd_ci_mutate, "same": cmd_same,
-            "licenses": cmd_licenses, "cloud": cmd_cloud, "cloud-mutate": cmd_cloud_mutate}
+            "licenses": cmd_licenses, "quick": cmd_quick, "cloud": cmd_cloud, "cloud-mutate": cmd_cloud_mutate}
 
 
 def main(argv: list) -> int:

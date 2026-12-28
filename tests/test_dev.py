@@ -1262,6 +1262,123 @@ def suite_light_pair(res: Result) -> None:
             near.gone()
 
 
+_SHORT = ("import pathlib, sys; sys.path.insert(0, sys.argv[1]); import dev; dev.ROOT = pathlib.Path(sys.argv[2]); "
+          "got = dev.take_quick('quick ' + sys.argv[2]); print('сел', type(got).__name__, flush=True); "
+          "sys.stdin.readline(); got.release(); print('ушёл', flush=True); sys.stdin.readline()")
+_LOCKED = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; lock = dev.take_heavy(sys.argv[2]); "
+           "print('взял', flush=True); sys.stdin.readline(); lock.release(); print('отпустил', flush=True)")
+# класс приоритета свой и ребёнка — в файл: вывод короткого прогона идёт мимо подмены stdout
+_CLASS = ("import ctypes, pathlib, subprocess, sys; k = ctypes.windll.kernel32; "
+          "k.GetCurrentProcess.restype = ctypes.c_void_p; k.GetPriorityClass.argtypes = [ctypes.c_void_p]; "
+          "open(sys.argv[1], 'a').write(f'{k.GetPriorityClass(k.GetCurrentProcess()):x} '); "
+          "len(sys.argv) > 2 and subprocess.run([sys.executable, '-c', sys.argv[2], sys.argv[1]]); sys.exit(7)")
+
+
+def suite_quick(res: Result) -> None:
+    """Короткие прогоны: три места на машину, одно на копию; при посадке и стендах ждут; умер держатель — место свободно."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    near, saved = _Neighbours(), (dev.ROOT, dev.QUICK_SECS)
+
+    def take(tree: str, **kw) -> tuple[str, str]:
+        dev.ROOT = pathlib.Path(tree)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = dev.take_quick("quick мой", **(kw or {"wait": False}))
+        if got:
+            got.release()
+        return type(got).__name__, out.getvalue()
+
+    def sits(who: str, tree: str) -> subprocess.Popen:
+        p = near.come(_SHORT, tree, who=who)
+        res.check(f"якорь: {who} сел", p.stdout.readline().strip(), "сел _Quick")
+        return p
+
+    with _own_locks() as tmp:
+        was = os.environ.get("DP_TEMP")
+        os.environ["DP_TEMP"] = str(tmp / "temp")
+        try:
+            first = sits("первый", "D:/a")
+            name, out = take("D:/a")
+            res.ok("второй в той же рабочей копии ждёт, хоть мест ещё два", name == "NoneType" and "копии" in out, out)
+            res.check("…а из другой копии садится", take("D:/b")[0], "_Quick")
+            second, _ = sits("второй", "D:/b"), sits("третий", "D:/c")
+            name, out = take("D:/d", patience=2)
+            res.ok("четвёртый ждёт, и названы все трое",
+                   name == "NoneType" and all(w in out for w in ("первый", "второй", "третий")), out)
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = dev.cmd_quick(["--no-wait", sys.executable, "-c", "pass"])
+            res.check("--no-wait при занятых местах — код занятости", code, dev.BUSY)
+            fourth = near.come(_SHORT, "D:/d", who="четвёртый")
+            res.ok("якорь: четвёртый в очереди", _until(lambda: len(dev.lock_queue("Quick")) == 1))
+            near.finish(first)
+            fourth.stdout.readline()
+            res.check("место освободилось — четвёртый садится сам", fourth.stdout.readline().strip(), "сел _Quick")
+            second.kill()
+            second.wait(10)
+            res.check("держатель умер, не отпустив, — место свободно без уборки", take("D:/e")[0], "_Quick")
+            res.check("…и его рабочая копия тоже", take("D:/b")[0], "_Quick")
+            near.gone()
+
+            lands = near.come(_LOCKED, "land app-mea", who="посадка")
+            lands.stdout.readline()
+            name, out = take("D:/a", patience=2)
+            res.ok("замок держит посадка — короткое ждёт и говорит кого", name == "NoneType" and "land app-mea" in out, out)
+            waits = near.come(_SHORT, "D:/a", who="ждущий")
+            res.ok("якорь: ждёт посадку в очереди", _until(lambda: len(dev.lock_queue("Quick")) == 1))
+            near.finish(lands)
+            waits.stdout.readline()
+            res.check("посадка отпустила замок — короткое пошло", waits.stdout.readline().strip(), "сел _Quick")
+            near.gone()
+
+            def beside(what: str, pid: int, **more) -> bool:
+                dev._put_sign(dev._sign_file(), {"pid": pid, "who": "сосед", "what": what, **more})
+                return take("D:/a")[0] == "_Quick"
+
+            me = os.getpid()
+            stop = ["land x --name y", "bench --lanes", "full mutate 1234abcd", "motion --together",
+                    "heavy powershell -File Build-Installer.ps1", "heavy .venv-desktop\\Scripts\\python.exe scripts\\dev.py bench",
+                    "heavy python scripts\\motion_check.py"]
+            go = ["test -j 4", "mutate", "cloud -j 4", "heavy python mut.py bench", "heavy python D:\\land\\x.py", "vitest"]
+            res.check("при посадке, стендах, полном наборе и сборке короткое не идёт", [w for w in stop if beside(w, me)], [])
+            res.check("рядом с прогоном, мутацией и своей командой — идёт", [w for w in go if not beside(w, me)], [])
+            res.check("замер (`heavy --alone`) — не идёт", beside("heavy python zamer.py", me, alone=True), False)
+            res.check("посадка умерла, подпись осталась — идёт", beside("land x", 4_000_000), True)
+            dev._sign_file().unlink()
+
+            note = tmp / "note.txt"
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = dev.cmd_heavy(["--alone", _PY, "-c", "import sys, shutil; shutil.copy(sys.argv[1], sys.argv[2])",
+                                      str(dev._sign_file()), str(note)])
+            res.ok("heavy --alone подписывает замок замером", code == 0 and json.loads(
+                note.read_text(encoding="utf-8")).get("alone") is True, note.read_text(encoding="utf-8"))
+
+            if sys.platform == "win32":
+                note.unlink()
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    code = dev.cmd_quick([_PY, "-c", _CLASS, str(note), _CLASS])
+                res.check("приоритет ниже обычного — у прогона и у его ребёнка; код — команды",
+                          (note.read_text().split(), code), (["4000", "4000"], 7))
+                res.ok("короткое уложилось — без предупреждения", "heavy" not in out.getvalue(), out.getvalue())
+            dev.QUICK_SECS = 0.5
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                code = dev.cmd_quick([_PY, "-c", "import time; time.sleep(1.5)"])
+            res.ok("дольше предела — предупреждение с советом взять heavy, прогон не оборван",
+                   code == 0 and "dev heavy" in out.getvalue(), out.getvalue())
+
+            mine = dev.take_quick("quick мой", wait=False)
+            res.check("внутри короткого: второй раз место не берут, частей по умолчанию одна",
+                      (type(dev.take_quick("quick внутри", wait=False)).__name__, dev.default_jobs()), ("_Nested", 1))
+            mine.release()
+            res.ok("после — снова частями", dev.default_jobs() > 1 or os.cpu_count() <= dev.JOBS_SPARE + 1)
+        finally:
+            dev.ROOT, dev.QUICK_SECS = saved
+            near.gone()
+            os.environ.pop("DP_TEMP", None)
+            if was is not None:
+                os.environ["DP_TEMP"] = was
+
+
 def suite_light_retry(res: Result) -> None:
     """Лёгкий — только названный стенд своего дерева; красное в паре не исчезает: повтор один, в одиночку и вслух."""
     sys.path.insert(0, str(ROOT / "scripts"))
