@@ -81,18 +81,18 @@ class CopyStand(tap.PhoneStand):
         if self.put_mode not in ("ok", "lost"):
             return self._no(403, self.put_mode)
         self.gen = b["gen"]
-        self.cur += 1
         ids = list(dict.fromkeys([c["id"] for c in b["cards"]] + b["del"]))
         taken = [i for i in ids if i not in self.refuz][:self.take_n]
         self.take_n = None if self.take_n is None else self.take_n - len(taken)
         for i in b["del"]:
             if i in taken:
-                self.lay.pop(i, None)
+                self.cur += self.lay.pop(i, None) is not None
                 self.pulses.pop(i, None)
         for c in b["cards"]:
             old = self.lay.get(c["id"])
             if c["id"] in taken and (old is None or (old["fp"], old["g"]) != (c["fp"], c["g"])):
                 self.lay[c["id"]], self.at[c["id"]] = c, time.time()
+                self.cur += 1
         for c in b["puls"]:
             self.pulses[c["id"]] = c
         if self.put_mode == "lost":

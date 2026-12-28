@@ -199,7 +199,7 @@ async def _s_idx(w) -> None:
     w.cards.today = lambda: real() + timedelta(days=1)
     try:
         await w.drain()
-        w.check("ночью — новая", (head()[1:], w.body("fise", "idx")["baza"] > baza), ((0, 11), True))
+        w.check("ночью — новая, прежней на сервере нет", (head()[1:], w.body("fise", "idx")["baza"] > baza, await w.diverg()), ((0, 11), True, []))
     finally:
         w.cards.today = real
 

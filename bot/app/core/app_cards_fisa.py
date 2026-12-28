@@ -235,6 +235,7 @@ class Index:
         self.semne: dict[int, int] = {}         # пациент → отпечаток его строки в указателе
         self.schimb: dict[int, int] = {}        # то же для дописки, ещё не принятой
         self.atinse: set[int] = set()           # пациенты с пометкой, ещё не разобранные
+        self.rescrie = False                    # собрать новую основу; прежняя помнится, чтобы её стереть
 
     def predmete(self) -> set[str]:
         """Всё, что на сервере вправе лежать."""
@@ -256,7 +257,7 @@ class Index:
         """Собрать, что изменилось: предметы новых частей; пусто — всё уже сказано или прежнее ещё едет."""
         if self.nou is not None:
             return []
-        if self.st is not None and self.atinse:
+        if self.st is not None and self.atinse and not self.rescrie:
             marks = sorted(self.atinse)
             got = {x[0]: x for n in range(0, len(marks), 500)
                    for x in _lines(con.execute(f"{_IDX_COLS} AND id IN ({','.join('?' * len(marks[n:n + 500]))})", marks[n:n + 500]))}
@@ -266,7 +267,7 @@ class Index:
                 if lines:
                     self._dopiska(lines)
                 return list(self.parti)
-        elif self.st is not None:
+        elif self.st is not None and not self.rescrie:
             return []
         # стёртый пациент из прежней основы дописками не уходит: его имя лежало бы на сервере неделями
         self._osnova(con, numar())
@@ -293,6 +294,7 @@ class Index:
             parts.append(cur)
         self.semne, self.schimb = {}, {x[0]: _sign(x) for x in lines}
         self.atinse.clear()
+        self.rescrie = False
         self.parti = {f"{baza}|{i}": {"rand": p} for i, p in enumerate(parts)}
         self.nou = {"baza": baza, "n": len(parts), "urm": 0, "total": len(lines), "h": _sum(self.schimb.values()), "bytes": whole, "plus": 0,
                     "fp": {}}

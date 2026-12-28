@@ -684,6 +684,8 @@ SUITES = [
     ("Copia: старые дни, поколения и корни", test_copie_trimite.suite_vechi),
     ("Copia: сверка со списком сервера", test_copie_trimite.suite_verif),
     ("Copia: последняя отправка при остановке", test_copie_trimite.suite_oprire),
+    ("Copia: оглавление не будит зря, пропажу видно без списка", test_copie_trimite.suite_puls),
+    ("Copia: сервер отвечает без конца", test_copie_trimite.suite_strain),
     ("Copia: закрытие программы не ждёт сеть", test_restart.suite_oprire),
     ("Copia: шаг схемы 20", test_copie.suite_step),
     ("Copia: шаг схемы 20 на зашифрованной картотеке", test_copie.suite_step_crypt),

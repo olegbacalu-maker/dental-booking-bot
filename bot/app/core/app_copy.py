@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import json
 import logging
 import time
@@ -33,6 +34,8 @@ PAGES = 5                           # страниц списка сервера
 PULS = 300.0
 LATER = 3600.0                      # отказ, который сам не пройдёт, и карточка, которая не собралась
 DAILY = 86400.0
+ROWS = 300_000                      # строк в списке сервера: у 20 000 фиш их 40 000, при смене ключей вдвое больше
+MOVES = 5                           # раз за час сервер вправе сменить файл
 STOP = 2.0                          # остановка: Windows даёт около пяти секунд на всё
 RECENT = 500                        # фиш в оглавлении: большой импорт раздул бы его
 STARE = "stare"                     # copy_state: PRIMA, пока первая отправка не дошла до конца
@@ -49,7 +52,7 @@ PORNITA, STERGE, KEY_FAIL, OFFLINE = "copie_pornita", "copie_se_sterge", "app_ke
 # on: None — файл ключей занят или испорчен, спросить ещё раз; owe — сервер ещё не знает, что копию выключили
 _run: dict = {"on": False, "owe": False, "stare": "", "why": "", "until": 0.0, "puls": 0.0, "due": False, "go": False, "at": None,
               "read": 0, "seen": None, "keys": None, "link": None, "epoca": "", "cur": 0, "again": False, "prima": False, "verif": 0.0,
-              "medici": None}
+              "medici": None, "moves": []}
 # srv — что лежит на сервере: номер → отпечаток; живёт, пока идёт сверка, и правится каждой квитанцией
 _aud: dict = {"st": "", "srv": None, "dupa": "", "ids": [], "marks": [], "tot": False}     # tot: `_sent` знает всё, что там лежит
 _walk: list = []                    # карточки, которые сверка ещё не сравнила; берёт с конца
@@ -86,7 +89,7 @@ def _reset(**new) -> None:
     index.gol()
     _aud.update(st="", srv=None, dupa="", ids=[], marks=[], tot=False)
     _run.update({"why": "", "until": 0.0, "puls": 0.0, "due": False, "go": False, "read": 0, "seen": None, "keys": None, "link": None,
-                 "epoca": "", "cur": 0, "again": False, "prima": False, "verif": 0.0, "medici": None, **new})
+                 "epoca": "", "cur": 0, "again": False, "prima": False, "verif": 0.0, "medici": None, "moves": [], **new})
 
 
 def _put(items) -> None:
@@ -148,7 +151,7 @@ def _marks(con, now: tuple) -> bool:
         _ask()                          # врач в фише назван ключом, а у снятого из профиля — именем
     _run["medici"] = medici
     if _run["seen"] is not None and _run["seen"][1] != now[1] and index.plin():
-        index.gol()                     # ночью новая основа никого не ждёт
+        index.rescrie = True            # ночью новая основа никого не ждёт
         _put([HEAD])
     # прочитаны они только теперь: сорвись проход раньше, следующий возьмёт их снова
     _run.update(read=read, seen=now)
@@ -409,7 +412,7 @@ async def _post(link: app_loop.Link, b: Batch, **net) -> bool:
     if any(i in ok and it == HEAD for i, (it, _n, _fp) in b.of.items()):
         await db.copy_set(INDEX, json.dumps(index.st))
     _done({b.of[i][0] if i in b.of else b.gone[i] for i in ok if i in b.of or i in b.gone})
-    _put([*old, *([HEAD] if index.atinse and index.nou is None else ())])
+    _put([*old, *([HEAD] if (index.atinse or index.rescrie) and index.nou is None else ())])
     for r in body["refuz"]:
         if r["id"] not in b.of and r["id"] not in b.gone:
             continue
@@ -431,7 +434,11 @@ def _file(epoca: str, cur: int) -> bool:
     moved = bool(_run["epoca"]) and (epoca != _run["epoca"] or cur < _run["cur"])
     _run.update(epoca=epoca, cur=cur)
     if moved:
-        _run.update(again=True, go=True)
+        clock = time.monotonic()
+        _run.update(again=True, go=True, moves=[t for t in _run["moves"] if clock - t < LATER] + [clock])
+        if len(_run["moves"]) > MOVES:
+            log.warning("copy: the server keeps changing its file")
+            _run["until"] = clock + LATER
         if _run["stare"] == LA_ZI:
             _run["stare"] = RAMANE
     return moved
@@ -537,6 +544,13 @@ async def _list(link: app_loop.Link) -> bool:
         outcome, body = await link.call(wire.copy_list, link.key.kid, _aud["dupa"])
         if outcome != wire.OK:
             await _refused(outcome, body)
+            return False
+        ids = [_aud["dupa"], *(i for i, _fp, _g in body["rand"])]
+        if any(a >= b for a, b in itertools.pairwise(ids)) or body["urm"] not in ("", *ids[1:][-1:]) or len(_aud["srv"]) + len(ids) > ROWS:
+            # такой список не кончился бы никогда: сервер неисправен или захвачен
+            log.warning("copy: the server's list makes no sense")
+            _ask()
+            _run.update(why=wire.OFFLINE, until=time.monotonic() + LATER)
             return False
         _aud["srv"].update((i, fp) for i, fp, _g in body["rand"])
         _aud["dupa"] = body["urm"]

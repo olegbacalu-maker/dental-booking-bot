@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import itertools
 import random
 import shutil
 import sys
@@ -220,6 +221,58 @@ async def _s_vechi(w) -> None:
             (before & (set(w.stand.lay) | set(w.stand.pulses)), w.keys.nedus(), await w.diverg()), (set(), [], []))
 
 
+async def _s_strain(w) -> None:
+    """Сервер захвачен: бесконечный список и файл, который меняется в каждом ответе, программу не занимают."""
+    await w.up()
+    await w.patient("Proba Unu", 1)
+    await w.on()
+    link, real, seq = w.copy.wire, w.stand.copy_list, itertools.count(1)
+
+    def row(n: int) -> list:
+        return [f"{n:022d}", next(iter(w.stand.lay.values()))["fp"], 1]
+
+    fakes = {"пустая страница, а дальше ещё": lambda b: ([], f"{next(seq):022d}"),
+             "то же место снова": lambda b: ([row(5)], f"{5:022d}"),
+             "продолжение не с последней строки": lambda b: ([row(next(seq))], f"{10 ** 9:022d}"),
+             "по порядку и без конца": lambda b: ([row(n) for n in (next(seq), next(seq))], f"{next(seq) - 1:022d}")}
+    w.copy.ROWS = 40
+    for what, fake in fakes.items():
+        w.copy._run.update(until=0.0, verif=-w.copy.DAILY)
+        asked = []
+
+        def lie(b, fake=fake, asked=asked):
+            asked.append(b["dupa"])
+            rand, urm = fake(b)
+            return 200, {"ok": True, "rand": rand, "urm": urm}
+        w.stand.copy_list = lie
+        for _ in range(12):
+            await w.loop.tick()
+        w.check(f"{what} — бросила и ждёт", (0 < len(asked) < 30, w.copy._aud["srv"], w.copy._run["go"], w.copy.status()["stare"]),
+                (True, {}, False, link.OFFLINE))
+    w.stand.copy_list = real
+    w.copy._run["until"] = 0.0
+    await w.drain()
+    w.check("настоящий сервер вернулся — сошлось", await w.diverg(), [])
+
+    lists, send = w.stand.lists, w.stand.copy_put
+
+    def turn(b):
+        w.stand.epoca = f"{next(seq):032x}"
+        return send(b)
+    w.stand.copy_put = turn
+    for i in range(60):
+        w.copy._run["puls"] = -w.copy.PULS
+        await w.db._execute("UPDATE patients SET name = ? WHERE id = 1", f"Proba {i}")
+        await w.loop.tick()
+        while w.copy._walk and not w.copy._steps.done():
+            await asyncio.sleep(0.01)
+    w.check("файл меняется без конца — после пятого раза пауза", (w.stand.lists - lists <= 7, w.copy._run["until"] > time.monotonic() + 60), (True, True))
+    w.stand.copy_put = send
+    w.copy._run.update(until=0.0, moves=[])
+    await w.drain()
+    w.check("и снова сошлось", await w.diverg(), [])
+
+
 async def _s_verif(w) -> None:
     """Сверка: порции не держат отправку, появившееся за это время не стирается, лишнее уходит, массовое в оглавление не идёт."""
     await w.up()
@@ -323,8 +376,54 @@ async def _s_oprire(w) -> None:
     w.check("связи в этом запуске не было — не пробует", len(w.stand.puts), n)
 
 
-SCENES = {"rupt": _s_rupt, "copie_veche": _s_copie_veche, "server": _s_server, "vechi": _s_vechi, "verif": _s_verif, "oprire": _s_oprire}
-suite_rupt, suite_copie_veche, suite_server, suite_vechi, suite_verif, suite_oprire = (tc._scene(n, SCENES, __file__) for n in SCENES)
+def _lipsa(w) -> list[str]:
+    """Пропажа глазами телефона: только по указателю, признаку `cont` и `gata`, без списка сервера."""
+    if not (w.card("fise", "puls") or {}).get("gata"):
+        return []
+    out = []
+    for pid, *_ in w.cauta() or []:
+        fisa = w.card("fise", "fisa", str(pid))
+        if fisa is None:
+            out.append(f"fisa {pid}")
+        elif fisa.get("cont") and w.card("cont", "cont", str(pid)) is None:
+            out.append(f"cont {pid}")
+    return out
+
+
+async def _s_puls(w) -> None:
+    """Оглавление не будит телефон без дела, а придержанную карточку телефон видит сам."""
+    await w.up()
+    pids = [await w.patient(f"Proba {i}", 1 + i % 3) for i in range(4)]
+    await w.db.finance.add_payment(pids[0], 100, "cash", "")
+    await w.on()
+
+    async def spent(passes: int, step: float) -> tuple[int, int, int]:
+        n, cur = len(w.stand.puts), w.stand.cur
+        for _ in range(passes):
+            w.copy._run["puls"] -= step
+            await w.loop.tick()
+        new = w.stand.puts[n:]
+        return sum(bool(p["puls"]) for p in new), sum(len(p["cards"]) + len(p["del"]) for p in new), w.stand.cur - cur
+
+    w.check("четыре минуты тишины — ни одного запроса", await spent(4, 60.0), (0, 0, 0))
+    got = await spent(60, 60.0)
+    w.check("час тишины — двенадцать оглавлений, ни одной карточки, счётчик копии стоит", (11 <= got[0] <= 12, *got[1:]), (True, 0, 0))
+    w.copy._run["puls"] = time.monotonic()
+    await w.db.set_tooth(pids[1], 11, "carie", "", "")
+    got = await spent(4, 0.0)
+    w.check("одна правка — одно оглавление", (got[0], got[1] > 0, got[2] > 0), (1, True, True))
+
+    w.check("якорь: деньги есть у одного, пропажи нет", ([p for p in pids if w.card("fise", "fisa", str(p)).get("cont")], _lipsa(w)), ([pids[0]], []))
+    for what, imya, pid in (("фишу", "fise", pids[2]), ("деньги", "cont", pids[0])):
+        i = w.keys.id_of(imya, "fisa" if imya == "fise" else "cont", str(pid))
+        held = w.stand.lay.pop(i)
+        w.check(f"сервер придержал {what} — видно без его списка", _lipsa(w), [f"{'fisa' if imya == 'fise' else 'cont'} {pid}"])
+        w.stand.lay[i] = held
+
+
+SCENES = {"rupt": _s_rupt, "copie_veche": _s_copie_veche, "server": _s_server, "vechi": _s_vechi, "verif": _s_verif, "oprire": _s_oprire,
+          "puls": _s_puls, "strain": _s_strain}
+suite_rupt, suite_copie_veche, suite_server, suite_vechi, suite_verif, suite_oprire, suite_puls, suite_strain = (tc._scene(n, SCENES, __file__) for n in SCENES)
 
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "worker":
