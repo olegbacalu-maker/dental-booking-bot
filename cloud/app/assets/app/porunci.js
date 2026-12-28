@@ -158,7 +158,8 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
 
   // ---------- отправка ----------
 
-  const parent = (o) => o.op !== "renunta" && !!retras(list(), o.id);
+  // и когда отзыва не взяли: человек от поручения отказался, само оно не уйдёт
+  const parent = (o) => o.op !== "renunta" && list().some((x) => x.op === "renunta" && x.ob.por === o.id);
   /** Следующее к отправке: отзыв — вне очереди, отозванное не шлём вовсе. */
   const next = () => list().filter((o) => unsent(o) && !parent(o) && !writing.has(o.id)).sort((a, b) => (b.op === "renunta") - (a.op === "renunta") || a.k - b.k)[0];
 
@@ -218,6 +219,9 @@ export function coada({ p, box, db, ask, now = Date.now, changed = () => {} }) {
     const lost = (r.data.lipsa || []).map((id) => all.get(id)).filter((o) => o?.plic);
     for (const o of lost) { await edit(o.id, { acc: false }); alive(); }
     if (r.data.rand?.length || lost.length) changed();
+    // отказ уже на экране: уведомление о нём не нужно; не дошло — придёт лишнее, и только
+    const came = new Set((r.data.rand || []).map((x) => x.id));
+    for (const { o } of lista(list()).filter((x) => x.deschis && came.has(x.o.id))) { await ask("porunci/seen", { tel: p.id, id: o.id }); alive(); }
     return lost.length ? trimite() : { ok: true };
   }
 

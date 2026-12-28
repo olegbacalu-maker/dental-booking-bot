@@ -118,6 +118,7 @@ export async function norod({ clinic, pair, phone }) {
       if (n.lose > 0) { n.lose -= 1; return net(); }
       return ok({ st: n.rows.get(body.id).st, at: 1, ...(body.retrage && { retras: true }) });
     }
+    if (path === "porunci/seen") return ok({});
     const rand = [], lipsa = [];
     for (const [id, a] of body.am) { const r = n.rows.get(id); if (!r) lipsa.push(id); else if (amp(r) !== a) rand.push({ id, st: r.st, luat: r.luat ? 1 : 0, s: 1, enc: r.enc, ct: r.ct }); }
     return ok({ rand, lipsa, prog_at: 1 });
@@ -197,6 +198,7 @@ S["отзыв"] = async () => {
 S["отзыв не взяли"] = async () => {
   const w = await lume(), a = await w.q.pune(nou()); await w.q.bate(); await w.n.ia(); await w.q.retrage(a.id); await w.q.bate(); const offs = () => w.q.toate().filter((x) => x.op === "renunta"), was = w.st(a.id); await w.n.spune(offs()[0].id, { cod: "eroare" }); await w.q.bate(); const mid = w.st(a.id);
   await w.q.retrage(a.id); await w.q.bate(); const again = w.st(a.id); await w.n.ia(); await w.n.spune(offs().at(-1).id, { cod: "ok" }); await w.q.bate(); out["программа отзыв не взяла — отозвать можно снова"] = [was, mid, again, offs().length, w.st(a.id) ?? null];
+  const b = await w.q.pune(nou("11:00")); w.n.down = true; await w.q.bate(); w.n.down = false; await w.q.retrage(b.id); await w.q.bate(); await w.n.ia(); await w.n.spune(offs().at(-1).id, { cod: "eroare" }); await w.q.bate(); await w.q.bate(); out["отзыва не взяли, а само поручение не уходило — не уйдёт и теперь"] = [offs().at(-1).ob.por === b.id, w.n.rows.has(b.id)];
 };
 S["очередь полна"] = async () => {
   const w = await lume(), a = await w.q.pune(nou()); await w.q.bate(); await w.n.ia(); await w.n.spune(a.id, { cod: "ok" }); const b = await w.q.pune(nou("11:00")); w.n.code = (path, body) => (path === "porunci" && !body.retrage ? "slow_down" : ""); const r = await w.q.bate(), n = w.n.trimise().length; w.n.code = ""; await w.q.bate();
@@ -213,6 +215,7 @@ S["ответы"] = async () => {
   const late = w.n.count; await w.n.spune(id, { cod: "ocupat", n: late - 5 }); await w.q.bate(); w.ahead += 6 * MIN; await w.q.bate(); out["ответ с меньшим `n` прежнего не перекрывает"] = [w.st(id), w.q.get(id).r.cod];
   const b = await w.q.pune(nou("12:00")); await w.q.bate(); const alien = await seal.newPair(); await w.n.spune(b.id, { cod: "ok" }, { de: alien }); await w.q.bate(); const one = w.st(b.id); await w.n.spune(b.id, { cod: "ok" }, { ca: id }); await w.q.bate();
   out["ответ чужим ключом или на другое поручение — не ответ"] = [one, w.st(b.id)]; await w.n.spune(b.id, { cod: "ocupat", ore: [] }); await w.q.bate(); out["настоящий ответ после него принят"] = [w.st(b.id), w.q.deschise()];
+  await w.q.bate(); out["отказ показан — сервер об этом знает, один раз; о вошедшем не говорим"] = w.n.log.filter(([p]) => p === "porunci/seen").map(([, x]) => x.id === b.id);
   const c = await w.q.pune(nou("13:00")); await w.q.bate(); w.n.rows.get(c.id).st = "tarziu"; await w.q.bate(); const c1 = w.q.lista().find((x) => x.o.id === c.id).s; w.n.rows.get(c.id).luat = true; await w.q.bate(); w.ahead += 6 * MIN; await w.q.bate();
   out["срок вышел: программа не забирала и забирала — разное"] = [c1, w.q.lista().find((x) => x.o.id === c.id).s];
 };
@@ -277,6 +280,7 @@ _QUEUE_WANT = {
     "отзыв ушёл один, вне очереди и назвал своё поручение": [["alt", "renunta", "alt"], True, True],
     "сервер сказал «снято» — ещё ждём; программа сказала — ушло из списка": ["se_retrage", "se_retrage", None],
     "программа отзыв не взяла — отозвать можно снова": ["se_retrage", "luat", "se_retrage", 2, None],
+    "отзыва не взяли, а само поручение не уходило — не уйдёт и теперь": [True, False],
     "очередь полна: об ответах спрашиваем, лишнего не шлём": ["slow_down", "intrat", "in_telefon", 0],
     "срок вышел — ушло само": "trimis",
     "просмотры не берут — поручениям это не мешает": [True, "trimis", 1],
@@ -286,6 +290,7 @@ _QUEUE_WANT = {
     "путь поручения: на телефоне, у облака, у программы, в журнале": ["in_telefon", "trimis", "luat", "intrat"],
     "ответ с меньшим `n` прежнего не перекрывает": ["intrat", "ok"],
     "ответ чужим ключом или на другое поручение — не ответ": ["trimis", "trimis"],
+    "отказ показан — сервер об этом знает, один раз; о вошедшем не говорим": [True],
     "настоящий ответ после него принят": ["nu_a_intrat:ocupat", 1],
     "срок вышел: программа не забирала и забирала — разное": [{"k": "tarziu", "luat": False}, {"k": "tarziu", "luat": True}],
     "поручение не взяли никогда — сказано, следующее ушло": ["nu_a_intrat:too_big", "trimis"],
