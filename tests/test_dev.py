@@ -971,7 +971,7 @@ def _own_locks():
     """Своя папка замков на время набора: живой прогон соседа (или тот `dev test`,
     что гонит этот набор) держит настоящий замок машины, и набор ждал бы его.
     Подписи держателя-родителя и «мутация уже прошла» из окружения тоже убираются."""
-    keys = ("DP_LOCKS", "DP_HEAVY_HELD", "DP_MUTATION_DONE", "DP_SESSION")
+    keys = ("DP_LOCKS", "DP_HEAVY_HELD", "DP_QUICK_HELD", "DP_MUTATION_DONE", "DP_SESSION")
     was = {k: os.environ.pop(k, None) for k in keys}
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["DP_LOCKS"] = str(pathlib.Path(tmp) / "locks")
