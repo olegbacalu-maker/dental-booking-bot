@@ -41,7 +41,8 @@ _CSS = """
  .noprint a{align-self:center;color:__ACCENT_D__;font-family:system-ui,sans-serif;font-size:14px}
  .clogo{display:block;max-height:16mm;max-width:45mm;object-fit:contain;margin-bottom:2mm}
  .clogo.c{margin:0 auto 3mm}
- @media print{.noprint{display:none}body{margin:0 auto}}
+ @media print{.noprint{display:none}body{margin:0 auto}
+   .cons,.sign{break-inside:avoid}.decl,.decl+.sign{break-after:avoid}}
 """
 
 # Двуязычные тексты листа — один словарь, ключи
