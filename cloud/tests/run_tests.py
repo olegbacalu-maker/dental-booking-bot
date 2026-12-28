@@ -26,6 +26,7 @@ import test_phones  # noqa: E402
 import test_rezervari  # noqa: E402
 import test_rezpage  # noqa: E402
 import test_telpage  # noqa: E402
+import test_fisatel  # noqa: E402
 import test_ziua  # noqa: E402
 import test_clinics  # noqa: E402
 import test_contlink  # noqa: E402
@@ -342,6 +343,7 @@ SUITES = [
     *test_rezervari.SUITES,
     *test_rezpage.SUITES,
     *test_telpage.SUITES,
+    *test_fisatel.SUITES,
     *test_ziua.SUITES,
     *test_depozit.SUITES,
     *test_copii.SUITES,
