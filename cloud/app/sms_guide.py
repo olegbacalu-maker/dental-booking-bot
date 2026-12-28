@@ -86,7 +86,7 @@ def page(acc, price: int, q: str = "") -> str:
              "aprobă operatorii de telefonie, prin furnizorul nostru SMS.MD, pe baza unei cereri semnate de "
              "clinică. Mai jos sunt pașii, cu butoanele exact cum sunt scrise în acest cont.")
     prepare = _ul([
-        "<b>Abonamentul DentPilot Plus</b> — numele propriu ține de modulul SMS.",
+        "<b>Abonamentul DentPilot Plus sau Premium</b> — numele propriu ține de modulul SMS.",
         f"<b>Datele clinicii, complete</b>: IDNO, adresa juridică, telefonul și e-mailul. Ele apar în cerere. Dacă "
         f"lipsește ceva, contul scrie «{views.NAME_MISSING}…»: le completați în fila "
         f"<a href='/cont{q}#clinica'>{tab['clinica']}</a> ({_q(views.DATA_CARD)}, butonul {_q(views.DATA_SAVE)}) "

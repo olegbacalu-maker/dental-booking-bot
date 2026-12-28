@@ -36,6 +36,7 @@ import test_jobs  # noqa: E402
 import test_lock  # noqa: E402
 import test_maib  # noqa: E402
 import test_mail_tx  # noqa: E402
+import test_mea  # noqa: E402
 import test_modele  # noqa: E402
 import test_payments  # noqa: E402
 import test_plink  # noqa: E402
@@ -111,6 +112,8 @@ SUITES = [
     ("Сервер: разделы меню — вкладки, фильтры, счётчики шапки", test_clinics.suite_menu),
     ("Каталог: шаг 29, код клиники, удаление клиники с карточкой", test_catalog.suite_schema),
     ("Каталог: поля карточки — длины, телефон, часы, списки, адрес карты", test_catalog.suite_clean),
+    ("Каталог: перерыв — правила, шаг 31, карточка без перерыва", test_catalog.suite_pause),
+    ("Каталог: перерыв в кабинете и админке", test_catalog.suite_pause_cabinet),
     ("Каталог: почему карточка не видна — каждая причина и порядок", test_catalog.suite_hidden),
     ("Каталог: одобрение, возврат, правка после одобрения", test_catalog.suite_review),
     ("Каталог: карточка в кабинете и вкладка админки", test_catalog.suite_cabinet),
@@ -325,6 +328,7 @@ SUITES = [
     *test_pwa.SUITES,
     *test_patient.SUITES,
     *test_cereri.SUITES,
+    *test_mea.SUITES,
     ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),
     ("Проба телефона: свой id и область, кабинет не задет", test_proba.suite_scope),
     ("Проба телефона: скрипт в node — ключ, метка, подсказка, журнал, итог", test_proba.suite_script),

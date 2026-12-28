@@ -131,8 +131,8 @@ CODES = {
     "sms_unconfigured": (503, "Modulul SMS nu este disponibil încă pe server."),
     "sms_not_offered": (503, "Modulul SMS nu este disponibil acum pentru clinica dvs."),
     "sms_off": (423, "Modulul SMS este oprit. Pentru reluare, contactați-ne."),
-    "sms_basic": (423, "Modulul SMS este oprit: el face parte din DentPilot Plus. Îl porniți plătind "
-                       "varianta Plus („Plătește acum” în Setări › Licența) sau scriindu-ne."),
+    "sms_basic": (423, "Modulul SMS este oprit: el face parte din DentPilot Plus și Premium. Îl porniți plătind "
+                       "varianta Plus sau Premium („Plătește acum” în Setări › Licența) sau scriindu-ne."),
     "sms_plan": (423, "SMS-urile se trimit doar cu abonament activ."),
     "sms_sender": (423, "Numele expeditorului nu este încă aprobat de operatori."),
     "sms_quiet": (423, "SMS-urile nu se trimit între 21:00 și 08:00."),

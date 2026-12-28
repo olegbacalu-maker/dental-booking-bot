@@ -335,7 +335,7 @@ def suite_cabinet(res: Result) -> None:
             _sql(s, "UPDATE payments SET status='rejected' WHERE reference=?", ref_b)
             sms_b = _pane(c.get(f"/cont?c={bid}").body, "sms")
             res.ok("Basic: вместо пакетов — путь к Plus",
-                   "face parte din DentPilot Plus" in sms_b and "name='pack'" not in sms_b and ref_b not in sms_b,
+                   "face parte din DentPilot Plus și Premium" in sms_b and "name='pack'" not in sms_b and ref_b not in sms_b,
                    sms_b[:2000])
             res.check("Basic: заказ — sms_basic, ноты нет",
                       (c.post(f"/cont/sms/nota?c={bid}", pack="100", terms="1").location, len(_notes(s, bid))),
