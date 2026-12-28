@@ -10,7 +10,7 @@ import sqlite3
 import time
 from datetime import datetime
 
-from . import db, depozit, fleet, phones, plicuri
+from . import db, depozit, fleet, oameni, phones, plicuri
 
 log = logging.getLogger("cloud.copii")
 
@@ -31,7 +31,7 @@ _TEL = re.compile(re.escape(phones.PREFIX) + r"[0-9a-f]{16}")
 
 HTTP = {"opt_off": 403, "opt_neplatit": 403, "prea_multi": 403, "depozit_off": 503, "quota": 413, "stale_g": 409,
         "phone_off": 401, "phone_lipsa": 401, "license_off": 403, "ios_off": 403, "key_changed": 409, "slow_down": 429,
-        "too_big": 413, "unknown": 400}
+        "too_big": 413, "unknown": 400, "se_verifica": 503, "prea_multe_fise": 429}
 _WHY = {"rez_off": "opt_off", "rez_limit": "prea_multi", "old_program": ""}     # отказ брони → отказ копии
 
 _puts: dict[str, list[float]] = {}
@@ -76,18 +76,36 @@ def permis(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict:
     return {"on": phones.ON, "acord": True, "max": phones.mode(con, clinic, now)["max"]}
 
 
-def metki(phone: sqlite3.Row) -> frozenset[str]:
-    """Метки прав, карточки которых отдают этому телефону. Прав у людей ещё нет — ни одной."""
-    return frozenset()
+def metki(con: sqlite3.Connection, phone: sqlite3.Row) -> frozenset[str]:
+    """Метки прав, карточки которых отдают этому телефону: по человеку, а не по слову роли."""
+    return oameni.metki(con, phone)
 
 
 def fata(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict:
-    """Поле `copie` в ответе `take`; хранилища не касается."""
-    key, row = plicuri.key_of(con, clinic["id"], None), _row(con, clinic["id"])
+    """Поле `copie` в ответе `take`; хранилища не касается, `con` — с замком записи: день «мест не хватает» ставится здесь."""
+    key = plicuri.key_of(con, clinic["id"], None)
+    seats = oameni.numara(con, clinic["id"], key["kid"], now) if key is not None else {"oameni": 0, "peste_la": None}
+    row = _row(con, clinic["id"])
     ours = row if row is not None and key is not None and row["kid"] == key["kid"] else None
     seen = {k: ours[k] for k in ("stare", "cur", "epoca")} if ours is not None else {"stare": OPRITA, "cur": 0, "epoca": ""}
     # `gen` — клиники, а не ключа: компьютер, поднятый из старого образа, узнаёт по нему, что его ключи откатили
-    return {**permis(con, clinic, now), **seen, "gen": row["gen"] if row is not None else 0, "oameni": 0, "peste_la": None, "fise": []}
+    return {**permis(con, clinic, now), **seen, "gen": row["gen"] if row is not None else 0,
+            "oameni": seats["oameni"], "peste_la": seats["peste_la"], "fise": oameni.la_limita(con, clinic["id"], now)}
+
+
+def oameni_noi(con: sqlite3.Connection, clinic: sqlite3.Row | None, body: dict, now: datetime) -> tuple[int, dict]:
+    """{kid, gen, v, oameni, chei} → {max, peste, peste_la}: список полный, телефон вне него гаснет."""
+    if (no := _owner(con, clinic, body.get("kid")) or _right(con, clinic, now)) is not None:
+        return no
+    got, gen, cid, kid = oameni.lista(body), body.get("gen"), clinic["id"], body["kid"]
+    if got is None or not _int(gen):
+        return plicuri.answer("bad_json")
+    row = _row(con, cid)
+    if row is not None and gen < row["gen"]:
+        return refuse("stale_g")
+    phones.doar(con, cid, kid, oameni.scrie(con, cid, kid, gen, got, now), now)
+    seats = oameni.numara(con, cid, kid, now)
+    return 200, {"ok": True, "max": oameni.locuri(con, cid, now), "peste": seats["peste"], "peste_la": seats["peste_la"]}
 
 
 def _owner(con: sqlite3.Connection, clinic: sqlite3.Row | None, kid) -> tuple[int, dict] | None:
@@ -266,14 +284,9 @@ def chitanta(pack: dict, got: dict) -> tuple[int, dict]:
 
 def telefon(con: sqlite3.Connection, secret: str, tel: str, now: datetime) -> tuple[sqlite3.Row | None, sqlite3.Row | None, tuple[int, dict] | None]:
     """(телефон, копия его клиники, None) или отказ; `tel` без своей куки — как несуществующий."""
-    if not _TEL.fullmatch(tel):
-        return None, None, refuse("phone_lipsa")
-    dead = con.execute("SELECT off_at, seen_at FROM phones WHERE id=?", (tel,)).fetchone()
-    if dead is not None and (dead["off_at"] or now - db.parse_ts(dead["seen_at"]) >= phones.IDLE_FOR):
-        return None, None, refuse("phone_off")
-    phone = phones.pick(phones.mine(con, secret, now), tel)
+    phone, no = phones.al_lui(con, secret, tel, now) if _TEL.fullmatch(tel) else (None, "phone_lipsa")
     if phone is None:
-        return None, None, refuse("phone_lipsa")
+        return None, None, refuse(no)
     # считается узнанный телефон: по присланному снаружи список рос бы от чужих запросов
     if left := wait(_asks, phone["id"], ASKS, MINUTE):
         return None, None, refuse("slow_down", peste=left)
@@ -283,6 +296,9 @@ def telefon(con: sqlite3.Connection, secret: str, tel: str, now: datetime) -> tu
         why = "ios_off"
     if why := _WHY.get(why, why):
         return None, None, refuse(why)
+    # до PIN на телефоне нечем закрыть скачанное: ни связки, ни карточек
+    if not phone["pin_at"]:
+        return None, None, refuse("phone_lipsa")
     row = _row(con, phone["clinic_id"])
     if not _live(row, phone["kid"]):
         return None, None, refuse("opt_off")
@@ -295,8 +311,18 @@ def cur(con: sqlite3.Connection, secret: str, tel: str, now: datetime) -> tuple[
     if no is not None:
         return no
     contact = fleet.last_seen(con, phone["clinic_id"])
-    return 200, {"ok": True, "cur": row["cur"], "puls": row["puls"], "chei": 0, "epoca": row["epoca"], "stare": row["stare"],
+    return 200, {"ok": True, "cur": row["cur"], "puls": row["puls"], "chei": phone["chei_seq"], "epoca": row["epoca"], "stare": row["stare"],
                  "prog_at": phones.ts(contact) if contact else None, "v": json.loads(row["v"])}
+
+
+def chei(con: sqlite3.Connection, secret: str, tel: str, have: int, now: datetime) -> tuple[int, dict]:
+    """Связка ключей телефона новее `have`; 204 — такой нет."""
+    phone, _, no = telefon(con, secret, tel, now)
+    if no is not None:
+        return no
+    if not phone["chei_ct"] or phone["chei_seq"] <= have:
+        return 204, {}
+    return 200, {"ok": True, **{k: phone["chei_" + k] for k in ("seq", "s", "enc", "ct")}}
 
 
 def cerut(body: dict) -> dict[str, int | None] | None:
@@ -307,6 +333,14 @@ def cerut(body: dict) -> dict[str, int | None] | None:
     if not all(isinstance(h, list) and len(h) == 2 and plicuri.id_ok(h[0]) and type(h[1]) is int for h in have):
         return None
     return {**dict.fromkeys(want), **{id: rev for id, rev in have}}
+
+
+def masoara(con: sqlite3.Connection, phone: sqlite3.Row, got: dict, now: datetime) -> tuple[dict, tuple[int, dict] | None]:
+    """Предел фиш в день: лишние фиши не едут, прочие карточки едут; ехать больше нечему — отказ."""
+    cards, over = oameni.masoara(con, phone, got["cards"], now)
+    if over and not cards:
+        return got, refuse("prea_multe_fise")
+    return {**got, "cards": cards, "rest": got["rest"] or over}, None
 
 
 def raspuns(got: dict, stare: str) -> tuple[int, dict]:

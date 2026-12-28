@@ -26,7 +26,7 @@ IV = b64(bytes(range(12)))
 NEW = ("", 0, 0)                 # облако о файле ещё ничего не помнит
 KEY = {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}
 # сервер стенда отдаёт телефону карточки двух меток: прав у людей ещё нет, и без этого ответ пуст всегда
-MARKS = f"import app.copii, app.depozit\napp.copii.metki = lambda phone: frozenset([{T1!r}, {T2!r}])\n"
+MARKS = f"import app.copii, app.depozit\napp.copii.metki = lambda con, phone: frozenset([{T1!r}, {T2!r}])\n"
 
 
 def card(n: int, ct: bytes = b"\x01" * 40, t: str = T1, **over) -> dict:
@@ -218,7 +218,7 @@ def suite_telefon(res: Result) -> None:
         res.check("свой телефон", (tel(con, mine, a), tel(con, far, b)), ("prima", "prima"))
         res.check("чужой телефон, чужая кука, без куки, кривой номер — одно и то же", [tel(con, mine, b), tel(con, far, a), tel(con, "", a), tel(con, mine, ""), tel(con, mine, "t_" + "0" * 16), tel(con, mine, a + "\n")],
                   ["phone_lipsa"] * 6)
-        res.check("прав у людей ещё нет — ни одной метки", copii.metki(con.execute("SELECT * FROM phones").fetchone()), frozenset())
+        res.check("человека в списке программы нет — ни одной метки", copii.metki(con, con.execute("SELECT * FROM phones").fetchone()), frozenset())
         con.execute("UPDATE app_keys SET kinds='cerere' WHERE clinic_id='c1'")
         old = tel(con, mine, a)
         con.execute("UPDATE phones SET label=? WHERE id=?", (sorted(phones.IOS)[0], a))
@@ -240,7 +240,7 @@ def suite_telefon(res: Result) -> None:
         res.check("`cur` — всегда с телом и часом связи программы", (row.rowcount, set(got), got.get("prog_at")),
                   (1, {"ok", "cur", "puls", "chei", "epoca", "prog_at", "stare", "v"}, phones.ts(NOW)))
         res.check("месяц без захода — отключён", tel(con, mine, a, NOW + phones.IDLE_FOR), "phone_off")
-        phones.drop(con, con.execute("SELECT * FROM phones WHERE id=?", (a,)).fetchone(), NOW, "test")
+        phones.drop(con, con.execute("SELECT * FROM phones WHERE id=?", (a,)).fetchone(), NOW, "test", phones.CONT)
         res.check("отключённый — 401 и без куки, соседний жив", ([copii.refuse(tel(con, s, a))[0] for s in (mine, "")], [tel(con, s, a) for s in (mine, "")], tel(con, far, b)),
                   ([401, 401], ["phone_off", "phone_off"], "prima"))
         res.check("запрос карточек: свой `rev` сильнее просьбы", copii.cerut({"have": [[_id(1), 4]], "want": [_id(1), _id(2)]}), {_id(1): 4, _id(2): None})

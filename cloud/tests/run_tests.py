@@ -37,6 +37,7 @@ import test_contstats  # noqa: E402
 import test_deploy  # noqa: E402
 import test_email  # noqa: E402
 import test_fleet  # noqa: E402
+import test_inel  # noqa: E402
 import test_issue  # noqa: E402
 import test_jobs  # noqa: E402
 import test_lock  # noqa: E402
@@ -45,6 +46,7 @@ import test_mail_tx  # noqa: E402
 import test_modele  # noqa: E402
 import test_payments  # noqa: E402
 import test_plink  # noqa: E402
+import test_oameni  # noqa: E402
 import test_patient  # noqa: E402
 import test_paylink  # noqa: E402
 import test_update  # noqa: E402
@@ -337,6 +339,8 @@ SUITES = [
     *test_depozit.SUITES,
     *test_copii.SUITES,
     *test_adresa.SUITES,
+    *test_inel.SUITES,
+    *test_oameni.SUITES,
     ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),
     ("Проба телефона: свой id и область, кабинет не задет", test_proba.suite_scope),
     ("Проба телефона: скрипт в node — ключ, метка, подсказка, журнал, итог", test_proba.suite_script),

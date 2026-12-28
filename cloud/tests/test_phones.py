@@ -1,6 +1,7 @@
 """Телефоны брони: подключение двойниками обеих сторон, тариф, снимок часов, кука, сроки, кабинет, закрытый раздел."""
 import base64
 import hashlib
+import itertools
 import json
 import re
 import secrets
@@ -14,7 +15,7 @@ from pathlib import Path
 from harness import CLOUD, ROOT, Client, Result, Server, load_by_path
 
 sys.path.insert(0, str(CLOUD))
-from app import archive, auth, catalog, db, logmask, phones, plicuri, rezervari, tiers, views  # noqa: E402
+from app import archive, auth, catalog, config, db, logmask, phones, plicuri, rezervari, views  # noqa: E402
 from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
 from test_catalog import ENV, NOW, _clinic, _mem, _row  # noqa: E402
 from test_cereri import CT, ENC, K1, K2, KINDS, PC1, WIRE, _open, _post, _prog  # noqa: E402
@@ -74,8 +75,26 @@ def ready(con, cid: str = "c1", tier: str = "premium", days: int = 400, key: dic
     rezervari.put_key(con, _row(con, cid), PC1, {"kid": key["kid"], "pk": key["pk"], "kinds": kinds}, NOW, {})
 
 
-def new(con, role: str = "director", cid: str = "c1", key: dict = K1, now=NOW) -> dict:
-    return phones.link_new(con, _row(con, cid), {"kid": key["kid"], "role": role}, now)[1]
+_OM = itertools.count(1)
+
+
+def om_nou() -> str:
+    """Номер ещё одного выдуманного человека."""
+    return f"o_{next(_OM):012d}"
+
+
+def pin(n: int) -> str:
+    """Доказательство PIN, каким его шлёт телефон."""
+    return b64(hashlib.sha256(f"pin {n}".encode()).digest())
+
+
+def half(con, secret: str, tel: str, n: int = 1, op: str = "set", ce: str = "pin", now=NOW, **over) -> dict:
+    """Дверь половины PIN без сети; удача — `ok`."""
+    return {"code": "ok", **getattr(phones, f"half_{op}")(con, secret, {"tel": tel, "ce": ce, "dovada": pin(n), **over}, now)[1]}
+
+
+def new(con, role: str = "director", cid: str = "c1", key: dict = K1, now=NOW, om: str = "") -> dict:
+    return phones.link_new(con, _row(con, cid), {"kid": key["kid"], "role": role, "om": om or om_nou()}, now)[1]
 
 
 def start(con, code: str, ua: str = ANDROID, touch: int = 5, cookie: str = "", now=NOW, ip: str = IP) -> dict:
@@ -83,10 +102,10 @@ def start(con, code: str, ua: str = ANDROID, touch: int = 5, cookie: str = "", n
 
 
 def link(con, role: str = "director", cid: str = "c1", cookie: str = "", ua: str = ANDROID, now=NOW, key: dict = K1,
-         pk: str = PKT) -> tuple[str, str]:
-    """Весь порядок § 3.2 двумя двойниками → (номер телефона, секрет куки)."""
+         pk: str = PKT, om: str = "", with_pin: bool = True) -> tuple[str, str]:
+    """Весь порядок § 3.2 двумя двойниками и PIN → (номер телефона, секрет куки)."""
     c = _row(con, cid)
-    n = new(con, role, cid, key, now)
+    n = new(con, role, cid, key, now, om)
     t = start(con, n["code"], ua, cookie=cookie, now=now)
     me = {"lid": t["lid"], "key": t["key"]}
     nt, nc = b64(secrets.token_bytes(16)), b64(secrets.token_bytes(16))
@@ -97,6 +116,8 @@ def link(con, role: str = "director", cid: str = "c1", cookie: str = "", ua: str
     phones.link_end(con, c, {"lid": n["lid"], "yes": True}, now)
     http, got, secret = phones.link_wait(con, t["lid"], t["key"], cookie, now)
     assert http == 200 and got["step"] == "done", got
+    if with_pin:
+        assert half(con, secret, got["phone"], now=now)["code"] == "ok"
     return got["phone"], secret
 
 
@@ -104,8 +125,8 @@ def take(con, now=NOW, cid: str = "c1", kid: str = K1["kid"], device: str = PC1)
     return rezervari.take(con, _row(con, cid), device, {"kid": kid, "kinds": KINDS}, now, {})[1]
 
 
-def states(con, now=NOW, cid: str = "c1") -> dict:
-    return {p["id"]: p["state"] for p in take(con, now, cid)["phones"]}
+def states(con, now=NOW, cid: str = "c1", kid: str = K1["kid"]) -> dict:
+    return {p["id"]: p["state"] for p in take(con, now, cid, kid)["phones"]}
 
 
 def code_of(got: tuple) -> str:
@@ -124,7 +145,7 @@ def suite_wire(res: Result) -> None:
               (STEPS["step"], STEPS["phone_state"], STEPS["page"], STEPS["ttl_s"], STEPS["code"]))
     known = set(WIRE["codes"]["rez_server"])
     res.check("отказы телефону — все из общего файла, кроме шагов подключения и снимка",
-              (known - set(phones.HTTP), set(phones.HTTP) - known), (set(), {"bad_code", "bad_step", "seq_old", "gone"}))
+              (known - set(phones.HTTP), set(phones.HTTP) - known), (set(), {"bad_code", "bad_step", "seq_old", "gone", "prea_multi", "prea_multe_telefoane", "phone_lipsa", "se_verifica", "half_gone", "pin_gresit"}))
     res.check("состояния посылки — слова общего файла", {rezervari.WAIT, rezervari.TAKEN, rezervari.DROPPED, rezervari.LATE}
               - set(WIRE["codes"]["rez_state"]), set())
     res.check("двойники считают обязательство и цифры, как программа и телефон",
@@ -166,6 +187,7 @@ def suite_link(res: Result) -> None:
         res.ok("код: восемь знаков, адрес с кодом после «#», срок десять минут, iPhone закрыт",
                re.fullmatch(STEPS["code"], n["code"]) and n["url"].endswith("/app/leaga#" + n["code"]) and n["ios"] is False
                and db.parse_ts(n["until"]) == NOW + timedelta(minutes=10), n)
+        res.ok("адрес кода — телефонный, не адрес кабинета", n["url"].startswith(config.TEL_URL + "/app/") and config.TEL_URL != config.BASE_URL, n["url"])
         dump = "\n".join(con.iterdump())
         res.ok("кода в базе нет, только хеш", n["code"] not in dump)
         res.check("программа до телефона: ждём; число программы рано",
@@ -245,7 +267,7 @@ def suite_link(res: Result) -> None:
         t = start(con, n["code"])
         rezervari.put_key(con, c1, PC1, {"kid": WIRE["keys"]["stranger"]["kid"], "pk": WIRE["keys"]["stranger"]["pk"], "kinds": KINDS}, NOW, {})
         res.check("ключ клиники сменился посреди подключения — попытка сгорела", phones.link_look(con, c1, n["lid"], NOW)[1]["step"], "refused")
-        res.check("подключать под ключом, которого сервер не знает, нельзя", code_of(phones.link_new(con, c1, {"kid": K1["kid"], "role": "director"}, NOW)), "bad_key")
+        res.check("подключать под ключом, которого сервер не знает, нельзя", code_of(phones.link_new(con, c1, {"kid": K1["kid"], "role": "director", "om": om_nou()}, NOW)), "bad_key")
         phones._misses.clear()
         res.check("двадцать неверных кодов с адреса — дальше нельзя и верным",
                   ([start(con, "BBBBBBBB")["code"] for _ in range(20)][-1], start(con, new(con, cid="c2", key=K2)["code"])["code"]), ("bad_code", "slow_down"))
@@ -269,31 +291,30 @@ def suite_ios(res: Result) -> None:
 
 
 def suite_tariff(res: Result) -> None:
-    """Вид доступа и число телефонов — по варианту; вниз — лишние «over», вверх — ожили сами."""
+    """Место занимает человек, а не телефон; третье слово роли есть у всех вариантов; не оплачено — закрыто всем."""
     subs = {"basic": ("standard", "basic"), "plus": ("standard", "plus"), "premium": ("standard", "premium"), "trial": ("trial", "basic")}
-    got = {k: (tiers.rez_roles({"plan": p, "tier": t}), tiers.rez_phones({"plan": p, "tier": t})) for k, (p, t) in subs.items()}
-    both = ("director", "receptie")
-    res.check("Basic — директор, Plus, Premium и пробный — оба", got,
-              {"basic": (("director",), 1), "plus": (both, 3), "premium": (both, 10), "trial": (both, 3)})
     with _mem() as con, on():
         ready(con)
-        plan = lambda p: con.execute("UPDATE subscriptions SET tier=?", (p,))      # noqa: E731
-        res.check("программе: виды и число", take(con)["rez"], {"on": True, "roles": list(both), "max": 10})
-        r1, r2, d1, d2 = (link(con, role, now=NOW + timedelta(seconds=i))[0] for i, role in enumerate(("receptie", "receptie", "director", "director")))
-        plan("plus")
-        res.check("Plus: директорские раньше, внутри — подключённые раньше; четвёртый лишний", states(con), {r1: "on", r2: "over", d1: "on", d2: "on"})
-        res.check("мест нет — нового кода тоже", new(con)["code"], "rez_limit")
-        plan("basic")
-        res.check("Basic: один директорский", states(con), {r1: "over", r2: "over", d1: "on", d2: "over"})
-        res.check("почему лишний", phones.places(con, "c1", K1["kid"], NOW), {d1: "", d2: "rez_limit", r1: "rez_off", r2: "rez_off"})
-        res.check("регистратуре на Basic кода нет", new(con, "receptie")["code"], "rez_off")
-        res.check("чужое слово вместо вида доступа", [new(con, r)["code"] for r in ("medic", None, ["director"])], ["rez_off"] * 3)
-        phones.phone_off(con, _row(con), {"id": d1}, NOW)
-        res.check("директор отключил нужный — место занял следующий", states(con), {r1: "over", r2: "over", d1: "off", d2: "on"})
-        plan("premium")
-        res.check("тариф вернулся — ожили сами", states(con), {r1: "on", r2: "on", d1: "off", d2: "on"})
+        sub = lambda p, t: con.execute("UPDATE subscriptions SET plan=?, tier=?", (p, t))      # noqa: E731
+        got = {}
+        for name, both in subs.items():
+            sub(*both)
+            got[name] = take(con)["rez"]
+        res.check("слова ролей — одни у всех, людей — по варианту", got,
+                  {k: {"on": True, "roles": ["director", "receptie", "medic"], "max": n} for k, n in {"basic": 1, "plus": 3, "premium": 10, "trial": 3}.items()})
+        sub("standard", "basic")
+        me = om_nou()
+        a = link(con, om=me)[0]
+        res.ok("два телефона одного человека — место одно", "lid" in new(con, "receptie", om=me))
+        b = link(con, "receptie", om=me)[0]
+        res.check("оба работают, второму человеку места нет", (states(con), new(con)["code"], "lid" in new(con, om=me)), ({a: "on", b: "on"}, "prea_multi", True))
+        link(con, om=me)
+        res.check("четвёртого телефона у человека нет", new(con, om=me)["code"], "prea_multe_telefoane")
+        res.check("без номера человека и с кривым — отказ", [code_of(phones.link_new(con, _row(con), {"kid": K1["kid"], "role": "director", "om": x}, NOW))
+                                                          for x in (None, "", "o_", "o_0000000000001", ["o_000000000001"], "o_00000000000\n")], ["bad_json"] * 6)
+        res.check("чужое слово вместо роли", [new(con, r)["code"] for r in ("asistent", None, ["director"])], ["rez_off"] * 3)
         con.execute("UPDATE subscriptions SET valid_until=?", (phones.ts(NOW - timedelta(days=15)),))
-        res.check("льгота кончилась — брони закрыты и код не выдаётся", (take(con)["rez"], new(con)["code"]),
+        res.check("льгота кончилась — закрыто и код не выдаётся", (take(con)["rez"], new(con)["code"]),
                   ({"on": False, "roles": [], "max": 0}, "rez_off"))
         con.execute("UPDATE subscriptions SET valid_until=?", (phones.ts(NOW - timedelta(days=13)),))
         res.ok("в льготе работают", take(con)["rez"]["on"])
@@ -373,12 +394,13 @@ def suite_snap(res: Result) -> None:
                                                                        cur(secret, 6, day + timedelta(hours=24))), (True, None))
         res.check("программа начала номера заново — после суток можно", put(day + timedelta(hours=24), seq=1, **full), "ok")
         con.execute("UPDATE subscriptions SET tier='basic' WHERE clinic_id='c1'")
-        con.execute("UPDATE phones SET role='receptie' WHERE id=?", (p,))
-        res.check("лишнему по тарифу — ни положить, ни показать", (put(seq=2, **full), cur(secret, now=day + timedelta(hours=24))), ("rez_off", None))
-        con.execute("UPDATE phones SET role='director' WHERE id=?", (p,))
+        who = con.execute("SELECT om FROM phones WHERE id=?", (p,)).fetchone()[0]
+        con.execute("UPDATE phones SET om='' WHERE id=?", (p,))
+        res.check("лишнему — ни положить, ни показать", (put(seq=2, **full), cur(secret, now=day + timedelta(hours=24))), ("rez_off", None))
+        con.execute("UPDATE phones SET om=? WHERE id=?", (who, p))
         phones.phone_off(con, _row(con), {"id": p}, NOW)
         res.check("отключённому — ни положить, ни показать, снимок стёрт",
-                  (put(seq=3, **full), rezervari.view(con, secret, "", -1, NOW)[1]["code"], con.execute("SELECT count(*) FROM phone_snaps").fetchone()[0]),
+                  (put(seq=3, **full), rezervari.view(con, secret, p, -1, NOW)[1]["code"], con.execute("SELECT count(*) FROM phone_snaps").fetchone()[0]),
                   ("gone", "phone_off", 0))
         assert far
 
@@ -400,7 +422,7 @@ def suite_purge(res: Result) -> None:
                   [(1, 1, 1, 1), (0, 1, 1, 1), (0, 1, 1, 1), (0, 0, 1, 1), (0, 0, 1, 1), (0, 0, 1, 0), (0, 0, 1, 0), (0, 0, 0, 0)])
 
 
-ADDR = (("GET", "/app/api/link/x"), ("GET", "/app/api/rez"), ("GET", "/app/api/phone/keep"), ("GET", "/v1/app/link/x"),
+ADDR = (("GET", "/app/api/link/x"), ("GET", "/app/api/chei"), ("POST", "/v1/app/people"), *(("POST", f"/app/api/half/{x}") for x in ("set", "open", "drop")), ("GET", "/app/api/rez"), ("GET", "/app/api/phone/keep"), ("GET", "/v1/app/link/x"),
         *(("POST", "/app/api/" + p) for p in ("link/start", "link/key", "link/open", "link/yes", "rez", "rez/look", "rez/drop", "rez/seen",
                                               "phone/push", "phone/push/off", "phone/off")),
         *(("POST", "/v1/app/" + p) for p in ("snap", "link/new", "link/step", "link/end", "phone/off")))
@@ -409,7 +431,7 @@ ADDR = (("GET", "/app/api/link/x"), ("GET", "/app/api/rez"), ("GET", "/app/api/p
 def suite_off(res: Result) -> None:
     """Константа выключена: новые адреса — как несуществующие, забор прежний, кабинет байт в байт прежний."""
     from test_routes import SNAPSHOT
-    mine = {(m, re.sub(r"\{\w+\}", "x", p)) for m, p, f in SNAPSHOT if f.startswith("tel_") or p.startswith(("/v1/app/link", "/v1/app/snap", "/v1/app/phone"))}
+    mine = {(m, re.sub(r"\{\w+\}", "x", p)) for m, p, f in SNAPSHOT if f.startswith("tel_") or p.startswith(("/v1/app/link", "/v1/app/snap", "/v1/app/phone", "/v1/app/people"))}
     res.check("проверка знает каждый новый адрес", set(ADDR), mine)
     res.ok("в исходниках брони и iPhone выключены", (phones.ON, phones.IOS_REZ) == (False, False))
     from test_catalog import _switched
@@ -479,7 +501,7 @@ def suite_cabinet(res: Result) -> None:
         acc = next(k.value for k in c.jar)
         res.check("кука кабинета не бронирует — ни своим именем, ни чужим",
                   [json.loads(Client(s.url).get("/app/api/rez", {"Cookie": f"{n}={acc}"}).body)["code"] for n in (auth.ACCOUNT_COOKIE, auth.PHONE_COOKIE)],
-                  ["phone_off"] * 2)
+                  ["phone_lipsa"] * 2)
         second = Client(s.url)
         link_http(anon, second)
         both = lambda v: {"Cookie": f"{auth.PHONE_COOKIE}={v}; {auth.ACCOUNT_COOKIE}={acc}"}      # noqa: E731
@@ -493,11 +515,11 @@ def suite_cabinet(res: Result) -> None:
         res.check("номер телефона с оборванным знаком — отказ, а не сбой", odd.status, 400)
         res.check("чужой телефон кабинет не отключит", c.post("/cont/telefon/t_0000000000000000/deconecteaza").status, 404)
         r = c.post(f"/cont/telefon/{pid}/deconecteaza")
-        res.check("«Deconectează»: телефон отключён, кабинет открыт", (r.status, r.location, json.loads(tel.get("/app/api/rez").body)["code"], c.get("/cont").status),
+        res.check("«Deconectează»: телефон отключён, кабинет открыт", (r.status, r.location, json.loads(tel.get(f"/app/api/rez?tel={pid}").body)["code"], c.get("/cont").status),
                   (303, "/cont?msg=phone_off#telefon", "phone_off", 200))
         told = _post(anon, "/v1/app/take", {"kid": K1["kid"], "kinds": KINDS}, _prog())[1]["phones"]
         res.check("программа узнаёт об этом забором", [p for p in told if p["id"] == pid],
-                  [{"id": pid, "state": "off", "want": False}])
+                  [{"id": pid, "state": "off", "want": False, "why": "cont"}])
         res.ok("скрипт страницы спрашивает, нужна ли подписка брони", "/app/api/phone/keep" in c.get("/cont").body)
         assert cid
     with on():
@@ -508,10 +530,10 @@ def suite_cabinet(res: Result) -> None:
               {"нужна": [0, 1], "не нужна": [1, 1], "адреса нет": [1, 1]})
 
 
-def link_http(prog: Client, tel: Client, role: str = "director", h: dict | None = None) -> str:
+def link_http(prog: Client, tel: Client, role: str = "director", h: dict | None = None, om: str = "") -> str:
     """Подключение по сети двумя двойниками → номер телефона; кука остаётся в банке `tel`."""
     h, ua = h or _prog(), {"User-Agent": ANDROID}
-    n = _post(prog, "/v1/app/link/new", {"kid": K1["kid"], "role": role}, h)[1]
+    n = _post(prog, "/v1/app/link/new", {"kid": K1["kid"], "role": role, "om": om or om_nou()}, h)[1]
     t = _post(tel, "/app/api/link/start", {"code": n["code"], "touch": 5}, ua)[1]
     me = {"lid": t["lid"], "key": t["key"]}
     nt = b64(secrets.token_bytes(16))
@@ -523,6 +545,8 @@ def link_http(prog: Client, tel: Client, role: str = "director", h: dict | None 
     end = _post(prog, "/v1/app/link/end", {"lid": n["lid"], "yes": True}, h)[1]
     r = tel.get(f"/app/api/link/{t['lid']}", {"X-Link-Key": t["key"]})
     assert json.loads(r.body)["phone"] == end["phone"], r.body
+    got = _post(tel, "/app/api/half/set", {"tel": end["phone"], "ce": "pin", "dovada": pin(1)})
+    assert got[0] == 200, got
     return end["phone"]
 
 
@@ -533,7 +557,7 @@ def suite_mask(res: Result) -> None:
         _sql(s, "UPDATE subscriptions SET tier='premium'")
         prog, tel = Client(s.url), Client(s.url)
         _post(prog, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
-        n = _post(prog, "/v1/app/link/new", {"kid": K1["kid"], "role": "director"}, _prog())[1]
+        n = _post(prog, "/v1/app/link/new", {"kid": K1["kid"], "role": "director", "om": om_nou()}, _prog())[1]
         t = _post(tel, "/app/api/link/start", {"code": n["code"], "touch": 5}, {"User-Agent": ANDROID})[1]
         seen = [prog.get(f"/v1/app/link/{n['lid']}", _prog()).status, tel.get(f"/app/api/link/{t['lid']}", {"X-Link-Key": t["key"]}).status]
         old = {"/r/": "KODKOD", "/app/api/cerere/": "z" * 22, "/v1/smsmd/dlr/": "taina-sms"}

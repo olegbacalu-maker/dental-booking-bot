@@ -10,6 +10,7 @@ def env(name: str, default: str = "") -> str:
 DB_PATH = pathlib.Path(env("DP_CLOUD_DB", "cloud.db"))
 # Шифровки карточек для телефонов (depozit.py), файл на клинику; пусто — рядом с базой. В копии сервера папка не входит.
 DEPOZIT = pathlib.Path(env("DP_DEPOZIT") or DB_PATH.parent / "depozit")
+JUMATATI = "jumatati.db"                      # половины PIN (jumatati.py): файл рядом с базой, в копии сервера не входит
 LICENSE_KEY = env("DP_LICENSE_KEY")          # .pem (боевой) или .json с числами (тесты)
 LICENSE_KID = env("DP_LICENSE_KID")          # kid для .pem; у .json берётся из файла
 ADMIN_USER = env("DP_ADMIN_USER", "admin")

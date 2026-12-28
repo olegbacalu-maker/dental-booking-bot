@@ -176,6 +176,12 @@ SNAPSHOT = [
     ("POST", "/v1/app/copy/stare", "copy_stare"),
     ("GET", "/app/api/copy/cur", "copy_cur"),
     ("POST", "/app/api/copy/get", "copy_get"),
+    # люди с телефоном: список программы, половины PIN, связка ключей
+    ("POST", "/v1/app/people", "app_people"),
+    ("POST", "/app/api/half/set", "tel_half_set"),
+    ("POST", "/app/api/half/open", "tel_half_open"),
+    ("POST", "/app/api/half/drop", "tel_half_drop"),
+    ("GET", "/app/api/chei", "tel_chei"),
     ("GET", "/app/cerere.css", "static"),
     ("GET", "/app/cerere.js", "static"),
     ("GET", "/app/seal.js", "static"),

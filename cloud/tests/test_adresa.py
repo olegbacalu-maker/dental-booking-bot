@@ -16,7 +16,7 @@ from test_routes import SNAPSHOT  # noqa: E402
 
 ZI, CLOUD_HOST, SHORT = "zi.dentpilot.md", "cloud.dentpilot.md", "v.dentpilot.md"
 TEL = {"/app/leaga", "/app/rezervare", "/app/rezervare.css", "/app/store.js", "/app/rez-ui.js", "/app/leaga.js", "/app/rezervare.js"}
-TEL_API = ("/app/api/link/", "/app/api/phone/", "/app/api/copy/", "/app/api/rez")
+TEL_API = ("/app/api/link/", "/app/api/phone/", "/app/api/copy/", "/app/api/rez", "/app/api/half/", "/app/api/chei")
 PACIENT = {"/app/cerere.js", "/app/cerere.css", "/app/pacient.js", "/app/pacient.css", "/app/proba.js"}
 BOTH = {"/app/seal.js", "/aplicatie/icon-{key}.png"}
 

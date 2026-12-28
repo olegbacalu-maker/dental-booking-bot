@@ -30,7 +30,7 @@ BLOCKERS = (
     ("sms_papers", "подписанные заявления на имя SMS", "clinic_id=?"),
 )
 # стирается при удалении — дети раньше родителя (foreign_keys=ON)
-CLEARED = ("copii", "phone_out", "phone_snaps", "app_in", "phone_links", "phones", "app_blocks", "app_keys", "qr_stats", "clinic_cards", "push_out", "links", "link_stats", "link_clinics",
+CLEARED = ("oameni", "copii", "phone_out", "phone_snaps", "app_in", "phone_links", "phones", "app_blocks", "app_keys", "qr_stats", "clinic_cards", "push_out", "links", "link_stats", "link_clinics",
            "pay_links", "cont_links", "email_confirms", "activation_codes", "cabinet_codes", "devices", "account_clinics", "sms_ledger", "sms_accounts",
            "terms_acceptances", "issues", "subscriptions")
 # ссылки на клинику без удаления строки: учётная запись кабинета — человек, у неё снимается открытая клиника;
@@ -108,6 +108,11 @@ def delete(con: sqlite3.Connection, clinic: sqlite3.Row, reason: str, word: str,
         return BLOCKED
     live = live_until(con, clinic)
     con.execute("DELETE FROM reminders WHERE subscription_id IN (?, ?)", (cid, push.MARK + cid))
+    from . import jumatati      # jumatati → db, а copii ниже → phones → archive: наверху файла импорт замкнул бы круг
+    tels = [r["id"] for r in con.execute("SELECT id FROM phones WHERE clinic_id=?", (cid,))]
+    if tels:
+        jumatati.sterge(tels)
+        jumatati.creste(con)
     for table in CLEARED:
         con.execute(f"DELETE FROM {table} WHERE clinic_id=?", (cid,))
     # подписки телефонов записей, у которых клиник не осталось, — в этой же транзакции: политика § 5

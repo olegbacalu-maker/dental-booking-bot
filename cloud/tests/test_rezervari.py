@@ -14,7 +14,7 @@ from test_catalog import NOW, _mem, _row, _switched  # noqa: E402
 from test_cereri import CT, ENC, K1, K2, KINDS, PC1, PC2, _id, _open, _post, _prog  # noqa: E402
 from test_lock import _quiet, waits  # noqa: E402
 from test_patient import _dump  # noqa: E402
-from test_phones import b64, code_of, link, link_http, on, ready, switched, take  # noqa: E402
+from test_phones import b64, code_of, link, link_http, om_nou, on, ready, switched, take  # noqa: E402
 from test_push import Stand, _decrypt, _phone, _sub_json, _wire  # noqa: E402
 from test_pwa import IPHONE  # noqa: E402
 
@@ -65,7 +65,7 @@ def suite_send(res: Result) -> None:
         res.check("кривое тело", [send(con, s, 2, **o) for o in ({"id": "x"}, {"kid": "x"}, {"enc": "x"}, {"ct": ""}, {"ct": b64(b"\x01" * 1025)}, {"ct": None})],
                   ["unknown", "unknown", "unknown", "unknown", "too_big", "unknown"])
         res.check("предел шифровки — 1024 байта вместе с меткой", send(con, s, 3, ct=b64(b"\x01" * 1024)), "wait")
-        res.check("чужая строка телефона и пустая кука", (send(con, s, 4, phone=far), send(con, "", 4)), ("phone_off", "phone_off"))
+        res.check("чужая строка телефона и пустая кука", (send(con, s, 4, phone=far), send(con, "", 4)), ("phone_lipsa", "phone_lipsa"))
         res.check("шифровано не тем ключом, под которым телефон подключён", send(con, s, 4, kid=K2["kid"]), "key_changed")
 
         def why(sql: str, back: str, *args) -> str:
@@ -78,13 +78,12 @@ def suite_send(res: Result) -> None:
             why("UPDATE subscriptions SET valid_until=?", f"UPDATE subscriptions SET valid_until='{phones.ts(NOW + 40 * DAY)}'", far_past),
             why("UPDATE clinics SET archived_at='2026-12-01T00:00:00Z'", "UPDATE clinics SET archived_at=NULL"),
             why("UPDATE clinics SET revoked_at='2026-12-01T00:00:00Z'", "UPDATE clinics SET revoked_at=NULL"),
-            why("UPDATE phones SET role='receptie'", "UPDATE phones SET role='director'") if con.execute("UPDATE subscriptions SET tier='basic'") else "",
+            why("UPDATE phones SET om=''", "UPDATE phones SET om='o_000000000000'"),
             why("UPDATE app_keys SET kinds='cerere'", "UPDATE app_keys SET kinds='cerere rezervare'"),
             why("UPDATE app_keys SET kid='k_000000000000' WHERE clinic_id='c1'", f"UPDATE app_keys SET kid='{K1['kid']}' WHERE clinic_id='c1'")],
             ["license_off"] * 3 + ["rez_off", "old_program", "key_changed"])
-        con.execute("UPDATE subscriptions SET tier='premium'")
         res.check("повтор принятого отвечает состоянием и лишнему телефону",
-                  why("UPDATE phones SET off_at=off_at, role='medic'", "UPDATE phones SET role='director'") and send(con, s), "wait")
+                  why("UPDATE phones SET om=''", "UPDATE phones SET om='o_000000000000'") == "rez_off" and send(con, s), "wait")
         res.check("без ответа десять посылок, дальше подождать", ([send(con, s, n) for n in range(10, 18)], send(con, s, 18)), (["wait"] * 8, "slow_down"))
         rezervari._sent.clear()
         tries = [send(con, s) for _ in range(61)]
@@ -92,7 +91,7 @@ def suite_send(res: Result) -> None:
         rezervari._sent.clear()
         phones.phone_off(con, _row(con), {"id": p}, NOW)
         res.check("отключённый телефон: ни отправить, ни увидеть, посылки стёрты",
-                  (send(con, s, 30), view(con, s)["code"], ids(take(con))), ("phone_off", "phone_off", []))
+                  (send(con, s, 30, phone=p), view(con, s, tel=p)["code"], ids(take(con))), ("phone_off", "phone_off", []))
 
 
 def _foreign(con, secret: str) -> str:
@@ -162,9 +161,12 @@ def suite_program(res: Result) -> None:
         for n in range(20, 30):
             send(con, s2, n)
         res.ok("пустой ключ — телефоны видны, посылок нет", len((got := take(con, kid=""))["phones"]) == 2 and not got["items"])
-        res.check("Basic: лишний телефон ответ получает, часов — нет",
-                  (con.execute("UPDATE subscriptions SET tier='basic'") and view(con, s2)["phones"][0]["why"], view(con, s2)["cur"]["ore"], len(states(con, s2))),
-                  ("rez_off", None, rezervari.OPEN_MAX))
+        con.execute("UPDATE subscriptions SET tier='basic'")
+        take(con)
+        con.execute("UPDATE copii SET peste_la='2026-01-01T00:00:00Z'")
+        res.check("Basic, выбор не сделан: лишний телефон ответ получает, часов — нет",
+                  (view(con, s2)["phones"][0]["why"], view(con, s2)["cur"]["ore"], len(states(con, s2))),
+                  ("rez_limit", None, rezervari.OPEN_MAX))
         assert q
 
 
@@ -327,14 +329,14 @@ def suite_cereri(res: Result) -> None:
         _open(s)
         _post(Client(s.url), "/v1/app/key", key, _prog())
         at = _seed(s, now)
-        res.check("брони открыты: иначе сказано только о бронях", _talk(s), _said(at, {"on": True, "roles": ["director", "receptie"], "max": 3}))
+        res.check("брони открыты: иначе сказано только о бронях", _talk(s), _said(at, {"on": True, "roles": ["director", "receptie", "medic"], "max": 3}))
     with _mem() as con, on(cereri=False):
         ready(con, tier="basic")
         far = {"kid": K2["kid"], "pk": K2["pk"], "kinds": KINDS}
         ask = lambda: [f(con, _row(con), PC2, far, NOW, {})[1].get("rez") for f in (rezervari.take, rezervari.put_key)]      # noqa: E731
         open_, _ = ask(), con.execute("UPDATE subscriptions SET valid_until='2026-01-01T00:00:00Z'")
         res.check("отказ новому компьютеру о бронях говорит то же, что забор: вариант клиники, без лицензии — нет", (open_, ask()),
-                  ([{"on": True, "roles": ["director"], "max": 1}] * 2, [{"on": False, "roles": [], "max": 0}] * 2))
+                  ([{"on": True, "roles": ["director", "receptie", "medic"], "max": 1}] * 2, [{"on": False, "roles": [], "max": 0}] * 2))
     with _mem() as con, on():
         ready(con)
         _, phone = link(con)
@@ -375,7 +377,7 @@ def suite_server(res: Result) -> None:
             _, bad = _tel(tel, "phone/push", _sub_json({**sub, "endpoint": "https://evil.example/x"}))
             res.check("подписка: чужая служба — отказ, своя — записана", (bad["code"], _tel(tel, "phone/push", _sub_json(sub))[1]), ("unknown", {"ok": True, "on": True}))
             res.check("чужой Origin, без куки, велико", [_tel(tel, "rez", parcel(1), Origin="https://evil.example")[1]["code"], _tel(Client(s.url), "rez", parcel(1))[1]["code"],
-                                                       _tel(tel, "rez", parcel(1, ct="A" * 9000))[1]["code"]], ["unknown", "phone_off", "too_big"])
+                                                       _tel(tel, "rez", parcel(1, ct="A" * 9000))[1]["code"]], ["unknown", "phone_lipsa", "too_big"])
             res.check("бронь отправлена", _tel(tel, "rez", parcel(1)), (200, {"ok": True, "st": "wait"}))
             res.check("чужому телефону: ни снимка, ни строки, ни чужим номером",
                       (json.loads(other.get(f"/app/api/rez?tel={pid}").body)["cur"], json.loads(other.get("/app/api/rez").body)["cur"]["items"]), (None, []))
@@ -439,7 +441,7 @@ def suite_lock(res: Result) -> None:
         js = {"Content-Type": "application/json"}
         for path, body in (("rez", parcel(1)), ("rez/look", {}), ("rez/drop", {"id": _id(1)}), ("rez/seen", {"ids": [_id(1)]}), ("phone/push/off", {})):
             waits(res, s, f"/app/api/{path}", lambda path=path, body=body: tel._do(f"/app/api/{path}", json.dumps(body).encode(), js), 200)
-        for op, body in (("snap", {"phone": pid, "seq": 1, "enc": ENC, "ct": CT}), ("link/new", {"kid": K1["kid"], "role": "director"}), ("phone/off", {"id": pid})):
+        for op, body in (("snap", {"phone": pid, "seq": 1, "enc": ENC, "ct": CT}), ("link/new", {"kid": K1["kid"], "role": "director", "om": om_nou()}), ("phone/off", {"id": pid})):
             waits(res, s, f"/v1/app/{op}", lambda op=op, body=body: prog._do(f"/v1/app/{op}", json.dumps(body).encode(), {**js, **_prog()}), 200)
         _quiet(res, s)
 

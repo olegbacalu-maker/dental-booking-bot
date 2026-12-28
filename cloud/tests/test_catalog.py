@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
-from app import archive, catalog, db, terms, views  # noqa: E402
+from app import archive, catalog, config, db, terms, views  # noqa: E402
 from test_branches import BANK_ENV, DIRECTOR, MAIN, _add, _enter, _register, _sql, _token_of  # noqa: E402
 from test_contlink import _link, _open  # noqa: E402
 
@@ -45,10 +45,15 @@ def _mem(last: int = db.SCHEMA_VERSION):
     for step in range(1, last + 1):
         db.apply_step(con, step)
     con.execute("PRAGMA foreign_keys=ON")
-    try:
-        yield con
-    finally:
-        con.close()
+    was = config.DB_PATH
+    # рядом с базой лежит файл половин PIN: своя папка каждому
+    with tempfile.TemporaryDirectory(prefix="dp_mem_", ignore_cleanup_errors=True) as d:
+        config.DB_PATH = pathlib.Path(d) / "cloud.db"
+        try:
+            yield con
+        finally:
+            config.DB_PATH = was
+            con.close()
 
 
 def _clinic(con, cid: str = "c1", plan: str = "standard", days: int = 30, grace: int = 14):

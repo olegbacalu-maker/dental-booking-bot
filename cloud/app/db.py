@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 32
+SCHEMA_VERSION = 33
 TS = "%Y-%m-%dT%H:%M:%SZ"
 log = logging.getLogger("cloud.db")
 
@@ -39,6 +39,21 @@ def _add_revoked(con: sqlite3.Connection) -> None:
                      ("revoked_reason", "TEXT NOT NULL DEFAULT ''"), ("revoked_seq", "INTEGER")):
         if col not in have:
             con.execute(f"ALTER TABLE clinics ADD COLUMN {col} {ddl}")
+
+
+def _add_people(con: sqlite3.Connection) -> None:
+    """Шаг 33: чей телефон, чем он отключён, его связка ключей и счёт фиш; у копии — выбор «кто остаётся» и ожидание полного списка."""
+    text = "TEXT NOT NULL DEFAULT ''"
+    new = {"phones": (("om", text), ("why", text), ("mutat_at", "TEXT"), ("pin_at", "TEXT"), ("chei_seq", "INTEGER NOT NULL DEFAULT 0"),
+                      ("chei_s", "INTEGER NOT NULL DEFAULT 0"), ("chei_enc", text), ("chei_ct", text), ("fise_zi", text),
+                      ("fise_n", "INTEGER NOT NULL DEFAULT 0")),
+           "phone_links": (("om", text),),
+           "copii": (("peste_la", "TEXT"), ("verif", "INTEGER NOT NULL DEFAULT 0"))}
+    for table, cols in new.items():
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        for col, ddl in cols:
+            if col not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
 
 def _acts_from_card(con: sqlite3.Connection) -> None:
@@ -505,6 +520,16 @@ MIGRATIONS = {
             cur INTEGER NOT NULL DEFAULT 0, epoca TEXT NOT NULL DEFAULT '', puls INTEGER NOT NULL DEFAULT 0,
             put_at TEXT, gata_at TEXT)""",
     ],
+    # Люди с телефоном (oameni.py): случайный номер от программы и метки прав; имени, почты и учётки сервер не знает.
+    33: [
+        """CREATE TABLE IF NOT EXISTS oameni(
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), om TEXT NOT NULL, t TEXT NOT NULL DEFAULT '[]',
+            ramane INTEGER NOT NULL DEFAULT 0, lim INTEGER NOT NULL DEFAULT 0, on_at TEXT NOT NULL, off_at TEXT,
+            PRIMARY KEY(clinic_id, om))""",
+        "CREATE TABLE IF NOT EXISTS copii_meta(id INTEGER PRIMARY KEY CHECK(id=1), pas INTEGER NOT NULL)",
+        "INSERT OR IGNORE INTO copii_meta(id, pas) VALUES(1, 0)",
+        _add_people,
+    ],
 }
 
 
@@ -595,6 +620,11 @@ def init() -> None:
             con.execute("COMMIT")
     finally:
         con.close()
+    if SCHEMA_VERSION < 33:         # тесты миграций останавливают базу раньше: сверять ещё нечего
+        return
+    from . import jumatati      # jumatati → db: наверху файла импорт замкнул бы круг
+    with connect(immediate=True) as con:
+        jumatati.verifica(con)
 
 
 def audit(con: sqlite3.Connection, who: str, what: str, clinic_id: str | None = None,

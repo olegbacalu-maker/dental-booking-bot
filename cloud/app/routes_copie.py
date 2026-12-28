@@ -213,13 +213,21 @@ async def copy_get(request: Request) -> Response:
     def look():
         with db.connect() as con:
             phone, row, no = copii.telefon(con, secret, tel, _now())
-            return (copii.metki(phone), row, None) if no is None else (None, None, no)
+            return (phone, copii.metki(con, phone), row, None) if no is None else (None, None, None, no)
 
-    marks, row, no = await run_in_threadpool(look)
+    phone, marks, row, no = await run_in_threadpool(look)
     if no is not None:
         return _json(no)
     try:
         got = await _ask(depozit.get, row["loc"], asked, marks, copii.stiut(row), copii.REPLY_MAX)
     except depozit.Oprit:
         return _json(copii.refuse("depozit_off"))
+
+    def count():
+        with db.connect(immediate=True) as con:
+            return copii.masoara(con, phone, got, _now())
+    if got["cards"]:
+        got, no = await run_in_threadpool(count)
+        if no is not None:
+            return _json(no)
     return _json(await run_in_threadpool(copii.raspuns, got, row["stare"]))

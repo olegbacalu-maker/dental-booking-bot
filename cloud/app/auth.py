@@ -17,7 +17,8 @@ COOKIE = "dp_admin"
 SESSION_TTL = 12 * 3600
 ACCOUNT_COOKIE = "dp_cont"          # кабинет клиники: сессия учётной записи
 ACCOUNT_TTL = 7 * 24 * 3600         # неделя: директор заходит нечасто, а вход — лишний клик у Google
-PHONE_COOKIE = "dp_tel"             # телефон брони: одна кука на все его клиники, в кабинет не пускает
+# телефон сотрудника: одна кука на все его клиники; с `__Host-` её не подложит соседний поддомен, но без https браузер такую не примет
+PHONE_COOKIE = "__Host-dp_tel" if config.SECURE_COOKIES else "dp_tel"
 PHONE_TTL = 30 * 24 * 3600
 OAUTH_COOKIE = "dp_oauth"           # на время входа через Google: state и nonce
 OAUTH_TTL = 600
@@ -95,7 +96,8 @@ def _read(kind: str, raw: str) -> str | None:
         exp = int(exp_s)
     except ValueError:
         return None
-    if exp < time.time() or not hmac.compare_digest(mac, _sign(kind, body, exp)):
+    # байты: на строке не из ASCII `compare_digest` бросает, и чужая кука роняла бы запрос
+    if exp < time.time() or not hmac.compare_digest(mac.encode("utf-8", "replace"), _sign(kind, body, exp).encode("ascii")):
         return None
     return body
 
