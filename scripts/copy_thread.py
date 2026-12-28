@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Нитка копии: запись в журнале → карточка на сервере → открыта проверочным телефоном за 5 секунд; чужим ключом не открыта."""
+"""Нитка копии: запись в журнале → карточка на сервере → открыта телефоном человека этой роли за 5 секунд; чужим ключом не открыта."""
 from __future__ import annotations
 
 import asyncio
@@ -17,6 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 LIMIT = 5.0                         # секунд от ответа журнала до открытой карточки
 CLINIC, TEL, OM, SECRET = "c_0123456789ab", "t_00000000000000a1", "o_AAAAAAAAAAAA", "test-secret"
 DIRECTOR = "135790"
+ROLES = ("medic", "receptie", "director")
 REAL_APP, REAL_CLOUD = ROOT / "bot" / "app" / "core" / "app_copy.py", ROOT / "cloud" / "app" / "copii.py"
 
 
@@ -55,8 +56,8 @@ def serve() -> None:
                 continue
             key = secrets.token_urlsafe(24)
             _sql(s, "INSERT INTO phones(id, clinic_id, secret_hash, role, label, kid, pk, om, pin_at, created_at, seen_at) "
-                    f"VALUES(?,?,?,'medic','Stand',?,?,?,{now},{now},{now})",
-                 TEL, CLINIC, hashlib.sha256(key.encode()).hexdigest(), cmd["kid"], cmd["pk"], OM)
+                    f"VALUES(?,?,?,?,'Stand',?,?,?,{now},{now},{now})",
+                 TEL, CLINIC, hashlib.sha256(key.encode()).hexdigest(), cmd["rol"], cmd["kid"], cmd["pk"], OM)
             print(json.dumps({"cookie": f"{auth.PHONE_COOKIE}={auth.phone_cookie(key)}"}), flush=True)
 
 
@@ -83,8 +84,13 @@ class RealServer:
     def token(self, token: str) -> None:
         self._say(token=token)
 
-    def phone(self, kid: str, pk: str) -> None:
-        self.cookie = self._say(kid=kid, pk=pk)["cookie"]
+    def phone(self, kid: str, pk: str, rol: str) -> None:
+        self.cookie = self._say(kid=kid, pk=pk, rol=rol)["cookie"]
+
+    def chei(self) -> dict | None:
+        from harness import Client
+        r = Client(self.url).get(f"/app/api/chei?tel={TEL}&have=0", {"Cookie": self.cookie})
+        return json.loads(r.body) if r.status == 200 else None
 
     def get(self, want: list[str]) -> dict:
         from harness import Client
@@ -137,7 +143,7 @@ class StubServer:
     def token(self, token: str) -> None:
         pass
 
-    def phone(self, kid: str, pk: str) -> None:
+    def phone(self, kid: str, pk: str, rol: str) -> None:
         self.phones = [{"id": TEL, "state": "on", "want": False}]
 
     def get(self, want: list[str]) -> dict:
@@ -197,8 +203,8 @@ async def _turn_on() -> asyncio.Task | None:
 
 
 class Thread:
-    def __init__(self, server, port: int):
-        self.server, self.port, self.bad = server, port, 0
+    def __init__(self, server, port: int, rol: str):
+        self.server, self.port, self.rol, self.bad = server, port, rol, 0
 
     def ok(self, what: str, good: bool, detail: str = "") -> None:
         self.bad += not good
@@ -236,16 +242,18 @@ class Thread:
         names = ["fise", f"zi:{ours}"]
         # сперва в программе: телефон, которого у неё нет, она на сервере отключает
         auth.save_user("u0", name="Sef", role="director", pin=DIRECTOR)
-        auth.save_user("u1", name="Stand", role="medic", doctor_id=ours, pin="246810")
+        auth.save_user("u1", name="Stand", role=self.rol, doctor_id=ours if self.rol == "medic" else "", pin="246810")
         await db.app_people_add(OM, "u1")
-        await db.app_phone_add(TEL, uid="u1", role="medic", name="Stand", pk=pk, kid=kid, label="Stand", by="Stand", om=OM)
-        self.server.phone(kid, pk)
+        await db.app_phone_add(TEL, uid="u1", role=self.rol, name="Stand", pk=pk, kid=kid, label="Stand", by="Stand", om=OM)
+        self.server.phone(kid, pk, self.rol)
 
-        def bundle(imena: list[str]) -> list[dict]:
-            x = app_keys.seal_chei(OM, TEL, pk, imena)
+        def opened(x: dict) -> list[dict]:
             r = tk._node([["open", {"kind": "chei", "me": "phone", "from": app_key.read()[1].pk, "clinic": CLINIC, "phone": TEL,
                                     "ref": x["seq"], "seen": 0, **{f: x[f] for f in ("s", "enc", "ct")}}]])[0]
             return r["got"]["chei"]
+
+        def bundle(imena: list[str]) -> list[dict]:
+            return opened(app_keys.seal_chei(OM, TEL, pk, imena))
         fise, *self.mine = await asyncio.to_thread(bundle, names)
         foreign = (await asyncio.to_thread(bundle, [f"zi:{other}"]))[0]
 
@@ -261,6 +269,11 @@ class Thread:
                 {(await asyncio.to_thread(self.open, k, self.day, {**card, "t": t})).get("code", "открыта")
                  for k in (fise, foreign) for t in (card["t"], app_keys.metka(k["n"]))} == {"cheie", "id"})
 
+        if isinstance(self.server, RealServer):
+            x = await asyncio.to_thread(self.server.chei)
+            names = [k["n"] for k in await asyncio.to_thread(opened, x)] if x else None
+            self.ok(f"связка на сервере — ровно права роли: {names}", names == app_keys.drepturi(auth.find_user("u1")))
+
         r = await asyncio.to_thread(add_appt, c, self.day, "12:00", "Proba Doi", "+37360000002", ours)
         self.ok("вторая запись", r.msg.startswith("ok"), f"{r.status} {r.msg}")
         again, spent = await self.card(id, time.monotonic(), lambda b: sum(v["m"] in (600, 720) for v in b["viz"]) == 2)
@@ -270,10 +283,14 @@ class Thread:
         self.ok("запись к другому врачу", r.msg.startswith("ok"), f"{r.status} {r.msg}")
         await asyncio.sleep(LIMIT)
         got = await asyncio.to_thread(self.server.get, [app_keys.id_of(f"zi:{other}", "zi", self.day)])
-        self.ok("день другого врача телефону не отдан", (got["cards"], len(got["gone"])) == ([], 1), repr(got)[:200])
+        if self.rol == "medic":
+            self.ok("день другого врача телефону не отдан", (got["cards"], len(got["gone"])) == ([], 1), repr(got)[:200])
+        else:
+            body = [await asyncio.to_thread(self.open, foreign, self.day, x) for x in got["cards"]]
+            self.ok("день другого врача открыт: роль видит весь журнал", len(body) == 1 and any(v["m"] == 600 for v in body[0].get("got", {}).get("viz", ())), repr(got)[:200])
 
 
-async def _program(server, port: int) -> int:
+async def _program(server, port: int, rol: str) -> int:
     import uvicorn
     uv = uvicorn.Server(uvicorn.Config("app.main:app", host="127.0.0.1", port=port, log_level="warning"))
     task = asyncio.create_task(uv.serve())
@@ -285,7 +302,7 @@ async def _program(server, port: int) -> int:
                 raise RuntimeError("программа не поднялась")
             await asyncio.sleep(0.1)
         sender = await _turn_on()
-        t = Thread(server, port)
+        t = Thread(server, port, rol)
         await t.run()
         if sender is not None and sender.done():
             sender.result()
@@ -302,8 +319,9 @@ def main(argv: list[str]) -> int:
     if argv == ["--serve"]:
         serve()
         return 0
+    rol = argv.pop() if argv and argv[-1] in ROLES else ROLES[0]
     if argv not in ([], ["--real"]):
-        print("copy_thread.py [--real]: без ключа недостающее заменяет заглушка, с ним заглушка — отказ")
+        print(f"copy_thread.py [--real] [{' | '.join(ROLES)}]: без --real недостающее заменяет заглушка, с ним заглушка — отказ")
         return 2
     missing = [str(p.relative_to(ROOT)) for p in (REAL_APP, REAL_CLOUD) if not p.is_file()]
     if argv and missing:
@@ -321,8 +339,8 @@ def main(argv: list[str]) -> int:
         server.token(ts.TOKEN)
         os.environ.update({"CLINIC_CONFIG": str(d / "clinic.json"), "DATABASE_URL": f"sqlite:///{d / 'dental.db'}", "DENTART_DATA_DIR": str(d),
                            "ADMIN_KEY": PIN, "DENTART_NO_RESTART": "1", "DENTART_UPDATE_CHECK": "off", **ts.KEY_ENV})
-        print(f"программа: отправка — {'настоящая' if REAL_APP.is_file() else 'заглушка'}; сервер — {server.name}")
-        bad = asyncio.run(_program(server, free_port()))
+        print(f"программа: отправка — {'настоящая' if REAL_APP.is_file() else 'заглушка'}; сервер — {server.name}; телефон — {rol}")
+        bad = asyncio.run(_program(server, free_port(), rol))
         print("нитка прошла" if not bad else f"нитка не прошла: {bad}")
         return int(bool(bad))
     finally:
