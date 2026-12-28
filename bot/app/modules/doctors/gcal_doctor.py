@@ -23,7 +23,7 @@ from urllib.parse import parse_qs
 
 from ... import db
 from ... import engine as eng
-from ...core import gauth, gdoc, gwrite
+from ...core import app_copy, gauth, gdoc, gwrite
 from ...core import license as lic
 from ...core import license_state as lst
 from ...core.auth import PERM_DOCTORS, PERM_SETTINGS, all_users, can, client_is_local, request_user
@@ -89,8 +89,10 @@ LIST_WORDS = {
 CHIP = {S_ON: "Google conectat", S_OFF: "Google neconectat", S_WAITING: "Google: așteptăm",
         S_RECONNECT: "Google: de refăcut", S_FOREIGN: "Google: alt calculator",
         S_READONLY: "Google oprit", S_PAUSED: "Google oprit"}
-NOTICE = ("Programările pleacă de pe acest calculator direct în Google — serverul DentPilot nu le vede. "
-          "Se schimbă doar în DentPilot; în Google e o copie pentru medic.")
+NOTICE = "Programările pleacă de pe acest calculator direct în Google — serverul DentPilot nu le vede. "
+# с копией на сервере записи там есть, хоть и шифрованные: «не видит» было бы неправдой
+NOTICE_COPY = "Programările pleacă de pe acest calculator direct în Google, fără serverul DentPilot. "
+NOTICE_END = "Se schimbă doar în DentPilot; în Google e o copie pentru medic."
 REMOTE = "Medicul se conectează doar de pe calculatorul pe care rulează programul."
 ASK = ("Deconectați Google Calendar al medicului? Calendarul „{name}” se șterge din contul lui Google; "
        "programările rămân în DentPilot.")
@@ -282,7 +284,7 @@ async def view(request, dk: str) -> dict | None:
         "pending": pending,
         "why": _why(dk, state, code),
         "level": {"code": level, "label": LEVEL_LONG[level]},
-        "notice": NOTICE, "privacy": dict(PRIVACY),
+        "notice": (NOTICE_COPY if app_copy.la_server() else NOTICE) + NOTICE_END, "privacy": dict(PRIVACY),
         "premium": dict(PREMIUM) if state in (S_PREMIUM, S_PAUSED) else None,
         "waiting": _waiting(dk), "remote": None if local else REMOTE,
         "can": {"connect": local and not _archived(dk) and state in (S_OFF, S_WAITING, S_RECONNECT, S_FOREIGN),

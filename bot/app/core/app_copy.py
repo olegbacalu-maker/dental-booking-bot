@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from .. import db
+from .. import db, paths
 from .. import engine as eng
 from . import app_cards as cards
 from . import app_cards_fisa as fisa
@@ -63,6 +63,8 @@ _sent: dict = {}                    # принято сервером в это�
 _bad: dict = {}                     # не собрались или не приняты: карточка → когда пробовать снова
 _lost: dict = {}                    # пометки, чей план сорвался: (пометка, значение) → (номера, когда пробовать снова)
 _named: dict[str, str] = {}         # строки NAMED, как они лежат в базе
+STEARSA = "copie_stearsa"            # schema_meta: когда сервер ответил, что копию стёр; пусто — погасил, а файл ещё лежит
+_zis: dict = {"on": None, "acord": None}    # опция и согласие словами последнего забора; None — о них ещё не говорили
 _edit: set = set()                  # фиши и деньги, у которых сменилось содержимое, а не ключ или файл сервера
 _recent: dict = {}                  # из них принятые за сутки: карточка → когда, мс
 _unsure: set = set()                # ответа не было, не собралась или не принята: что из неё на сервере, неизвестно
@@ -614,6 +616,10 @@ async def _send(link: app_loop.Link) -> None:
         await _tell(link)
 
 
+def _acum() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 async def _erase(link: app_loop.Link) -> None:
     """Копию выключили — сервер стирает свою; не ответил — спросить следующим проходом."""
     # заведённый заново файл приносит прежнее «включена», и следующий старт включил бы копию сам
@@ -621,6 +627,8 @@ async def _erase(link: app_loop.Link) -> None:
         await asyncio.to_thread(app_keys.pune_pornita, False)
     outcome, body = await link.call(wire.copy_stare, link.key.kid, SE_STERGE)
     if outcome == wire.OK or outcome == wire.DENIED and body["code"] == "opt_off":
+        # 200 приходит и тогда, когда файл сотрёт только ежечасная задача сервера: о конце скажет забор
+        await db.set_meta(STEARSA, _acum() if outcome == wire.OK and body["stare"] == OPRITA else "")
         await db.copy_forget(here=False)
         _run["owe"] = False
 
@@ -777,6 +785,7 @@ async def porneste(actor: str) -> str:
             outcome, body = await link.call(wire.copy_stare, link.key.kid, PRIMA)
             if outcome != wire.OK:
                 return body["code"] if outcome == wire.DENIED else OFFLINE
+            await db.del_meta(STEARSA)
             await db.copy_hook()
             await db.copy_set(STARE, PRIMA)
             await db.copy_set(KID, link.key.kid)
@@ -891,6 +900,12 @@ async def inchide() -> None:
 async def _seen(body: dict) -> None:
     """Что сервер сказал о копии в заборе: стёрта, догоняет, другой файл."""
     said = body.get("copie")
+    if said is not None:
+        _zis.update(on=said["on"], acord=said["acord"])
+        if said["stare"] == OPRITA and _run["on"] is False and not _run["owe"]:
+            async with _desk:
+                if _run["on"] is False and await db.get_meta(STEARSA) == "":
+                    await db.set_meta(STEARSA, _acum())
     if said is None or not _run["on"] or not _run["stare"]:
         return
     if said["stare"] == OPRITA:
@@ -921,3 +936,25 @@ def status() -> dict:
     stare = _run["why"] or _run["stare"] or LA_ZI if on else SE_STERGE if _run["owe"] else OPRITA
     return {"on": on, "stare": stare, "n": len(_sent), "total": len(queue.union(list(_sent), bad)), "at": _run["at"],
             "nu_s_au_strans": sorted([*(f"{vid}|{predmet}" for _k, vid, predmet in bad), *(f"{k}|{v}" for k, v in list(_lost))])}
+
+
+def la_server() -> bool:
+    """Лежит ли на сервере копия — по самой базе, а не по памяти: это слово печатают пациенту; не прочлось — «лежит»."""
+    try:
+        file = paths.db_file()
+        if file is None or not file.exists():       # иначе драйвер завёл бы пустой файл
+            return True
+        with db.reader() as con:
+            return con.execute("SELECT 1 FROM copy_state WHERE key = ? UNION ALL SELECT 1 FROM schema_meta WHERE key = ? AND value = ''",
+                               (db.COPY_HERE, STEARSA)).fetchone() is not None
+    except Exception as e:  # noqa: BLE001 — занятая база не повод сказать «копии нет»
+        log.warning("copy: state not read: %s", type(e).__name__)
+        return True
+
+
+async def ecran() -> dict:
+    """То, чего нет в `status()`: `fise` из `fise_total` — принятые сервером фиши (None — ещё сверяется), `on` и `acord` — слова забора."""
+    n = sum(vid == "fisa" for _k, vid, _predmet in list(_sent))
+    rows = await db._fetch(f"SELECT COUNT(*) AS n FROM patients WHERE {fisa._LIVE}")
+    return {"la_server": await asyncio.to_thread(la_server), "fise": n if _aud["tot"] or _run["stare"] == PRIMA else None,
+            "fise_total": rows[0]["n"], "stearsa": await db.get_meta(STEARSA), **_zis}
