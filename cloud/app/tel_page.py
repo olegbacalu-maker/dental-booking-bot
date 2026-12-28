@@ -44,6 +44,11 @@ _ICONS = {
     "lock": "<rect x='5' y='11' width='14' height='9.5' rx='2'/><path d='M8 11V8a4 4 0 0 1 8 0v3'/>",
     "trash": "<path d='M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5'/>",
     "go": "<path d='M9 5.5l6.5 6.5L9 18.5'/>",
+    "list": "<path d='M9 6h11M9 12h11M9 18h11M4.5 6h.1M4.5 12h.1M4.5 18h.1'/>",
+    "doc": "<rect x='4' y='3.5' width='16' height='17' rx='2.5'/><path d='M8 9h8M8 13h8M8 17h5'/>",
+    "grid": "<rect x='3.5' y='4' width='17' height='16' rx='2'/><path d='M9.2 4v16M14.8 4v16M3.5 9.5h17'/>",
+    "warn": "<path d='M12 4.5L21 19.5H3zM12 10.5v4M12 17h.1'/>",
+    "noshow": "<circle cx='12' cy='12' r='8'/><path d='M6.5 6.5l11 11'/>",
     **{k: views._ICO[k] for k in ("dots", "clock", "x", "call", "user", "bell", "search", "plus", "building", "key", "inbox", "globe")},
 }
 _SPRITE = ("<svg hidden aria-hidden='true'>" + "".join(f"<symbol id='i-{k}' viewBox='0 0 24 24'>{v}</symbol>" for k, v in _ICONS.items())

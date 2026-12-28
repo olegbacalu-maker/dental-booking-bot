@@ -217,7 +217,7 @@ function paint() {
   if (old && ses.p.z7 !== today()) list.push(closable(T.Z7, () => { ses.p.z7 = today(); db.patch(ses.p.id, { z7: ses.p.z7 }).catch(() => {}); }));
   el.band.replaceChildren(...list);
   const cur = ses.stack.at(-1)?.name;
-  el.nav.replaceChildren(...NAV.map(([name, pic, word]) => h("button", { type: "button", class: cur === name || (cur === "fisa" && name === "pacienti") ? "on" : "",
+  el.nav.replaceChildren(...NAV.map(([name, pic, word]) => h("button", { type: "button", class: cur === name || (cur === "fisa" && name === "pacienti") || (cur === "vizita" && name === "zi") ? "on" : "",
     "aria-current": cur === name ? "page" : null, onclick: () => go(name) }, h("i", {}, icon(pic, 22)), T[word])));
 }
 const closable = (text, act) => h("div", { class: "wa", role: "status" }, icon("clock", 23), h("div", {}, text),
@@ -237,6 +237,7 @@ function fresh(what) {
 // ---------- экраны ----------
 
 const SCREENS = { ...DAY_SCREENS, pacienti: { mount: patients }, mai: { mount: more } };
+SCREENS.vizita = DAY_SCREENS.zi.vizita;
 
 /** Экран: `export function mount(root, ctx)` → ничего или {update(предметы), close()}. В адрес и в историю браузера номер пациента не попадает. */
 function go(name, arg = null, replace = false) {
@@ -270,11 +271,23 @@ function goBack() {
   mount();
 }
 
+// строка телефона лежит на диске открыто: в неё идут только слова из этого списка
+const LOOKS = { vedere: ["lista", "medic", "grila"] };
+/** Запомнить вид экрана или прочесть запомненный. */
+function look(s, k, v) {
+  if (v !== undefined && Object.hasOwn(LOOKS, k) && LOOKS[k].includes(v)) {
+    s.p.tine = { ...s.p.tine, [k]: v };
+    db.patch(s.p.id, { tine: s.p.tine }).catch(() => {});
+  }
+  return s.p.tine?.[k];
+}
+
 const ctx = (arg) => {
   const s = ses, live = () => { if (ses !== s) throw new cards.Closed(); };
   return { t: T, arg, card: async (...a) => { const got = await s.copy.card(...a); live(); return got; }, find: s.copy.find, patient: s.copy.patient,
     // запись с телефона появится следующей волной: поручения сюда ещё не принимаются
-    send: async () => ({ ok: false, code: "unknown" }), vazut: () => {}, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head, go, back: () => history.back() };
+    send: async () => ({ ok: false, code: "unknown" }), vazut: () => {}, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head, go, back: () => history.back(),
+    tine: (k, v) => look(s, k, v) };
 };
 
 function patients(box, c) {
