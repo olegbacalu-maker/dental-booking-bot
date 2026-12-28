@@ -129,7 +129,7 @@ export function mount(root, ctx) {
     const teeth = [...(b.dinti || []).map((d) => [d.z, tooth(d, t)]), ...(b.punti || []).map((p) => [p.z.map(([z]) => z).join(", "), t["dinte/punte"]])].filter(([, text]) => text);
     return [
       cod && warn("clock", "", ctx.word(cod, "fisa")),
-      b.al?.length > 0 && h("ul", { class: "al", "aria-label": t.V6 }, b.al.map((a) => h("li", { class: ["red", "orange"].includes(a.ton) ? "r" : "" }, h("span", {}, a.text)))),
+      b.al?.length > 0 && h("ul", { class: "al", "aria-label": t.V6 }, b.al.map((a) => h("li", { class: ["red", "orange"].includes(a.ton) ? "r" : "" }, icon("warn", 19), h("span", {}, a.text)))),
       h("dl", { class: "card dl" }, b.t && line(t["N2/4"], phone(b.t, ctx.clinic?.prefix)),
         v.next ? [line(t.F10, `${short(v.next.at.zi, day).replace(weekday(v.next.at.zi), (w) => cap(w.slice(0, 2)))}, ${hm(v.next.at.min)}`), v.next.med && line(t.N2, name(v.next.med))] : line(t.F10, t.F11), money(b)),
       call(b),
