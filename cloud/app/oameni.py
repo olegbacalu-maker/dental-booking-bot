@@ -189,7 +189,8 @@ def scrie(con: sqlite3.Connection, clinic_id: str, kid: str, gen: int, got: dict
     named = {o["om"]: o for o in got["oameni"]}
     for r in con.execute("SELECT om FROM oameni WHERE clinic_id=? AND off_at IS NULL", (clinic_id,)).fetchall():
         if r["om"] not in named:
-            con.execute("UPDATE oameni SET off_at=?, t='[]', ramane=0, lim=0 WHERE clinic_id=? AND om=?", (_ts(now), clinic_id, r["om"]))
+            # `lim` остаётся: с нулём каждый отключённый выглядел бы упёршимся в предел фиш
+            con.execute("UPDATE oameni SET off_at=?, t='[]', ramane=0 WHERE clinic_id=? AND om=?", (_ts(now), clinic_id, r["om"]))
     con.executemany("INSERT INTO oameni(clinic_id, om, t, ramane, lim, on_at) VALUES(?,?,?,?,?,?) ON CONFLICT(clinic_id, om) DO UPDATE SET "
                     "t=excluded.t, ramane=excluded.ramane, lim=excluded.lim, off_at=NULL",
                     [(clinic_id, o["om"], json.dumps(o["t"]), int(o["ramane"]), o["lim"], _ts(now)) for o in named.values()])

@@ -122,9 +122,11 @@ def places(con: sqlite3.Connection, clinic_id: str, kid: str, now: datetime) -> 
 
 def listed(con: sqlite3.Connection, clinic_id: str, kid: str, now: datetime) -> list[dict]:
     """Строки `take.phones`: работающие и лишние, следом недавно отключённые."""
-    got = places(con, clinic_id, kid, now)
+    got, wait = places(con, clinic_id, kid, now), oameni.se_verifica(con, clinic_id)
     rows = con.execute("SELECT * FROM phones WHERE clinic_id=? AND kid=? ORDER BY off_at IS NOT NULL, off_at DESC, created_at, rowid",
                        (clinic_id, kid)).fetchall()
+    if wait:        # часы захода вернувшейся базы старые: по слову «vechi» программа отключила бы живой телефон насовсем
+        got = {**{r["id"]: "" for r in rows if not r["off_at"]}, **got}
     out = [{"id": r["id"], "state": PHONE_OFF if r["id"] not in got else PHONE_OVER if got[r["id"]] else PHONE_ON,
             "want": r["id"] in got and not got[r["id"]] and r["look_at"] is not None and now - db.parse_ts(r["look_at"]) < LOOK_FOR,
             **({"why": r["why"] or VECHI} if r["id"] not in got else {})} for r in rows]

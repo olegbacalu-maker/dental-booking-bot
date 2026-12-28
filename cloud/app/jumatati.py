@@ -122,7 +122,9 @@ def deschide(tel: str, ce: str, dovada: bytes) -> tuple[str, bytes | None, int]:
 def pune(tel: str, ce: str, dovada: bytes, vechi: bytes | None) -> tuple[str, bytes | None, int]:
     """Новая половина. Есть прежняя — нужно её доказательство `vechi`; ошибка в нём идёт в общий счёт, верное счёта не обнуляет."""
     with _file() as con:
-        if _get(con, tel, ce) is None:
+        was = _get(con, tel, ce)
+        # палец, погашенный десятью ошибками, включают заново после входа по PIN; погашенный PIN — нет
+        if was is None or ce == AMPRENTA and was["half"] is None:
             return OK, _put(con, tel, ce, dovada), TRIES
         # без `vechi` — повтор того же запроса: ответ потерялся, телефон спрашивает свою же половину
         code, row, left = _check(con, tel, ce, dovada if vechi is None else vechi)

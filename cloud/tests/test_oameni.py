@@ -200,6 +200,7 @@ def suite_half(res: Result) -> None:
         spent = [half(con, s, a, 8, "open", "amprenta") for _ in range(10)]
         res.check("десять чужих пальцев: палец погас, телефон и PIN живы", ({x["code"] for x in spent}, spent[-1]["ramase"], half(con, s, a, 7, "open", "amprenta")["code"], half(con, s, a, 2, "open")["code"]),
                   ({"pin_gresit"}, 0, "pin_gresit", "ok"))
+        res.check("погашенный палец включают заново", (half(con, s, a, 7, ce="amprenta")["code"], half(con, s, a, 7, "open", "amprenta")["code"]), ("ok", "ok"))
         tries = [half(con, s, a, 9, "open") for _ in range(9)]
         res.check("девять ошибок: сколько осталось, и вход верным обнуляет", ([x["ramase"] for x in tries], half(con, s, a, 2, "open")["code"], half(con, s, a, 9, "open")["ramase"]), (list(range(9, 0, -1)), "ok", 9))
         for _ in range(4):
@@ -307,6 +308,7 @@ def suite_backup(res: Result) -> None:
         late = NOW + 40 * DAY
         _with(lambda con: rezervari.purge(con, late))
         res.check("чистка по старым часам никого не гасит", _with(lambda con: _phone(con, b)["off_at"]), None)
+        res.check("и программе живой телефон отключённым не назван", {p["id"]: p["state"] for p in _with(lambda con: take(con, late))["phones"]}.get(b), "on")
         _with(lambda con: send(con, om_row(ob, [T1], [b]), now=late))
         res.check("полный список: свой открыт и месяц считается заново, отключённый — отключён", (_with(lambda con: tel(con, sb, b, late)), ask(sa, a), _with(lambda con: half(con, sb, b, 1, "open", now=late)["code"])),
                   ("prima", "phone_off", "ok"))
@@ -382,6 +384,11 @@ def suite_fise(res: Result) -> None:
         phones.phone_off(con, _row(con), {"id": b}, NOW)
         c = link(con, om=me)[0]
         res.check("подключить другой телефон — счёт прежний", (ask(c, [row(8)])[1] or (0, {}))[1].get("code"), "prea_multe_fise")
+        d = link(con, om=(she := om_nou()))[0]
+        send(con, om_row(me, [T1, T2], [a, c], lim=3), om_row(she, [T1], [d], lim=9))
+        ask(d, [row(10)])
+        send(con, om_row(me, [T1, T2], [a, c], lim=3))
+        res.check("отключённый, скачавший одну фишу, упёршимся не назван", take(con)["copie"]["fise"], [{"om": me, "n": 3}])
         res.check("завтра — заново", (ask(a, [row(8), row(9)], NOW + DAY)[1], take(con, NOW + DAY)["copie"]["fise"]), (None, []))
 
 
