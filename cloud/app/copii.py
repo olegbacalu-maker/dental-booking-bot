@@ -85,8 +85,9 @@ def fata(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict:
     """Поле `copie` в ответе `take`; хранилища не касается."""
     key, row = plicuri.key_of(con, clinic["id"], None), _row(con, clinic["id"])
     ours = row if row is not None and key is not None and row["kid"] == key["kid"] else None
-    seen = {k: ours[k] for k in ("stare", "cur", "epoca", "gen")} if ours is not None else {"stare": OPRITA, "cur": 0, "epoca": "", "gen": 0}
-    return {**permis(con, clinic, now), **seen, "oameni": 0, "peste_la": None, "fise": []}
+    seen = {k: ours[k] for k in ("stare", "cur", "epoca")} if ours is not None else {"stare": OPRITA, "cur": 0, "epoca": ""}
+    # `gen` — клиники, а не ключа: компьютер, поднятый из старого образа, узнаёт по нему, что его ключи откатили
+    return {**permis(con, clinic, now), **seen, "gen": row["gen"] if row is not None else 0, "oameni": 0, "peste_la": None, "fise": []}
 
 
 def _owner(con: sqlite3.Connection, clinic: sqlite3.Row | None, kid) -> tuple[int, dict] | None:
@@ -137,9 +138,9 @@ def stare(con: sqlite3.Connection, clinic: sqlite3.Row | None, body: dict, now: 
     if not _live(row, kid):
         if want != PRIMA:
             return refuse("opt_off")
-        # `gen` того же ключа переживает стирание: откат файла ключей виден и после «выключил — включил»
+        # `gen` переживает и стирание, и смену ключа: иначе откат файла ключей стал бы не виден
         con.execute("INSERT INTO copii(clinic_id, loc, kid, stare) VALUES(?,?,?,?) ON CONFLICT(clinic_id) DO UPDATE SET "
-                    "loc=excluded.loc, gen=CASE WHEN kid=excluded.kid THEN gen ELSE 0 END, kid=excluded.kid, stare=excluded.stare, "
+                    "loc=excluded.loc, kid=excluded.kid, stare=excluded.stare, "
                     "v='{}', bytes=0, cur=0, epoca='', puls=0, put_at=NULL, gata_at=NULL", (cid, depozit.new_loc(), kid, PRIMA))
     con.execute("UPDATE copii SET stare=?, n=?, total=?, gata_at=CASE WHEN ?=? THEN COALESCE(gata_at, ?) ELSE gata_at END WHERE clinic_id=?",
                 (want, n, total, want, LA_ZI, phones.ts(now), cid))

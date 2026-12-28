@@ -50,6 +50,10 @@ def gone(act):
         return type(e).__name__
 
 
+def _row_loc(con) -> str:
+    return con.execute("SELECT loc FROM copii WHERE clinic_id='c1'").fetchone()[0]
+
+
 def voie(con, cid: str = "c1", kid=K1["kid"], gen=1, now=NOW) -> str:
     row, no = copii.voie(con, _row(con, cid), kid, now, gen)
     return no[1]["code"] if no else row["stare"]
@@ -96,11 +100,26 @@ def suite_voie(res: Result) -> None:
         con.execute("UPDATE app_keys SET kid=?, pk=? WHERE clinic_id='c1'", (K2["kid"], K2["pk"]))
         res.check("новый компьютер: прежняя копия не его", (voie(con), voie(con, kid=K2["kid"], gen=9), take(con, kid=K2["kid"])["copie"]["stare"]),
                   ("key_elsewhere", "opt_off", "oprita"))
-        res.check("новый компьютер начинает `gen` с нуля", (stare(con, kid=K2["kid"]), con.execute("SELECT gen FROM copii").fetchone()[0]), ("prima", 0))
+        res.check("новому компьютеру `gen` клиники назван до включения и им не сброшен",
+                  (take(con, kid=K2["kid"])["copie"]["gen"], stare(con, kid=K2["kid"]), take(con, kid=K2["kid"])["copie"]["gen"]), (5, "prima", 5))
         res.check("кривое состояние", [stare(con, w, kid=K2["kid"]) for w in ("oprita", "", None, 1, [])] + [stare(con, kid=K2["kid"], n=-1), stare(con, kid=K2["kid"], total=True)],
                   ["bad_json"] * 7)
         phones.ON = False
         res.check("раздел выключен", voie(con, kid=K2["kid"], gen=9), "opt_off")
+
+
+def suite_imagine(res: Result) -> None:
+    """Приём ушёл на другой компьютер, там сменили ключи, а прежний вернули из старого образа вместе с его парой."""
+    with _mem() as con, on():
+        ready(con)
+        recunoaste = lambda k: con.execute("UPDATE app_keys SET kid=?, pk=? WHERE clinic_id='c1'", (k["kid"], k["pk"]))      # noqa: E731
+        scrie = lambda gen: copii.primit(con, "c1", _row_loc(con), gen, {"epoca": "e", "cur": 1, "puls": 0, "bytes": 1}, NOW)      # noqa: E731
+        res.check("якорь: первый компьютер пишет с `gen` 5", (stare(con), scrie(5), take(con)["copie"]["gen"]), ("prima", True, 5))
+        recunoaste(K2)
+        res.check("якорь: второй — с `gen` 9", (stare(con, kid=K2["kid"]), scrie(9), take(con, kid=K2["kid"])["copie"]["gen"]), ("prima", True, 9))
+        recunoaste(K1)
+        res.check("старый образ с прежним ключом видит `gen` новее своего", (take(con)["copie"]["gen"], stare(con), [voie(con, gen=g) for g in (5, 9, 10)]),
+                  (9, "prima", ["stale_g", "prima", "prima"]))
 
 
 def suite_take(res: Result) -> None:
@@ -549,6 +568,7 @@ def suite_off(res: Result) -> None:
 
 SUITES = [
     ("Копия: право программы", suite_voie),
+    ("Копия: компьютер из старого образа", suite_imagine),
     ("Копия: поле `copie`", suite_take),
     ("Копия: разбор пачки", suite_pachet),
     ("Копия: общие образцы", suite_wire),
