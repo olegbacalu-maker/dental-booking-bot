@@ -17,7 +17,7 @@ Object.defineProperty(globalThis, "navigator", { value: { onLine: true, userAgen
 dom({ ...page, ui: "./tel-ui.mjs", cauta: "./cauta.mjs" });
 Object.defineProperty(El.prototype, "children", { get() { return this.kids.filter((k) => k instanceof El); } });
 Object.defineProperty(El.prototype, "hidden", { set(v) { v ? this.a.hidden = "" : delete this.a.hidden; }, get() { return "hidden" in this.a; } });
-Object.defineProperty(El.prototype, "isConnected", { get() { for (let e = this; e; e = e.parentElement) if (e === document.body) return true; return false; } });
+Object.defineProperty(El.prototype, "isConnected", { get() { for (let e = this; e; e = e.parentElement) { if (e === document.body) return true; if (!e.parentElement?.kids.includes(e)) return false; } return false; } });
 globalThis.addEventListener = (t, f) => { listeners.push([t, f]); }; globalThis.removeEventListener = (t, f) => { const i = listeners.findIndex((x) => x[1] === f); if (i >= 0) listeners.splice(i, 1); };
 const pop = () => { let stopped = false; for (const [t, f] of [...listeners]) if (t === "popstate" && !stopped) f({ stopImmediatePropagation() { stopped = true; } }); return stopped; };
 history.back = () => { history.popped = pop(); };
@@ -49,7 +49,7 @@ const tel = (w) => w.root.querySelectorAll("a").map((a) => a.a.href);
   out["предупреждения — первыми"] = [at("Penicilină") === 0, at("Astm") < at("0600 00 012")];
   out["звонок и номер по-местному"] = [tel(w), text.includes("0600 00 012")];
   out["следующий визит — ближайший неотменённый, врач по имени"] = [has(w, W.F10 + " joi 21 ian., 12:00"), has(w, W.N2 + " Dr. Ana Probă")].flat();
-  out["зубы словами программы"] = has(w, "26 Obturație D · Carie M, O — de urmărit", "11 Coroană", "14, 15, 16 Punte", "12 ");
+  out["зубы словами программы"] = has(w, "26 Obturație D · Carie M, O — de urmărit", "11 Coroană", "14, 15, 16 Punte"); out["здоровый зуб строки не получает"] = w.root.querySelectorAll(".nr").map(clean);
   out["план: состояние и число, без цены"] = has(w, "Tratament carie, 26 02.12.2026 · Dr. Ana Probă Finalizat", "Coroană zirconiu, 36 Planificat");
   out["история: счёт без следующего, отменённый — словом"] = has(w, "Istoric · 2 vizite", "18.01.2027 · Igienizare Dr. Vechi anulată", "07.01.2027 · Deschidere canal Dr. Ana Probă finalizată");
   out["консультация: день визита и графы"] = has(w, "07.01.2027 Acuze Durere la rece Diagnostic Carie profundă");
@@ -98,7 +98,8 @@ _UNIT_WANT = {
     "предупреждения — первыми": [True, True],
     "звонок и номер по-местному": [["tel:+37360000012"], True],
     "следующий визит — ближайший неотменённый, врач по имени": [True, True],
-    "зубы словами программы": [True, True, True, False],
+    "зубы словами программы": [True, True, True],
+    "здоровый зуб строки не получает": ["26", "11", "14, 15, 16"],
     "план: состояние и число, без цены": [True, True],
     "история: счёт без следующего, отменённый — словом": [True, True, True],
     "консультация: день визита и графы": [True],
