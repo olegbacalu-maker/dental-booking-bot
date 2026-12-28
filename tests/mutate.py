@@ -1433,7 +1433,7 @@ MUTATIONS = [
      ('    _done({b.of[i][0] if i in b.of else b.gone[i] for i in ok if i in b.of or i in b.gone})\n',
       '    _done({x[0] for x in b.of.values()} | set(b.gone.values()))\n')),
     ("пометка снимается только по квитанции", "app/core/app_copy.py",
-     ('    _queue.difference_update(failed)\n', '    _queue.difference_update(failed)\n    _done(failed)\n')),
+     ('    _leave(failed)\n', '    _leave(failed)\n    _done(failed)\n')),
     ("пометка снимается только по квитанции", "app/core/app_copy.py",
      ('async def _post(link: app_loop.Link, b: Batch, **net) -> bool:\n',
       'async def _post(link: app_loop.Link, b: Batch, **net) -> bool:\n    await db.copy_release([1])\n')),

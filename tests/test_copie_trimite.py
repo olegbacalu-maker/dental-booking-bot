@@ -421,9 +421,99 @@ async def _s_puls(w) -> None:
         w.stand.lay[i] = held
 
 
+async def _s_ocupat(w) -> None:
+    """Стойка правит без остановки: первая отправка и сверка всё равно доходят до конца, а «готово» не врёт."""
+    await w.up()
+    pids = [await w.patient(f"Proba {i}", 1 + i % 3) for i in range(6)]
+    post, edits, lost = w.copy._post, 0, 0
+
+    async def busy(link, b, **net):
+        nonlocal edits, lost
+        if lost == 1 and b.cards and b.drop:
+            w.stand.put_mode, lost = "lost", 2
+        ok = await post(link, b, **net)
+        w.stand.put_mode = "ok"
+        if lost == 2:
+            return ok
+        edits += 1
+        await w.db.set_tooth(pids[0], 11, "carie" if edits % 2 else "sanatos", str(edits), "")
+        return ok
+
+    async def passes(most: int = 25) -> int:
+        """Сколько проходов до конца сверки; -1 — не кончилась."""
+        for i in range(most):
+            await w.loop.tick()
+            while w.copy._walk and not w.copy._steps.done():
+                await asyncio.sleep(0.01)
+            if not w.copy._aud["st"]:
+                return i
+        return -1
+
+    w.copy.PACE, w.copy._post = 0.0, busy
+    w.check("включилась", await w.copy.porneste("Dir Popa"), "copie_pornita")
+    got = await passes()
+    w.check("первая отправка дошла до конца, хотя правки не кончались", (got >= 0, bool(await w.dirty()), edits > 2), (True, True, True))
+    w.check("«готово» сказано, и на сервере все фиши", (w.stand.states[-1][0], len(w.fise())), ("la_zi", len(pids)))
+
+    alien = w.keys.seal_card("fise", "fisa", "999", {"id": 999, "n": "Proba Strain"})
+    w.stand.lay[alien["id"]] = alien
+    lost = 1
+    await w.copy.verifica()
+    w.check("сверка дошла до конца", await passes() >= 0, True)
+    w.check("и чужое стёрто", alien["id"] in w.stand.lay, False)
+    w.copy._post = post
+    await w.drain()
+    w.check("якорь: терялся ответ на пачку, где и правка, и стирание лишнего", lost, 2)
+    w.check("правки кончились — сошлось", await w.diverg(), [])
+
+    w.copy.BUILDS, builds = 1, w.copy.BUILDS
+    for pid in pids:
+        await w.db.set_tooth(pid, 13, "carie", "", "")
+    w.stand.stare = "ramane"
+    await w.loop.tick()
+    w.check("досылка правок «готово» не держит", (bool(w.copy._queue), w.stand.stare), (True, "la_zi"))
+    w.copy.BUILDS = builds
+    await w.drain()
+
+    await w.down()
+    for pid in pids:                    # сервер вернулся к старому виду фиш
+        card = w.keys.seal_card("fise", "fisa", str(pid), {"id": pid, "n": "Proba Veche"})
+        w.stand.lay[card["id"]] = card
+    await w.up()
+    await w.copy.verifica()
+    w.copy.BUILDS = 1
+    w.check("сверка кончилась (фиши на сервере старые)", await passes(60) >= 0, True)
+    left = [int(i[2]) for i in w.copy._queue if i[1] == "fisa"]
+    gone = left[0] if left else pids[-1]
+    pids.remove(gone)
+    await w.db.delete_patient_fully(gone)
+    w.copy.BUILDS = builds
+    await w.drain()
+    w.check("стёрли пациента, чью фишу сверка ещё не довезла, — с сервера ушла", (str(gone) in w.fise(), await w.diverg()), (False, []))
+
+    # фиша изменена и ждёт прохода, когда до неё дошла порция: что лежит на сервере, программа ещё не знает
+    for how in ("ждёт прохода", "ждать не пришлось"):
+        gone = pids.pop()
+        await w.down()
+        await w.up()
+        await w.copy.verifica()
+        w.copy.BUILDS = 1
+        if how == "ждёт прохода":
+            await w.db.set_tooth(gone, 12, "carie", "", "")
+        while w.copy._aud["st"] in ("lista", "plan", "") and not w.copy._walk:
+            await w.loop.tick()
+        if how != "ждёт прохода":
+            await w.db.set_tooth(gone, 12, "carie", "", "")
+        w.check(f"сверка кончилась ({how})", await passes(60) >= 0, True)
+        await w.db.delete_patient_fully(gone)
+        w.copy.BUILDS = builds
+        await w.drain()
+        w.check(f"стёрли пациента, чья фиша {how}, — с сервера ушла", (str(gone) in w.fise(), await w.diverg()), (False, []))
+
+
 SCENES = {"rupt": _s_rupt, "copie_veche": _s_copie_veche, "server": _s_server, "vechi": _s_vechi, "verif": _s_verif, "oprire": _s_oprire,
-          "puls": _s_puls, "strain": _s_strain}
-suite_rupt, suite_copie_veche, suite_server, suite_vechi, suite_verif, suite_oprire, suite_puls, suite_strain = (tc._scene(n, SCENES, __file__) for n in SCENES)
+          "puls": _s_puls, "strain": _s_strain, "ocupat": _s_ocupat}
+suite_rupt, suite_copie_veche, suite_server, suite_vechi, suite_verif, suite_oprire, suite_puls, suite_strain, suite_ocupat = (tc._scene(n, SCENES, __file__) for n in SCENES)
 
 if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "worker":
