@@ -276,12 +276,12 @@ const ctx = (arg) => {
 
 function patients(box, c) {
   head({ title: T["Z1/2"], sub: ses.copy.clinic()?.nume || ses.p.name });
-  const s = ses, prefix = c.clinic?.prefix || "", list = h("div", { class: "found", "aria-live": "polite" });
+  const s = ses, prefix = () => s.copy.clinic()?.prefix || "", list = h("div", { class: "found", "aria-live": "polite" });
   const inp = h("input", { id: "cauta", type: "search", autocomplete: "off", autocorrect: "off", spellcheck: "false", enterkeyhint: "search", "aria-label": T.F1, placeholder: T.F1, value: s.query || "" });
   const clear = h("button", { type: "button", class: "b", "aria-label": T["Z14/5"], onclick: () => { inp.value = ""; show(); inp.focus(); } }, icon("x", 20));
   const row = (r, text) => h("article", { class: "pr" + (r.arh ? " arh" : "") }, tile(r.n),
     h("button", { type: "button", class: "m", onclick: () => go("fisa", r.id) }, h("b", {}, marks(r.n, text).map(([part, hit]) => (hit ? h("mark", {}, part) : part))),
-      h("span", {}, [phone(r.t, prefix), r.dn && say(T.an, { n: r.dn.slice(0, 4) }), r.nr && say(T.dosar, { n: r.nr }), r.arh && T.F8].filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join(" · "))),
+      h("span", {}, [phone(r.t, prefix()), r.dn && say(T.an, { n: r.dn.slice(0, 4) }), r.nr && say(T.dosar, { n: r.nr }), r.arh && T.F8].filter(Boolean).map((x) => x.replaceAll(" ", "\u00a0")).join(" · "))),
     r.t && h("a", { class: "cl", href: "tel:" + r.t, "aria-label": T["V3"] }, icon("call", 21)));
   const at = () => { const l = s.copy.line(), t = l.at && local(l.at, zone()); return t ? (t.zi === today() ? hm(t.min) : `${short(t.zi, today())}, ${hm(t.min)}`) : ""; };
   function show() {
@@ -301,7 +301,7 @@ function patients(box, c) {
   inp.addEventListener("input", show);
   box.append(h("div", { class: "fld" }, icon("search", 20), inp, clear), list);
   show();
-  return { update: (what) => { if (what.some((x) => x.vid === "idx")) show(); } };
+  return { update: (what) => { if (what.some((x) => ["idx", "clinica"].includes(x.vid))) show(); } };
 }
 
 function more(box, c) {

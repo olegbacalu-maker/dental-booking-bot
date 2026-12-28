@@ -555,7 +555,7 @@ _CARDS_WANT = {
 
 _APP_RUN = r"""
 // Приложение целиком: подключение, PIN, замок, смена PIN, палец, отказы. Криптография настоящая, экран — узлами, облако — двойник.
-import * as idb from "./idb.mjs"; import { clinic, fill } from "./clinic.mjs"; import { dom, idle, El } from "./dom.mjs"; import { createHash, randomBytes } from "node:crypto"; import { readFileSync } from "node:fs";
+import * as idb from "./idb.mjs"; import { clinic, fill, numar } from "./clinic.mjs"; import { dom, idle, El } from "./dom.mjs"; import { createHash, randomBytes } from "node:crypto"; import { readFileSync } from "node:fs";
 import * as seal from "./real.mjs";
 const page = JSON.parse(readFileSync("page.json", "utf8")), W = JSON.parse(page.t), out = {}, b64 = (n) => randomBytes(n).toString("base64url");
 const say = (code, status = 400, more = {}) => ({ status, json: async () => ({ ok: false, code, ...more }) }), ok = (d = {}) => ({ status: 200, json: async () => ({ ok: true, ...d }) });
@@ -746,6 +746,11 @@ S["память и значок"] = async () => {
   world(); await place("c1", "Clinica Unu", "AAAA1111"); const run = linkIt("AAAA1111"); await pin("402917"); const st = idb.disk.get("dentpilot-rez").get("phones"), put = st.rows.set.bind(st.rows); st.rows.set = () => { throw new Error("quota"); }; await pin("402917"); await says(W.L14); st.rows.set = put; void run;
   out["строка не записалась — телефон снят и у клиники"] = [sent("phone/off").length, Object.keys(N.phones).length, phones().length];
 };
+S["поиск открыт раньше карточки клиники"] = async () => {
+  world(); const c = await place("c1", "Clinica Unu", "AAAA1111"), id = numar(c.keys.fise, "clinica", ""); c.hide.add(id); const run = linkIt("AAAA1111"); await pin("402917"); await pin("402917"); await working(); await run; await find1("vera"); await says("Vera"); const was = await find1("vera");
+  c.hide.clear(); c.pulse("fise"); let k = 0; await until(() => (k++ % 50 || (on.online || []).forEach((f) => f()), /0\d{3} \d\d \d{3}/.test(text())), "телефон по-местному");
+  out["карточка клиники приехала — телефоны в открытом поиске по-местному"] = [was.includes("+373"), text().includes("+373")];
+};
 for (const [name, f] of Object.entries(S)) { try { await f(); } catch (e) { patience = 60; out["СЦЕНАРИЙ " + name] = [String(e.stack).slice(0, 1500)]; } }
 out["ни на одном экране нет false, undefined, null и пустых скобок"] = [...dirty];
 process.stdout.write(JSON.stringify(out)); process.exit(0);
@@ -793,6 +798,7 @@ _APP_WANT = {
     "без файла пальца всё работает, переключателя нет": [True, True],
     "хранить просим только из значка; отказ ничего не ломает": [0, ['persist'], True],
     "строка не записалась — телефон снят и у клиники": [1, 0, 0],
+    "карточка клиники приехала — телефоны в открытом поиске по-местному": [True, False],
     "ни на одном экране нет false, undefined, null и пустых скобок": [],
 }
 
