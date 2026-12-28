@@ -195,6 +195,42 @@ class Reply:
         self.status, self.location, self.body, self.headers = status, location, body, headers
 
 
+class _OneWrite(http.client.HTTPConnection):
+    """Запрос до `MERGE_MAX` — одной записью (как в прогоне движка): отказ до чтения тела не рвёт тело, идущее вдогонку."""
+
+    # С запасом меньше и сегмента петли, и одного чтения сервера (по 64 КБ): запрос не дробится ни там, ни там.
+    MERGE_MAX = 32 * 1024
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._pending = b""
+
+    def send(self, data):
+        # Подключение — сразу: отказ соединения остаётся внутри request(), и urllib заворачивает его в URLError.
+        if self.sock is None:
+            self.connect()
+        data = bytes(data)
+        if len(self._pending) + len(data) <= self.MERGE_MAX:
+            self._pending += data
+            return
+        self._flush()
+        super().send(data)
+
+    def _flush(self):
+        data, self._pending = self._pending, b""
+        if data:
+            super().send(data)
+
+    def getresponse(self):
+        self._flush()
+        return super().getresponse()
+
+
+class _OneWriteHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        return self.do_open(_OneWrite, req)
+
+
 class Client:
     def __init__(self, base: str):
         self.base = base
@@ -205,7 +241,7 @@ class Client:
                 return None
 
         self.opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(self.jar), _NoRedirect)
+            urllib.request.HTTPCookieProcessor(self.jar), _NoRedirect, _OneWriteHandler)
 
     def _do(self, path: str, data: bytes | None = None, headers: dict | None = None) -> Reply:
         req = urllib.request.Request(self.base + path, data=data, headers=headers or {})
@@ -228,7 +264,7 @@ class Client:
         return self._do(path, data, {"Content-Type": content_type})
 
     def head_only(self, path: str, content_type: str, length: int = 400_000) -> Reply:
-        """POST без тела при объявленной длине: ответ пришёл — тела сервер не ждал. С телом его ответ терялся бы в RST."""
+        """POST без тела при объявленной длине: ответ пришёл — тела сервер не ждал. Для тела крупнее `_OneWrite.MERGE_MAX`."""
         conn = http.client.HTTPConnection(self.base.removeprefix("http://"), timeout=30)
         try:
             conn.putrequest("POST", path)
