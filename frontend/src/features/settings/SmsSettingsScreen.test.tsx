@@ -347,13 +347,13 @@ describe('SmsSettingsScreen', () => {
 
   it('модуль выключен в облаке: Basic ведёт к Plus, тумблер — к нам; спокойная строка, не ошибка', async () => {
     get.mockResolvedValueOnce(ok({ ...BASE, enabled: false, active: false, blocked: 'sms_basic',
-      why: 'modulul SMS este oprit (face parte din DentPilot Plus)' }))
+      why: 'modulul SMS este oprit (face parte din DentPilot Plus și Premium)' }))
     open()
-    const line = await screen.findByText('Modulul SMS este oprit: el face parte din DentPilot Plus.')
+    const line = await screen.findByText('Modulul SMS este oprit: el face parte din DentPilot Plus și Premium.')
     const banner = line.closest('.banner') as HTMLElement
     expect(banner.className).toContain('warn')
     expect(banner.getAttribute('role')).toBe('status')
-    expect(banner.textContent).toContain('Îl porniți plătind varianta Plus în Setări › Licența („Plătește acum”) '
+    expect(banner.textContent).toContain('Îl porniți plătind varianta Plus sau Premium în Setări › Licența („Plătește acum”) '
       + 'sau scriindu-ne: +373 60 508 048 · contact@dentpilot.md')
     expect(screen.queryByRole('alert')).toBeNull()
     cleanup()

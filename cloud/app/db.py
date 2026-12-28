@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 31
+SCHEMA_VERSION = 32
 TS = "%Y-%m-%dT%H:%M:%SZ"
 
 
@@ -99,6 +99,12 @@ def _add_cereri(con: sqlite3.Connection) -> None:
     for col in ("cereri_push_at", "cereri_stop_at"):
         if col not in have:
             con.execute(f"ALTER TABLE clinic_cards ADD COLUMN {col} TEXT")
+
+
+def _add_pauza(con: sqlite3.Connection) -> None:
+    """Шаг 31: перерыв дня — своей колонкой: внутри `hours` прежний код отвечал бы 500 на странице заявки."""
+    if "pauza" not in {r[1] for r in con.execute("PRAGMA table_info(clinic_cards)")}:
+        con.execute("ALTER TABLE clinic_cards ADD COLUMN pauza TEXT NOT NULL DEFAULT '[]'")
 
 
 MIGRATIONS = {
@@ -467,8 +473,9 @@ MIGRATIONS = {
             PRIMARY KEY(clinic_id, dev))""",
         _add_cereri,
     ],
+    31: [_add_pauza],
     # Телефоны брони: имени и почты у строки нет, секрет куки и код подключения — только хешем.
-    31: [
+    32: [
         """CREATE TABLE IF NOT EXISTS phones(
             id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id), secret_hash TEXT NOT NULL,
             role TEXT NOT NULL, label TEXT NOT NULL DEFAULT '', kid TEXT NOT NULL, pk TEXT NOT NULL,

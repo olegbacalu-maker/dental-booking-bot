@@ -28,11 +28,13 @@ EVIL = "<script>alert(1)</script>'\"&"
 
 
 @contextmanager
-def _switched(on: bool):
-    """Окружение сервера, в котором раздел открыт или закрыт: константа модуля, а не переменная продукта."""
+def _switched(on: bool, now: datetime | None = None):
+    """Окружение сервера, в котором раздел открыт или закрыт; `now` останавливает часы страниц пациента."""
+    clock = (f"import datetime\nimport app.routes_patient\n"
+             f"app.routes_patient._now = lambda: datetime.datetime.fromisoformat({now.isoformat()!r})\n") if now else ""
     with tempfile.TemporaryDirectory(prefix="dp_card_on_") as d:
         pathlib.Path(d, "sitecustomize.py").write_text(
-            f"import sys\nsys.path.insert(0, {str(CLOUD)!r})\nimport app.catalog\napp.catalog.ON = {on}\n",
+            f"import sys\nsys.path.insert(0, {str(CLOUD)!r})\nimport app.catalog\napp.catalog.ON = {on}\n{clock}",
             encoding="utf-8")
         yield {**ENV, "PYTHONPATH": d}
 
@@ -86,6 +88,7 @@ def suite_schema(res: Result) -> None:
     with _mem(28) as con:
         con.execute("INSERT INTO clinics(id, name, created_at) VALUES('old', 'Veche', '2026-01-01T00:00:00Z')")
         db.apply_step(con, 29)
+        db.apply_step(con, 31)      # правит карточку нынешний код, ему нужна и колонка перерыва
         saved = catalog.save(con, "old", _fields(), True, "a@x.md")
         db.apply_step(con, 29)
         res.ok("шаг 29 на прежней базе и повтор шага: клиника и карточка на месте",
@@ -138,6 +141,75 @@ def suite_clean(res: Result) -> None:
     res.ok("адрес карты — наш, адрес клиники в нём закодирован",
            (u := catalog.map_url(_fields(addr_ro="x&y=1#z\"'>, 1"))).startswith("https://www.google.com/maps/search/?api=1&query=")
            and not set("#\"'<> ") & set(u) and u.count("&") == 1, u)
+
+
+def _lunch(*rows, **over) -> tuple[list | None, str]:
+    """Перерывы, как их шлёт форма: строка — (с, до, дни)."""
+    f, wrong = catalog.clean({**FORM, "pauza_de": [r[0] for r in rows], "pauza_la": [r[1] for r in rows],
+                              "pauza_zi": [f"{n}:{i}" for n, r in enumerate(rows) for i in r[2]], **over})
+    return f["pauza"], wrong
+
+
+def suite_pause(res: Result) -> None:
+    """Перерыв: часы вводят один раз и отмечают дни; отказ называет день."""
+    one, two = ["13:00", "14:00"], ["11:00", "11:30"]
+    res.check("перерыв ложится на отмеченные дни", _lunch((*one, range(5)), ("", "", ())), ([one] * 5 + [[], []], ""))
+    res.check("второй перерыв — для других дней", _lunch((*one, (0, 2)), (*two, (1, 5))), ([one, two, one, [], [], two, []], ""))
+    res.check("пустые строки — без перерыва", _lunch(("", "", ()), ("", "", ())), ([[]] * 7, ""))
+    res.check("наполовину, конец не позже начала, не время — отказ",
+              [_lunch((a, b, (0,)))[1] for a, b in (("13:00", ""), ("", "14:00"), ("14:00", "13:00"), ("13:00", "13:00"), ("13", "14:00"), ("", ""))],
+              [catalog.BAD_PAUSE] * 6)
+    res.check("часы без единого дня — отказ", _lunch((*one, ()))[1], catalog.PAUSE_DAYS)
+    res.check("день в двух перерывах — отказ с этим днём", _lunch((*one, (0, 1)), (*two, (1,)))[1], catalog.PAUSE_TWICE + "1")
+    res.check("вне часов дня и вплотную к ним — отказ с этим днём",
+              [_lunch((a, b, d))[1] for a, b, d in ((*one, (0, 5)), ("09:00", "10:00", (2,)), ("18:00", "19:00", (3,)))],
+              [catalog.PAUSE_OUT + d for d in "523"])
+    res.check("закрытый день перерыва не берёт", (_lunch((*one, (0, 6)))[0][6], _lunch((*one, (6,)))[1]), ([], catalog.PAUSE_DAYS))
+    said = [views.CONT_MSG[c + str(i)] for c in (catalog.PAUSE_OUT, catalog.PAUSE_TWICE) for i in range(7)]
+    res.ok("слова отказа начинаются с дня", all(s.startswith(catalog.DAYS[i % 7].capitalize() + ":") for i, s in enumerate(said)), said)
+    res.ok("слова отказа без дня есть", all(k in views.CONT_MSG for k in (catalog.BAD_PAUSE, catalog.PAUSE_DAYS)))
+    with _mem(30) as con:
+        _clinic(con)
+        con.execute("INSERT INTO clinic_cards(clinic_id, name, hours, edited_at, edited_by) VALUES('c1', 'X', ?, '2026-01-01T00:00:00Z', 'a')",
+                    (json.dumps(HOURS),))
+        db.apply_step(con, 31)
+        db.apply_step(con, 31)
+        old = catalog.card(con, "c1")
+        res.check("шаг 31 и его повтор: прежняя карточка читается без перерыва", (old["pauza"], catalog.week(old)), ([[]] * 7, HOURS))
+        lunch = {**_fields(), "pauza": [one] * 5 + [[], []]}
+        catalog.save(con, "c1", lunch, True, "a@x.md")
+        cut = [["09:00", *one, "19:00"]] * 5 + [["09:00", "14:00"], []]
+        res.check("неделя — отрезками, часы в базе прежнего вида", (catalog.week(catalog.card(con, "c1")), catalog.card(con, "c1")["hours"]), (cut, HOURS))
+        catalog.save(con, "c1", _fields(way="Etajul 3"), True, "a@x.md")
+        res.check("страница без строк перерыва его не стирает", catalog.card(con, "c1")["pauza"], lunch["pauza"])
+        n = con.execute("SELECT count(*) FROM audit").fetchone()[0]
+        catalog.save(con, "c1", {**lunch, "way": "Etajul 3"}, True, "a@x.md")
+        res.check("тот же перерыв ещё раз — журнал молчит", con.execute("SELECT count(*) FROM audit").fetchone()[0], n)
+        con.execute("UPDATE clinic_cards SET hours=?", (json.dumps([["14:00", "19:00"]] * 7),))
+        res.check("перерыв вне часов дня не показывается", catalog.week(catalog.card(con, "c1")), [["14:00", "19:00"]] * 7)
+        catalog.save(con, "c1", {**lunch, "pauza": [[]] * 7}, True, "a@x.md")
+        res.check("убранный перерыв стёрт", catalog.card(con, "c1")["pauza"], [[]] * 7)
+
+
+def suite_pause_cabinet(res: Result) -> None:
+    """Перерыв проходит кабинет и админку: форма, баннер отказа, вкладка «Каталог»."""
+    form = {**FORM, "pauza_de": ["13:00", ""], "pauza_la": ["14:00", ""], "pauza_zi": [f"0:{i}" for i in range(5)]}
+    with _switched(True) as env, Server(env=env) as s:
+        c = _enter(s, DIRECTOR)
+        cid = _register(s, c)
+        body = _pane(c.get("/cont").body, "clinica")
+        res.check("новая карточка: семь строк перерыва, видна одна", (body.count("class='pz'"), body.count("hidden data-gol")), (7, 6))
+        res.check("сохранён", _msg(c.post("/cont/fisa", **form)), catalog.SAVED)
+        body = _pane(c.get("/cont").body, "clinica")
+        res.ok("часы и дни вернулись в форму", "name='pauza_de' value='13:00'" in body and "name='pauza_la' value='14:00'" in body
+               and [f"value='0:{i}'" in "".join(re.findall(r"<input type='checkbox' name='pauza_zi'[^>]* checked>", body)) for i in range(7)]
+               == [True] * 5 + [False] * 2)
+        kept = _sql(s, "SELECT pauza FROM clinic_cards")
+        bad = c.post("/cont/fisa", **{**form, "pauza_zi": ["0:5"]})
+        res.check("отказ: в адресе код, перерыв прежний", (_msg(bad), _sql(s, "SELECT pauza FROM clinic_cards")), (catalog.PAUSE_OUT + "5", kept))
+        res.ok("баннер называет день", "Sâmbătă: pauza trebuie să înceapă după deschidere" in c.get(bad.location).body)
+        card = Client(s.url).login().get(f"/admin/clinics/{cid}").body
+        res.ok("админка: день отрезками", "luni 09:00–13:00, 14:00–19:00; " in card and "sâmbătă 09:00–14:00; duminică închis" in card)
 
 
 def suite_hidden(res: Result) -> None:

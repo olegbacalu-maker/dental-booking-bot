@@ -1,4 +1,4 @@
-"""Адреса для пациента без входа: `/app`, каталог, `/c/<код>`, заявка, `/v1/catalog`, счёт сканов; закрыты, пока `catalog.ON` выключен."""
+"""Адреса для пациента без входа: `/app`, «Clinica mea», каталог, `/c/<код>`, заявка, `/v1/catalog`, счёт сканов; закрыты, пока `catalog.ON` выключен."""
 from __future__ import annotations
 
 import sqlite3
@@ -9,7 +9,10 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import auth, catalog, catalog_page, cereri, cereri_page, contlink, db, phones, plicuri, plink_page, pwa, rez_page, trial, web
+from . import (
+    auth, catalog, catalog_page, cereri, cereri_page, contlink, db, mea_page, phones, plicuri, plink_page, pwa, rez_page,
+    trial, web,
+)
 
 SCANS_PER_HOUR = 30
 
@@ -38,12 +41,15 @@ def _home(con: sqlite3.Connection, request: Request) -> str:
 
 
 @router.get("/app", response_class=HTMLResponse)
-def app_home(request: Request) -> Response:
-    with db.connect() as con:
-        to = _home(con, request)
+def app_home(request: Request, mai: str = "") -> Response:
+    """Со значка вошедшего ведёт в кабинет; `mai` — нажатие на страницах пациента, оно показывает двери всем."""
+    to = ""
+    if not mai:
+        with db.connect() as con:
+            to = _home(con, request)
     if to:
         return RedirectResponse(to, status_code=303, headers={"Cache-Control": "no-store"})
-    return HTMLResponse(catalog_page.welcome(), headers=catalog_page.HEADERS)
+    return HTMLResponse(catalog_page.welcome(bool(mai)), headers=catalog_page.HEADERS)
 
 
 @router.get("/app/clinici", response_class=HTMLResponse)
@@ -52,6 +58,15 @@ def clinics() -> Response:
     with db.connect() as con:
         cards = catalog.visible(con, now)
     return HTMLResponse(catalog_page.listing(cards, now), headers=catalog_page.HEADERS)
+
+
+@router.get("/app/mea", response_class=HTMLResponse)
+def mea() -> Response:
+    """Карточки едут все, свою выбирает телефон: какая клиника чья, сервер не узнаёт."""
+    now = _now()
+    with db.connect() as con:
+        cards = catalog.visible(con, now)
+    return HTMLResponse(mea_page.page(cards, now), headers=catalog_page.HEADERS)
 
 
 @router.get("/c/{code}", response_class=HTMLResponse)
@@ -140,6 +155,8 @@ def cerere_state(id: str) -> Response:
 @router.get(catalog_page.CERERE_CSS)
 @router.get(catalog_page.CERERE_JS)
 @router.get(catalog_page.SEAL_JS)
+@router.get(catalog_page.MEA_CSS)
+@router.get(catalog_page.MEA_JS)
 def static(request: Request) -> Response:
     """Адрес несёт отпечаток файла (`?v=`): правка меняет адрес, прежний можно хранить."""
     path = request.url.path
