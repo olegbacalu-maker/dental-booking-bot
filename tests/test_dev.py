@@ -805,7 +805,7 @@ def suite(i):
         for k in range(i):
             res.check(f"набор {i}: {k}", BREAK == "red" and i == 5, False)
     return fn
-SUITES = [(f"Набор {i}", suite(i)) for i in range(1, 7)]
+SUITES = [(f"Набор {i}" + " чётный" * (i % 2 == 0), suite(i)) for i in range(1, 7)]
 if BREAK == "lost" and "--part" in sys.argv:
     del SUITES[3]
 sys.exit(main(SUITES, run, sys.argv[1:]))
@@ -921,6 +921,9 @@ def suite_cloud_parts(res: Result) -> None:
             code, text = go(dev.cmd_cloud, "-j", "2", "набор 3")
             res.ok("фильтр — до деления: одна часть, один набор", code == 0 and "3/3 прошло, наборов 1 из 1" in text,
                    text[-300:])
+            code, text = go(dev.cmd_cloud, "-j", "2", "чётный")
+            res.ok("…и наборы, которые без фильтра легли бы в одну часть, делятся на обе",
+                   code == 0 and "12/12 прошло, наборов 3 из 3" in text and "часть 2/2: ок" in text, text[-300:])
             code, text = go(dev.cmd_cloud, "-j", "3", fake="red")
             res.ok("красная проверка в части — красное, и она названа", code == 1 and "✗ набор 5: 0" in text, text[-500:])
             code, text = go(dev.cmd_cloud, "-j", "3", fake="dies")
@@ -1283,6 +1286,16 @@ _CLASS = ("import ctypes, pathlib, subprocess, sys; k = ctypes.windll.kernel32; 
           "len(sys.argv) > 2 and subprocess.run([sys.executable, '-c', sys.argv[2], sys.argv[1]]); sys.exit(7)")
 
 
+def _said(p: subprocess.Popen, secs: float = 30.0) -> str:
+    """Строка соседа; молчит дольше `secs` — он убит и строка пустая: сломанный замок краснеет, а не вешает прогон."""
+    late = threading.Timer(secs, p.kill)
+    late.start()
+    try:
+        return p.stdout.readline().strip()
+    finally:
+        late.cancel()
+
+
 def suite_quick(res: Result) -> None:
     """Короткие прогоны: три места на машину, одно на копию; при посадке и стендах ждут; умер держатель — место свободно."""
     sys.path.insert(0, str(ROOT / "scripts"))
@@ -1300,7 +1313,7 @@ def suite_quick(res: Result) -> None:
 
     def sits(who: str, tree: str) -> subprocess.Popen:
         p = near.come(_SHORT, tree, who=who)
-        res.check(f"якорь: {who} сел", p.stdout.readline().strip(), "сел _Quick")
+        res.check(f"якорь: {who} сел", _said(p), "сел _Quick")
         return p
 
     with _own_locks() as tmp:
@@ -1321,8 +1334,8 @@ def suite_quick(res: Result) -> None:
             fourth = near.come(_SHORT, "D:/d", who="четвёртый")
             res.ok("якорь: четвёртый в очереди", _until(lambda: len(dev.lock_queue("Quick")) == 1))
             near.finish(first)
-            fourth.stdout.readline()
-            res.check("место освободилось — четвёртый садится сам", fourth.stdout.readline().strip(), "сел _Quick")
+            _said(fourth)
+            res.check("место освободилось — четвёртый садится сам", _said(fourth), "сел _Quick")
             second.kill()
             second.wait(10)
             res.check("держатель умер, не отпустив, — место свободно без уборки", take("D:/e")[0], "_Quick")
@@ -1330,14 +1343,14 @@ def suite_quick(res: Result) -> None:
             near.gone()
 
             lands = near.come(_LOCKED, "land app-mea", who="посадка")
-            lands.stdout.readline()
+            _said(lands)
             name, out = take("D:/a", patience=2)
             res.ok("замок держит посадка — короткое ждёт и говорит кого", name == "NoneType" and "land app-mea" in out, out)
             waits = near.come(_SHORT, "D:/a", who="ждущий")
             res.ok("якорь: ждёт посадку в очереди", _until(lambda: len(dev.lock_queue("Quick")) == 1))
             near.finish(lands)
-            waits.stdout.readline()
-            res.check("посадка отпустила замок — короткое пошло", waits.stdout.readline().strip(), "сел _Quick")
+            _said(waits)
+            res.check("посадка отпустила замок — короткое пошло", _said(waits), "сел _Quick")
             near.gone()
 
             def beside(what: str, pid: int, **more) -> bool:
@@ -1366,13 +1379,13 @@ def suite_quick(res: Result) -> None:
             code = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; dev.LOCK_TICK = 0.3; "
                     "dev.heavy_run('heavy замер', True, lambda: print('пошёл', flush=True) or 0, alone=True); sys.stdin.readline()")
             gauge = near.come(code, who="замер")
-            said = gauge.stdout.readline()
+            said = _said(gauge)
             res.ok("замер ждёт короткого, севшего раньше него, и называет его", "Замер ждёт" in said and "ранний" in said, said)
             res.check("…а новое короткое при ждущем замере не садится", take("D:/g")[0], "NoneType")
             near.finish(early)
             near.finish(gauge)
             res.ok("короткое ушло — замер пошёл",
-                   any("пошёл" in line for line in iter(gauge.stdout.readline, "") if "Замер ждёт" not in line), "молчит")
+                   any(line == "пошёл" for line in iter(lambda: _said(gauge), "")), "молчит")
             near.gone()
 
             if sys.platform == "win32":
