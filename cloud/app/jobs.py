@@ -12,7 +12,7 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
-from . import (cereri, config, copii, db, download, fleet, license, mail, maib, paylink, payments, plink, push, pwa, rezervari, sms, smsmd,
+from . import (cereri, config, copii, db, download, fleet, license, mail, maib, paylink, payments, plink, porunci, push, pwa, sms, smsmd,
                terms, tiers, vizite)
 
 log = logging.getLogger("cloud.jobs")
@@ -413,10 +413,10 @@ def cards(who: str = CARDS_WHO) -> Report:
         rep.failed.append(("cereri", type(e).__name__))
     try:
         with db.connect(immediate=True) as con:
-            rep.cereri += rezervari.purge(con, datetime.now(timezone.utc))
-    except Exception as e:  # noqa: BLE001 — чистка броней не должна остановить уведомления об оплате
-        log.error("брони: чистка не удалась (%s)", type(e).__name__)
-        rep.failed.append(("rezervari", type(e).__name__))
+            rep.cereri += porunci.purge(con, datetime.now(timezone.utc))
+    except Exception as e:  # noqa: BLE001 — чистка поручений не должна остановить уведомления об оплате
+        log.error("поручения: чистка не удалась (%s)", type(e).__name__)
+        rep.failed.append(("porunci", type(e).__name__))
     try:
         # файл удалённой или погашенной копии, который не стёрся сразу; папки нет — копий ещё не было
         if config.DEPOZIT.is_dir():

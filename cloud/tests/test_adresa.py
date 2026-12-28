@@ -19,7 +19,7 @@ TEL = {"/app/amprenta.js", "/app/cards.js", "/app/cauta.js", "/app/cer.css", "/a
        "/app/leaga", "/app/leaga.js", "/app/pin.js", "/app/rez-ui.js", "/app/rezervare", "/app/rezervare.css", "/app/rezervare.js",
        "/app/scrie.css", "/app/scrie.js", "/app/store.js", "/app/sw-zi.js", "/app/tel-ui.js", "/app/tel.css", "/app/tel.js", "/app/zi",
        "/app/zi.css", "/app/zi.js", "/app/zi.webmanifest"}
-TEL_API = ("/app/api/link/", "/app/api/phone/", "/app/api/copy/", "/app/api/rez", "/app/api/half/", "/app/api/chei")
+TEL_API = ("/app/api/link/", "/app/api/phone/", "/app/api/copy/", "/app/api/porunci", "/app/api/half/", "/app/api/chei")
 PACIENT = {"/app/cerere.js", "/app/cerere.css", "/app/mea.js", "/app/mea.css", "/app/pacient.js", "/app/pacient.css",
            "/app/proba.js", "/app/vizite.js", "/app/vizite.css"}
 BOTH = {"/app/seal.js", "/aplicatie/icon-{key}.png"}
@@ -56,7 +56,7 @@ def suite_lists(res: Result) -> None:
     res.check("хост: регистр, порт, точка в конце — тот же адрес", [adresa.open_at(h, "/cont") for h in (ZI.upper(), ZI + ":443", ZI + ".")], [False] * 3)
     res.check("непонятный хост — как `cloud`, без телефона", [(adresa.open_at(h, "/cont"), adresa.open_at(h, "/app/api/copy/cur")) for h in ("", SHORT, "zi.dentpilot.md.evil.md", "[", "10.0.0.5", "zi.dentpilot.md@x")],
               [(True, False)] * 6)
-    res.check("перевод строки в конце адреса ворот не обходит", [adresa.open_at(h, p + "\n") for h in (ZI, CLOUD_HOST) for p in ("/app/rezervare", "/app/api/rez", "/app/api/copy/cur")], [False] * 6)
+    res.check("перевод строки в конце адреса ворот не обходит", [adresa.open_at(h, p + "\n") for h in (ZI, CLOUD_HOST) for p in ("/app/rezervare", "/app/api/porunci", "/app/api/copy/cur")], [False] * 6)
     res.check("свой компьютер видит всё", [adresa.open_at(h, p) for h in ("127.0.0.1:8000", "localhost") for p in ("/cont", "/app/api/copy/cur")], [True] * 4)
 
 
@@ -85,7 +85,7 @@ def suite_server(res: Result) -> None:
         shut = [c.get(p, zi) for p in ("/cont", "/admin", "/health", "/v1/license?seq=0", "/app", "/proba", "/descarca")]
         res.check("на адресе телефона облака нет — как несуществующий адрес", [_json(r) for r in shut], [none] * len(shut))
         res.check("запрет поисковикам — и на закрытом адресе", {r.headers.get("x-robots-tag", "")[:7] for r in shut}, {"noindex"})
-        res.check("на `cloud` страниц и дверей телефона нет", [_json(c.get(p, cloud)) for p in ("/app/leaga", "/app/rezervare", "/app/store.js", "/app/api/rez", "/app/api/copy/cur")], [none] * 5)
+        res.check("на `cloud` страниц и дверей телефона нет", [_json(c.get(p, cloud)) for p in ("/app/leaga", "/app/rezervare", "/app/store.js", "/app/api/porunci", "/app/api/copy/cur")], [none] * 5)
         res.check("на `cloud` прочее на месте, на `zi` — страницы телефона", [c.get(p, h).status for p, h in (("/health", cloud), ("/app", cloud), ("/app/seal.js", cloud), ("/app/leaga", zi), ("/app/seal.js", zi))], [200] * 5)
         ask = lambda **h: _json(c._do("/app/api/copy/get", b'{"tel": "x", "want": []}', {**zi, "Content-Type": "application/json", **h}))      # noqa: E731
         no = phones.refuse("unknown")

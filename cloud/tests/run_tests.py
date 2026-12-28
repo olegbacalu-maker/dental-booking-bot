@@ -23,7 +23,7 @@ import test_cereri  # noqa: E402
 import test_copii  # noqa: E402
 import test_depozit  # noqa: E402
 import test_phones  # noqa: E402
-import test_rezervari  # noqa: E402
+import test_porunci  # noqa: E402
 import test_rezpage  # noqa: E402
 import test_telpage  # noqa: E402
 import test_fisatel  # noqa: E402
@@ -343,7 +343,7 @@ SUITES = [
     *test_patient.SUITES,
     *test_cereri.SUITES,
     *test_phones.SUITES,
-    *test_rezervari.SUITES,
+    *test_porunci.SUITES,
     *test_rezpage.SUITES,
     *test_telpage.SUITES,
     *test_fisatel.SUITES,

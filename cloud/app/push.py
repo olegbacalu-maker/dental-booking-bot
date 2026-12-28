@@ -519,9 +519,8 @@ TEXTS = {
     "outdated_n": ("Versiune veche a programului",
                    "{n} calculatoare au o versiune veche; {r} a ieșit de {z}. Actualizați din program."),
     "cerere": ("Cerere nouă de programare", "Numele și telefonul sunt în programul clinicii, la „Cereri”."),
-    "rez_ok": ("Ora este rezervată", "Programul a pus rezervarea în jurnal. Detaliile sunt în aplicație."),
-    "rez_no": ("Ora nu a fost rezervată", "Motivul și ce puteți face sunt în aplicație."),
-    "rez_late": ("Rezervarea nu a ajuns", "Calculatorul clinicii nu a răspuns la timp. Nu s-a rezervat nimic."),
+    "por_nu": ("O modificare nu a intrat în jurnal", "Deschideți DentPilot ca să o rezolvați."),
+    "por_tarziu": ("O modificare nu a ajuns la clinică", "Deschideți DentPilot."),
     "cerere_n": ("Cereri noi de programare", "Cereri noi: {n}. Numele și telefoanele sunt în programul clinicii."),
 }
 _SLOT = re.compile(r"\{(\w*)\}")
@@ -661,14 +660,14 @@ def event(con: sqlite3.Connection, clinic_id: str, kind: str, key: str, case: st
     return queue(con, clinic_id, kind, key, title, body, tab, skip=skip, many=many)
 
 
-RINGS = ("rez_ok", "rez_no", "rez_late")
-RING_PATH = "/app/rezervare"
+RINGS = ("por_nu", "por_tarziu")
+RING_PATH = "/app/zi"
 
 
 def ring(con: sqlite3.Connection, phone: sqlite3.Row, case: str, key: str) -> int:
-    """Уведомление одному телефону брони (в транзакции события); подписки нет — 0."""
+    """Уведомление одному телефону сотрудника (в транзакции события); подписки нет — 0."""
     if case not in RINGS:
-        raise ValueError(f"событие {case!r} не для телефона брони")
+        raise ValueError(f"событие {case!r} не для телефона сотрудника")
     if not phone["endpoint"] or phone["off_at"]:
         return 0
     title, body = text(case)
@@ -676,10 +675,15 @@ def ring(con: sqlite3.Connection, phone: sqlite3.Row, case: str, key: str) -> in
         body = _lead(con.execute("SELECT name FROM clinics WHERE id=?", (phone["clinic_id"],)).fetchone()["name"], body)
     n = con.execute("INSERT OR IGNORE INTO phone_out(phone_id, clinic_id, kind, key, payload, created_at) VALUES(?,?,?,?,?,?)",
                     (phone["id"], phone["clinic_id"], case, key,
-                     payload(title, body, config.BASE_URL.rstrip("/") + RING_PATH, f"rez.{key}"), db.now_iso())).rowcount
+                     payload(title, body, config.TEL_URL.rstrip("/") + RING_PATH, f"por.{key}"), db.now_iso())).rowcount
     if n:
         _marked()
     return n
+
+
+def unring(con: sqlite3.Connection, phone_id: str, key: str) -> None:
+    """Человек уже видел исход: уведомление, которого ещё не слали, не нужно."""
+    con.execute("DELETE FROM phone_out WHERE phone_id=? AND key=? AND sent_at IS NULL AND claimed_at IS NULL", (phone_id, key))
 
 
 def orphans(con: sqlite3.Connection) -> int:

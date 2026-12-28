@@ -401,8 +401,8 @@ def suite_server(res: Result) -> None:
         res.ok("в логе сервера нет трейсбека", "Traceback" not in s.log(), s.log()[-1500:])
     head = (CLOUD / "deploy" / "Caddyfile").read_text(encoding="utf-8")
     res.ok("Caddy: параметры `/app/api/*` закрыты и в журнале ошибок", '|^(/app/api/[^?]+[?]).+" "${1}${2}${4}<cod>${3}"' in head)
-    res.check("маска: параметры закрыты, адрес виден", [logmask.mask(x) for x in ('"GET /app/api/rez?tel=t_1 HTTP/1.1"', "/app/api/rez", "/app/clinici?q=a", "/app/api/Rez-2/x_1?tel=t_1")],
-              ['"GET /app/api/rez?<cod> HTTP/1.1"', "/app/api/rez", "/app/clinici?q=a", "/app/api/Rez-2/x_1?<cod>"])
+    res.check("маска: параметры закрыты, адрес виден", [logmask.mask(x) for x in ('"GET /app/api/chei?tel=t_1 HTTP/1.1"', "/app/api/porunci", "/app/clinici?q=a", "/app/api/Rez-2/x_1?tel=t_1")],
+              ['"GET /app/api/chei?<cod> HTTP/1.1"', "/app/api/porunci", "/app/clinici?q=a", "/app/api/Rez-2/x_1?<cod>"])
 
 
 def suite_cheie(res: Result) -> None:

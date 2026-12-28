@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from . import (account, catalog, cereri, config, contlink, copii, db, emailconf, fleet, license, maib, mail, payments,
-               paylink, phones, plicuri, plink, revoke, rezervari, sms, smsmd, terms, trial, updates, views, vizite,
+               paylink, phones, plicuri, plink, porunci, revoke, sms, smsmd, terms, trial, updates, views, vizite,
                web)
 from . import login as elogin  # не `login`: так зовётся маршрут входа админки (routes_admin)
 
@@ -375,21 +375,21 @@ async def _app(request: Request, act, most: int = plicuri.BODY_MAX, rez: bool = 
 @router.post("/v1/app/key")
 async def app_key(request: Request) -> Response:
     """{kid, pk, kinds, take_over} → {lost}: сколько заявок осталось под прежним ключом."""
-    return await _app(request, lambda con, c, device, body, now: rezervari.put_key(con, c, device, body, now,
-                                                                                   _cereri(con, c, now)))
+    return await _app(request, lambda con, c, device, body, now: porunci.put_key(con, c, device, body, now,
+                                                                                 _cereri(con, c, now)))
 
 
 @router.post("/v1/app/take")
 async def app_take(request: Request) -> Response:
     """{kid, kinds} → посылки и состояние раздела; пустой `kid` — только состояние."""
-    return await _app(request, lambda con, c, device, body, now: rezervari.take(con, c, device, body, now,
-                                                                                _cereri(con, c, now)))
+    return await _app(request, lambda con, c, device, body, now: porunci.take(con, c, device, body, now,
+                                                                              _cereri(con, c, now)))
 
 
 @router.post("/v1/app/answer")
 async def app_answer(request: Request) -> Response:
-    """{items:[{id, st} | {id, res, enc, ct}]} → {done, gone}: `gone` — посылки уже нет, повторять не нужно."""
-    return await _app(request, lambda con, c, _device, body, now: rezervari.answers(con, c, body, now))
+    """{items:[{id, st} | {id, st, enc, ct}]} → {done, gone}: `gone` — посылки уже нет, повторять не нужно."""
+    return await _app(request, lambda con, c, _device, body, now: porunci.answers(con, c, body, now))
 
 
 @router.post("/v1/app/block")
@@ -398,13 +398,17 @@ async def app_block(request: Request) -> Response:
     return await _app(request, lambda con, c, _device, body, now: plicuri.block(con, c, body, now))
 
 
-# ---------- приложение: телефоны брони (phones.py) ----------
+# ---------- приложение: телефоны сотрудников (phones.py, porunci.py) ----------
 
 
-@router.post("/v1/app/snap")
-async def app_snap(request: Request) -> Response:
-    """{phone, seq, enc, ct} — часы для одного телефона; без шифровки — «не изменилось»."""
-    return await _app(request, lambda con, c, _device, body, now: phones.snap_put(con, c, body, now), phones.SNAP_BODY, rez=True)
+@router.post("/v1/app/again")
+async def app_again(request: Request) -> Response:
+    return await _app(request, lambda con, c, _device, body, now: porunci.again(con, c, body, now), rez=True)
+
+
+@router.post("/v1/app/porunci/sterge")
+async def app_porunci_sterge(request: Request) -> Response:
+    return await _app(request, lambda con, c, _device, body, now: porunci.sterge(con, c, body, now), rez=True)
 
 
 @router.post("/v1/app/link/new")

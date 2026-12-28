@@ -16,10 +16,10 @@ from . import archive, db, revoke
 
 log = logging.getLogger("cloud.plicuri")
 
-CERERE, REZERVARE = "cerere", "rezervare"
-KINDS = (CERERE, REZERVARE)
-RASPUNS, ORE = "raspuns", "ore"         # шифрует программа, вскрывает телефон брони
-CT_CAP = {CERERE: 1536, REZERVARE: 1024, RASPUNS: 1024, ORE: 65536}     # байт шифровки с меткой
+CERERE, PORUNCA = "cerere", "porunca"   # поручения сотрудников лежат в своей таблице (porunci.py)
+KINDS = (CERERE, PORUNCA)
+RASP = "rasp"                           # шифрует программа, вскрывает телефон сотрудника
+CT_CAP = {CERERE: 1536, PORUNCA: 4096, RASP: 4096}      # байт шифровки с меткой
 ENC_LEN = 65
 TAG_LEN = 16
 BODY_MAX = 64 * 1024
@@ -33,7 +33,6 @@ FALS = "fals"                   # закрыта и держит запрет у
 ANSWERS = (OPEN, BOOKED, CLOSED, UNREAD)
 SHUT = (BOOKED, CLOSED, UNREAD, EXPIRED, FALS)
 WAIT_FOR, OPEN_FOR, SHUT_FOR, BLOCK_FOR = (timedelta(days=n) for n in (14, 90, 30, 90))
-REZ_FOR = timedelta(days=3)     # бронь ждёт программу и ответ — показа на телефоне
 
 STOP = "cereri"                 # строка общего крана в `offer_stops`
 KEY_MOVED = "app_key"           # строка журнала: ключ заявок сменил компьютер
@@ -201,8 +200,8 @@ def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dic
 
 
 def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, now: datetime,
-         cereri: dict) -> tuple[int, dict]:
-    """Посылки программе; пока ответа нет, посылка приходит снова. `cereri` — включён ли раздел у клиники."""
+         cereri: dict, most: int = TAKE_MAX) -> tuple[int, dict]:
+    """До `most` заявок программе; пока ответа нет, заявка приходит снова. `cereri` — включён ли раздел у клиники."""
     if _off(clinic):
         return answer("revoked")
     kid, kinds = body.get("kid"), _kinds(body.get("kinds"))
@@ -215,15 +214,12 @@ def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, 
     if kid and (key is None or key["kid"] != kid):
         return answer("bad_key")            # сервер этого ключа не знает: программа объявит его снова
     rows = []
-    if kid and kinds:
-        # не прочитанная программой посылка не должна загородить собой следующие; но отмена не обгоняет свою бронь
-        rows = con.execute(f"SELECT * FROM app_in WHERE clinic_id=? AND kind IN ({','.join('?' * len(kinds))}) AND st=? "
-                           "AND kid=? AND at>CASE kind WHEN ? THEN ? ELSE ? END ORDER BY taken_at IS NOT NULL AND NOT (kind=? AND EXISTS(SELECT 1 FROM app_in n "
-                           "WHERE n.phone_id=app_in.phone_id AND n.kind=app_in.kind AND n.st=app_in.st AND n.taken_at IS NULL "
-                           "AND n.seq>app_in.seq)), seq LIMIT ?",
-                           (cid, *kinds, WAIT, kid, REZERVARE, _ts(now - REZ_FOR), _ts(now - WAIT_FOR), REZERVARE,
-                            TAKE_MAX + 1)).fetchall()
-    more, rows = len(rows) > TAKE_MAX, rows[:TAKE_MAX]
+    if kid and CERERE in kinds:
+        # не прочитанная программой посылка не должна загородить собой следующие
+        rows = con.execute("SELECT * FROM app_in WHERE clinic_id=? AND kind=? AND st=? AND kid=? AND at>? "
+                           "ORDER BY taken_at IS NOT NULL, seq LIMIT ?",
+                           (cid, CERERE, WAIT, kid, _ts(now - WAIT_FOR), most + 1)).fetchall()
+    more, rows = len(rows) > most, rows[:most]
     fresh = [(_ts(now), r["seq"]) for r in rows if r["taken_at"] is None]
     if fresh:
         con.executemany("UPDATE app_in SET taken_at=? WHERE seq=?", fresh)

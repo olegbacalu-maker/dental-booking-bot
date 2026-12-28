@@ -26,7 +26,7 @@ CT = base64.urlsafe_b64encode(b"\x07" * 528).rstrip(b"=").decode()
 PC1, PC2 = "d_" + "a" * 12, "d_" + "b" * 12
 IP = "203.0.113.7"
 TRACE = ("Ana Exemplu", "+37300000081", "durere")
-KINDS = ["cerere", "rezervare"]
+KINDS = ["cerere", "porunca"]
 TELS = ("\u202a+373 69 123 456\u202c", "069\u2011123\u2011456", "069\u00a0123\u202f456", "069\u2212123\u2013456", "069123456x", "\u202a\u202c")
 
 
@@ -366,7 +366,7 @@ def suite_closed(res: Result) -> None:
         "принимает": lambda con: None,
         "приём выключен": lambda con: con.execute("UPDATE clinic_cards SET cereri_on=0"),
         "ключа нет": lambda con: con.execute("DELETE FROM app_keys"),
-        "программа заявок не знает": lambda con: con.execute("UPDATE app_keys SET kinds='rezervare'"),
+        "программа заявок не знает": lambda con: con.execute("UPDATE app_keys SET kinds='porunca'"),
         "общий стоп-кран": lambda con: plicuri.set_stop(con, None, True, "oleg"),
         "стоп-кран клиники": lambda con: plicuri.set_stop(con, "c1", True, "oleg"),
         "карточка скрыта": lambda con: con.execute("UPDATE clinic_cards SET shown=0"),
