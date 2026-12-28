@@ -316,9 +316,7 @@ def _link_new(cid: str, body: dict) -> Response:
 
 @router.post("/v1/link/new")
 async def link_new(request: Request) -> Response:
-    """{kind:"confirm"|"offer", until, slot (только offer), langs:[…], label, phone} → {host, codes} — коды по
-    порядку языков; {kind:"visit", label, phone, items:[{until, lang, ask_at, way, nr}]} → ещё nr_gone (vizite.py). Подпись и телефон — КЛИНИКИ (страница называет клинику теми же словами, что SMS, и даёт кнопку
-    звонка). Код места при стоп-кране «SMS despre locuri» — 423 link_stop."""
+    """{kind:"confirm"|"offer", until, slot, langs, label, phone} или {kind:"visit", label, phone, items} → {host, codes}."""
     c, deny = await run_in_threadpool(_sms_clinic, request)
     if deny is not None:
         return deny
@@ -453,8 +451,7 @@ def _link_set(cid: str, items: list[dict], now: datetime) -> dict:
 
 @router.post("/v1/link/set")
 async def link_set(request: Request) -> Response:
-    """{items:[{code, until, ask_at, way, nr} … до 200]} — визиты, как они стоят в журнале сейчас: {done, gone, nr_gone}.
-    Права не спрашивает (как close): верный час нужен пациенту на любом тарифе."""
+    """{items:[{code, until, ask_at, way, nr}]} → {done, gone, nr_gone}; права не спрашивает: верный час нужен на любом тарифе."""
     c, deny = await run_in_threadpool(_sms_clinic, request)
     if deny is not None:
         return deny
@@ -477,8 +474,7 @@ def _link_close(cid: str, codes: list[str], nrs: list[str]) -> dict:
 
 @router.post("/v1/link/close")
 async def link_close(request: Request) -> Response:
-    """{codes:[… до 200], nr:[…]} — визит перенесён, отменён, «Fără SMS», пациент стёрт: страница скажет «изменено»;
-    `nr` — номера телефонов стёртого пациента."""
+    """{codes:[…], nr:[…]} — визит отменён, пациент стёрт; `nr` — номера телефонов стёртого пациента."""
     c, deny = await run_in_threadpool(_sms_clinic, request)
     if deny is not None:
         return deny

@@ -418,9 +418,7 @@ def _offer(row, lang: str, now: datetime, just: bool) -> str:
 
 
 def render(row, lang: str, now: datetime, just: bool = False, can: bool = True) -> str:
-    """Страница живого кода: вопрос (open), «Vin» (yes; сразу после нажатия — с анимацией), «Nu pot veni» (no),
-    «изменено» (closed); код места — своими состояниями (`_offer`). `just` — ответ только что дан этим POST; `can` — у
-    клиники есть право на ответ: без него прежний ответ виден, а вместо кнопок — звонок."""
+    """Страница живого кода; `just` — ответ только что дан, `can` — у клиники есть право на ответ, иначе вместо кнопок звонок."""
     meta_lang = row["lang"] if row["lang"] in W else "ro"
     if row["kind"] == plink.OFFER:
         return _page(lang, _offer(row, lang, now, just), head=meta(meta_lang, plink.OFFER), clinic=row["label"],

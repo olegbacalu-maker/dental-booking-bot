@@ -183,12 +183,7 @@ def issue(con: sqlite3.Connection, clinic_id: str, f: dict, now: datetime) -> tu
 
 
 def inbox(con: sqlite3.Connection, clinic_id: str, after: int) -> dict:
-    """Перемены клиники после `after`: последний ответ пациента каждого кода (yes / no у `confirm`, want / no /
-    stop у `offer`) с номером перемены и временем; итоги и закрытие программа ставит сама — их здесь нет.
-    `seq` — до какого номера программа может считать себя дочитавшей; `more` — есть ещё (взять с `after=seq`).
-    Повторная доставка безвредна: ответ кода — состояние, не событие. `offer` — стоп-кран поставщика у этой
-    клиники: программа переносит сама только при `auto: true`. У визита ещё час, на который ответили, минуты
-    опоздания и номер телефона, и он бывает `open` — пациент только включил хранение."""
+    """Перемены клиники после `after`; повтор безвреден, итоги и закрытие программа ставит сама — их здесь нет."""
     marks = ",".join("?" * len(INBOX_STATES))
     rows = con.execute(f"SELECT * FROM links WHERE clinic_id=? AND seq>? "
                        f"AND (state IN ({marks}) OR (kind=? AND state=?)) ORDER BY seq LIMIT ?",
@@ -326,10 +321,7 @@ def purge(con: sqlite3.Connection, now: datetime) -> int:
 
 
 def month_stats(con: sqlite3.Connection, clinic_id: str, start: datetime, end: datetime) -> dict[tuple[str, str], int]:
-    """Итог месяца клиники {(вид, состояние): число}: `start`/`end` — границы календарного месяца по Кишинёву
-    (smsreport.month_bounds). Счётчики стёртых кодов плюс живые коды того же месяца: код либо ещё живой, либо уже
-    в счётчике — двойного счёта нет, а итог виден без ожидания уборки. Ответ на странице визита — такое же
-    подтверждение. Только чтение."""
+    """Итог месяца клиники {(вид, состояние): число}: счётчики стёртых кодов плюс живые; ответ на странице визита — подтверждение."""
     out: dict[tuple[str, str], int] = {}
 
     def add(kind: str, state: str, n: int) -> None:

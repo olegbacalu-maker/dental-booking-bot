@@ -156,8 +156,7 @@ def in_text(con: sqlite3.Connection, clinic_id: str, text: str) -> list[tuple[st
 def ask(con: sqlite3.Connection, codes: list[tuple[str, str]], now: datetime) -> None:
     """SMS с этими кодами ушла или могла уйти: включить вопрос. Начало сменилось, пока SMS шла, — она о прежнем часе."""
     for code, until in codes:
-        con.execute("UPDATE links SET ask_at=? WHERE code=? AND kind=? AND until=? AND ask_at=''",
-                    (_ts(now), code, VISIT, until))
+        con.execute("UPDATE links SET ask_at=? WHERE code=? AND until=? AND ask_at=''", (_ts(now), code, until))
 
 
 # ---------- программа ----------
