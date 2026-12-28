@@ -237,7 +237,6 @@ function fresh(what) {
 // ---------- экраны ----------
 
 const SCREENS = { ...DAY_SCREENS, pacienti: { mount: patients }, mai: { mount: more } };
-SCREENS.vizita = DAY_SCREENS.zi.vizita;
 
 /** Экран: `export function mount(root, ctx)` → ничего или {update(предметы), close()}. В адрес и в историю браузера номер пациента не попадает. */
 function go(name, arg = null, replace = false) {
@@ -270,6 +269,8 @@ function goBack() {
   ses.stack.pop();
   mount();
 }
+
+SCREENS.vizita = DAY_SCREENS.zi.vizita;
 
 // строка телефона лежит на диске открыто: в неё идут только слова из этого списка
 const LOOKS = { vedere: ["lista", "medic", "grila"] };
