@@ -1181,6 +1181,27 @@ MUTATIONS = [
      ("wire.page_phone(eng.CLINIC_PHONE)", "(eng.CLINIC_PHONE or \"\").strip()")),
     ("телефон и подпись клиники — серверу ссылок по его правилу", "app/core/plink_loop.py",
      ("wire.page_label(_label())", "_label()")),
+    ("телефон и подпись клиники — серверу ссылок по его правилу", "app/core/plink_loop.py",
+     ("wire.visits_new, *t, wire.page_label(_label()),", "wire.visits_new, *t, _label(),")),
+    # QR у стойки и проход SMS разом: у визита два кода.
+    ("визиты с сервером сверяют под одним замком", "app/core/plink_loop.py",
+     ("    async with _guard():\n        if _old():", "    if True:\n        if _old():")),
+    ("визиты с сервером сверяют под одним замком", "app/core/plink_loop.py",
+     ("async def _sync(", "async def _syncs(")),
+    # врач поехал на сервер
+    ("о визите серверу — только поля договора", "app/core/plink.py",
+     ('"way": x["way"], "nr": x["nr"]} for x in items]}', '"way": x["way"], "nr": x["nr"], "medic": x.get("doctor")} for x in items]}')),
+    ("о визите серверу — только поля договора", "app/core/plink.py",
+     ('for k in ("code", "until", "ask_at", "way", "nr")}', 'for k in ("code", "until", "ask_at", "way", "nr", "name")}')),
+    ("о визите серверу — только поля договора", "app/core/plink.py",
+     ('{"until": x["until"], "lang": x["lang"], "ask_at": "",', '{**x, "until": x["until"], "lang": x["lang"], "ask_at": "",')),
+    # стёртого пациента по-прежнему открывает номер в его телефоне
+    ("стирание называет серверу номера телефонов", "app/db/erasure.py", ("    phones = await visit_forget_sql(", "    phones = await _nothing(")),
+    ("стирание называет серверу номера телефонов", "app/db/erasure.py", ("    await visit_forget(pid,", "    await _nothing(pid,")),
+    # Текст ссылки на Plus с услугой, и словарь под другим именем.
+    ("подстановки SMS — белый список", "app/core/sms_plan.py",
+     ('"Daca nu puteti veni, anuntati-ne din timp. Multumim!"),\n    "ru"', '"Daca nu puteti veni, {serviciu}. Multumim!"),\n    "ru"')),
+    ("подстановки SMS — белый список", "app/core/sms_plan.py", ("VISIT_TEXTS = {", "VISIT_TEXTS_ = {")),
     # Адрес без схемы: подсветка ссылки — на усмотрение телефона пациента.
     ("адрес ответа в SMS — со схемой https", "app/core/plink.py",
      ('return f"https://{host}/{code}" if', 'return f"{host}/{code}" if')),
@@ -1222,10 +1243,15 @@ MUTATIONS = [
       '        code = await _move(o["id"], inv["appt_id"])')),
     # Напоминание взяло бы код предложения места: «хочу место» стало бы «приду».
     ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
-     ("AND l.kind = 'confirm' AND l.state IN", "AND l.state IN")),
+     ("AND l.kind = ? AND l.state IN", "AND l.state IN")),
+    # код места прошёл бы под видом кода визита
+    ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
+     ("if kind not in (LINK_CONFIRM, LINK_VISIT):\n        raise ValueError(kind)", "if not kind:\n        raise RuntimeError")),
+    ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
+     ("_ANSWER_KINDS_SQL = \"('confirm','visit')\"", "_ANSWER_KINDS_SQL = \"('confirm','visit','offer')\"")),
     # «Nu, rămân» на предложение места — уведомление «пациент не придёт».
     ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
-     ("WHERE kind = 'confirm' AND state = 'no' AND", "WHERE state = 'no' AND")),
+     ("WHERE kind IN {_ANSWER_KINDS_SQL} AND state = 'no' AND", "WHERE state = 'no' AND")),
     # Живое состояние дописано в кортеж, но не в строку SQL.
     ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
      ("LINK_LIVE = (LINK_OPEN, LINK_YES, LINK_NO, LINK_WANT)",

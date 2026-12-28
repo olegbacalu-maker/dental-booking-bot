@@ -97,8 +97,8 @@ def suite_plan(res: Result) -> None:
     # данные о здоровье в текст не попадают: подстановки — только белый список
     holes = set()
     for lang in plan.LANGS:
-        for tpl in list(plan.TEXTS[lang].values()) + [plan.PHONE_LINE[lang], plan.LINK_TEXTS[lang],
-                                                       plan.LINK_LINE[lang]]:
+        for tpl in list(plan.TEXTS[lang].values()) + [plan.PHONE_LINE[lang], plan.LINK_TEXTS[lang], plan.LINK_LINE[lang],
+                                                       plan.VISIT_TEXTS[lang], plan.VISIT_LINE[lang]]:
             holes |= plan.placeholders(tpl)
     res.ok("подстановки готовых текстов — подмножество белого списка",
            holes <= set(plan.PLACEHOLDERS), f"лишние: {sorted(holes - set(plan.PLACEHOLDERS))}")
@@ -272,6 +272,10 @@ def _suite_detaliat_link(res: Result) -> None:
                           link=LINK_LONG)
             res.check(f"{lang} со ссылкой{' + telefon' if line else ''}: худший случай — ровно LINK_PARTS",
                       rule.parts(t)[2], plan.LINK_PARTS)
+            v = plan.text(lang, plan.STANDARD, clinic=name, phone=PHONE, phone_line=line, starts=st, on_day=od,
+                          link=LINK_LONG, ask=False)
+            res.check(f"{lang} ссылка на визит без вопроса{' + телефон' if line else ''}: худший случай — ровно LINK_PARTS",
+                      (rule.parts(v)[2], plan.asks(v), plan.asks(t)), (plan.LINK_PARTS, False, True))
             if line:
                 res.ok(f"{lang} со ссылкой: строка ссылки выше строки отмены, отмена последней",
                        t.endswith(plan.LINK_LINE[lang] + LINK_LONG + "\n" + plan.PHONE_LINE[lang][1:].replace(
@@ -299,6 +303,10 @@ def _suite_detaliat_link(res: Result) -> None:
         res.ok("кривой адрес — ошибка вызывающего, не текст", False)
     except ValueError:
         res.ok("кривой адрес — ошибка вызывающего, не текст", True)
+    s = plan.settings({"link": {"page": False, "way": True, "plus": 1}})
+    res.check("галочки визитов: умолчания; кривое — умолчание; второй проход настроек их не теряет",
+              ([plan.settings(None)["link"][k] for k in ("page", "way", "plus")],
+               [plan.settings(s)["link"][k] for k in ("page", "way", "plus")]), ([True, False, False], [False, True, False]))
     s = plan.settings({"day_before": {"on": True, "variant": "scurt"}, "same_day": {"on": True, "variant": "detaliat"}})
     res.check("части события: накануне со ссылкой — 2, без — по варианту; в день визита ссылки нет",
               (plan.parts_of(s, plan.DAY_BEFORE, True), plan.parts_of(s, plan.DAY_BEFORE, False),

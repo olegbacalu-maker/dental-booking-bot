@@ -151,7 +151,7 @@ _PLINK_FILES = ("app/core/plink.py", "app/core/plink_loop.py", "app/db/plink.py"
 # что писатель журнала из ответа пациента вправе звать у db: прочитать визит и отметку,
 # поставить отметку и строку летописи, слова состояний кода
 _PLINK_WRITER_DB = frozenset({"appointment_brief", "appt_calls", "set_appt_call", "log_event",
-                              "LINK_YES", "LINK_NO"})
+                              "LINK_YES", "LINK_NO", "LINK_VISIT", "visit_late_set"})
 _GDOC_GATED[_GSYNC] = ("tick",)
 _GDOC_NO_REVOKE += (_GSYNC,)
 _GDOC_TOKEN_FILES += (_GSYNC,)
@@ -3088,7 +3088,7 @@ def suite(res: Result) -> None:
                   and isinstance(t.value, ast.Subscript) and isinstance(t.value.value, ast.Name)}
         if "PLACEHOLDERS" in names:
             allowed = _texts_of(n.value)
-        if names & {"TEXTS", "PHONE_LINE", "RECALL_TEXTS", "LINK_TEXTS", "LINK_LINE", "OFFER_TEXTS", "MOVED_TEXTS",
+        if names & {"TEXTS", "PHONE_LINE", "RECALL_TEXTS", "LINK_TEXTS", "LINK_LINE", "VISIT_TEXTS", "VISIT_LINE", "OFFER_TEXTS", "MOVED_TEXTS",
                      "MOVED_NO_PHONE"}:
             for text in _texts_of(n.value):
                 for hole in re.findall(r"\{([a-z_]+)\}", text):
@@ -3109,7 +3109,7 @@ def suite(res: Result) -> None:
                                                                for t in n.targets) for n in _walk(plan_tree)):
         bad.append("core/sms_plan.py: словаря LINK_TEXTS не найдено — текст со ссылкой ушёл из-под правила")
     # SMS о свободном месте и «mutata»: тот же белый список, свои словари
-    for dict_name in ("OFFER_TEXTS", "MOVED_TEXTS", "MOVED_NO_PHONE"):
+    for dict_name in ("VISIT_TEXTS", "OFFER_TEXTS", "MOVED_TEXTS", "MOVED_NO_PHONE"):
         if plan_tree and not any(isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == dict_name
                                                                    for t in n.targets) for n in _walk(plan_tree)):
             bad.append(f"core/sms_plan.py: словаря {dict_name} не найдено — текст ушёл из-под правила")
@@ -3716,18 +3716,63 @@ def suite(res: Result) -> None:
     # напоминания клиники молча ушли бы без ссылки.
     bad = []
     pl = by_path.get("app/core/plink_loop.py")
-    links_f = next((n for n in (pl.body if pl else []) if isinstance(n, ast.AsyncFunctionDef)
-                    and n.name == "links"), None)
-    calls_new = [c for c in _walk(links_f) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
-                 and c.func.attr == "to_thread" and c.args and isinstance(c.args[0], ast.Attribute)
-                 and c.args[0].attr == "new"] if links_f is not None else []
-    if not calls_new:
-        bad.append("app/core/plink_loop.py: links не зовёт wire.new — якорь правила пропал")
-    for c in calls_new:
-        inner = {x.func.attr for a in c.args[1:] for x in _walk(a) if isinstance(x, ast.Call)
-                 and isinstance(x.func, ast.Attribute)}
-        bad += [f"plink_loop.links:{c.lineno} без {f}" for f in ("page_phone", "page_label") if f not in inner]
+    for fn_name, door in (("_confirm", "new"), ("_issue", "visits_new")):
+        fn = next((n for n in (pl.body if pl else []) if isinstance(n, ast.AsyncFunctionDef) and n.name == fn_name), None)
+        calls_new = [c for c in _walk(fn) if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute)
+                     and c.func.attr == "to_thread" and c.args and isinstance(c.args[0], ast.Attribute)
+                     and c.args[0].attr == door] if fn is not None else []
+        if not calls_new:
+            bad.append(f"app/core/plink_loop.py: {fn_name} не зовёт wire.{door} — якорь правила пропал")
+        for c in calls_new:
+            inner = {x.func.attr for a in c.args[1:] for x in _walk(a) if isinstance(x, ast.Call)
+                     and isinstance(x.func, ast.Attribute)}
+            bad += [f"plink_loop.{fn_name}:{c.lineno} без {f}" for f in ("page_phone", "page_label") if f not in inner]
     res.ok("телефон и подпись клиники — серверу ссылок по его правилу", not bad, "; ".join(bad))
+
+    # Визит у сервера один на всю жизнь: выдача, сверка и забор идут под одним замком — два прохода выдали бы два кода.
+    bad = []
+    inside = {"_sync", "_issue", "_pull", "_close", "_confirm"}
+    fns = {n.name: n for n in (pl.body if pl else []) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    bad += [f"plink_loop: нет {n} — якорь правила пропал" for n in sorted(inside - set(fns))]
+    for name, fn in fns.items():
+        if name in inside:
+            continue
+        held = {id(x) for w in _walk(fn) if isinstance(w, ast.AsyncWith) and any(
+            isinstance(i.context_expr, ast.Call) and isinstance(i.context_expr.func, ast.Name) and i.context_expr.func.id == "_guard"
+            for i in w.items) for x in _walk(w)}
+        bad += [f"plink_loop.{name}:{c.lineno} {c.func.id} без _guard()" for c in _walk(fn) if isinstance(c, ast.Call)
+                and isinstance(c.func, ast.Name) and c.func.id in inside and id(c) not in held]
+    res.ok("визиты с сервером сверяют под одним замком", not bad, "; ".join(bad))
+
+    # Состав того, что сервер узнаёт о визите, назван в договоре: новое поле — сперва документ.
+    bad = []
+    wt = by_path.get("app/core/plink.py")
+    for name, want in (("visits_new", {"kind", "label", "phone", "items", "until", "lang", "ask_at", "way", "nr"}),
+                       ("visits_set", {"items", "code", "until", "ask_at", "way", "nr"})):
+        fn = next((n for n in (wt.body if wt else []) if isinstance(n, ast.FunctionDef) and n.name == name), None)
+        call = next((c for c in _walk(fn) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "_call"), None) \
+            if fn is not None else None
+        body = next((a for a in call.args if isinstance(a, ast.Dict)), None) if call is not None else None
+        if body is None:
+            bad.append(f"plink.{name}: нет тела запроса — якорь правила пропал")
+            continue
+        keys = {k.value for d in _walk(body) if isinstance(d, ast.Dict) for k in d.keys if isinstance(k, ast.Constant)}
+        keys |= {e.value for d in _walk(body) if isinstance(d, ast.DictComp) for t in _walk(d.generators[0].iter)
+                 if isinstance(t, ast.Tuple) for e in t.elts if isinstance(e, ast.Constant)}
+        opened = any(k is None for d in _walk(body) if isinstance(d, ast.Dict) for k in d.keys)
+        if keys != want or opened:
+            bad.append(f"plink.{name}: {sorted(keys ^ want)}" + (" и поля россыпью" if opened else ""))
+    res.ok("о визите серверу — только поля договора", not bad, "; ".join(bad))
+
+    # Номер телефона пациента открывает список его визитов: стирание называет его серверу обеими дорогами.
+    bad = []
+    for name, want in (("delete_patient_fully", "visit_forget_sql"), ("_anonymize", "visit_forget")):
+        fn = next((n for n in _walk(etree) if isinstance(n, ast.AsyncFunctionDef) and n.name == name), None) if etree else None
+        if fn is None:
+            bad.append(f"db/erasure.py: нет {name} — якорь правила пропал")
+        elif want not in _calls(fn):
+            bad.append(f"db/erasure.{name} не зовёт {want}")
+    res.ok("стирание называет серверу номера телефонов", not bad, "; ".join(bad))
 
     # Адрес ответа в SMS — со схемой (`https://v.dentpilot.md/K7Q2MX`): без неё подсветка
     # ссылки зависит от настроек телефона, и пациент может её не нажать. Строит адрес
@@ -3855,18 +3900,11 @@ def suite(res: Result) -> None:
             bad.append(f"{_WL_OFFER}: нет вызова pwait.move — якорь правила пропал")
     res.ok("перенос по месту — только общим швом _move_appt", not bad, "; ".join(bad))
 
-    # Код ссылки двух видов в одной таблице: напоминание берёт только код подтверждения
-    # (`kind = 'confirm'`), иначе «хочу место» ответило бы «приду»; «Nu pot veni» у часов —
-    # тоже только подтверждение. Живые состояния — перечислением, и строка SQL совпадает с
-    # кортежем: новое состояние, дописанное в одно место, молча выпало бы из другого.
+    # Напоминание берёт код названного вида, «Nu pot veni» — подтверждения или визита: иначе «хочу место» стало бы «приду».
+    # Новое живое состояние, дописанное только в кортеж или только в SQL, молча выпало бы из другого.
     bad = []
     pl = by_path.get(_PLINK_DB)
     wl = by_path.get(_WL_DB)
-
-    def _fn_sql(tree, name):
-        # SQL собирается и f-строкой: куски литералов функции читаются вместе
-        return ["".join(c.value for c in _walk(f) if isinstance(c, ast.Constant) and isinstance(c.value, str))
-                for f in _walk(tree) if isinstance(f, ast.AsyncFunctionDef) and f.name == name]
 
     def _top(tree, name):
         for n in tree.body:
@@ -3877,12 +3915,19 @@ def suite(res: Result) -> None:
     if pl is None or wl is None:
         bad.append("db/plink.py или db/waitlist.py не найден — якорь правила пропал")
     else:
-        for name in ("plink_codes_for", "plink_last_no"):
-            sql = _fn_sql(pl, name)
-            if not any("SELECT" in q for q in sql):
+        kinds = _top(pl, "_ANSWER_KINDS_SQL")
+        if not isinstance(kinds, ast.Constant) or kinds.value != "('confirm','visit')":
+            bad.append(f"{_PLINK_DB}: _ANSWER_KINDS_SQL — не подтверждение и визит")
+        for name, need in (("plink_codes_for", "l.kind = ?"), ("plink_last_no", ""), ("plink_no_at", ""), ("_CANT_SQL", "")):
+            fn = _top(pl, name) or next((f for f in pl.body if isinstance(f, ast.AsyncFunctionDef) and f.name == name), None)
+            text = "".join(c.value for c in _walk(fn) if isinstance(c, ast.Constant) and isinstance(c.value, str)) if fn else ""
+            names = {x.id for x in _walk(fn) if isinstance(x, ast.Name)} if fn else set()
+            if "SELECT" not in text and "EXISTS" not in text:
                 bad.append(f"{_PLINK_DB}: нет выборки {name} — якорь правила пропал")
-            elif not any("kind = 'confirm'" in q for q in sql):
-                bad.append(f"{_PLINK_DB}: {name} без kind = 'confirm'")
+            elif need and (need not in text or not {"LINK_CONFIRM", "LINK_VISIT", "ValueError"} <= names):
+                bad.append(f"{_PLINK_DB}: {name} берёт код любого вида")
+            elif not need and "_ANSWER_KINDS_SQL" not in names:
+                bad.append(f"{_PLINK_DB}: {name} без вида кода")
         for tree, rel, tup, lit in ((pl, _PLINK_DB, "LINK_LIVE", "_LIVE_SQL"),
                                     (wl, _WL_DB, "INVITE_LIVE", "_INVITE_LIVE_SQL")):
             t, q = _top(tree, tup), _top(tree, lit)

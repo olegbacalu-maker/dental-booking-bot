@@ -9,7 +9,7 @@ from .cereri import _cereri_forget_sql, cereri_forget, cereri_of
 from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso, log
 from .gcal import _gcal_erase_sql, gcal_erase, gcal_ids_with_phone, gcal_menu_refresh
 from .patients import ERASED_KEY
-from .plink import _plink_forget_sql, plink_codes_of, plink_forget
+from .plink import _plink_forget_sql, plink_codes_of, plink_forget, visit_forget, visit_forget_sql
 from .schedule import CANCEL_CLINIC
 from .slots import _ACT_SQL, _slot_lock
 from .waitlist import waitlist_forget
@@ -63,7 +63,7 @@ _PATIENT_CHILD_TABLES = ("payments", "activity", "patient_alerts", "teeth",
                          "teeth_history", "plan_items", "documents", "anamneza",
                          "ocluzie", "bridges", "bridges_removed", "recall_marks",
                          "perio_exams", "lab_orders", "stock_moves", "visit_records", "sms_log", "sms_links",
-                         "slot_invites", "appointments")
+                         "visit_codes", "visit_phones", "visit_late", "slot_invites", "appointments")
 
 # внуки висят на записи пациента, не на нём; удаляются первыми. На каскад FK не полагаемся:
 # PRAGMA foreign_keys — свойство соединения, на чужом строки пережили бы стирание молча
@@ -88,7 +88,9 @@ async def delete_patient_fully(pid: int) -> None:
     # коды ответа ссылкой — в список закрытия на сервере тем же скриптом, что стирает строки:
     # страница пациента не должна жить до срока после стирания
     forget = _plink_forget_sql(await plink_codes_of(pid))
-    cereri = _cereri_forget_sql(await cereri_of(pid))
+    asked = await cereri_of(pid)
+    cereri = _cereri_forget_sql(asked)
+    phones = await visit_forget_sql(pid, [r["id"] for r in asked])
     gcal = [_gcal_erase_sql("appt_id IN (SELECT id FROM appointments "
                             f"WHERE patient_id = {pid})") + ";"]
     if loose:
@@ -96,6 +98,7 @@ async def delete_patient_fully(pid: int) -> None:
     script = "BEGIN IMMEDIATE;\n" + "\n".join(
         gcal
         + ([forget] if forget else [])
+        + phones
         + [f"{sql};" for sql in cereri]
         + [f"DELETE FROM {t} WHERE {key} IN "
            f"(SELECT id FROM {parent} WHERE patient_id = {pid});"
@@ -124,6 +127,7 @@ async def anonymize_patient(pid: int) -> None:
 async def _anonymize(pid: int) -> None:
     # события и заявки с его номером — первыми: следующий шаг стирает телефон
     await gcal_erase(await gcal_ids_with_phone(await _patient_phone(pid)))
+    await visit_forget(pid, [r["id"] for r in await cereri_of(pid)])
     await cereri_forget(pid)
     # session_key UNIQUE NOT NULL, а прежний несёт телефон или tg-id — сам по себе личность
     await _execute(
