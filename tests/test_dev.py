@@ -958,6 +958,15 @@ def suite_cloud_parts(res: Result) -> None:
             go(dev.cmd_cloud_mutate, "-j", "1")
             res.check("замок тяжёлых прогонов — один на команду, --no-wait доходит", took,
                       [("cloud -j 3", False), ("cloud-mutate -j 1", True)])
+            took.clear()
+            code, text = go(dev.cmd_cloud, "-j", "1", "набор 3")
+            go(dev.cmd_cloud, "--list")
+            res.check("один набор одним процессом и список — без тяжёлого замка", (code, took), (0, []))
+            go(dev.cmd_cloud, "-j", "2", "набор")
+            go(dev.cmd_cloud, "-j", "1")
+            go(dev.cmd_cloud_mutate, "-j", "1", "--keys", "M1")
+            res.check("…а части, весь прогон и мутация — под ним", [w for w, _ in took],
+                      ["cloud -j 2 набор", "cloud -j 1", "cloud-mutate -j 1 --keys M1"])
         finally:
             dev._CloudPart.cwd, dev._CloudPart.python, dev.cloud_python, dev.default_jobs, dev.heavy_run = saved
             for k, v in env.items():
@@ -1352,6 +1361,19 @@ def suite_quick(res: Result) -> None:
                                       str(dev._sign_file()), str(note)])
             res.ok("heavy --alone подписывает замок замером", code == 0 and json.loads(
                 note.read_text(encoding="utf-8")).get("alone") is True, note.read_text(encoding="utf-8"))
+
+            early = sits("ранний", "D:/f")
+            code = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; dev.LOCK_TICK = 0.3; "
+                    "dev.heavy_run('heavy замер', True, lambda: print('пошёл', flush=True) or 0, alone=True); sys.stdin.readline()")
+            gauge = near.come(code, who="замер")
+            said = gauge.stdout.readline()
+            res.ok("замер ждёт короткого, севшего раньше него, и называет его", "Замер ждёт" in said and "ранний" in said, said)
+            res.check("…а новое короткое при ждущем замере не садится", take("D:/g")[0], "NoneType")
+            near.finish(early)
+            near.finish(gauge)
+            res.ok("короткое ушло — замер пошёл",
+                   any("пошёл" in line for line in iter(gauge.stdout.readline, "") if "Замер ждёт" not in line), "молчит")
+            near.gone()
 
             if sys.platform == "win32":
                 note.unlink()
@@ -3181,6 +3203,18 @@ def suite_land_affected(res: Result) -> None:
         plan, _said, lines = dev._land_affected(dev._land_prev(home), home / "wt", base, tip, ["now", dev.LAND_EVENING],
                                                 None)
         res.ok("другой час днём — движение повторяется", "motion" not in plan["skip"], lines)
+
+        # шаги облака гонит и сводит dev.py дерева: его правка повторяет их наравне с правкой cloud/
+        git("checkout", "-q", "-b", "cloud-sees", base)
+        shas = [base, commit({"docs/c.md": "1\n"}), commit({"scripts/dev.py": "1\n"}), commit({"cloud/app/x.py": "1\n"})]
+        git("checkout", "-q", "main")
+        kept = []
+        for was, now in zip(shas, shas[1:]):
+            green = {k: {"sha": was, "t": time.time()} for k in ("cloud", "cloud-mutate")}
+            plan, _said, _lines = dev._land_affected({"green": green, "tip": was, "base": base}, repo, base, now, [], None)
+            kept.append(sorted(plan["skip"]))
+        res.check("шаги облака: мимо — не повторяются; тронут dev.py или cloud/ — повторяются", kept,
+                  [["cloud", "cloud-mutate"], [], []])
 
         old = json.loads((home / "report.json").read_text(encoding="utf-8"))
         for g in old["green"].values():

@@ -613,6 +613,8 @@ def heavy_run(what: str, wait: bool, fn, alone: bool = False) -> int:
     if alone and not isinstance(lock, _Nested):
         _put_sign(_sign_file(), {**(heavy_holder() or {}), "alone": True})
     try:
+        if alone:
+            _wait_quick()
         return fn()
     finally:
         lock.release()
@@ -638,6 +640,20 @@ def quick_blocker() -> dict | None:
 def _quick_is_ours() -> bool:
     held = os.environ.get("DP_QUICK_HELD", "")
     return held.isdigit() and _pid_alive(int(held))
+
+
+def _wait_quick() -> None:
+    """Дождаться ухода коротких, севших до подписи замера: новых она уже не пускает."""
+    if _quick_is_ours():
+        return              # своё же место: ждал бы сам себя
+    for kind in (f"Quick{k}" for k in range(1, QUICK_SEATS + 1)):
+        seat = _Mutex(kind)
+        try:
+            while not seat.acquire(LOCK_TICK):
+                print(f"Замер ждёт, когда уйдёт короткий прогон: {holder_text(heavy_holder(kind))}", flush=True)
+            seat.release()
+        finally:
+            seat.close()
 
 
 class _Quick:
@@ -1369,7 +1385,7 @@ def run_cloud_parts(jobs: int, argv: list) -> int:
     return _summary(parts, expected, time.monotonic() - t0)
 
 
-def _cloud_command(name: str, argv: list, python: pathlib.Path | None, script: str, parts) -> int:
+def _cloud_command(name: str, argv: list, python: pathlib.Path | None, script: str, parts, light: bool = False) -> int:
     """Общее `cloud` и `cloud-mutate`: ключи `test`, окружение облака, замок; `-j 1` — одним процессом."""
     nowait, argv = _pop_flag(argv, "--no-wait")
     try:
@@ -1385,13 +1401,19 @@ def _cloud_command(name: str, argv: list, python: pathlib.Path | None, script: s
     jobs = default_jobs() if jobs is None else jobs
     alone = jobs == 1 or any(a in ("--part", "--list", "--report") for a in argv)
     what = " ".join([name, "-j", str(jobs), *map(str, argv)])
-    return heavy_run(what, not nowait, lambda: run([py, _CloudPart.cwd / "tests" / script, *argv], cwd=_CloudPart.cwd)
-                     if alone else parts(jobs, argv))
+
+    def go() -> int:
+        return run([py, _CloudPart.cwd / "tests" / script, *argv], cwd=_CloudPart.cwd) if alone else parts(jobs, argv)
+
+    # список и один набор одним процессом — не тяжёлое, как точечный `test`
+    if "--list" in argv or light and jobs == 1 and argv and not str(argv[0]).startswith("-"):
+        return go()
+    return heavy_run(what, not nowait, go)
 
 
 def cmd_cloud(argv: list, python: pathlib.Path | None = None) -> int:
-    """`cloud [-j N] [фильтр]` — прогон облака частями разом, под замком; `-j 1` — по-старому, одним процессом."""
-    return _cloud_command("cloud", argv, python, "run_tests.py", run_cloud_parts)
+    """`cloud [-j N] [фильтр]` — прогон облака частями разом, под замком; `-j 1` — одним процессом, с фильтром без замка."""
+    return _cloud_command("cloud", argv, python, "run_tests.py", run_cloud_parts, light=True)
 
 
 def cmd_cloud_mutate(argv: list, python: pathlib.Path | None = None) -> int:
@@ -2336,7 +2358,7 @@ def _land_gates(wt: pathlib.Path, base: str, evening: str, home: pathlib.Path,
 # Что видит шаг, кроме всего дерева: правка мимо этих путей его итог не меняет. Прогон движка, сборка,
 # комментарии и ruff читают всё дерево и повторяются всегда; мутация и стенды — по своим выборам.
 LAND_SEES = {"vitest": ("frontend/**",), "typecheck": ("frontend/**",), "lint": ("frontend/**",),
-             "cargo": ("shell/**",), "cloud": ("cloud/**",), "cloud-mutate": ("cloud/**",)}
+             "cargo": ("shell/**",), **dict.fromkeys(("cloud", "cloud-mutate"), ("cloud/**", "scripts/dev.py"))}
 AFFECTED_ROW = "повтор задетого"
 
 
