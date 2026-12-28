@@ -2994,7 +2994,7 @@ MUTATIONS = [
      "",
      ["test_fisatel.suite_screen"], "выбор: «Назад» телефона закрывает только его"),
     ("выбор пациента: после замка «Назад» перехвачен",
-     "app/assets/app/fisa.js", "if (!box.isConnected) return; ",
+     "app/assets/app/fisa.js", "if (!box.isConnected) return;",
      "",
      ["test_fisatel.suite_screen"], "экран закрыл замок"),
     ("недавние телефона: набранное переживает замок",
