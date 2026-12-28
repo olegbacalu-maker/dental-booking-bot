@@ -75,6 +75,9 @@ T = {
     "e_motiv": ("Alegeți motivul.", "Выберите причину."),
     "e_nume": ("Scrieți numele și prenumele.", "Напишите имя и фамилию."),
     "e_tel": ("Numărul pare incomplet — verificați-l.", "Номер неполный — проверьте."),
+    "pastrez": ("Păstrează vizitele la această clinică pe telefon.", "Хранить визиты в этой клинике на телефоне."),
+    "pastrez_t": ("Dacă clinica folosește „Vizitele mele”, ziua și ora apar la „Clinica mea” după ce vă programează.",
+                  "Если клиника пользуется «Моими визитами», день и час появятся на экране «Моя клиника» после записи."),
     "e_acord": ("Fără acordul dvs. clinica nu vă poate suna.", "Без вашего согласия клиника не сможет позвонить."),
     "sent": ("Cererea a fost trimisă", "Заявка отправлена"),
     "sent_t": ("{clinica} vă va suna în programul de lucru.", "{clinica} позвонит вам в часы работы."),
@@ -268,7 +271,13 @@ def _calendar(hours: list, now: datetime) -> str:
             f"{tables}<p id='foaie-d'>{both(*map(esc, why))}</p><span id='inchis' hidden>{closed}</span></div></dialog>")
 
 
-def _form(crd: dict, now: datetime) -> str:
+def _keep(ios: bool) -> str:
+    """Галочка «хранить визиты»: пустая, открывает её `cerere.js` там, где телефон их удержит."""
+    return (f"<label class='agree' id='f-pastrez'{' data-ios' if ios else ''} hidden><input type='checkbox' id='pastrez'>"
+            f"<i>{_svg(_TICK, 16)}</i><span>{_say('pastrez')}<small>{_say('pastrez_t')}</small></span></label>")
+
+
+def _form(crd: dict, now: datetime, keep: str = "") -> str:
     open_days, shut = days(crd["hours"], now)
     tiles = ""
     for d in open_days:
@@ -304,7 +313,7 @@ def _form(crd: dict, now: datetime) -> str:
               f"<p class='under' id='h-tel'>{_say('tel_t')}</p>{_err('tel')}"
               "<div class='hp' aria-hidden='true'><input name='web' id='web' type='text' tabindex='-1' autocomplete='off'></div>"
               f"<label class='agree'><input type='checkbox' id='acord' aria-describedby='e-acord'>"
-              f"<i>{_svg(_TICK, 16)}</i><span>{acord}</span></label>{_err('acord')}"
+              f"<i>{_svg(_TICK, 16)}</i><span>{acord}</span></label>{_err('acord')}{keep}"
               f"<p class='warn'>{views._ic('clock', 20)}<span>{_say('inca')}</span></p>"
               f"<div class='refuz' id='refuz' role='alert' hidden>{refusals}</div>"
               f"<button class='btn yes send' id='trimite'>{_svg(_PLANE)}<span>{_say('send')}</span>"
@@ -345,15 +354,17 @@ def _sent(crd: dict) -> str:
             + f"<div class='note' data-st='wait' hidden>{_svg(_LOCK)}<p>{_say('kept')}</p></div></section>")
 
 
-def page(crd: dict, to: dict | None, mark: str, src: str, now: datetime) -> str:
-    """Форма клиники и состояние заявки; `to` пуст — клиника заявок не принимает: остаётся состояние и «Sună»."""
+def page(crd: dict, to: dict | None, mark: str, src: str, now: datetime, keep: bool = False, ios: bool = False) -> str:
+    """Форма клиники и состояние заявки; `to` пуст — клиника заявок не принимает: остаётся состояние и «Sună».
+
+    `keep` — предложить хранить визиты, `ios` — и на iPhone."""
     bar = (f"<a class='back' href='/c/{esc(crd['code'])}'>{_svg(_BACK, 22)}<span>{esc(crd['name'])}</span></a>")
     head = (f"<div class='fhead'><span class='ava' aria-hidden='true'>{esc(initials(crd['name']))}</span><div>"
             f"<p class='fnm'>{esc(crd['name'])}</p><p class='ad'>{_near(crd)}</p></div></div>")
     call = (f"<a class='btn sm' href='{esc(catalog.tel(crd['phone']))}'>{views._ic('call', 20)}{say('call')}</a>")
     # без скрипта или шифрования форма осталась бы немой: слова об этом видны, пока скрипт их не спрячет
     if to:
-        body = (f"<div class='card late' id='fara'><p>{both(*map(esc, _NO_CRYPTO))}</p>{call}</div>" + _form(crd, now))
+        body = (f"<div class='card late' id='fara'><p>{both(*map(esc, _NO_CRYPTO))}</p>{call}</div>" + _form(crd, now, _keep(ios) if keep else ""))
         data = "".join(f" data-{k}='{esc(v)}'" for k, v in (
             ("clinica", crd["code"]), ("nume", crd["name"]), ("clinic", to["clinic"]), ("kid", to["kid"]), ("pk", to["pk"]), ("form", mark), ("src", src),
             # время заявки — от часов сервера: телефон со сбитой датой отправил бы «старую», программа её отвергнет
