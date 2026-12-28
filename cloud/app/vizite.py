@@ -26,6 +26,7 @@ LIST_MAX = 100
 BODY_MAX = 4 * 1024
 PER_HOUR = {"list": 600, "keep": 30, "drop": 120}
 IOS_KEEP = False                        # хранить на iPhone: до пробы на живом телефоне закрыто
+VISITS = False                          # раздел «Vizitele mele» на «Clinica mea»: включают при выкатке
 KEEP_FROM: str | None = None            # версия программы, которая читает номер из заявки
 DEAD = "Abonamentul clinicii nu este activ — vizitele nu se trimit pe pagină."
 HTTP = {"viz_bad": 400, "origin": 403, "viz_gone": 404, "viz_off": 409, "viz_limit": 429}
@@ -298,7 +299,7 @@ def hold(con: sqlite3.Connection, body: dict, now: datetime) -> tuple[int, dict]
     row = None
     if isinstance(cod, str):
         row = find(con, cod, now)
-        if row is None or row["state"] == plink.CLOSED:
+        if row is None or row["state"] == plink.CLOSED or _ts(now) >= row["until"]:
             return refuse("viz_gone")
         cid, name, card = row["clinic_id"], row["label"], _card(con, row["clinic_id"], now)
     else:

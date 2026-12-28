@@ -6,11 +6,12 @@ import sys
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
-from app import archive, config, db, logmask, plicuri, plink, vizite  # noqa: E402
+from app import archive, config, db, logmask, plicuri, plink, routes_patient, vizite  # noqa: E402
 from test_account import _sql  # noqa: E402
 from test_catalog import NOW, _clinic, _mem, _switched  # noqa: E402
 from test_patient import _put  # noqa: E402
@@ -29,10 +30,10 @@ PHONE_COLUMNS = ["nr", "clinic_id", "at", "last_at"]
 # настоящую разметку пишет vizite_page.py; здесь важно только то, что дверь в неё передала
 STUB = '''
 import json
-def page(view, now, lang, *, mark, just=False, keep=False):
-    return "PAGE " + json.dumps({"v": view, "lang": lang, "mark": mark, "just": just, "keep": keep})
-def closed(view, lang):
-    return "CLOSED " + json.dumps({"v": view, "lang": lang})
+def page(view, now, lang, *, mark, crd=None, just=False, keep=False, ios=False):
+    return "PAGE " + json.dumps({"v": view, "lang": lang, "mark": mark, "just": just, "keep": keep, "crd": crd, "ios": ios})
+def closed(view, lang, *, crd=None, now=None):
+    return "CLOSED " + json.dumps({"v": view, "lang": lang, "crd": crd, "dated": now is not None})
 def dead(lang, limited=False):
     return f"DEAD {lang} {limited}"
 '''
@@ -327,6 +328,8 @@ def suite_numbers(res: Result) -> None:
         res.check("закрытый в списке остаётся без часа", [(v["state"], v["start"]) for v in vizite.listing(con, [nr], NOW)["vizite"]][0], ("closed", ""))
         res.check("через три дня его в списке нет", [v["cod"] for v in vizite.listing(con, [nr], START + timedelta(days=3))["vizite"]], [b])
         res.check("закрытый и незнакомый код хранить нельзя", [vizite.hold(con, {"cod": c}, NOW)[0] for c in (a, "ZZZZZZ")], [404, 404])
+        res.check("начавшийся визит хранить нельзя: по старой ссылке не получить будущие",
+                  [vizite.hold(con, {"cod": b, "nr": [nr]}, START + timedelta(days=1, seconds=x))[0] for x in (-1, 0)], [200, 404])
         res.check("кривые тела", [vizite.hold(con, x, NOW)[0] for x in ({}, {"cod": b, "clinica": "AAAAAA"}, {"cod": 5}, {"cod": b, "nr": ["x"]}, {"cod": b, "nr": [nr] * 11})], [400] * 5)
 
         c1 = _new(con, START + timedelta(days=2), nr=nr)
@@ -586,6 +589,12 @@ def suite_page(res: Result) -> None:
                   [(403, {"ok": False, "code": "origin"})] * 3)
         res.check("код, которого нет, — viz_gone", _post(c, "/app/api/vizite/tine", {"cod": "ZZZZZZ"}), (404, {"ok": False, "code": "viz_gone"}))
         _put(s, "c9", "AAAAAA")
+        own = _sql(s, "SELECT clinic_id FROM links WHERE code=?", mute)[0][0]
+        res.check("карточки нет — страница без неё", (_seen(c.get(path))["crd"], _seen(c.get(path))["ios"]), (None, False))
+        _sql(s, "UPDATE links SET clinic_id='c9' WHERE code IN (?,?)", mute, shut)
+        got = [_seen(c.get(f"/app/vizita/{x}")) for x in (mute, shut)]
+        res.check("страница получает открытую карточку, закрытый визит — тоже", ([(g["crd"] or {}).get("code") for g in got], got[1]["dated"]), (["AAAAAA"] * 2, True))
+        _sql(s, "UPDATE links SET clinic_id=? WHERE code IN (?,?)", own, mute, shut)
         res.check("номер по карточке: программа его ещё не читает — viz_off", _post(c, "/app/api/vizite/tine", {"clinica": "AAAAAA"}), (409, {"ok": False, "code": "viz_off"}))
         res.check("«Renunță»: стёрто; незнакомый номер — тот же ответ",
                   (_post(c, "/app/api/vizite/renunta", {"nr": [nr]}), _post(c, "/app/api/vizite/renunta", {"nr": ["B" * 22]}), _sql(s, "SELECT count(*) FROM link_phones")),
@@ -631,6 +640,34 @@ def suite_offer_keep(res: Result) -> None:
             res.check("клиника без компьютера", vizite.keep_offer(con, "c2"), False)
         finally:
             vizite.KEEP_FROM = saved
+
+
+def suite_patient_pages(res: Result) -> None:
+    """«Clinica mea» и форма заявки: пока визиты выключены, вызовы страниц прежние; номеров телефона страницам не дают."""
+    calls: list[tuple] = []
+
+    @contextmanager
+    def base():
+        yield None
+
+    def seen(name: str):
+        return lambda *a, **k: (calls.append((name, len(a), k)), name)[1]
+
+    crd, to = {"code": "AAAAAA"}, {"clinic": "c1"}
+    with (patch.object(routes_patient.db, "connect", base), patch.object(routes_patient.catalog, "visible", lambda con, now: []),
+          patch.object(routes_patient.catalog, "by_code", lambda con, code, now: crd), patch.object(routes_patient.cereri, "target", lambda con, code, now: to),
+          patch.object(routes_patient.mea_page, "page", seen("mea")), patch.object(routes_patient.cereri_page, "page", seen("cerere"))):
+        def both() -> list[tuple]:
+            calls.clear()
+            routes_patient.mea()
+            routes_patient.cerere("AAAAAA")
+            return list(calls)
+
+        res.check("визиты выключены: обе страницы зовут как раньше", both(), [("mea", 2, {}), ("cerere", 5, {})])
+        with patch.object(vizite, "VISITS", True), patch.object(vizite, "keep_offer", lambda con, cid: cid == "c1"):
+            res.check("включены: раздел и галочка, номеров телефона в вызове нет", both(), [("mea", 2, {"visits": True}), ("cerere", 5, {"keep": True, "ios": False})])
+            to = None
+            res.check("клиника заявок не берёт — галочки нет", both()[1], ("cerere", 5, {}))
 
 
 def suite_old(res: Result) -> None:
@@ -709,6 +746,7 @@ SUITES = [
     ("Визиты: программа — new · set · inbox · close, тарифы, потолок", suite_program),
     ("Визиты: страница и двери телефона", suite_page),
     ("Визиты: хранение в форме заявки — по версии программы", suite_offer_keep),
+    ("Визиты: «Clinica mea» и форма заявки — прежние, пока выключено", suite_patient_pages),
     ("Визиты: прежние ссылки без права — звонок", suite_old),
     ("Визиты: ежедневная задача", suite_daily),
     ("Визиты: код и номер мимо журнала доступа", suite_log),

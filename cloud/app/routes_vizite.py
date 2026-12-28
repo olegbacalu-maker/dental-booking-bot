@@ -1,6 +1,7 @@
 """Двери «Vizitele mele» для телефона пациента: страница визита, ответ, список, хранение и отказ; вход не нужен."""
 from __future__ import annotations
 
+import sqlite3
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
@@ -40,17 +41,25 @@ def _missed(request: Request) -> bool:
     return False
 
 
+def _model(con: sqlite3.Connection, row: sqlite3.Row | None, now: datetime) -> tuple[dict | None, dict | None]:
+    """Модель визита и открытая карточка клиники: адрес и часы страница берёт из неё."""
+    if row is None:
+        return None, None
+    v = vizite.view(con, row, now)
+    return v, catalog.by_code(con, v["clinic"], now) if v["clinic"] else None
+
+
 def _dead(request: Request, lang: str) -> Response:
     over = _missed(request)
     return _html(_look().dead(lang if lang in plink.LANGS else "ro", over), 429 if over else 404)
 
 
-def _page(request: Request, v: dict, asked: str, now: datetime, just: bool = False, status: int = 200) -> Response:
+def _page(request: Request, v: dict, crd: dict | None, asked: str, now: datetime, just: bool = False, status: int = 200) -> Response:
     lang = asked if asked in plink.LANGS else v["lang"]
     if v["state"] == plink.CLOSED:
-        return _html(_look().closed(v, lang), status)
-    return _html(_look().page(v, now, lang, mark=vizite.mark(v["cod"], now), just=just,
-                              keep=vizite.keep(v, request.headers.get("user-agent", ""))), status)
+        return _html(_look().closed(v, lang, crd=crd, now=now), status)
+    return _html(_look().page(v, now, lang, mark=vizite.mark(v["cod"], now), crd=crd, just=just,
+                              keep=vizite.keep(v, request.headers.get("user-agent", "")), ios=vizite.IOS_KEEP), status)
 
 
 @router.get(vizite.PAGE + "/{code}", response_class=HTMLResponse)
@@ -59,8 +68,8 @@ def visit_page(request: Request, code: str, l: str = "") -> Response:  # noqa: E
     now = _now()
     with db.connect() as con:
         row = vizite.find(con, code, now)
-        v = vizite.view(con, row, now) if row is not None else None
-    return _dead(request, l) if v is None else _page(request, v, l, now)
+        v, crd = _model(con, row, now)
+    return _dead(request, l) if v is None else _page(request, v, crd, l, now)
 
 
 @router.post(vizite.PAGE + "/{code}", response_class=HTMLResponse)
@@ -75,10 +84,10 @@ def visit_answer(request: Request, code: str, a: str = Form(""), t: str = Form("
     signed = vizite.mark_ok(code, t, now)
     with db.connect(immediate=True) as con:
         row, just = vizite.respond(con, code, a, u, now) if signed else (vizite.find(con, code, now), False)
-        v = vizite.view(con, row, now) if row is not None else None
+        v, crd = _model(con, row, now)
     if v is None:
         return _dead(request, l)
-    return _page(request, v, l, now, just, 200 if signed else 403)
+    return _page(request, v, crd, l, now, just, 200 if signed else 403)
 
 
 def _json(got: tuple[int, dict]) -> Response:
@@ -133,3 +142,12 @@ async def visit_drop(request: Request) -> Response:
         return 200, {"ok": True}
 
     return await _ask(request, "drop", act)
+
+
+@router.get("/app/vizite.css")
+@router.get("/app/vizite.js")
+def visit_static(request: Request) -> Response:
+    """Адрес несёт отпечаток файла, как у остальных страниц пациента."""
+    path = request.url.path
+    return Response(catalog_page.asset(path), media_type=catalog_page.MEDIA[path],
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})

@@ -151,6 +151,8 @@ SNAPSHOT = [
     ("POST", "/v1/app/block", "app_block"),
     ("GET", "/app/cerere/{code}", "cerere"),
     ("GET", "/app/vizita/{code}", "visit_page"),
+    ("GET", "/app/vizite.css", "visit_static"),
+    ("GET", "/app/vizite.js", "visit_static"),
     ("POST", "/app/vizita/{code}", "visit_answer"),
     ("POST", "/app/api/vizite", "visit_list"),
     ("POST", "/app/api/vizite/tine", "visit_keep"),
