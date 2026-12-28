@@ -13,9 +13,10 @@ from . import catalog, mail, plink_page, push, pwa, sms, views
 CSS_PATH, JS_PATH = "/app/pacient.css", "/app/pacient.js"
 CERERE_CSS, CERERE_JS, SEAL_JS = "/app/cerere.css", "/app/cerere.js", "/app/seal.js"
 MEA_CSS, MEA_JS = "/app/mea.css", "/app/mea.js"
+VIZITE_CSS, VIZITE_JS = "/app/vizite.css", "/app/vizite.js"
 ASSETS = pwa.ASSETS
-MEDIA = {**dict.fromkeys((CSS_PATH, CERERE_CSS, MEA_CSS), "text/css; charset=utf-8"),
-         **dict.fromkeys((JS_PATH, CERERE_JS, SEAL_JS, MEA_JS), "text/javascript; charset=utf-8")}
+MEDIA = {**dict.fromkeys((CSS_PATH, CERERE_CSS, MEA_CSS, VIZITE_CSS), "text/css; charset=utf-8"),
+         **dict.fromkeys((JS_PATH, CERERE_JS, SEAL_JS, MEA_JS, VIZITE_JS), "text/javascript; charset=utf-8")}
 HEADERS = {"Cache-Control": "no-store",
            "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
                                       "connect-src 'self'; manifest-src 'self'; worker-src 'self'; form-action 'self'; "

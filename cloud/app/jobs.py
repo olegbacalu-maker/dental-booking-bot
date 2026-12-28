@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
 from . import (cereri, config, copii, db, download, fleet, license, mail, maib, paylink, payments, plink, push, pwa, rezervari, sms, smsmd,
-               terms, tiers)
+               terms, tiers, vizite)
 
 log = logging.getLogger("cloud.jobs")
 
@@ -347,6 +347,7 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
     try:
         with db.connect(immediate=True) as con:
             rep.purged = purge_audit(con, now)
+            vizite.purge(con, now)
             rep.links = plink.purge(con, now)       # коды ответа пациента: через LINK_KEEP_DAYS после визита
             rep.sessions = pwa.purge(con, now)      # сессии кабинета с истёкшим сроком: кука без строки не пускает
             rep.push_old = push.purge(con, now)

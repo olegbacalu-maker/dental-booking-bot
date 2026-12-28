@@ -1,7 +1,7 @@
 // «Clinica mea» собирается из памяти телефона; серверу уходит только вопрос о состоянии заявки, как со страницы заявки.
 (function () {
   "use strict";
-  const dp = window.dp, DAY = 86400000, ASK_MS = 8000;
+  const dp = window.dp, dpv = window.dpv, DAY = 86400000, ASK_MS = 8000;
   if (location.pathname === "/app") {
     if (dp.clinics().length) location.replace("/app/mea");
     return;
@@ -19,7 +19,9 @@
   const card = () => all("section[data-cod]").find((el) => el.dataset.cod === shown);
   const nameOf = (x) => { const el = all("section[data-cod]").find((s) => s.dataset.cod === x.c); return el ? el.dataset.nume : x.n; };
   /** Заявки клиники, новые сверху; неотправленная старше суток — уже ничья: повторить её с тем же номером нельзя. */
-  const mine = (code) => dp.sent().filter((r) => r.c === code && (r.st !== "unsure" || Date.now() - r.at < DAY)).reverse();
+  const known = (code) => dp.sent().filter((r) => r.c === code && (r.st !== "unsure" || Date.now() - r.at < DAY)).reverse();
+  /** На экране: записанная заявка уже стоит выше визитом. */
+  const mine = (code) => known(code).filter((r) => !(r.st === "booked" && dpv && dpv.ahead(code)));
 
   const daysTo = (d) => Math.round((new Date(d).setHours(12, 0, 0, 0) - new Date().setHours(12, 0, 0, 0)) / DAY);
   /** «azi, 10:12», «mâine, 10:12», а дальше суток — «sâmbătă, 09.01». */
@@ -47,9 +49,9 @@
     }
   }
 
-  function chips(known) {
+  function chips(clinics) {
     // выбранная становится первой в памяти, а кнопки стоят на месте — по алфавиту
-    const list = known.slice().sort((a, b) => nameOf(a).localeCompare(nameOf(b), "ro") || (a.c < b.c ? -1 : 1)), names = list.map(nameOf);
+    const list = clinics.slice().sort((a, b) => nameOf(a).localeCompare(nameOf(b), "ro") || (a.c < b.c ? -1 : 1)), names = list.map(nameOf);
     $("alege").hidden = list.length < 2;
     $("alege").replaceChildren(...list.map((x, i) => {
       const b = $("model").querySelector("button").cloneNode(true), el = all("section[data-cod]").find((s) => s.dataset.cod === x.c);
@@ -77,6 +79,7 @@
     $("gol").classList.toggle("on", !shown);
     $("lipsa").hidden = !shown || !!card();
     if (!$("lipsa").hidden) name($("lipsa"), "");
+    if (dpv) dpv.draw(shown);
     chips(list);
     const rows = shown ? mine(shown) : [];
     $("cereri").hidden = !rows.length;
@@ -134,8 +137,9 @@
 
   function openSheet() {
     name($("foaie"), "nume-");
-    $("cu").hidden = !mine(shown).length;
+    $("cu").hidden = !known(shown).length;
     $("fara").hidden = !$("cu").hidden;
+    if (dpv) dpv.warn(shown);
     $("foaie").showModal();
     $("nu").focus();
     // запись в истории — чтобы «назад» телефона закрыла вопрос, а не экран
@@ -143,8 +147,13 @@
     pushed = true;
   }
 
-  function remove() {
-    dp.forget(shown);
+  async function remove() {
+    const code = shown;
+    $("da").disabled = true;
+    const free = !dpv || await dpv.leave(code, $("foaie"));
+    $("da").disabled = false;
+    if (!free) return;
+    dp.forget(code);
     draw();
     $("veste").firstElementChild.hidden = false;
     after = document.querySelector("h1");       // кнопки, открывшей вопрос, может уже не быть
@@ -155,6 +164,7 @@
     const names = {};
     all("section[data-cod]").forEach((el) => { names[el.dataset.cod] = el.dataset.nume; });
     if (dp.clinics().length) dp.rename(names);
+    if (dpv) dpv.redraw = draw;
     draw();
     ask();
     const back = () => { if (document.visibilityState === "visible" && !$("foaie").open) { draw(); ask(); } };

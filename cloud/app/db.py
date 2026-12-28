@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 34
+SCHEMA_VERSION = 35
 TS = "%Y-%m-%dT%H:%M:%SZ"
 log = logging.getLogger("cloud.db")
 
@@ -42,7 +42,7 @@ def _add_revoked(con: sqlite3.Connection) -> None:
 
 
 def _add_people(con: sqlite3.Connection) -> None:
-    """Шаг 34: чей телефон, чем он отключён, его связка ключей и счёт фиш; у копии — выбор «кто остаётся» и ожидание полного списка."""
+    """Шаг 35: чей телефон, чем он отключён, его связка ключей и счёт фиш; у копии — выбор «кто остаётся» и ожидание полного списка."""
     text = "TEXT NOT NULL DEFAULT ''"
     new = {"phones": (("om", text), ("why", text), ("mutat_at", "TEXT"), ("pin_at", "TEXT"), ("chei_seq", "INTEGER NOT NULL DEFAULT 0"),
                       ("chei_s", "INTEGER NOT NULL DEFAULT 0"), ("chei_enc", text), ("chei_ct", text), ("fise_zi", text),
@@ -122,6 +122,16 @@ def _add_pauza(con: sqlite3.Connection) -> None:
     """Шаг 31: перерыв дня — своей колонкой: внутри `hours` прежний код отвечал бы 500 на странице заявки."""
     if "pauza" not in {r[1] for r in con.execute("PRAGMA table_info(clinic_cards)")}:
         con.execute("ALTER TABLE clinic_cards ADD COLUMN pauza TEXT NOT NULL DEFAULT '[]'")
+
+
+def _add_vizite(con: sqlite3.Connection) -> None:
+    """Шаг 33: у кода `visit` — когда включён вопрос, «Cum ajung», минуты опоздания, номер телефона и меняли ли начало."""
+    have = {r[1] for r in con.execute("PRAGMA table_info(links)")}
+    for col, ddl in (("ask_at", "TEXT NOT NULL DEFAULT ''"), ("way", "INTEGER NOT NULL DEFAULT 0"),
+                     ("late", "INTEGER NOT NULL DEFAULT 0"), ("nr", "TEXT NOT NULL DEFAULT ''"),
+                     ("moved", "INTEGER NOT NULL DEFAULT 0")):
+        if col not in have:
+            con.execute(f"ALTER TABLE links ADD COLUMN {col} {ddl}")
 
 
 MIGRATIONS = {
@@ -518,8 +528,17 @@ MIGRATIONS = {
             tries INTEGER NOT NULL DEFAULT 0, result TEXT, UNIQUE(phone_id, kind, key))""",
         "CREATE INDEX IF NOT EXISTS ix_app_in_phone ON app_in(phone_id, at)",
     ],
-    # Копия клиники для телефонов (copii.py): где файл шифровок, состояние и счётчики; сами карточки — в depozit.py.
+    # Визиты на телефоне пациента (vizite.py): номер телефона случайный и свой у каждой клиники, имени у него нет.
     33: [
+        _add_vizite,
+        """CREATE TABLE IF NOT EXISTS link_phones(
+            nr TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id), at TEXT NOT NULL,
+            last_at TEXT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS ix_link_phones_clinic ON link_phones(clinic_id, at)",
+        "CREATE INDEX IF NOT EXISTS ix_links_nr ON links(nr) WHERE nr<>''",
+    ],
+    # Копия клиники для телефонов (copii.py): где файл шифровок, состояние и счётчики; сами карточки — в depozit.py.
+    34: [
         """CREATE TABLE IF NOT EXISTS copii(
             clinic_id TEXT PRIMARY KEY REFERENCES clinics(id), loc TEXT NOT NULL DEFAULT '', kid TEXT NOT NULL,
             gen INTEGER NOT NULL DEFAULT 0, v TEXT NOT NULL DEFAULT '{}', stare TEXT NOT NULL,
@@ -528,7 +547,7 @@ MIGRATIONS = {
             put_at TEXT, gata_at TEXT)""",
     ],
     # Люди с телефоном (oameni.py): случайный номер от программы и метки прав; имени, почты и учётки сервер не знает.
-    34: [
+    35: [
         """CREATE TABLE IF NOT EXISTS oameni(
             clinic_id TEXT NOT NULL REFERENCES clinics(id), om TEXT NOT NULL, t TEXT NOT NULL DEFAULT '[]',
             ramane INTEGER NOT NULL DEFAULT 0, lim INTEGER NOT NULL DEFAULT 0, on_at TEXT NOT NULL, off_at TEXT,
@@ -627,7 +646,7 @@ def init() -> None:
             con.execute("COMMIT")
     finally:
         con.close()
-    if SCHEMA_VERSION < 34:         # тесты миграций останавливают базу раньше: сверять ещё нечего
+    if SCHEMA_VERSION < 35:         # тесты миграций останавливают базу раньше: сверять ещё нечего
         return
     from . import jumatati      # jumatati → db: наверху файла импорт замкнул бы круг
     with connect(immediate=True) as con:

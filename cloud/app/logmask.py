@@ -11,7 +11,7 @@ LABEL = "<секрет>"
 CODE_LABEL = "<cod>"
 # всё до следующего «/», «?», пробела или кавычки — путь в строке журнала стоит в кавычках
 _DLR = re.compile(r"(/v1/smsmd/dlr/)[^/?\s\"]+")
-_LINK = re.compile(r"(/r/|/c/|/app/cerere/|/app/api/cerere/|/app/api/link/|/v1/app/link/)[^/?\s\"]+")
+_LINK = re.compile(r"(/r/|/c/|/app/cerere/|/app/api/cerere/|/app/vizita/|/app/api/link/|/v1/app/link/)[^/?\s\"]+")
 # номер телефона сотрудника едет параметром; у адресов с секретом в пути он уже закрыт выше
 _ARGS = re.compile(r"(/app/api/(?!link/|cerere/)[^?\s\"]+\?)[^\s\"]+")
 

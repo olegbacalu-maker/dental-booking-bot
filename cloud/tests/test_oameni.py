@@ -52,14 +52,14 @@ def _kill_files() -> None:
 
 
 def suite_schema(res: Result) -> None:
-    """Шаг 34: обрыв на середине и повтор; сервер не заводит места для имени человека."""
-    with _mem(33) as con:
+    """Шаг 35: обрыв на середине и повтор; сервер не заводит места для имени человека."""
+    with _mem(34) as con:
         _clinic(con)
         cols = lambda t: {r[1] for r in con.execute(f"PRAGMA table_info({t})")}      # noqa: E731
         before = cols("phones")
         con.execute("ALTER TABLE phones ADD COLUMN om TEXT NOT NULL DEFAULT ''")
         for _ in range(2):
-            db.apply_step(con, 34)
+            db.apply_step(con, 35)
         res.ok("шаг после обрыва и повтора: колонки и таблицы на месте", {"om", "why", "pin_at", "chei_ct", "fise_n", "mutat_at"} <= cols("phones") - before
                and {"peste_la", "verif"} <= cols("copii") and con.execute("SELECT pas FROM copii_meta").fetchone()[0] == 0)
         res.check("таблица людей: номер, метки, предел — и ничего о самом человеке", cols("oameni"), {"clinic_id", "om", "t", "ramane", "lim", "on_at", "off_at"})
@@ -67,10 +67,11 @@ def suite_schema(res: Result) -> None:
 
 
 def suite_lift(res: Result) -> None:
-    """Сервер на схеме 31 поднимается до 34 одним стартом; номер, занятый чужим шагом, он бы молча пропустил."""
-    need = {"phones", "phone_links", "phone_snaps", "phone_out", "copii", "oameni", "copii_meta"}
+    """Сервер на схеме 31 или 33 поднимается до 35 одним стартом; номер, занятый чужим шагом, он бы молча пропустил."""
+    theirs = {"phones", "phone_links", "phone_snaps", "phone_out", "link_phones"}
+    need = theirs | {"copii", "oameni", "copii_meta"}
     keep = config.DB_PATH, db.SCHEMA_VERSION
-    with tempfile.TemporaryDirectory(prefix="dp_step34_") as d:
+    with tempfile.TemporaryDirectory(prefix="dp_step35_") as d:
         config.DB_PATH = Path(d, "c.db")
 
         def start(last: int, back: int = 0) -> tuple:
@@ -89,8 +90,11 @@ def suite_lift(res: Result) -> None:
                         "pauza" in cols("clinic_cards"), {"om", "pin_at"} <= cols("phones"), "verif" in cols("copii"))
         try:
             res.check("схема 31: перерыв есть, наших таблиц ещё нет", start(31), ("31", set(), True, False, False))
-            res.check("следующий старт: телефоны, копия и люди на месте", start(34), ("34", need, True, True, True))
-            res.check("шаги 32, 33 и 34 повторены с любого места — ничего не сломано", [start(34, back) for back in (31, 32, 33)], [("34", need, True, True, True)] * 3)
+            res.check("следующий старт: телефоны, копия и люди на месте", start(35), ("35", need, True, True, True))
+            res.check("шаги с 32 по 35 повторены с любого места — ничего не сломано", [start(35, back) for back in (31, 32, 33, 34)], [("35", need, True, True, True)] * 4)
+            config.DB_PATH = Path(d, "c33.db")
+            res.check("схема 33: телефоны и визиты есть, копии и людей нет", start(33), ("33", theirs, True, False, False))
+            res.check("со схемы 33 следующий старт ставит копию и людей", start(35), ("35", need, True, True, True))
         finally:
             config.DB_PATH, db.SCHEMA_VERSION = keep
 
@@ -489,8 +493,8 @@ def suite_server(res: Result) -> None:
 
 
 SUITES = [
-    ("Люди: шаг 34", suite_schema),
-    ("Люди: сервер со схемы 31", suite_lift),
+    ("Люди: шаг 35", suite_schema),
+    ("Люди: сервер со схемы 31 и 33", suite_lift),
     ("Люди: список программы", suite_people),
     ("Люди: разбор списка", suite_payload),
     ("Люди: общие образцы", suite_wire),
