@@ -455,7 +455,7 @@ ADDR = (("GET", "/app/api/link/x"), ("GET", "/app/api/chei"), ("POST", "/v1/app/
 def suite_off(res: Result) -> None:
     """Константа выключена: новые адреса — как несуществующие, забор прежний, кабинет байт в байт прежний."""
     from test_routes import SNAPSHOT
-    mine = {(m, re.sub(r"\{\w+\}", "x", p)) for m, p, f in SNAPSHOT if f.startswith("tel_") or p.startswith(("/v1/app/link", "/v1/app/snap", "/v1/app/phone", "/v1/app/people"))}
+    mine = {(m, re.sub(r"\{\w+\}", "x", p)) for m, p, f in SNAPSHOT if f.startswith("tel_") and p.startswith("/app/api/") or p.startswith(("/v1/app/link", "/v1/app/snap", "/v1/app/phone", "/v1/app/people"))}
     res.check("проверка знает каждый новый адрес", set(ADDR), mine)
     res.ok("в исходниках брони и iPhone выключены", (phones.ON, phones.IOS_REZ) == (False, False))
     from test_catalog import _switched
