@@ -500,7 +500,7 @@ def suite_program(res: Result) -> None:
         old = _api(c, "POST", "/v1/link/new", tok, {"kind": "confirm", "until": u1, "langs": ["ro"], "label": NAME, "phone": TEL})[1]["codes"][0]
         _sql(s, "UPDATE links SET state='yes', answered_at=?, seq=9 WHERE code=?", u1, old)
         items = {i["code"]: i for i in _api(c, "GET", "/v1/link/inbox?after=0", tok)[1]["items"]}
-        res.check("inbox: у визита ещё час, минуты и номер", {k: items[codes[1]][k] for k in ("state", "until", "late", "nr")}, {"state": "yes", "until": u1, "late": 20, "nr": nr})
+        res.check("inbox: у визита ещё час, минуты и номер", {k: items[codes[1]].get(k) for k in ("state", "until", "late", "nr")}, {"state": "yes", "until": u1, "late": 20, "nr": nr})
         res.check("inbox: у `confirm` поля прежние", set(items[old]), {"code", "seq", "state", "at"})
         res.check("close с номером: визит закрыт, номер стёрт", (_api(c, "POST", "/v1/link/close", tok, {"codes": [codes[1]], "nr": [nr]})[1],
                   _sql(s, "SELECT state, nr FROM links WHERE code=?", codes[1]), _sql(s, "SELECT count(*) FROM link_phones")),
