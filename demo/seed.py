@@ -215,6 +215,8 @@ def seed(db_path, clinic_json, now: datetime | None = None) -> dict:
     start, end = today - timedelta(days=70), today + timedelta(days=6)
     docs, svcs, hours = _profile(pathlib.Path(clinic_json))
     c = sqlite3.connect(str(db_path))
+    # триггер номера зовёт функцию программы; сам номер посчитает её ближайший старт
+    c.create_function("dp_phone", 1, lambda _phone: None, deterministic=True)
     c.execute("PRAGMA foreign_keys=OFF")
     tables = ("appt_calls", "recall_marks", "perio_teeth", "perio_exams", "bridges", "teeth", "ocluzie",
               "visit_records", "documents", "payments", "plan_items", "activity", "patient_alerts",

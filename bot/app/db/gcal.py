@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 
 from .. import db
-from .conn import _execute, _fetch, _fetchval, _utcnow_iso
+from .conn import _execute, _fetch, _fetchval, _insert, _utcnow_iso
 from .pimport import _APPT_CHILDREN, _APPT_SIG
 from .slots import _ACT_SQL
 
@@ -52,12 +52,9 @@ async def gcal_source_put(kind: str, name: str, actor: str, ext_id: str = "") ->
         sid = await _fetchval(
             "SELECT id FROM gcal_sources WHERE kind = ? AND name = ? ORDER BY id LIMIT 1", kind, name)
     if sid is None:
-        cur = await db._CONN.execute(
+        sid = await _insert(
             """INSERT INTO gcal_sources(kind, name, ext_id, loaded_at, loaded_by, created_at)
-               VALUES(?, ?, ?, ?, ?, ?)""", (kind, name, ext_id, now, actor, now))
-        await db._CONN.commit()
-        sid = cur.lastrowid
-        await cur.close()
+               VALUES(?, ?, ?, ?, ?, ?)""", kind, name, ext_id, now, actor, now)
     else:
         await _execute("UPDATE gcal_sources SET name = ?, loaded_at = ?, loaded_by = ? WHERE id = ?",
                        name, now, actor, sid)

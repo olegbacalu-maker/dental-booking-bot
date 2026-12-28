@@ -2158,3 +2158,57 @@ describe('seenOf: каким экран показывает визит', () => 
     expect(seenOf(m, 12345)).toEqual({ date: TODAY, time: '', status: '' })
   })
 })
+
+describe('бронь с телефона без пациента', () => {
+  const hold = { id: 40, by: 'Ana Probă', interval: '10:00–10:45', at: '08.12, 14:26',
+  actions: [{ to: 'cancelled', cls: 'b-cancel', label: 'Eliberează ora', confirm: 'Eliberați ora?' }] }
+  const held = (ids: number[]): DashModel => {
+    const m = model()
+    m.canvas.columns[0]!.blocks.push(...ids.map((id) => ({
+      kind: 'note' as const, id, time: '10:00', min: 600, dur: 45, busy: true, movable: true, status: 'confirmed',
+      top: 1, height: 0.75, col: 0, of: 1, title: 'x', text: 'x', label: 'x', hold: { ...hold, id } })))
+    m.agenda.holds = ids.map((id) => ({ id, time: '10:00', end: '10:45', dur: 45, name: 'Rezervat, fără pacient', state: 'future',
+      doctor: 'Dr. Ion', doctor_id: 'd2', start_ms: NOW - 90 * 60_000, end_ms: NOW, hold: { ...hold, id } }))
+    return m
+  }
+
+  it('плитка и строка повестки открывают окно; «Eliberează ora» уходит с признаком брони', async () => {
+    const f = vi.fn(async (u: string, init?: RequestInit) => (init?.method === 'POST'
+      ? cmdReply('hold_freed', 'Ora a fost eliberată') : reply(200, held([40]), { 'X-DP-Hash': `h-${u.length}` })))
+    vi.stubGlobal('fetch', f)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await show()
+    expect(document.querySelector('.toastbox')).toBeNull()
+    for (const sel of ['.gappt.ghold', '.dp-aghold .ag-next']) {
+      fireEvent.click(document.querySelector(sel) as HTMLElement)
+      await waitFor(() => expect(document.querySelector('dialog[open] .dp-holdband')).toBeTruthy())
+      if (sel === '.gappt.ghold') fireEvent.click(document.querySelector('dialog[open] button[aria-label="Închide"]') as HTMLElement)
+    }
+    fireEvent.click(document.querySelector('.dp-holdfree button') as HTMLElement)
+    await waitFor(() => expect(f.mock.calls.some((c) => c[1]?.method === 'POST')).toBe(true))
+    const call = f.mock.calls.find((c) => c[1]?.method === 'POST')
+    expect(call?.[0]).toContain('/schedule/appointments/40/status')
+    expect(bodyOf(call)).toEqual({ to: 'cancelled', hold: true, was: { date: TODAY, time: '10:00', doctor: 'd2', status: 'confirmed' } })
+    vi.restoreAllMocks()
+  })
+
+  it('пришла, пока экран открыт, — плашка; возвращённая и та же — без плашки', async () => {
+    let now = held([])
+    let n = 0
+    vi.stubGlobal('fetch', vi.fn(async () => reply(200, now, { 'X-DP-Hash': `h${n++}` })))
+    await show()
+    const plate = () => document.querySelector('.toastbox')?.textContent ?? ''
+    now = held([40])
+    await vi.advanceTimersByTimeAsync(12_000)
+    await waitFor(() => expect(plate()).toContain('Oră rezervată de pe telefon: '))
+    expect(plate()).toContain(', 10:00–10:45 · Dr. Ion')
+    fireEvent.click(document.querySelector('.toastbox button') as HTMLElement)
+    now = held([])
+    await vi.advanceTimersByTimeAsync(12_000)
+    await waitFor(() => expect(document.querySelector('.gappt.ghold')).toBeNull())
+    now = held([40])
+    await vi.advanceTimersByTimeAsync(12_000)
+    await waitFor(() => expect(document.querySelector('.gappt.ghold')).toBeTruthy())
+    expect(plate()).not.toContain('Oră rezervată')
+  })
+})

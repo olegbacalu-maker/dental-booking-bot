@@ -12,7 +12,7 @@ export class SealError extends Error {
 // cap — потолок шифровки с меткой, байт
 export const KINDS = {
   cerere: { auth: false, step: 512, cap: 1536 }, rezervare: { auth: true, step: 256, cap: 1024 },
-  raspuns: { auth: true, step: 256, cap: 1024 }, ore: { auth: true, step: 1, cap: 64 * 1024 },
+  raspuns: { auth: true, step: 256, cap: 1024 }, ore: { auth: true, step: 1024, cap: 64 * 1024 },
 };
 
 const utf8 = (s) => new TextEncoder().encode(s);

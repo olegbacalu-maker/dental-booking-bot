@@ -14,7 +14,7 @@ from .core import dbkey, demo, orders, pdf
 from .core import license as lic
 from .core import backup_loop
 from .core import notices
-from .core import app_loop, app_phones, cereri
+from .core import app_loop, app_phones, app_rez, cereri
 from .core import plink_loop
 from .core import sms_loop as sms
 from .core.auth import client_is_local, current_user, host_allowed, request_user, set_request_user
@@ -241,6 +241,8 @@ async def startup() -> None:
     await cereri.startup()
     app_phones.attach()
     await app_phones.startup()
+    app_rez.attach()
+    await app_rez.startup()
     await app_loop.startup()
     app_loop.start_async()
     # Свободное место SMS-ом (Premium): свой таймер волн; без права и галочки проход пуст.

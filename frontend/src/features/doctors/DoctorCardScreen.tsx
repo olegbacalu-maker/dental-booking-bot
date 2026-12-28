@@ -9,7 +9,7 @@ import { Toast, type ToastState } from '../../components/Toast'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { useUnsavedPage } from '../../hooks/useUnsavedPage'
-import { isStale } from '../schedule/was'
+import { isStale, type Was } from '../schedule/was'
 import { asApiError, type ApiResult } from '../../services/api'
 import { DoctorGoogle } from './DoctorGoogle'
 import { DoctorPhoto } from './DoctorPhoto'
@@ -126,11 +126,9 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
   const said = useCallback((r: ApiResult<unknown>) => setToast({ tone: r.tone, text: r.text }), [])
 
   /** Команда состояния не возвращает — экран перечитывает себя; удача молчалива, ответ — сама строка. */
-  const onStatus = useCallback((id: number, to: string, by?: string) => {
-    const first = latest.current?.week[0]
-    const row = latest.current?.today.find((r) => r.id === id)
+  const send = useCallback((call: Promise<ApiResult<undefined>>) => {
     setBusy(true)
-    doctors.status(id, to, by, { date: first?.date ?? '', time: row?.time ?? '', doctor: dk, status: row?.status ?? '' }).then(
+    call.then(
       (r) => {
         if (r.text) said(r)
         setBusy(false)
@@ -143,7 +141,14 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
         if ('code' in failure && isStale(failure.code)) retry()
       },
     )
-  }, [dk, fail, retry, said])
+  }, [fail, retry, said])
+  const seen = useCallback((id: number): Was => {
+    const first = latest.current?.week[0]
+    const row = latest.current?.today.find((r) => r.id === id)
+    return { date: first?.date ?? '', time: row?.time ?? '', doctor: dk, status: row?.status ?? '' }
+  }, [dk])
+  const onStatus = useCallback((id: number, to: string, by?: string) => send(doctors.status(id, to, by, seen(id))), [seen, send])
+  const onHold = useCallback((id: number, to: string) => send(doctors.hold(id, to, seen(id))), [seen, send])
 
   /* Команда блока: вид после неё — и в ответе-отказе (409), там сервер кладёт его тоже. */
   const gRun = useCallback(async (call: () => Promise<ApiResult<GdocReply>>) => {
@@ -268,7 +273,7 @@ export function DoctorCardScreen({ dk, navigate = defaultNavigate }: Props) {
         <div className="fcol-c">
           <DoctorWeek dk={dk} week={card.week} today={card.today}
             actions={card.actions} noteActions={card.note_actions}
-            busy={busy || reloading} onStatus={onStatus} />
+            busy={busy || reloading} onStatus={onStatus} onHold={onHold} />
         </div>
         <div className="fcol-r">
           <div className="fcard">

@@ -16,6 +16,7 @@ import { settleTile, useTileFx } from './tileFx'
 import { freeSpans, hourLabel, spanAt, startIn, type FreeSpan } from './slot'
 import { freeLabel, freeStart } from './free'
 import { roomChip, splitName } from './docHead'
+import { HoldTile } from './HoldTile'
 import { LateMark } from './Late'
 import { shownRange, useDocRow, useRowCap, type DocRow as RowState } from './docScroll'
 import { DocRow } from './DocRow'
@@ -874,6 +875,9 @@ function Block(
       }
     : {}
 
+  if (block.kind === 'note' && block.hold) {
+    return <HoldTile block={{ ...block, hold: block.hold }} pos={pos} fx={fx} grab={grab} onOpen={onNote} />
+  }
   if (block.kind === 'note') {
     /* свой обработчик: ячейка блоку сосед, не родитель — клик ушёл бы в `.gcol`; и до ячейки он не доходит:
        «записать в этот час» поверх блокировки человек не нажимал */

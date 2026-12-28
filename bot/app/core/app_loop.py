@@ -59,6 +59,8 @@ class Hook:
     pace: Callable[[], float | None] | None = None
     # идёт и без связи, и в режиме чтения
     tidy: Callable[[], Awaitable[None]] | None = None
+    # True — посылки вида забирать и в режиме чтения: `take` ответит на них отказом
+    late: Callable[[], bool] | None = None
 
 
 _hooks: dict[str, Hook] = {}
@@ -82,11 +84,12 @@ def kinds() -> list[str]:
 # ---------- куда, можно ли ----------
 
 
-def target() -> tuple[str, str, str] | None:
-    """(база, токен, клиника) — только при живой лицензии: в режиме чтения посылки ждут на сервере."""
+def target(late: bool = False) -> tuple[str, str, str] | None:
+    """(база, токен, клиника) — только при живой лицензии; `late` — и в режиме чтения."""
     s = lic.current() if lic.applies() else None
     t = lic.renew_target()
-    if s is None or t is None or s.wall or s.claim is None or s.state not in (lic.st.ACTIVE, lic.st.GRACE):
+    if s is None or t is None or s.wall or s.claim is None or not (
+            s.state in (lic.st.ACTIVE, lic.st.GRACE) or late and s.state == lic.st.READONLY):
         return None
     base = wire.base_of(t[0])
     return (base, t[1], s.claim.clinic_id) if base and rsa_verify.renew_url_ok(base) else None
@@ -217,10 +220,10 @@ async def _work(link: Link) -> None:
     await _each("work", link)
 
 
-async def _answers(direct: list[dict], link: Link) -> set:
+async def _answers(direct: list[dict], link: Link, owed: bool = True) -> set:
     """Отправить ответы крючков и накопленное в базе; номера, которые сервер принял или уже стёр."""
     past: set = set()
-    queue = [(None, direct)] + [(h, await h.owed()) for h in _hooks.values() if h.owed is not None]
+    queue = [(None, direct)] + [(h, await h.owed()) for h in _hooks.values() if owed and h.owed is not None]
     for hook, rows in queue:
         for part in wire.batches(rows):
             outcome, body = await link.call(wire.answer, part)
@@ -239,10 +242,28 @@ def _far(outcome: str) -> float:
     return FAR if outcome == wire.ABSENT and not _seen["known"] else IDLE
 
 
+async def _late() -> None:
+    """Режим чтения: крючкам с `late` — их посылки, остальные ждут на сервере. Ключ здесь не рождается и не объявляется."""
+    names, t = [k for k in kinds() if (late := _hooks[k].late) is not None and late()], target(late=True)
+    if not names or t is None:
+        return
+    try:
+        _, key = await asyncio.to_thread(app_key.read)
+    except OSError:
+        return
+    if key is None:
+        return
+    outcome, body = await _net(wire.take, t[0], t[1], key.kid, names)
+    if outcome == wire.OK:
+        link = Link(t[0], t[1], t[2], key, body)
+        await _answers(await _items(body["items"], body["odd"], link), link, owed=False)
+
+
 async def _pass() -> tuple[str, float]:
     """Один проход: (исход, пауза до следующего)."""
     t = target()
     if t is None:
+        await _late()
         return NONE, IDLE
     try:
         state, key = await asyncio.to_thread(app_key.read)

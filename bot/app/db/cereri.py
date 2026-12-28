@@ -113,8 +113,8 @@ async def patients_by_phone_keys(keys) -> dict:
     for i in range(0, len(keys), 500):
         part = keys[i:i + 500]
         for r in await _fetch(
-                f"""SELECT id, name, file_no, archived, dp_phone(phone) AS tel_key FROM patients
-                    WHERE phone IS NOT NULL AND dp_phone(phone) IN ({','.join('?' * len(part))})
+                f"""SELECT id, name, file_no, archived, tel_key FROM patients
+                    WHERE tel_key IN ({','.join('?' * len(part))})
                     ORDER BY archived, id""", *part):
             out.setdefault(r["tel_key"], []).append(r)
     return out
@@ -224,7 +224,7 @@ def cerere_name(name: str) -> tuple:
 
 async def cereri_of(pid: int) -> list[dict]:
     """Заявки пациента — один отбор на стирание и выгрузку: записанные его визитом и незаписанные с его номером."""
-    me = await _fetch("SELECT name, dp_phone(phone) AS tel_key FROM patients WHERE id = ?", pid)
+    me = await _fetch("SELECT name, tel_key FROM patients WHERE id = ?", pid)
     if not me:
         return []
     key = me[0]["tel_key"] or ""
@@ -235,7 +235,7 @@ async def cereri_of(pid: int) -> list[dict]:
                OR (tel_key <> '' AND tel_key = ?) ORDER BY at, id""", pid, key)
     # номер семьи общий: незаписанная заявка принадлежит тому, чьё имя в ней стоит
     shared = bool(key) and bool(await _fetchval(
-        "SELECT 1 FROM patients WHERE id <> ? AND phone IS NOT NULL AND dp_phone(phone) = ? LIMIT 1", pid, key))
+        "SELECT 1 FROM patients WHERE id <> ? AND tel_key = ? LIMIT 1", pid, key))
     mine = cerere_name(me[0]["name"] or "")
     return [r for r in rows if r["booked_pid"] == pid or (
         r["booked_pid"] is None and (not shared or cerere_name(r["nume"]) == mine))]

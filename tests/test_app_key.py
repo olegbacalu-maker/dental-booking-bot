@@ -216,11 +216,22 @@ def suite_cross(res: Result) -> None:
     ore = {"v": 1, "z": [[i, i + 5] for i in range(4000)]}
     a = ak.seal_raspuns(key, CLINIC, ids[0], ans, **who)
     o = ak.seal_ore(key, CLINIC, 7, ore, **who)
+    most = {"v": 1, "z": ""}
+    most["z"] = "ț" * ((48 * 1024 - len(json.dumps(most, separators=(",", ":")))) // 2)
+    big = ak.seal_ore(key, CLINIC, 8, most, **who)
     p = {"me": "phone", "from": key.pk, "clinic": CLINIC, "phone": PHONE}
     js = _node([["open", {**p, "kind": "raspuns", "ref": ids[0], "enc": a[0], "ct": a[1]}],
-                ["open", {**p, "kind": "ore", "ref": 7, "enc": o[0], "ct": o[1]}]])
+                ["open", {**p, "kind": "ore", "ref": 7, "enc": o[0], "ct": o[1]}],
+                ["open", {**p, "kind": "ore", "ref": 8, "enc": big[0], "ct": big[1]}]])
     res.check("ответ: программа → телефон", js[0].get("got"), ans)
     res.check("снимок часов: программа → телефон", js[1].get("got"), ore)
+    size = len(ak.unb64(big[1], 64 * 1024))
+    res.check("самый большой снимок (48 КБ) с дополнением: телефон открыл, предел шифровки и тела запроса не задет",
+              (js[2].get("got") == most, size % 1024, size <= 64 * 1024, len(big[1]) + 1024 < 96 * 1024), (True, ak.TAG, True, True))
+    day = [[[[108, 156, 168, 228], []], 0]] * 7
+    some = [[[[108, 156, 168, 228], [114, 120, 180, 186]], 0], *day[1:]]
+    res.check("пустой и слегка занятый снимок — одной длины",
+              len({len(ak.seal_ore(key, CLINIC, 9, {"v": 1, "z": z}, **who)[1]) for z in (day, some)}), 1)
     res.check("ответ дополнен до шага", len(ak.unb64(a[1], 1024)) % 256, ak.TAG)
     for label, body in (("NaN", {"z": float("nan")}), ("половину суррогатной пары", {"z": "a\ud83d"}), ("не объект", [1])):
         res.check(f"{label} программа не запечатывает",

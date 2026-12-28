@@ -864,6 +864,8 @@ from app.modules.schedule import routes
 
 class Outer:
     # соединение, у которого транзакцию ведёт вызывающий: подтверждать её двери не вправе
+    own_tx = True
+
     def __init__(self, con):
         self.con = con
 

@@ -40,6 +40,8 @@ import test_db_names  # noqa: E402
 import test_layout_names  # noqa: E402
 import test_foreign  # noqa: E402
 import test_dbcrypt  # noqa: E402
+import test_db_conn  # noqa: E402
+import test_tel_key  # noqa: E402
 import test_orders  # noqa: E402
 import test_demo  # noqa: E402
 import test_desk  # noqa: E402
@@ -109,6 +111,7 @@ import test_appt_pick  # noqa: E402
 import test_tray  # noqa: E402
 import test_hold  # noqa: E402
 import test_app_phones  # noqa: E402
+import test_app_rez  # noqa: E402
 import test_cereri  # noqa: E402
 import test_cereri_ecran  # noqa: E402
 import test_next_visit  # noqa: E402
@@ -617,6 +620,7 @@ SUITES = [
     ("Бронь часа: правила базы, гонки, врач целиком", test_hold.suite_rules),
     ("Бронь часа: экраны и слова", test_hold.suite_screens),
     ("Бронь часа: команды журнала", test_hold.suite_commands),
+    ("Бронь часа: колокольчик", test_hold.suite_bell),
     ("Бронь часа: шаг схемы 16", test_hold.suite_step),
     ("Cereri: провод и кривые посылки", test_cereri.suite_wire),
     ("Cereri: сервер прежнего выпуска", test_cereri.suite_old),
@@ -651,6 +655,17 @@ SUITES = [
     ("Telefoane: адреса — кто и откуда", test_app_phones.suite_routes),
     ("Telefoane: живая программа", test_app_phones.suite_live),
     ("Telefoane: шаг схемы 18", test_app_phones.suite_step),
+    ("Rezervări: бронь и отмена с телефона", test_app_rez.suite_place),
+    ("Rezervări: каждый отказ своим кодом", test_app_rez.suite_refuse),
+    ("Rezervări: повтор и обрыв на каждом шаге", test_app_rez.suite_breaks),
+    ("Rezervări: гонки за один час", test_app_rez.suite_race),
+    ("Rezervări: предложенные часы — ровно принимаемые", test_app_rez.suite_hours),
+    ("Rezervări: снимок занятых часов", test_app_rez.suite_snap),
+    ("Rezervări: тишина без телефонов, ничего открытого", test_app_rez.suite_quiet),
+    ("Rezervări: второй компьютер", test_app_rez.suite_new_pc),
+    ("Rezervări: живая программа без телефонов", test_app_rez.suite_live),
+    ("Rezervări: бронь без записанного телефона", test_app_rez.suite_old),
+    ("Rezervări: две колонки без шага схемы", test_app_rez.suite_cols),
     ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
     ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
     ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),
@@ -867,6 +882,8 @@ SUITES = [
     ("Миграции базы: колонка «когда закрыли» без шага, повторный старт", test_migrate.suite_done_col),
     ("Миграции базы: шаг отправленного в календари врачей на зашифрованной картотеке",
      test_migrate.suite_gdoc_retry_crypt),
+    ("Миграции базы: шаг 19 — номер фиши, обрыв перед каждым оператором", test_migrate.suite_tel_step),
+    ("Миграции базы: обрыв шага 19 на зашифрованной картотеке", test_migrate.suite_tel_step_crypt),
     ("Летопись: backfill в часах клиники", test_migrate.suite_backfill_tz),
     ("Шифрование базы: код восстановления", test_dbcrypt.suite_key),
     ("Шифрование базы: переезд", test_dbcrypt.suite_convert),
@@ -875,6 +892,11 @@ SUITES = [
     ("Шифрование базы: выключение и копии", test_dbcrypt.suite_off_backups),
     ("Шифрование базы: заказ по галочке", test_dbcrypt.suite_confirm),
     ("Шифрование базы: восстановление по листу", test_dbcrypt.suite_recover),
+    ("Шифрование базы: номер фиши через переезд, копию, архив и обратно", test_dbcrypt.suite_tel_key),
+    ("Второе соединение: действия стойки не отказывают", test_db_conn.suite_beside),
+    ("Второе соединение: одно задание, откат своего, чужая транзакция", test_db_conn.suite_jobs),
+    ("Номер фиши: все двери, поиск равен прежнему", test_tel_key.suite_rule),
+    ("Номер фиши: старт чинит ключи и триггеры, верное не трогает", test_tel_key.suite_start),
     ("Бэкап: отказ экспорта и инструкции db.key", test_dbcrypt.suite_export_err),
     ("Заказы лаунчеру: шифрование и расшифровка — чужой нет, свой да", test_orders.suite_crypt),
     ("Заказы лаунчеру: восстановление — чужой, подменённый, повторный нет, свой да",

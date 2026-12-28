@@ -6,6 +6,7 @@ import { Notice } from '../../components/Notice'
 import { defaultNavigate } from '../../hooks/useLoad'
 import { queryParam, useRouteLoad, type RouteLoad } from '../../hooks/useRouteLoad'
 import { CalButton } from './MiniCal'
+import { holdWho } from './HoldTile'
 import { week, type WeekDay, type WeekItem, type WeekModel } from './week'
 
 /* Неделя: колонки рабочих дней и компактные чипы. Экран не живой — свежесть даёт загрузка по переходу;
@@ -96,6 +97,13 @@ function WeekColumn({ day }: { day: WeekDay }) {
 }
 
 function Chip({ item }: { item: WeekItem }) {
+  if (item.kind === 'note' && item.hold) {
+    return (
+      <div className="wchip gnote dp-whold" title={holdWho(item.hold)}>
+        <Icon name="mobile" /> <b>{item.time}</b> {item.text_cut}
+      </div>
+    )
+  }
   if (item.kind === 'note') {
     return (
       <div className="wchip gnote dp-wnote">

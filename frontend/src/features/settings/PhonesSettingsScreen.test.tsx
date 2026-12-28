@@ -15,7 +15,7 @@ vi.mock('../../services/api', async (importOriginal) => {
 
 const ok = <T,>(data: T, code = '', text = ''): ApiResult<T> => ({ data, code, text, tone: 'ok' })
 const DATA: PhonesData = {
-  on: true, max: 5, elsewhere: null, staff: true, staff_note: 'Telefoanele recepției — Plus și Premium.',
+  on: true, max: 5, elsewhere: null, staff: true, staff_note: 'Telefoanele recepției nu pot rezerva ore acum.',
   people: [{ id: 'u1', name: 'Director', role: 'director', role_label: 'Director', open: true },
     { id: 'u2', name: 'Ana', role: 'receptie', role_label: 'Recepție', open: true }],
   phones: [],
@@ -83,13 +83,14 @@ describe('PhonesSettingsScreen', () => {
       .map((state) => ({ ...ROW, id: state, label: state, state, off: '20.12.2026', used: state === 'on' ? '23.12.2026' : '' })) }
     open()
     expect(await screen.findByText('ultima rezervare: 23.12.2026')).toBeTruthy()
-    for (const t of ['nu poate rezerva: abonamentul permite mai puține telefoane', 'nu poate rezerva: disponibil în Plus și Premium',
+    for (const t of ['nu poate rezerva: abonamentul permite mai puține telefoane', 'nu poate rezerva acum',
       'trebuie legat din nou', 'scos · se oprește pe server când revine internetul', 'scos la 20.12.2026']) {
       expect(screen.getByText(t)).toBeTruthy()
     }
     expect(screen.getAllByRole('button', { name: /^Scoate telefonul/ }).map((b) => b.getAttribute('aria-label')))
       .toEqual(['on', 'over', 'staff', 'relink'].map((s) => `Scoate telefonul: ${s}`))
     expect(screen.getByText(/Telefoanele recepției nu mai pot rezerva ore/)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/Basic|Plus|Premium/)
   })
 
   it('из сети: список и слова сервера, кнопок нет', async () => {

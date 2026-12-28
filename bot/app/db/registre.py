@@ -3,8 +3,7 @@ from __future__ import annotations
 
 import json
 
-from .. import db
-from .conn import _execute, _fetch, _fetchval, _utcnow_iso
+from .conn import _execute, _fetch, _fetchval, _insert, _utcnow_iso
 
 # имена таблиц и колонок — только из белых списков ниже: в SQL они вставляются текстом;
 # ключ регистра → таблица журнала (номер формы — ключ API и адресов)
@@ -69,16 +68,6 @@ async def san_item(item_id: int) -> dict | None:
     return r
 
 
-async def _san_insert_id(sql: str, *args) -> int:
-    """Вставка с id новой строки — тем же курсором (`lastrowid`): `MAX(id)`
-    вторым запросом мог бы вернуть чужую вставку из соседней корутины."""
-    cur = await db._CONN.execute(sql, args)
-    await db._CONN.commit()
-    new_id = cur.lastrowid
-    await cur.close()
-    return int(new_id)
-
-
 async def san_item_save(item: dict) -> int:
     """Вставка (нет `id`) или правка строки каталога; вид не меняется."""
     now = _utcnow_iso()
@@ -90,7 +79,7 @@ async def san_item_save(item: dict) -> int:
             item["name"], item.get("nr", ""), item.get("room", ""), data,
             1 if item.get("active", True) else 0, int(item.get("sort") or 0), now, int(item["id"]))
         return int(item["id"])
-    return await _san_insert_id(
+    return await _insert(
         """INSERT INTO san_equipment(kind, name, nr, room, data, active, sort, created_at)
            VALUES(?, ?, ?, ?, ?, ?, ?, ?)""",
         item["kind"], item["name"], item.get("nr", ""), item.get("room", ""), data,
@@ -105,8 +94,7 @@ async def san_insert(reg: str, row: dict) -> int:
     cols = [c for c in _SAN_COLS[t] if c in row or c == "created_at"]
     vals = [row.get(c) if c != "created_at" else (row.get(c) or _utcnow_iso()) for c in cols]
     vals = [json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else v for v in vals]
-    return await _san_insert_id(f"INSERT INTO {t}({', '.join(cols)}) VALUES({', '.join('?' for _ in cols)})",
-                            *vals)
+    return await _insert(f"INSERT INTO {t}({', '.join(cols)}) VALUES({', '.join('?' for _ in cols)})", *vals)
 
 
 async def san_close(reg: str, row_id: int, lock: str, values: dict) -> bool:

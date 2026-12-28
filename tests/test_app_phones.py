@@ -708,7 +708,9 @@ async def _s_routes(w: World) -> None:
     w.ap._rez["on"] = True
 
     st, _c, _t, d = await call("GET", "/api/settings/phones", DESK, boss)
-    w.check("приём здесь, слова тарифа приложены", (d["elsewhere"], d["staff_note"]), (None, messages.MSG_BANNER[w.ap.STAFF][1]))
+    w.check("приём здесь, слова отказа приложены", (d["elsewhere"], d["staff_note"]), (None, messages.MSG_BANNER[w.ap.STAFF][1]))
+    w.check("слова о телефонах не называют пакет: опция есть у любого",
+            [k for k, v in messages.MSG_BANNER.items() if k.startswith("phone_") and any(t in v[1] for t in ("Basic", "Plus", "Premium"))], [])
     w.check("модель экрана", (st, d["remote"], [p["name"] for p in d["people"]], d["rez_by"]["value"], [o["label"] for o in d["rez_by"]["options"]]),
             (200, None, ["Dir Popa", "Ana"], "receptie", ["Doar directorul", "Directorul și recepția"]))
     st, _c, _t, d = await call("POST", "/api/settings/phones/link", DESK, boss, {"uid": "u2"})
