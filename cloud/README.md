@@ -8,8 +8,8 @@
 ```
 cd cloud
 python -m venv .venv && .venv/bin/pip install --require-hashes -r requirements.lock
-python tests/run_tests.py                       # свой прогон, stdlib-харнес
-python tests/mutate.py                          # пары «слом → красная проверка», в копии дерева
+python tests/run_tests.py -j 4                  # свой прогон, stdlib-харнес; без -j — подряд
+python tests/mutate.py -j 4                     # пары «слом → красная проверка», в копии дерева
 DP_ADMIN_HASH=$(python -m app.tools hash-password) DP_LICENSE_KEY=../tests/fixtures/license/test-key.json \
   DP_MAIL_OUTBOX=./outbox python -m uvicorn app.main:app --port 8090
 ```

@@ -877,6 +877,23 @@ def suite_cloud_parts(res: Result) -> None:
         res.ok(f"сторож облака в CI краснеет: {what}",
                text != wf and any(why for _, why in _ci_cloud_problems(text)), "зелёный на сломанном workflow")
 
+    with contextlib.redirect_stdout(io.StringIO()):
+        verdict = importlib.import_module("release").ci_verdict
+    base = re.search(r"^\s*name:\s*(.*\S) \$\{\{", block, re.M)
+    base, n = base.group(1) if base else "?", len(_ci_parts_list(block))
+
+    def ci(*names: str, **concl: str) -> str:
+        return verdict([{"id": i, "name": x, "status": "completed", "conclusion": concl.get(f"at{i}", "success")}
+                        for i, x in enumerate(names)])[0]
+
+    parts = [f"{base} {k}/{n}" for k in range(1, n + 1)]
+    res.check("publish: все части облака зелёные — green", ci("Движок 1/1", *parts), "green")
+    res.check("publish: каждая пропавшая часть облака — не проверено, а не green",
+              {ci("Движок 1/1", *(p for p in parts if p != gone)) for gone in parts}, {"pending"})
+    res.check("publish: красная часть облака — red", ci("Движок 1/1", *parts, at2="failure"), "red")
+    res.check("publish: у прежних тегов облако одной работой — зелёная green, красная red",
+              [ci("Движок 1/1", base), ci("Движок 1/1", base, at1="failure")], ["green", "red"])
+
     saved = dev._CloudPart.cwd, dev._CloudPart.python, dev.cloud_python, dev.default_jobs, dev.heavy_run
     with _own_locks() as tmp:
         env = {k: os.environ.get(k) for k in ("DP_FAKE", "DP_NOTE", "DP_TEMP")}
