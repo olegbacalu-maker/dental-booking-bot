@@ -15,7 +15,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LIMIT = 5.0                         # секунд от ответа журнала до открытой карточки
-CLINIC, TEL, SECRET = "c_0123456789ab", "t_proba00000001", "test-secret"
+CLINIC, TEL, SECRET = "c_0123456789ab", "t_00000000000000a1", "test-secret"
 REAL_APP, REAL_CLOUD = ROOT / "bot" / "app" / "core" / "app_copy.py", ROOT / "cloud" / "app" / "copii.py"
 
 
@@ -60,7 +60,7 @@ def serve() -> None:
                 key = secrets.token_urlsafe(24)
                 tags.write_text(json.dumps(cmd["metki"]), encoding="utf-8")
                 _sql(s, "INSERT INTO phones(id, clinic_id, secret_hash, role, label, kid, pk, created_at, seen_at) "
-                        "VALUES(?,?,?,'medic','Stand',?,?,strftime('%Y-%m-%dT%H:%M:%SZ','now'),strftime('%Y-%m-%dT%H:%M:%SZ','now'))",
+                        "VALUES(?,?,?,'director','Stand',?,?,strftime('%Y-%m-%dT%H:%M:%SZ','now'),strftime('%Y-%m-%dT%H:%M:%SZ','now'))",
                      TEL, CLINIC, hashlib.sha256(key.encode()).hexdigest(), cmd["kid"], cmd["pk"])
                 print(json.dumps({"cookie": f"{auth.PHONE_COOKIE}={auth.phone_cookie(key)}"}), flush=True)
 
@@ -130,6 +130,7 @@ class StubServer:
             done = [c["id"] for c in (*b["cards"], *b["puls"])] + b["del"]
             return 200, {"ok": True, "done": done, "refuz": [], "cur": len(self.cards), "epoca": copie["epoca"]}
         self.stand.op_take, self.stand.op_put = op_take, op_put
+        self.stand.op_stare = lambda b, _dev: (200, {"ok": True, "stare": b["stare"]})
 
     def token(self, token: str) -> None:
         pass
@@ -219,6 +220,7 @@ class Thread:
 
     async def run(self) -> None:
         import test_app_key as tk
+        from app import db
         from app import engine as eng
         from app.core import app_key, app_keys
         from harness import Client, add_appt, clinic_today
@@ -230,6 +232,8 @@ class Thread:
         self.day = day.isoformat()
         kid, pk = app_key.read()[1].kid, tk.KEYS["phone"]["pk"]
         names = ["fise", f"zi:{ours}"]
+        # сперва в программе: телефон, которого у неё нет, она на сервере отключает
+        await db.app_phone_add(TEL, uid="o_proba", role="director", name="Stand", pk=pk, kid=kid, label="Stand", by="Stand")
         self.server.phone(kid, pk, [app_keys.metka(n) for n in names])
 
         def bundle(imena: list[str]) -> list[dict]:
