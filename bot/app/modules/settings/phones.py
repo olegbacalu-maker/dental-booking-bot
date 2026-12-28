@@ -21,7 +21,7 @@ log = logging.getLogger("phones")
 # без prefix: карта экранов и сторож раскладки читают полный адрес из декоратора
 router = APIRouter()
 
-_HTTP = {app_phones.OFFLINE: 503, app_phones.KEY_FAIL: 503, lic.READONLY_CODE: 423}
+_HTTP = {app_phones.OFFLINE: 503, app_phones.KEY_FAIL: 503}
 READY = (app_copy.LA_ZI, app_copy.RAMANE)       # копия на сервере целая: телефону есть что открыть
 CALM = (*READY, app_copy.PRIMA, app_copy.SE_STERGE, app_copy.OPRITA)      # состояния, остальное — отказ
 WORDS = (app_keys.STALE, "opt_off", "opt_neplatit", "no_acord", "quota")
@@ -42,6 +42,11 @@ def _closed(request: Request):
     if not can(current_user(request), PERM_USERS):
         return msg_json(False, "phone_director", status=403)
     return None if app_phones.shown() else msg_json(False, status=404)
+
+
+def _citire() -> bool:
+    """Режим чтения: закрыть доступ и выключить копию можно, а на сервер это уйдёт после оплаты."""
+    return bool(lic.refuses("/api/settings/phones/copy/keys", "POST"))
 
 
 def _window() -> dict | None:
@@ -116,7 +121,7 @@ async def _data(request: Request) -> dict:
     return {"max": team["max"] or model["max"], "people": people,
             "n": sum(any(r["state"] not in ("off", "off_wait") for r in o["phones"]) for o in people),
             "until": dmy((date.fromisoformat(since[:10]) + timedelta(days=ALEGE_DAYS)).isoformat()) if since else "",
-            "others": [r for r in model["phones"] if r["id"] not in known],
+            "readonly": _citire(), "others": [r for r in model["phones"] if r["id"] not in known],
             "copy": await _copy(model["elsewhere"]), "ack": ACK_DATE, "elsewhere": msg_view("copie_elsewhere") if model["elsewhere"] else None,
             "account": f"/cont/{lic.pay_ticket()}" if here and lic.cont_available() else None,
             "remote": None if here else msg_view("phone_local")}
@@ -152,6 +157,8 @@ async def api_copy_switch(request: Request):
         return await _reply(request, "bad_set", False, "on", 422)
     code = await (app_copy.porneste if on else app_copy.opreste)(db._actor_now())
     ok = code in (app_copy.PORNITA, app_copy.STERGE)
+    if code == app_copy.STERGE and _citire():
+        code = "copie_dupa_plata"
     # отказ сервера без своих слов человеку — «не ответил», а не пустая плашка
     return await _reply(request, code if ok or msg_view(code)["text"] else app_phones.OFFLINE, ok)
 

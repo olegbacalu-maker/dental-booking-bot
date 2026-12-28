@@ -1436,6 +1436,11 @@ MUTATIONS = [
      ('    if (deny := local_only(request, words="phone_local")) is not None:\n        return deny\n    if (deny := _closed(request)) is not None:\n'
       '        return deny\n    code = await app_phones.remove', "    if (deny := _closed(request)) is not None:\n        return deny\n"
       "    code = await app_phones.remove")),
+    ("в режиме чтения закрыть доступ можно", "app/core/license_state.py", (' "/api/settings/phones/{pid}/lost",', "")),
+    ("в режиме чтения закрыть доступ можно", "app/core/license_state.py",
+     ('"/api/settings/phones/copy", ', '"/api/settings/phones/copy", "/api/settings/phones/copy/keys", ')),
+    ("в режиме чтения закрыть доступ можно", "app/core/app_copy.py",
+     ("    link, code = await app_loop.ready()\n", "    link, code = (_run[\"link\"], \"\") if _run[\"link\"] else await app_loop.ready()\n")),
     ("каждый адрес — директору", "app/modules/settings/phones.py", ('"/api/settings/phones/keep"', '"/api/settings/telefoane/keep"')),
     # копия для телефонов сотрудников
     ("имеет три триггера", "app/db/copie.py",

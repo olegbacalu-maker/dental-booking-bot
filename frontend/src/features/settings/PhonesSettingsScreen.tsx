@@ -23,12 +23,15 @@ const T = {
   over: 'nu deschide nimic: abonamentul permite mai puține persoane',
   staff: 'nu se poate folosi acum',
   offWait: 'oprit · se oprește pe server când revine internetul',
+  offPaid: 'oprit · pe server ajunge după plata abonamentului',
+  readonly: 'Programul este în regim de citire: aici puteți doar opri accesul și copia. Pe server schimbările ajung după plata abonamentului.',
   off: 'oprit la {d}. Datele se șterg de pe el când se deschide cu internet.',
   relink: 'trebuie legat din nou',
   remove: 'Oprește telefonul',
-  removeAsk: 'Opriți telefonul „{t}”? Nu mai deschide nimic, iar programul schimbă cheile copiei.',
+  removeAsk: 'Opriți telefonul „{t}”? Nu mai deschide nimic{k}.',
   person: 'Oprește accesul',
-  personAsk: 'Opriți accesul pentru {n}? Telefoanele acestei persoane nu mai deschid nimic, iar programul schimbă cheile copiei.',
+  personAsk: 'Opriți accesul pentru {n}? Telefoanele acestei persoane nu mai deschid nimic{k}.',
+  keysToo: ', iar programul schimbă cheile copiei',
   lost: 'Pierdut sau furat',
   lostAsk: 'Schimbați cheile copiei? Telefonul „{t}” nu va mai putea deschide nimic din ce se trimite de acum.',
   lostOk: 'Schimbă cheile',
@@ -49,13 +52,13 @@ const FAST_MS = 3000
 const SLOW_MS = 20_000
 
 /** Строка о телефоне словами. */
-function mark(p: PhoneRow): string {
+function mark(p: PhoneRow, readonly: boolean): string {
   switch (p.state) {
     case 'on': return T.linked.replace('{d}', p.linked)
     case 'over': return T.over
     case 'staff': return T.staff
     case 'relink': return T.relink
-    case 'off_wait': return T.offWait
+    case 'off_wait': return readonly ? T.offPaid : T.offWait
     case 'off': return T.off.replace('{d}', p.off)
   }
 }
@@ -141,6 +144,9 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
 
   const remote = data.remote !== null
   const locked = busy || remote || data.elsewhere !== null
+  /** В режиме чтения открыты только отключения. */
+  const closed = locked || data.readonly
+  const keysToo = data.readonly ? '' : T.keysToo
   const shown = data.people.filter((p) => p.phones.length > 0)
   const chosen = keep ?? data.people.filter((p) => p.ramane && p.role !== 'director' && hasPhone(p)).map((p) => p.om)
 
@@ -148,14 +154,14 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
     <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0', opacity: isOff(p) ? 0.7 : 1 }}>
       <Icon name={isOff(p) ? 'phone-off' : 'mobile'} />
       <span style={{ flex: '1 1 auto', minWidth: 0 }}>
-        {p.label}{whose && <> · {whose}</>}<br /><small className="dp-muted" data-state={p.state}>{mark(p)}</small>
+        {p.label}{whose && <> · {whose}</>}<br /><small className="dp-muted" data-state={p.state}>{mark(p, data.readonly)}</small>
       </span>
       {!remote && (isOff(p) ? (
         <button type="button" className="dp-btn ghost" style={{ width: 'auto' }} disabled={busy} aria-label={`${T.lost}: ${p.label}`}
           onClick={() => { void sure(T.lostAsk.replace('{t}', p.label), T.lostOk, () => phonesApi.lost(p.id)) }}>{T.lost}</button>
       ) : (
         <button type="button" className="dp-btn" style={{ width: 'auto' }} disabled={busy} aria-label={`${T.remove}: ${p.label}`}
-          onClick={() => { void sure(T.removeAsk.replace('{t}', p.label), T.remove, () => phonesApi.off(p.id)) }}>{T.remove}</button>
+          onClick={() => { void sure(T.removeAsk.replace('{t}', p.label).replace('{k}', keysToo), T.remove, () => phonesApi.off(p.id)) }}>{T.remove}</button>
       ))}
     </div>
   )
@@ -169,14 +175,14 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
         </span>
         {data.until && hasPhone(p) && (
           <label className="dp-check">
-            <input type="checkbox" aria-label={`${T.stays}: ${p.name}`} disabled={locked || p.role === 'director'}
+            <input type="checkbox" aria-label={`${T.stays}: ${p.name}`} disabled={closed || p.role === 'director'}
               checked={p.role === 'director' || chosen.includes(p.om)}
               onChange={(e) => setKeep(e.target.checked ? [...chosen, p.om] : chosen.filter((x) => x !== p.om))} /> {T.stays}
           </label>
         )}
         {!remote && hasPhone(p) && (
           <button type="button" className="rowdel" disabled={busy} aria-label={`${T.person}: ${p.name}`}
-            onClick={() => { void sure(T.personAsk.replace('{n}', p.name), T.person, () => phonesApi.personOff(p.om)) }}>{T.person}</button>
+            onClick={() => { void sure(T.personAsk.replace('{n}', p.name).replace('{k}', keysToo), T.person, () => phonesApi.personOff(p.om)) }}>{T.person}</button>
         )}
       </div>
       {p.limita && <div className="banner warn" role="status" style={{ margin: '10px 0 0' }}>{T.limit.replace('{n}', p.name)}</div>}
@@ -190,10 +196,11 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
       <p className="hint">{T.sub}</p>
       <Notice n={data.remote} />
       <Notice n={data.elsewhere} />
+      {data.readonly && <div className="banner warn" role="status">{T.readonly}</div>}
       {data.elsewhere && !remote && (
-        <p className="dp-actions"><button type="button" className="savebtn" disabled={busy} onClick={() => { void takeHere() }}>{T.here}</button></p>
+        <p className="dp-actions"><button type="button" className="savebtn" disabled={busy || data.readonly} onClick={() => { void takeHere() }}>{T.here}</button></p>
       )}
-      <CopySwitch copy={data.copy} locked={locked} refusal={refusal} account={data.account}
+      <CopySwitch copy={data.copy} locked={locked} readonly={data.readonly} refusal={refusal} account={data.account}
         onSwitch={(on) => { void run(() => phonesApi.copy(on)) }}
         onCheck={() => { void run(() => phonesApi.check()) }}
         onKeys={() => { void run(() => phonesApi.keys()) }} />
@@ -205,7 +212,7 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
             <br /><small className="dp-muted">{T.counted}</small>
           </span>
           {!remote && (
-            <button type="button" className="savebtn" disabled={locked || !copyReady(data.copy)} onClick={() => setAdding(true)}>
+            <button type="button" className="savebtn" disabled={closed || !copyReady(data.copy)} onClick={() => setAdding(true)}>
               <Icon name="plus" /> {T.add}
             </button>
           )}
@@ -220,7 +227,7 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
         )}
         {data.until && !remote && (
           <p className="dp-actions">
-            <button type="button" className="savebtn" disabled={locked || keep === null}
+            <button type="button" className="savebtn" disabled={closed || keep === null}
               onClick={() => { void run(() => phonesApi.keep(chosen)).then((ok) => { if (ok) setKeep(null) }) }}>{T.save}</button>
           </p>
         )}
@@ -230,7 +237,7 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
         )}
       </div>
 
-      {(data.copy.on || data.copy.left) && !remote && <CopyStop locked={locked} onStop={() => { void run(() => phonesApi.copy(false)) }} />}
+      {(data.copy.on || data.copy.left) && !remote && <CopyStop locked={locked} readonly={data.readonly} onStop={() => { void run(() => phonesApi.copy(false)) }} />}
       {adding && (
         <PhoneLinkDialog data={data} onDone={done} onClose={() => setAdding(false)} onSignedOut={leaveIfSignedOut} />
       )}

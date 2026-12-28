@@ -4568,12 +4568,13 @@ _REZ_CHOICE = {"rez_people", "set_rez_by", "REZ_ROLES", "PERM_REZ"}
 
 def _phones_problems(by_path: dict) -> dict[str, list[str]]:
     """Подключение телефона: порядок держит программа, телефон появляется только после «Da» директора."""
-    said, order, writer, rights, routes, asked = ([] for _ in range(6))
+    said, order, writer, rights, routes, asked, closing = ([] for _ in range(7))
     out = {"телефоны: код, числа и ключи не выходят в лог": said,
            "телефоны: своё число одно и после обязательства, подключает только «Da»": order,
            "таблицу телефонов пишет db/app_phones.py, ключ телефона не переписывается": writer,
            "телефоны: врач — только со своей карточкой": rights,
            "телефоны: условия — до кода, ключи меняет только ответ на вопрос": asked,
+           "телефоны: в режиме чтения закрыть доступ можно, включить копию нельзя": closing,
            "телефоны: каждый адрес — директору и только с компьютера клиники": routes}
     if gone := sorted({_PHONES, _PHONES_DB, _PHONES_API, "app/core/auth.py"} - by_path.keys()):
         for bad in out.values():
@@ -4682,6 +4683,16 @@ def _phones_problems(by_path: dict) -> dict[str, list[str]]:
         inside = [n for n in _walk(api.get(home) or ast.Pass()) if n in does]
         if len(gate) != 1 or len(does) != 1 or inside != does or gate[0].lineno > does[0].lineno:
             asked.append(f"{home}: {act} без проверки «{test}»")
+
+    root, allow = "/api/settings/phones", next((ast.literal_eval(n.value) for n in _walk(by_path.get("app/core/license_state.py") or ast.Pass())
+                                                if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "READONLY_ALLOW"), ())
+    want = {root + p for p in ("/copy", "/all-off", "/person/{om}/off", "/{pid}/off", "/{pid}/lost")}
+    if (got := {t for t in allow if t.startswith(root)}) != want:
+        closing.append(f"в READONLY_ALLOW лишнее или не хватает: {sorted(got ^ want)}")
+    # адрес у «включить» и «выключить» один, поэтому ворот ему мало: включение обязано спросить само
+    on = next((n for n in _walk(by_path.get(_COPIE) or ast.Pass()) if isinstance(n, ast.AsyncFunctionDef) and n.name == "porneste"), None)
+    if on is None or [ast.unparse(n) for n in on.body[1:3]] != ["link, code = await app_loop.ready()", "if link is None:\n    return code"]:
+        closing.append(f"{_COPIE}: porneste начинает не с app_loop.ready()")
     return out
 
 

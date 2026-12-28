@@ -24,7 +24,7 @@ const PERSON: PhonePerson = {
 const BOSS: PhonePerson = { ...PERSON, uid: 'u1', om: 'o_1', name: 'Director', role: 'director', role_label: 'Director', ramane: true, sees: 'vede toată clinica' }
 const WITH: PhonePerson = { ...PERSON, phones: [ROW] }
 const DATA: PhonesData = {
-  max: 3, n: 0, until: '', people: [BOSS, PERSON], others: [], ack: '28.12.2026', elsewhere: null, account: '/cont/x', remote: null,
+  max: 3, n: 0, until: '', people: [BOSS, PERSON], others: [], ack: '28.12.2026', elsewhere: null, readonly: false, account: '/cont/x', remote: null,
   copy: { on: true, stare: 'la_zi', stale: false, notice: null, rekey: false, fise: 2418, total: 2418, failed: 0, late: false, left: false, erased: null, need: null,
     at: { zi: '28.12.2026', ora: '10:19', ms: 1 } },
 }
@@ -150,6 +150,29 @@ describe('PhonesSettingsScreen', () => {
     fireEvent.click(save)
     expect(await screen.findByText('Setări salvate')).toBeTruthy()
     expect(post).toHaveBeenCalledWith('/settings/phones/keep', { om: ['o_2'] })
+  })
+
+  it('режим чтения: открыты только отключения, слов о смене ключей и стирании сейчас нет', async () => {
+    list = { ...DATA, readonly: true, n: 1, copy: { ...DATA.copy, stare: 'ramane', rekey: true, late: true },
+      people: [{ ...WITH, phones: [ROW, { ...ROW, id: 't_2', label: 'iPhone', state: 'off_wait' }] }] }
+    const asked = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    open()
+    expect(await screen.findByText(/^Programul este în regim de citire: aici puteți doar opri/)).toBeTruthy()
+    const live = () => screen.getAllByRole('button').filter((b) => !(b as HTMLButtonElement).disabled).map((b) => b.getAttribute('aria-label') ?? b.textContent)
+    expect(live()).toEqual(['Oprește accesul: Ana', 'Oprește telefonul: Samsung A54', 'Pierdut sau furat: iPhone', 'Oprește toate telefoanele', 'Oprește și șterge copia'])
+    expect((screen.getByRole('switch') as HTMLInputElement).disabled).toBe(false)
+    expect(screen.getByText('oprit · pe server ajunge după plata abonamentului')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/Cheile se schimbă|internetul|singură|la zi/)
+    for (const name of ['Oprește accesul: Ana', 'Oprește telefonul: Samsung A54', 'Oprește și șterge copia']) fireEvent.click(screen.getByRole('button', { name }))
+    await waitFor(() => expect(asked).toHaveBeenCalledTimes(3))
+    const said = asked.mock.calls.map((c) => String(c[0]))
+    expect(said.slice(0, 2).join(' ')).not.toContain('cheile')
+    expect(said[2]).toContain('după plata abonamentului')
+    cleanup()
+    list = { ...DATA, readonly: true, copy: { ...DATA.copy, on: false, stare: 'se_sterge', at: null } }
+    open()
+    expect(await screen.findByText('Copia este oprită. De pe server se șterge după plata abonamentului.')).toBeTruthy()
+    expect((screen.getByRole('switch') as HTMLInputElement).disabled).toBe(true)
   })
 
   it('дневной предел чтения — с именем', async () => {

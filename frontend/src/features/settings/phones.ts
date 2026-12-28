@@ -66,6 +66,8 @@ export interface PhonesData {
   copy: CopyState
   ack: string
   elsewhere: ServerNotice | null
+  /** Режим чтения: можно только закрыть доступ и выключить копию, на сервер это уйдёт после оплаты. */
+  readonly: boolean
   account: string | null
   remote: ServerNotice | null
 }

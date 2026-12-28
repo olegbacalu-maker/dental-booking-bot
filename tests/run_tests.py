@@ -664,6 +664,7 @@ SUITES = [
     ("Telefoane: что увидит человек — из прав его ключей", test_app_phones.suite_sees),
     ("Telefoane: копия, ключи по вопросу и отключение с экрана", test_app_phones.suite_copie),
     ("Telefoane: что экран знает о копии", test_app_phones.suite_ecran),
+    ("Telefoane: режим чтения — закрыть можно, включить нельзя", test_app_phones.suite_citire),
     ("Telefoane: живая программа", test_app_phones.suite_live),
     ("Telefoane: шаг схемы 18", test_app_phones.suite_step),
     ("Люди с телефоном: каждому — ровно его ключи, серверу — ничего о человеке", test_app_people.suite_share),

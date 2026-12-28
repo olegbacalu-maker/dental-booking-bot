@@ -188,6 +188,7 @@ MSG_BANNER = {
     "phone_keep_bad": ("err", "Alegerea nu s-a potrivit cu locurile din abonament — reîmprospătați pagina"),
     "copie_pornita": ("ok", "Copia s-a pornit"),
     "copie_se_sterge": ("ok", "Copia se șterge de pe server"),
+    "copie_dupa_plata": ("ok", "Copia a fost oprită. De pe server se șterge după plata abonamentului."),
     "copie_se_verifica": ("ok", "Copia se compară acum cu programul"),
     "copie_nu_verifica": ("warn", "Copia nu se poate verifica acum — se verifică singură după ce se trimite"),
     "copie_chei": ("ok", "Cheile copiei au fost schimbate"),

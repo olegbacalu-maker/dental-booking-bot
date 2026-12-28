@@ -8,8 +8,8 @@ const COPY: CopyState = {
   at: { zi: '28.12.2026', ora: '10:19', ms: 1 },
 }
 const calls = { onSwitch: vi.fn(), onCheck: vi.fn(), onKeys: vi.fn() }
-const show = (copy: Partial<CopyState>, props: { locked?: boolean } = {}) =>
-  render(<CopySwitch copy={{ ...COPY, ...copy }} locked={props.locked ?? false} refusal={null} account="/cont/x" {...calls} />)
+const show = (copy: Partial<CopyState>, props: { locked?: boolean; readonly?: boolean } = {}) =>
+  render(<CopySwitch copy={{ ...COPY, ...copy }} locked={props.locked ?? false} readonly={props.readonly ?? false} refusal={null} account="/cont/x" {...calls} />)
 const buttons = () => screen.queryAllByRole('button').map((b) => b.textContent?.trim())
 
 afterEach(() => {

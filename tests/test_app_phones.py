@@ -650,15 +650,9 @@ def _labels(w: World) -> None:
             ["Samsung SM-G998B · Android 13", "Telefon", "Telefon", "Telefon", "Telefon"])
 
 
-async def _s_routes(w: World) -> None:
-    """Каждый адрес: директор с компьютера клиники — да, из сети — L45, не директор — L47."""
-    await w.staffed()
-    _labels(w)
-    from app.core import messages
+def _door(w: World) -> tuple:
+    """Запрос через приложение со всеми посредниками: ворота лицензии стоят там, а не в маршруте."""
     from app.main import app
-    from app.modules.settings import phones as api
-    boss, desk = (w.auth.find_user(i) for i in ("u1", "u2"))
-
     heads: dict[str, dict] = {}
     bodies: dict[str, bytes] = {}
 
@@ -688,6 +682,18 @@ async def _s_routes(w: World) -> None:
                    "server": ("127.0.0.1", 8088)}, receive, send)
         env = json.loads(got["b"] or b"{}") if path.startswith("/api/") else {}
         return got["st"], env.get("code"), env.get("text"), env.get("data")
+    return call, heads, bodies
+
+
+async def _s_routes(w: World) -> None:
+    """Каждый адрес: директор с компьютера клиники — да, из сети — L45, не директор — L47."""
+    await w.staffed()
+    _labels(w)
+    from app.core import messages
+    from app.modules.settings import phones as api
+    boss, desk = (w.auth.find_user(i) for i in ("u1", "u2"))
+
+    call, heads, bodies = _door(w)
     L45, L47 = (messages.MSG_BANNER[k][1] for k in ("phone_local", "phone_director"))
     closed = [("GET", "/api/settings/phones/link", None), ("POST", "/api/settings/phones/link", {"uid": "u1"}),
               ("POST", "/api/settings/phones/link/end", {"id": "x", "yes": True}), ("POST", "/api/settings/phones/t_1/off", {}),
@@ -1032,8 +1038,87 @@ async def _s_ecran(w) -> None:
     w.check("в schema_meta — только время", [r["value"] for r in await w.db._fetch("SELECT value FROM schema_meta WHERE key = 'copie_stearsa'")], [])
 
 
+async def _s_citire(w) -> None:
+    """Режим чтения: закрыть доступ и выключить копию можно, остальное закрыто; на сервер уходит после оплаты."""
+    await w.staffed()
+    w.auth.save_user("u3", name="Med", role="medic", doctor_id=next(iter(w.eng.DOCTORS)))
+    w.stand.rez["max"] = 5
+    boss = w.auth.find_user("u1")
+    ask, _heads, _bodies = _door(w)
+    root = "/api/settings/phones"
+
+    async def post(path: str, js: dict | None = None):
+        return await ask("POST", path, DESK, boss, js or {})
+
+    async def lic(seq: int, days: int) -> None:
+        """Оплачено до «сегодня + days»; льгота — ещё 14 дней."""
+        now, lr = datetime.now(timezone.utc), tp.lr
+        claim = dict(lr.gen.CLAIMS["valid"], seq=seq, issued_at=(now - timedelta(days=90)).strftime(lr.TS), features={},
+                     valid_until=(now + timedelta(days=days)).strftime(lr.TS), grace_until=(now + timedelta(days=days + 14)).strftime(lr.TS),
+                     renew={"url": w.stand.url, "token": ts.TOKEN})
+        payload = lr.gen.claim_bytes(claim)
+        (w.d / "license.json").write_text(lr.gen.envelope(payload, lr.gen.sign(payload, lr.gen.load_key())), encoding="utf-8")
+        await w.lic.refresh()
+
+    async def left() -> list[str]:
+        return sorted(r["id"] for r in await w.db.app_phone_rows() if r["off_at"] is None)
+    await w.patient("Proba Unu")
+    await w.on()
+    a, b, c, d = [await w.linked(u, pk=KEYS[k]["pk"]) for u, k in (("u1", "phone"), ("u1", "clinic"), ("u2", "stranger"), ("u3", "clinic2"))]
+    await w.drain()
+    w.check("якорь: четыре телефона и копия", (await left(), len(w.stand.lay) > 0, len(await w.triggers()) > 0), (sorted([a, b, c, d]), True, True))
+
+    await lic(6, -40)
+    await w.loop.tick()
+    model = (await ask("GET", root, DESK, boss))[3]
+    w.check("экран знает о режиме чтения", (w.lic.current().state, model["readonly"], model["copy"]["on"], model["copy"]["late"]), ("readonly", True, True, True))
+    w.stand.calls.clear()
+    states, gen = len(w.stand.states), w.keys.gen()
+    shut = [("/copy/check", {}), ("/copy/keys", {"yes": True}), ("/link", {"uid": "u1", "ack": model["ack"]}), ("/link/end", {"id": "x", "yes": True}),
+            ("/keep", {"om": []})]
+    w.check("остальное закрыто", [(await post(root + p, js))[:2] for p, js in shut] + [(await post("/api/settings/app-here"))[:2]],
+            [(423, "license_readonly")] * 6)
+    w.check("и ничего не сделало", (await left(), w.keys.gen()), (sorted([a, b, c, d]), gen))
+
+    om = next(p["om"] for p in model["people"] if p["uid"] == "u3")
+    got = await post(f"{root}/{a}/lost")
+    w.check("«Pierdut sau furat» закрывает телефон", (got[0], got[1], await left()), (200, "phone_out", sorted([b, c, d])))
+    got = await post(f"{root}/{c}/off")
+    w.check("«Oprește telefonul»", (got[0], got[1], await left()), (200, "phone_out", sorted([b, d])))
+    got = await post(f"{root}/person/{om}/off")
+    w.check("«Oprește accesul»", (got[0], got[1], await left()), (200, "phone_person_out", [b]))
+    got = await post(f"{root}/all-off")
+    w.check("«Oprește toate telefoanele»", (got[0], got[1], await left()), (200, "phone_all_out", []))
+    got = await post(root + "/copy", {"on": False})
+    w.check("копия выключена, и сказано, что на сервере она до оплаты", (got[0], got[1], got[2], got[3]["copy"]["on"], got[3]["copy"]["stare"], got[3]["copy"]["erased"]),
+            (200, "copie_dupa_plata", "Copia a fost oprită. De pe server se șterge după plata abonamentului.", False, "se_sterge", None))
+    w.check("триггеров нет, а что копия на сервере, база помнит", (await w.triggers(), await w.db.copy_get(w.db.COPY_HERE), w.keys.pornita()), ([], "1", False))
+    await w.loop.tick()
+    w.check("на сервер ничего не ушло", (len(w.stand.states), len(w.stand.lay) > 0, w.stand.calls), (states, True, []))
+    w.check("включить нельзя", (await post(root + "/copy", {"on": True}))[:2], (409, "license_readonly"))
+    await w.down()
+    await w.up()
+
+    await lic(7, 30)
+    await w.drain()
+    for _ in range(3):
+        await w.loop.tick()
+    m = (await ask("GET", root, DESK, boss))[3]
+    w.check("оплатили — копия стёрта, телефоны погашены на сервере",
+            (w.stand.lay, m["readonly"], m["copy"]["stare"], m["copy"]["erased"] is not None, sorted((p["id"], p["state"]) for p in [*m["others"], *(p for o in m["people"] for p in o["phones"])])),
+            ({}, False, "oprita", True, sorted((x, "off") for x in (a, b, c, d))))
+
+    await lic(8, -40)
+    w.stand.calls.clear()
+    states = len(w.stand.states)
+    got = await post(root + "/copy", {"on": True})
+    w.check("включение в режиме чтения — отказ", (got[0], got[1], got[3]["copy"]["on"]), (409, "license_readonly", False))
+    w.check("после него ни триггеров, ни признака, ни COPY_HERE, ни посылки",
+            (await w.triggers(), w.keys.pornita(), await w.db.copy_get(w.db.COPY_HERE), len(w.stand.states), w.stand.calls), ([], False, None, states, []))
+
+
 SCENES = {"wire": _s_wire, "link": _s_link, "liar": _s_liar, "breaks": _s_breaks, "rights": _s_rights, "plan": _s_plan, "old": _s_old,
-          "routes": _s_routes, "sees": _s_sees, "copie": _s_copie, "ecran": _s_ecran}
+          "routes": _s_routes, "sees": _s_sees, "copie": _s_copie, "ecran": _s_ecran, "citire": _s_citire}
 
 
 def _worker(name: str, d: str) -> None:
@@ -1042,7 +1127,7 @@ def _worker(name: str, d: str) -> None:
     os.environ.update({"CLINIC_CONFIG": str(base / "clinic.json"), "DATABASE_URL": f"sqlite:///{base / 'dental.db'}",
                        "DENTART_DATA_DIR": str(base), "ADMIN_KEY": "", "DENTART_NO_RESTART": "1", "DENTART_UPDATE_CHECK": "off", **ts.KEY_ENV})
     sys.path.insert(0, str(BOT))
-    w = _copy_world(base) if name in ("copie", "ecran") else World(base)
+    w = _copy_world(base) if name in ("copie", "ecran", "citire") else World(base)
 
     async def go() -> None:
         try:
@@ -1076,7 +1161,7 @@ def _scene(name: str):
 
 suite_wire, suite_link, suite_liar, suite_breaks = (_scene(n) for n in ("wire", "link", "liar", "breaks"))
 suite_rights, suite_plan, suite_old, suite_routes = (_scene(n) for n in ("rights", "plan", "old", "routes"))
-suite_sees, suite_copie, suite_ecran = (_scene(n) for n in ("sees", "copie", "ecran"))
+suite_sees, suite_copie, suite_ecran, suite_citire = (_scene(n) for n in ("sees", "copie", "ecran", "citire"))
 
 
 # ---------- живая программа ----------
