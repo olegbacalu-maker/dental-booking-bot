@@ -8,7 +8,7 @@ import urllib.parse
 from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
-from app import account, auth, entry_text, views  # noqa: E402
+from app import account, auth, entry_text, trial, views  # noqa: E402
 from test_account import FakeGoogle, _jwt  # noqa: E402
 from test_ads import _consent, _conv  # noqa: E402
 from test_branches import BANK_ENV, IDNO, _letters  # noqa: E402
@@ -38,7 +38,7 @@ def _lang(body: str) -> str:
 
 def _entry_codes() -> set[str]:
     """Коды сообщений, которые могут показать страницы до входа: из маршрутов, отказов Google и формы пробного."""
-    codes = {account.DENIED, account.EXPIRED, account.FAILED, account.UNVERIFIED, account.OFF}
+    codes = {account.DENIED, account.EXPIRED, account.FAILED, account.UNVERIFIED, account.OFF, *trial.ASK_PHONE}
     src = ROUTES.read_text(encoding="utf-8")
     codes |= set(re.findall(r"/cont/login\?msg=([a-z_]+)", src))
     for n in ast.walk(ast.parse(src)):

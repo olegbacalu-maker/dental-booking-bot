@@ -44,6 +44,8 @@ def trial_submit(request: Request, name: str = Form(""), idno: str = Form(""), c
     fields = {"name": name, "idno": idno, "contact_name": contact_name, "email": email, "phone": phone,
               "consent": consent}
     f, code = trial.clean(fields)
+    # до заявки, а не из submit: там телефон спрашивают только у новой, и ответ выдал бы знакомую клинику
+    code = code or trial.phone(f["phone"])[1]
     if code:
         return HTMLResponse(views.trial_page(code, f), status_code=400)
     trial.note(ip)
