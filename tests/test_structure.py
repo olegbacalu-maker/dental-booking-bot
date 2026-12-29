@@ -4799,7 +4799,7 @@ def _people_problems(by_path: dict) -> dict[str, list[str]]:
 _TEL, _POR, _LOOP = "app/modules/schedule/tel_orders.py", "app/db/porunci.py", "app/core/app_loop.py"
 _TEL_DB = {"porunca_get", "porunca_pune", "porunca_iar", "porunca_inchide", "porunci_datorate", "porunci_trimise", "porunci_max", "porunci_ids",
            "porunci_curata", "porunci_de_sters", "porunci_sterse_dus", "viz_semn", "pac_semn", "vazut_pune", "order_tx", "OrderBusy",
-           "patient_gone", "appt_room_busy", "appt_calls", "set_appt_call", "cerere_get", "cerere_set", "log_event", "booked_by",
+           "patient_gone", "porunca_moarta", "appt_room_busy", "appt_calls", "set_appt_call", "cerere_get", "cerere_set", "log_event", "booked_by",
            "ACTIVE_STATUSES", "CANCEL_BY", "POR_INTRAT", "POR_ASTEAPTA", "POR_INCHIS", "POR_RENUNTAT"}
 _TEL_LOG = {"type(e).__name__"}
 
@@ -4863,6 +4863,8 @@ def _tel_problems(by_path: dict) -> dict[str, list[str]]:
     run = [n for n in _walk(mine.get("_write") or ast.Pass()) if isinstance(n, ast.AsyncWith) and "db.order_tx()" in ast.unparse(n.items[-1].context_expr)]
     if len(run) != 1 or "DO[o.op](o, held)" not in ast.unparse(run[0]) or len([1 for f in mine.values() if "DO[" in text(f)]) != 1:
         inside.append("дело исполняют не внутри order_tx")
+    elif not calls(run[0], "db.porunca_moarta"):
+        inside.append("слова поручения пишут, не спросив, жив ли его пациент")
     elif not calls(run[0], "db.porunca_pune") or ast.unparse(run[0].items[0].context_expr) != "_held(o)":
         tx.append("отметка не в одной транзакции с делом или заявка занята после часов")
     elif not calls(run[0], "tx.undo"):

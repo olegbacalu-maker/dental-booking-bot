@@ -402,9 +402,11 @@ async def _vazut(o: Order, _held) -> Said:
     now, rows = _now(), []
     for p in map(_dict, pac):
         pid, c, ora = _num(p.get("id")), _need(p.get("c"), _C), _ora(p.get("ora"))
+        if ora and now - ora > KEEP:
+            continue                        # час сегодняшним не заменить: в журнале доступа он был бы неправдой
         creat = await db.pac_semn(pid)
         if creat is not None and app_cards.created(creat) == c and not await db.patient_gone(pid):
-            rows.append((pid, ora if ora and now - KEEP <= ora <= now + SKEW else now))
+            rows.append((pid, ora if ora and ora <= now + SKEW else now))
     if rows:
         await db.vazut_pune(rows, o.name)
     return Said(OK)
@@ -503,16 +505,17 @@ async def _write(it: dict, b: app_phones.Booker, body: dict, o: Order | None, co
                 await tx.undo()
                 if said.ore and (ore := await _hours(said.ore)):
                     said.more["ore"] = ore
+        dead = said.cod != OK and await db.porunca_moarta(body.get("ob"))
         rasp = {"v": wire.V, "n": n, "id": it["id"], "cod": said.cod, **said.more}
         if said.cod == OK and said.viz and op != "vazut":
             rasp.update(await _viz_of(said.viz))
-        ask = None if op == "vazut" else {k: v for k, v in body.items() if k not in ("n", "tel", "om")}
+        ask = None if op == "vazut" or dead else {k: v for k, v in body.items() if k not in ("n", "tel", "om")}
         loc = body.get("in_loc") if isinstance(body.get("in_loc"), str) and wire.ID_RE.fullmatch(body["in_loc"]) else None
         nr = body.get("nr") if type(body.get("nr")) is int and 0 < body["nr"] < 2 ** 53 else None
         row = await db.porunca_pune(
             it["id"], tel=b.id, om=b.om, nr=nr, op=op, cod=said.cod,
-            st=st or _state(op or "", body, said.cod), viz=said.viz, patient_id=said.pid, cerut=ask, acum=said.more.get("acum"), rasp=rasp,
-            in_loc=loc, at=it["at"], apasat=o.pressed if o else None, sters=int(o is None and cod == DISPARUT))
+            st=db.POR_INCHIS if dead else st or _state(op or "", body, said.cod), viz=said.viz, patient_id=said.pid, cerut=ask, acum=said.more.get("acum"), rasp=rasp,
+            in_loc=loc, at=it["at"], apasat=o.pressed if o else None, sters=int(dead or o is None and cod == DISPARUT))
         if loc and o is not None and (last := await db.porunca_get(loc)) and await _sees(o, last):
             await db.porunca_inchide(loc, o.name)
     await _after(row, b, o, said)

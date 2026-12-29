@@ -312,10 +312,11 @@ async def _s_deeds(w: World) -> None:
         w.check("статус раньше нынешнего — ok, визит не тронут",
                 ((await w.do(med, "stare", ob, {"st": "waiting"}))[0], (await w.row(aid))["status"]), ("ok", "done"))
     pac = [{**ob2["pac"], "ora": int((time.time() - 300) * 1000)} for ob2 in [await w.pac("Proba Patru", "069000004")]]
-    id = rec.raw({"v": 1, "op": "vazut", "ob": {"pac": pac + [{"id": 99999, "c": "00000000", "ora": 5}]}})
+    old = {**pac[0], "ora": int((time.time() - 15 * DAY) * 1000)}
+    id = rec.raw({"v": 1, "op": "vazut", "ob": {"pac": pac + [old, {"id": 99999, "c": "00000000", "ora": 5}]}})
     await w.loop.tick()
     seen = await w.db._fetch("SELECT at, actor FROM activity WHERE kind = 'view' AND patient_id = ?", pac[0]["id"])
-    w.check("просмотр — в журнал доступа временем просмотра", (rec.cod(id), [x["actor"] for x in seen],
+    w.check("просмотр — в журнал доступа временем просмотра, старше 14 дней — никаким", (rec.cod(id), [x["actor"] for x in seen],
             280 < (datetime.now(timezone.utc) - seen[0]["at"]).total_seconds() < 330), ("ok", ["Ana · telefon"], True))
     w.check("телефон отмечен работавшим", (await w.db.app_phone_get(rec.tel))["used_at"] is not None, True)
     w.check("в логе нет ни имени, ни номера", [x for x in w.log.said if "Proba" in x or "069000" in x or "37369" in x], [])
@@ -821,6 +822,7 @@ async def _s_erase(w: World) -> None:
     a = rec.send("nota", ob, {"nota": "secret"}, {"nota": ""})
     new = rec.send("programeaza", {"nou_pac": {"nume": "Pac Anonim", "tel": "+373 69 800 001"}}, _nou(w.at(3, 9)))
     keep = rec.send("programeaza", {"nou_pac": {"nume": "Pac Altul", "tel": "069800002"}}, _nou(w.at(3, 9)))
+    bare = rec.send("programeaza", {"nou_pac": {"nume": "anonim PAC"}}, _nou(w.at(3, 9)))
     rec.raw({"v": 1, "op": "programeaza", "ora": int(time.time() * 1000), "ob": [1], "nou": {}})
     rec.raw({"v": 1, "op": "programeaza", "ora": int(time.time() * 1000), "ob": {"nou_pac": [1]}, "nou": {}})
     pid = (await w.row(ob["viz"]["id"]))["patient_id"]
@@ -831,7 +833,7 @@ async def _s_erase(w: World) -> None:
              rec.raw({"v": 2, "op": "anuleaza", "ora": int(time.time() * 1000), "ob": {"por": a}, "nou": {}})]
     w.stand.answer_mode = "down"
     await w.loop.tick()
-    w.check("невошедшее находится по телефону, визиту, фише и прежнему поручению", sorted(await w.db.porunci_ale(pid)), sorted([a, new, *loose]))
+    w.check("невошедшее находится по телефону, имени без телефона, визиту, фише и прежнему поручению", sorted(await w.db.porunci_ale(pid)), sorted([a, new, bare, *loose]))
     await w.db.anonymize_patient(pid)
     left = {o["id"]: (o["cerut"], o["rasp"], o["st"]) for o in await w.orders()}
     w.check("слов нет, ждать некого", (left[a][:2], left[new]), ((None, None), (None, None, "inchis")))
@@ -842,10 +844,15 @@ async def _s_erase(w: World) -> None:
     late = rec.send("nota", ob, {"nota": "iar"}, {"nota": ""})
     await w.loop.tick()
     w.check("поручение о стёртом", (rec.cod(late), (await w.row(ob["viz"]["id"]))["comment"] or ""), ("disparut", ""))
+    came = [late, rec.send("programeaza", fisa, _nou(w.at(4, 9), nota="secret")),
+            rec.raw({"v": 2, "op": "muta", "ora": int(time.time() * 1000), "ob": {"por": a}, "nou": {"nota": "secret"}})]
+    await w.loop.tick()
+    w.check("дошло после стирания: слов нет, ждать некого, сервер сотрёт", [((r := (await w.orders(i))[0])["cerut"], r["acum"], r["st"], r["sters"] > 0) for i in came],
+            [(None, None, "inchis", True)] * 3)
     old = datetime.now(timezone.utc)
     w.check("двадцать девять дней — ещё есть", await w.db.porunci_curata(old + timedelta(days=29)), 0)
     await w.db.porunci_curata(old + timedelta(days=31))
-    w.check("через тридцать — только номер", [(o["cerut"], o["rasp"], o["acum"]) for o in await w.orders()], [(None,) * 3] * 9)
+    w.check("через тридцать — только номер", [(o["cerut"], o["rasp"], o["acum"]) for o in await w.orders()], [(None,) * 3] * 12)
 
 
 async def _s_card(w: World) -> None:

@@ -91,7 +91,7 @@ from .app_people import (
 from .porunci import (
     PORUNCI_DDL, PORUNCI_TEXT, PORUNCI_ASTEAPTA, POR_INTRAT, POR_ASTEAPTA, POR_INCHIS, POR_RENUNTAT, _POR_COLS, OrderBusy, order_tx, _undo,
     _porunca, porunca_get, porunca_pune, porunca_iar, porunca_inchide, porunci_lista, porunci_datorate, porunci_trimise, porunci_max,
-    porunci_ids, porunci_curata, viz_semn, pac_semn, vazut_pune, porunci_ale, _in, _porunci_forget_sql, porunci_forget,
+    porunci_ids, porunci_curata, viz_semn, pac_semn, vazut_pune, porunci_ale, _in, porunca_moarta, _porunci_forget_sql, porunci_forget,
     porunci_de_sters, porunci_sterse_dus,
 )
 from .app_phones import (

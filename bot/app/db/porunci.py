@@ -6,8 +6,9 @@ import json
 from datetime import datetime, timedelta
 
 from .. import db
+from .cereri import cerere_name
 from .conn import _ORDER, _execute, _fetch, _fetchval, _insert, _iso, _script, _utcnow_iso, Order
-from .patients import phone_key
+from .patients import patient_gone, phone_key
 from .slots import _slot_lock
 
 # cerut, acum, rasp — слова людей и живут PORUNCI_TEXT; номер остаётся навсегда: по нему повтор узнают.
@@ -155,14 +156,17 @@ async def vazut_pune(rows: list[tuple[int, datetime]], by: str) -> None:
 async def porunci_ale(pid: int) -> list[str]:
     """Поручения о пациенте; отказанное раньше, чем нашли фишу, узнаётся по содержимому: фиша, визит, прежнее поручение, телефон."""
     own = [r["id"] for r in await _fetch("SELECT id FROM phone_orders WHERE patient_id = ?", pid)]
-    phone = phone_key(await _fetchval("SELECT phone FROM patients WHERE id = ?", pid) or "")
+    who = await _fetch("SELECT name, phone FROM patients WHERE id = ?", pid)
+    phone, name = (phone_key(who[0]["phone"] or ""), cerere_name(who[0]["name"] or "")) if who else ("", ())
     visits = {r["id"] for r in await _fetch("SELECT id FROM appointments WHERE patient_id = ?", pid)}
     got = set(own)
     for r in await _fetch("SELECT id, cerut FROM phone_orders WHERE patient_id IS NULL AND cerut IS NOT NULL ORDER BY n"):
         ob = json.loads(r["cerut"]).get("ob")
         por = ob.get("por") if isinstance(ob, dict) else None
-        if _in(ob, "pac", "id") == pid or _in(ob, "viz", "id") in visits or isinstance(por, str) and por in got \
-                or phone and phone_key(str(_in(ob, "nou_pac", "tel") or "")) == phone:
+        tel, nume = str(_in(ob, "nou_pac", "tel") or "").strip(), str(_in(ob, "nou_pac", "nume") or "")
+        # без телефона новый пациент узнаётся только по имени
+        same = phone and phone_key(tel) == phone if tel else name and cerere_name(nume) == name
+        if _in(ob, "pac", "id") == pid or _in(ob, "viz", "id") in visits or isinstance(por, str) and por in got or same:
             got.add(r["id"])
             own.append(r["id"])
     return own
@@ -173,6 +177,22 @@ def _in(ob, key: str, name: str):
     sub = ob.get(key) if isinstance(ob, dict) else None
     got = sub.get(name) if isinstance(sub, dict) else None
     return got if type(got) in (int, str) else None
+
+
+async def porunca_moarta(ob) -> bool:
+    """Поручение о том, кого уже стёрли: дошло после стирания, и его слова вернули бы человека в базу."""
+    por = ob.get("por") if isinstance(ob, dict) else None
+    last = await porunca_get(por) if isinstance(por, str) else None
+    if last is not None and last["sters"]:
+        return True
+    aid = _in(ob, "viz", "id") or last and last["viz"]
+    pid = _in(ob, "pac", "id") or last and last["patient_id"]
+    if type(aid) is int and 0 < aid < 2 ** 53:
+        r = await viz_semn(aid)
+        if r is None:
+            return True
+        pid = pid or r["patient_id"]
+    return type(pid) is int and 0 < pid < 2 ** 53 and await patient_gone(pid)
 
 
 def _porunci_forget_sql(ids: list[str]) -> list[str]:

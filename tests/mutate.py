@@ -53,6 +53,8 @@ MUTATIONS = [
     ("стёртую фишу спрашивают внутри транзакции", "app/modules/schedule/tel_orders.py",
      ('    if r["patient_id"] and await db.patient_gone(r["patient_id"]):\n        return None, Said(DISPARUT)\n', '')),
     ("стёртую фишу спрашивают внутри транзакции", "app/modules/schedule/tel_orders.py",
+     ('dead = said.cod != OK and await db.porunca_moarta(body.get("ob"))', 'dead = False')),
+    ("стёртую фишу спрашивают внутри транзакции", "app/modules/schedule/tel_orders.py",
      "\nasync def _mut(o, h):\n    return await DO[o.op](o, h)\n"),
     ("подтверждает её только она сама", "app/modules/schedule/tel_orders.py",
      ('_held(o) as held, db.order_tx() as tx:', 'db.order_tx() as tx, _held(o) as held:')),
