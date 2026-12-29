@@ -277,7 +277,7 @@ def suite_cabinet(res: Result) -> None:
         # чужая клиника с другим IDNO — заведена программой другого человека
         other = Client(s.url)
         st, _d = _api(other, "/v1/trial", dict(name="Clinica Straina", idno="2000000000004", contact_name="X",
-                                               email="straina@example.md", phone="", consent="1"))
+                                               email="straina@example.md", phone="022000000", consent="1"))
         res.check("чужая клиника заведена", st, 200)
         r, code = _add(c, main, idno="2000000000004", email="nou@zambet.md", name="Furt")
         res.ok("IDNO чужой клиники — 409 «add_duplicate», ничего не заведено, письмо Олегу",
