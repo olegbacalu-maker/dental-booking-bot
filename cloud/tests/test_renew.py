@@ -164,7 +164,7 @@ def suite_request(res: Result) -> None:
     s.extra_env["DP_BASE_URL"] = s.url          # адрес в ответе — этот сервер (loopback)
     with s:
         fields = dict(name="Clinica Provod", idno="", contact_name="Ana", email="provod@example.md",
-                      phone="", consent="1")
+                      phone="069000000", consent="1")
         outcome, data = rn.request_trial(s.url + trial.API_PATH, fields, timeout=10, agent="DentPilot/test")
         res.ok("ACCEPTED: токен и адрес, который программа согласна спрашивать",
                outcome == rn.ACCEPTED and rv.renew_url_ok(data.get("url"))

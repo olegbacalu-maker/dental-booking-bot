@@ -507,6 +507,9 @@ TRIAL_MSG = {
                f"Pentru detalii scrieți-ne la {config.SUPPORT_EMAIL}.",
     "bad_email": "Indicați o adresă de e-mail valabilă: pe ea primiți confirmarea și codurile de activare.",
     "too_long": "Persoana de contact sau telefonul sunt prea lungi.",
+    trial.NO_PHONE: "Indicați numărul de telefon al clinicii: ne trebuie ca să vă ajutăm la instalarea programului.",
+    trial.BAD_PHONE: f"Verificați numărul de telefon: după {trial.PHONE_PREFIX} se scriu 8 cifre, fără 0 la început. "
+                     "La un număr din altă țară scrieți prefixul ei, de exemplu +40.",
     "no_consent": "Bifați acordul cu Termenii și condițiile și Politica de confidențialitate.",
     "limited": "Prea multe cereri de la această adresă — încercați peste o oră sau scrieți-ne.",
     # Только заявке из программы (JSON, trial.API_PATH): там повтор объявляется
@@ -555,6 +558,17 @@ def _public(title: str, inner: str) -> str:
             f"</div></body></html>")
 
 
+def _phone_field(value: str, extra: str = "") -> str:
+    """Поле телефона клиники: пустое открывается с кодом страны; `value` — уже экранирован."""
+    return (f"<input name='phone' type='tel' value='{value or trial.PHONE_PREFIX + ' '}' "
+            f"placeholder='{trial.PHONE_PREFIX} 00000000' maxlength='{trial.PHONE_MAX}'{extra}>")
+
+
+def _phone_input(value: str, lang: str) -> str:
+    """Телефон новой клиники: поле и строка, зачем он; `value` — уже экранирован."""
+    return (f"{_phone_field(value, ' required aria-describedby=h-phone')}<span class='muted' id='h-phone'>{et.W[lang]['f_phone_hint']}</span>")
+
+
 def trial_page(msg: str = "", values: dict | None = None) -> str:
     v = {k: esc((values or {}).get(k, "")) for k in ("name", "idno", "contact_name", "email", "phone")}
     err = f"<div class='banner err'>{esc(TRIAL_MSG.get(msg, msg))}</div>" if msg else ""
@@ -570,7 +584,7 @@ def trial_page(msg: str = "", values: dict | None = None) -> str:
              f"<label>IDNO (13 cifre, opțional pentru probă)</label><input name='idno' value='{v['idno']}' maxlength='13' inputmode='numeric'>"
              f"<label>Persoana de contact</label><input name='contact_name' value='{v['contact_name']}' maxlength='{trial.CONTACT_MAX}'>"
              f"<label>E-mail *</label><input name='email' type='email' value='{v['email']}' required maxlength='{trial.EMAIL_MAX}'>"
-             f"<label>Telefon</label><input name='phone' value='{v['phone']}' maxlength='{trial.PHONE_MAX}'>"
+             f"<label>{et.W[et.RO]['f_phone']}</label>{_phone_input(v['phone'], et.RO)}"
              f"<div class='hp' aria-hidden='true'><label>Website</label>"
              f"<input name='{trial.HONEYPOT}' tabindex='-1' autocomplete='off'></div>"
              f"<p><label class='chk'><input type='checkbox' name='consent' value='1'> Am citit și accept "
@@ -2581,7 +2595,7 @@ def cont_register_page(acc, msg: str = "", values: dict | None = None, lang: str
             f"<label>{w['f_name']}</label><input name='name' value='{v['name']}' required maxlength='{trial.NAME_MAX}' autofocus>"
             f"<div class='grid'><div>"
             f"<label>{w['f_idno']}</label><input name='idno' value='{v['idno']}' maxlength='13' inputmode='numeric'></div>"
-            f"<div><label>{w['f_phone']}</label><input name='phone' value='{v['phone']}' maxlength='{trial.PHONE_MAX}'></div></div>"
+            f"<div><label>{w['f_phone']}</label>{_phone_input(v['phone'], lang)}</div></div>"
             f"<div class='grid'><div>"
             f"<label>{w['f_contact']}</label><input name='contact_name' value='{v['contact_name']}' maxlength='{trial.CONTACT_MAX}'></div>"
             f"<div><label>{w['f_email_google'] if acc['provider'] == 'google' else w['f_email_mail']}</label>"
@@ -4051,6 +4065,14 @@ def _cont_summary(c, sub, issue, st: str, now: datetime, devices: list, latest: 
             + "</div>")
 
 
+def _cont_ask_phone(c) -> str:
+    """Клиника без телефона: одна строка над вкладками со ссылкой на реквизиты; записали номер — строки нет."""
+    if (c["phone"] or "").strip() or c["declined_at"] or _revoked(c):
+        return ""
+    return ("<p class='muted' data-k='fara-telefon' style='margin:0 0 14px'>Nu avem numărul de telefon al clinicii. "
+            "Cu el vă ajutăm mai repede la instalarea programului. <a href='#clinica'>Adăugați telefonul</a></p>")
+
+
 def _luna_nav(m: dict, cid: str, multi: bool) -> str:
     """«Luna trecută ›» — на прошлый месяц; на прошлом месяце — ещё раньше и «Luna curentă ›»."""
     base = f"/cont?c={esc(cid)}&" if multi else "/cont?"
@@ -4538,7 +4560,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
             f"<div><label>Denumirea clinicii *</label><input name='name' value='{esc(c['name'])}' required maxlength='{trial.NAME_MAX}'></div>"
             f"<div><label>IDNO (13 cifre)</label><input name='idno' value='{esc(c['idno'])}' maxlength='13' inputmode='numeric'></div>"
             f"<div><label>Persoana de contact</label><input name='contact_name' value='{esc(c['contact_name'])}' maxlength='{trial.CONTACT_MAX}'></div>"
-            f"<div><label>Telefon</label><input name='phone' value='{esc(c['phone'])}' maxlength='{trial.PHONE_MAX}'></div>"
+            f"<div><label>Telefon</label>{_phone_field(esc(c['phone']))}</div>"
             f"<div><label>Adresa</label><input name='address' value='{esc(c['address'])}' maxlength='200'></div>"
             f"<div><label>E-mail</label><div class='mono' style='padding:8px 0'>{esc(c['email'] or '—')}</div>"
             f"<span class='muted'>pentru schimbare scrieți-ne</span></div></div>"
@@ -4578,7 +4600,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
              f"<script>{_TABS_JS}</script>")
     top = _cpick(cab, c["id"], now) if multi else ""
     summary = _cont_summary(c, sub, issue, st, now, list(devices), release.version if release else "", due=due,
-                            group=group is not None, sms_notes=sms_notes)
+                            group=group is not None, sms_notes=sms_notes) + _cont_ask_phone(c)
     eyebrow = f"Contul clinicii · {len(cab)} clinici" if multi else "Contul clinicii"
     said = PWA_T["access_done"].format(gone) if gone else ""
     if phone is None:
@@ -4643,7 +4665,7 @@ def cont_add_page(acc, cur, msg: str = "", values: dict | None = None, said: str
             f"placeholder='ex.: {esc(cur['name'][:60])} — filiala Centru' required maxlength='{trial.NAME_MAX}'></div>"
             f"<div><label>Adresa *</label><input name='address' value='{val('address')}' placeholder='strada, numărul, orașul' "
             f"required maxlength='200'></div>"
-            f"<div><label>Telefon</label><input name='phone' value='{val('phone')}' maxlength='{trial.PHONE_MAX}'></div>"
+            f"<div><label>Telefon</label>{_phone_field(val('phone'))}</div>"
             f"<div><label>Persoana de contact</label><input name='contact_name' value='{val('contact_name', cur['contact_name'])}' "
             f"maxlength='{trial.CONTACT_MAX}'></div>"
             f"<div><label>E-mail *</label><input name='email' value='{val('email', cur['email'])}' required "

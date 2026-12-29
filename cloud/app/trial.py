@@ -40,6 +40,11 @@ _swept = [0.0]                    # когда в последний раз вы
 HONEYPOT = "website"             # поле, которого нет для человека
 ISSUED, ISSUED_UNMAILED, REQUESTED, DUPLICATE = "issued", "issued_unmailed", "requested", "duplicate"
 ADDED = "added"                  # заведена без пробного (NO_TRIAL): абонемент ставит вызывающий
+# телефона нет или в нём мало цифр: новая клиника не заводится (коды — ключи views.TRIAL_MSG)
+NO_PHONE, BAD_PHONE = "no_phone", "bad_phone"
+ASK_PHONE = (NO_PHONE, BAD_PHONE)
+PHONE_PREFIX = "+373"            # вписан в поле заранее: сам по себе — не номер, на код другой страны заменяется
+_BARE_PREFIX = re.compile(r"(?:\+|(?:\+|00)?373)[\s().-]*")
 DEVICE_TAKEN = "device_taken"    # компьютер заявки уже у другой клиники (флот): новой не заводится
 NAME_MAX, EMAIL_MAX, CONTACT_MAX, PHONE_MAX = 120, 120, 80, 40
 # Голый адрес: одна «@», без пробелов и знаков, которыми в заголовке письма
@@ -127,9 +132,29 @@ def clean(fields: dict) -> tuple[dict, str]:
         return f, "bad_email"
     if len(f["contact_name"]) > CONTACT_MAX or len(f["phone"]) > PHONE_MAX:
         return f, "too_long"
+    f["phone"] = phone(f["phone"])[0]
     if (fields.get("consent") or "") != "1":
         return f, "no_consent"
     return f, ""
+
+
+def phone(raw: str | None) -> tuple[str, str]:
+    """(номер, как он хранится, '' или код из ASK_PHONE): молдавский — +373XXXXXXXX, прочее — как написано."""
+    text = " ".join((raw or "").split())
+    if not text or _BARE_PREFIX.fullmatch(text):
+        return "", NO_PHONE
+    digits = re.sub(r"[^0-9]", "", text)
+    abroad = digits[2:] if digits.startswith("00") else digits if text.lstrip("( ").startswith("+") else ""
+    if abroad and not abroad.startswith("373"):
+        # первые три цифры — код страны: одинаковость смотрим у самого номера; 15 — потолок E.164
+        return text, "" if 8 <= len(abroad) <= 15 and len(set(abroad[3:])) > 1 else BAD_PHONE
+    if abroad or (len(digits) == 11 and digits.startswith("373")):
+        local = (abroad or digits)[3:]
+    else:
+        local = digits[1:] if len(digits) == 9 and digits.startswith("0") else digits
+    if len(local) != 8 or local.startswith("0") or len(set(local)) == 1:
+        return text, BAD_PHONE
+    return PHONE_PREFIX + local, ""
 
 
 def canonical(email: str) -> str:
@@ -194,7 +219,7 @@ def device_kept(con: sqlite3.Connection, clinic: sqlite3.Row, device: dict | Non
 
 def submit(con: sqlite3.Connection, f: dict, ip: str, who: str = "form",
            origin: str = ORIGIN_FORM, allow: set | frozenset = frozenset(),
-           device: dict | None = None) -> tuple[str, sqlite3.Row]:
+           device: dict | None = None) -> tuple[str, sqlite3.Row | None]:
     """Заявка → (исход, клиника). Исход: DUPLICATE — уже есть, ничего не сделано;
     DEVICE_TAKEN — компьютер `device` уже у другой клиники, ничего не сделано (клиника — та);
     REQUESTED — заведена, ждёт админа; ISSUED — пробный выдан (письмо — `letter`); ADDED — заведена
@@ -216,6 +241,9 @@ def submit(con: sqlite3.Connection, f: dict, ip: str, who: str = "form",
                  f"reason=device: {f['name']}, IDNO {f['idno'] or '—'}, {f['email']}, {ip} — компьютер "
                  f"{device['id']} уже у {owner['id']} ({owner['name']}), новой клинике отказано")
         return DEVICE_TAKEN, owner
+    # телефон — только у новой: переустановка знакомой клиники выше уже получила свой код и без него
+    if origin not in NO_TRIAL and (ask := phone(f["phone"])[1]):
+        return ask, None
     cid = "c_" + secrets.token_hex(6)
     now = db.now_iso()
     con.execute("INSERT INTO clinics(id, name, idno, contact_name, email, phone, address, created_at, "
@@ -242,7 +270,7 @@ def submit(con: sqlite3.Connection, f: dict, ip: str, who: str = "form",
     return ISSUED, clinic
 
 
-def letter(con: sqlite3.Connection, outcome: str, clinic: sqlite3.Row, who: str) -> list:
+def letter(con: sqlite3.Connection, outcome: str, clinic: sqlite3.Row | None, who: str) -> list:
     """Письмо о выданном пробном → список для `box.add`; собрать в транзакции заявки: код ящика — запись."""
     return [(True, license.letter_latest(con, clinic, who))] if outcome == ISSUED else []
 

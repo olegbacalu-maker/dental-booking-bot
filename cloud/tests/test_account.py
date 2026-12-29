@@ -608,7 +608,7 @@ def suite_link_and_duplicate(res: Result) -> None:
         d = Client(s.url)
         res.check("третий ящик — регистрация", _google_login(d, s, g).location, "/cont/inregistrare")
         n = len(_letters(s))
-        r = d.post("/cont/inregistrare", name="Clinica Străină", idno="", contact_name="Ion", consent="1")
+        r = d.post("/cont/inregistrare", name="Clinica Străină", idno="", contact_name="Ion", phone="022123456", consent="1")
         res.ok("approve: заявка принята, в кабинет с «cererea primită»",
                r.location == "/cont?msg=registered_requested", r.location)
         cid2 = _acc_clinic(s, "stranger@example.md")

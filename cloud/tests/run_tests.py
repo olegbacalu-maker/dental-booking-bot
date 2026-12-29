@@ -69,6 +69,7 @@ import test_sms_rule  # noqa: E402
 import test_terms  # noqa: E402
 import test_tiers  # noqa: E402
 import test_trial  # noqa: E402
+import test_trial_phone  # noqa: E402
 import test_tx  # noqa: E402
 from harness import run  # noqa: E402
 
@@ -329,6 +330,7 @@ SUITES = [
      test_modele.suite_rules),
     ("Образцы 195 в кабинете: только под входом, своя клиника и филиал, вкладка, SMS, вход из программы",
      test_modele.suite_cabinet),
+    *test_trial_phone.SUITES,
     *test_plink.SUITES,
     *test_vizite.SUITES,
     *test_pwa.SUITES,

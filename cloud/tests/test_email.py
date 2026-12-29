@@ -202,7 +202,7 @@ def suite_login(res: Result) -> None:
             r = _google_login(c2, s, fake)
             res.check("новый ящик — на регистрацию", r.location, "/cont/inregistrare")
             n = len(_letters(s))
-            c2.post("/cont/inregistrare", name="Clinica Nouă", idno="", contact_name="Ion", phone="", consent="1")
+            c2.post("/cont/inregistrare", name="Clinica Nouă", idno="", contact_name="Ion", phone="069000000", consent="1")
             cid2 = _cid(s, "nou@clinica-noua.md")
             res.ok("клиника из кабинета на ящик входа — подтверждена сразу", _state(s, cid2)[1] is not None)
             mine = [x for x in _letters(s)[n:] if x[0] == "nou@clinica-noua.md"]

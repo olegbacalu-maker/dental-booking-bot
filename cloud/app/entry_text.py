@@ -65,7 +65,8 @@ W = {
         reg_lead="Completați datele clinicii: primiți perioada de probă DentPilot de {days}, fără plată și fără "
                  "obligații.",
         reg_card="Datele clinicii", reg_card_sub="Perioada de probă începe imediat după înregistrare",
-        f_name="Denumirea clinicii *", f_idno="IDNO (13 cifre, opțional pentru probă)", f_phone="Telefon",
+        f_name="Denumirea clinicii *", f_idno="IDNO (13 cifre, opțional pentru probă)", f_phone="Telefon *",
+        f_phone_hint="Numărul ne trebuie ca să vă ajutăm la instalarea programului. Exemplu: +373 00000000.",
         f_contact="Persoana de contact", f_email_google="E-mail (contul Google)",
         f_email_mail="E-mail (adresa de intrare)",
         consent="Am citit și accept {terms} și {privacy}.",
@@ -126,7 +127,8 @@ W = {
                  "обязательств.",
         reg_card="Данные клиники", reg_card_sub="Пробный период начинается сразу после регистрации",
         f_name="Название клиники *", f_idno="IDNO (13 цифр, для пробного периода не обязательно)",
-        f_phone="Телефон", f_contact="Контактное лицо", f_email_google="E-mail (аккаунт Google)",
+        f_phone="Телефон *", f_phone_hint="Номер нужен, чтобы помочь вам с установкой программы. Пример: +373 00000000.",
+        f_contact="Контактное лицо", f_email_google="E-mail (аккаунт Google)",
         f_email_mail="E-mail (адрес для входа)",
         consent="Я прочитал(а) и принимаю {terms} и {privacy} (документы на румынском языке).",
         consent_terms="Условия использования", consent_privacy="Политику конфиденциальности",
@@ -166,6 +168,9 @@ MSG_RU = {
     "bad_idno": "IDNO указан неверно: в нём 13 цифр, последняя — контрольная; сверьте его с выпиской из "
                 "Государственного регистра. Для пробного периода поле можно оставить пустым.",
     "too_long": "Контактное лицо или телефон слишком длинные.",
+    "no_phone": "Укажите телефон клиники: он нужен, чтобы помочь вам с установкой программы.",
+    "bad_phone": "Проверьте номер телефона: после +373 пишется 8 цифр, без 0 в начале. У номера другой страны "
+                 "укажите её код, например +40.",
     "no_consent": "Отметьте согласие с Условиями использования и Политикой конфиденциальности.",
     "duplicate": "Клиника с этим IDNO уже зарегистрирована в DentPilot, но код подключения не удалось отправить "
                  "на её e-mail. Мы записали заявку и ответим вам по e-mail.",

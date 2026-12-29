@@ -140,11 +140,13 @@ def _request_form(v: dict) -> str:
     """Заявка на пробный: поля и правила — формы /proba сервера, отказ приходит его словами."""
     def val(k: str) -> str:
         return html.escape(v.get(k) or "", quote=True)
+    tel = "" if val("phone") == "+373" else val("phone")
     return (f"<form class='req' method='post' action='/admin/license/request'>"
             f"<p><b>Activare automată.</b> Completați datele clinicii: cererea pleacă la DentPilot, "
             f"iar programul se activează singur. Prima lună este gratuită.</p>"
             f"<p>Clinica lucrează deja cu DentPilot pe alt calculator? Completați aceleași date "
-            f"(IDNO sau e-mail): trimitem un cod de activare pe e-mailul clinicii.</p>"
+            f"(IDNO sau e-mail; telefonul nu este obligatoriu): trimitem un cod de activare pe e-mailul "
+            f"clinicii.</p>"
             f"<label for='r-name'>Denumirea clinicii *</label>"
             f"<input id='r-name' name='name' value='{val('name')}' required maxlength='120'>"
             f"<label for='r-idno'>IDNO (13 cifre, opțional pentru perioada de probă)</label>"
@@ -153,8 +155,10 @@ def _request_form(v: dict) -> str:
             f"<input id='r-contact' name='contact_name' value='{val('contact_name')}' maxlength='80'>"
             f"<label for='r-email'>E-mail *</label>"
             f"<input id='r-email' name='email' type='email' value='{val('email')}' required maxlength='120'>"
-            f"<label for='r-phone'>Telefon</label>"
-            f"<input id='r-phone' name='phone' value='{val('phone')}' maxlength='40'>"
+            f"<label for='r-phone'>Telefon *</label>"
+            f"<input id='r-phone' name='phone' type='tel' value='{tel or '+373 '}' maxlength='40' "
+            f"placeholder='+373 00000000' aria-describedby='h-phone'>"
+            f"<p id='h-phone'>Numărul ne trebuie ca să vă ajutăm la instalarea programului. Exemplu: +373 00000000.</p>"
             f"{_terms_box(privacy=True)}"
             f"<button>Trimite cererea și activează programul</button></form>")
 

@@ -353,12 +353,12 @@ def pick(con: sqlite3.Connection, acc: sqlite3.Row, c: str, post: bool = False) 
     return next((r for r in mine if r["id"] == acc["clinic_id"]), mine[0] if mine else None)
 
 
-def register(con: sqlite3.Connection, acc: sqlite3.Row, f: dict, ip: str) -> tuple[str, sqlite3.Row]:
+def register(con: sqlite3.Connection, acc: sqlite3.Row, f: dict, ip: str) -> tuple[str, sqlite3.Row | None]:
     """Регистрация клиники из кабинета: заявка на пробный теми же правилами, что
     /proba (trial.submit), e-mail — ящик Google. Не повтор → запись привязана."""
     outcome, clinic = trial.submit(con, dict(f, email=acc["email"]), ip, who=acc["email"],
                                    origin=trial.ORIGIN_CONT)
-    if outcome != trial.DUPLICATE:
+    if outcome != trial.DUPLICATE and outcome not in trial.ASK_PHONE:
         link(con, acc, clinic["id"], "регистрация в кабинете")
     return outcome, clinic
 
@@ -381,8 +381,8 @@ def confirm_link(con: sqlite3.Connection, acc: sqlite3.Row, vid: str, code: str,
     return clinic
 
 
-def clean_edit(fields: dict) -> tuple[dict, str]:
-    """Реквизиты из кабинета: те же границы, что у заявки; IDNO — 13 цифр или пусто."""
+def clean_edit(fields: dict, kept_phone: str = "") -> tuple[dict, str]:
+    """Реквизиты из кабинета: те же границы, что у заявки; IDNO — 13 цифр или пусто; нетронутый номер — как лежал."""
     f = {k: " ".join((fields.get(k) or "").split()) for k in ("name", "idno", "contact_name", "phone", "address")}
     f["idno"] = f["idno"].replace(" ", "")
     if not 2 <= len(f["name"]) <= trial.NAME_MAX:
@@ -392,6 +392,7 @@ def clean_edit(fields: dict) -> tuple[dict, str]:
     if (len(f["contact_name"]) > trial.CONTACT_MAX or len(f["phone"]) > trial.PHONE_MAX
             or len(f["address"]) > ADDRESS_MAX):
         return f, "too_long"
+    f["phone"] = kept_phone if f["phone"] == " ".join((kept_phone or "").split()) else trial.phone(f["phone"])[0]
     return f, ""
 
 

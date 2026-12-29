@@ -531,6 +531,8 @@ def _trial_program(f: dict, ip: str, ident: dict | None = None,
         if outcome == trial.DEVICE_TAKEN:
             # компьютер чужой клиники: ни токена, ни кода, ни письма — строка в журнале (submit)
             return outcome, "", "", None
+        if outcome in trial.ASK_PHONE:
+            return outcome, "", "", None
         if outcome == trial.DUPLICATE:
             vid, code = trial.new_code(con, clinic, ip)
         else:
@@ -591,6 +593,8 @@ async def trial_api(request: Request) -> Response:
                                                        terms.from_body(body))
     if outcome == trial.DEVICE_TAKEN:
         return _api_err("device_taken", 409)
+    if outcome in trial.ASK_PHONE:
+        return _api_err(outcome, 400)
     if outcome == trial.DUPLICATE:
         if not vid:
             return _api_err("duplicate", 409)

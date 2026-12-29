@@ -393,7 +393,7 @@ def suite_code(res: Result) -> None:
     with Server(env=env) as s:
         c, main, bid, _code0 = _cabinet_with_branch(s)
         other = _enter(s, "alt@other.md")
-        other.post("/cont/inregistrare", name="Alta Clinica", idno="3000000000001", contact_name="A", phone="1",
+        other.post("/cont/inregistrare", name="Alta Clinica", idno="3000000000001", contact_name="A", phone="022000000",
                    consent="1")
         oid = _sql(s, "SELECT id FROM clinics WHERE name='Alta Clinica'")[0][0]
         foreign = _new_code(other, oid)
@@ -782,7 +782,7 @@ def suite_admin(res: Result) -> None:
                   f"/admin/clinics/{main}?msg=sibling_duplicate")
         other = Client(s.url)
         _api(other, "/v1/trial", dict(name="Clinica Straina", idno="2000000000004", contact_name="X",
-                                      email="straina@example.md", phone="", consent="1"))
+                                      email="straina@example.md", phone="022000000", consent="1"))
         r, code = _add(c, main, email="straina@example.md", name="Furt2")
         res.ok("«Adaugă clinică» с ящиком чужой клиники — 409, ничего не заведено",
                r.status == 409 and not code and not _sql(s, "SELECT 1 FROM clinics WHERE name='Furt2'"), r.status)
