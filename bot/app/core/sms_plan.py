@@ -61,7 +61,8 @@ DEFAULTS = {DAY_BEFORE: {"on": True, "hour": 10, "variant": STANDARD},
             RECALL: {"on": True, "variant": STANDARD, "auto": False},
             # notify — плашка «пациент ответил» на главной у стойки и директора (врачу — его визиты)
             LINK_KEY: {"confirm": False, "notify": True, "offer": False, "offer_auto": False,
-                       "offer_daily": 12, "offer_chain": 1, "offer_ack": None}}
+                       "offer_daily": 12, "offer_chain": 1, "offer_ack": None,
+                       "page": True, "way": False, "plus": False}}
 
 
 def _int_in(value, allowed, default: int) -> int:
@@ -101,7 +102,8 @@ def settings(raw) -> dict:
                      "offer_auto": lk.get("offer_auto") is True,
                      "offer_daily": _int_in(lk.get("offer_daily"), OFFER_DAILY, base["offer_daily"]),
                      "offer_chain": _int_in(lk.get("offer_chain"), OFFER_CHAIN, base["offer_chain"]),
-                     "offer_ack": _ack(lk.get("offer_ack"))}
+                     "offer_ack": _ack(lk.get("offer_ack")),
+                     "page": lk.get("page") is not False, "way": lk.get("way") is True, "plus": lk.get("plus") is True}
     return out
 
 
@@ -134,6 +136,20 @@ def link_confirm(s: dict) -> bool:
 def link_notify(s: dict) -> bool:
     """Галочка «Anunță pe ecran răspunsurile pacienților» — вложена в галочку ссылки."""
     return link_confirm(s) and bool(s.get(LINK_KEY, {}).get("notify"))
+
+
+def visit_page(s: dict) -> bool:
+    """Визиты видны на телефоне пациента («Vizitele mele»)."""
+    return s.get(LINK_KEY, {}).get("page") is not False
+
+
+def visit_way(s: dict) -> bool:
+    return bool(s.get(LINK_KEY, {}).get("way"))
+
+
+def link_plus(s: dict) -> bool:
+    """Ссылка на визит в напоминании у клиники без права ответа."""
+    return bool(s.get(LINK_KEY, {}).get("plus"))
 
 
 def offer_on(s: dict) -> bool:
@@ -204,6 +220,13 @@ LINK_TEXTS = {
     "ru": "{clinica}: вы записаны {ziua}, {data}, в {ora}.",
 }
 LINK_LINE = {"ro": "\nConfirmare/anulare: ", "ru": "\nОтветить: "}
+# без права ответа кнопок на странице нет: текст не просит подтвердить
+VISIT_TEXTS = {
+    "ro": ("Buna ziua! {clinica} va reaminteste de programarea dvs.:\n{ziua}, {data}, ora {ora}.\n"
+           "Daca nu puteti veni, anuntati-ne din timp. Multumim!"),
+    "ru": "{clinica}: вы записаны {ziua}, {data}, в {ora}.",
+}
+VISIT_LINE = {"ro": "\nVizita dvs.: ", "ru": "\nВаш визит: "}
 LINK_PARTS = 2
 # Самый длинный адрес, на котором прогон держит «две части»: `https://v.dentpilot.md/K7Q2MX`
 # (29). Схема обязательна: без неё подсветка ссылки зависит от настроек телефона.
@@ -215,6 +238,11 @@ _LINK_RE = re.compile(r"^https://[a-z0-9][a-z0-9.-]{0,39}/[A-Z0-9]{4,12}$")
 def link_ok(url) -> bool:
     """Адрес ссылки годен для SMS: короткий, только латиница, цифры, точка, дефис и код."""
     return isinstance(url, str) and len(url) <= LINK_MAX and bool(_LINK_RE.match(url))
+
+
+def asks(sms: str) -> bool:
+    """Просит ли готовая SMS ответить по ссылке."""
+    return any(line in sms for line in LINK_LINE.values())
 
 
 # Rechemări: «controlul periodic» нейтрален к услуге (услуга — данные о здоровье); телефон клиники —
@@ -339,19 +367,14 @@ def template_for(lang: str, variant: str, phone_line: bool, custom: dict | None 
 
 
 def text(lang: str, variant: str, *, clinic: str, phone: str, phone_line: bool,
-         starts: datetime, on_day: date, custom: dict | None = None, link: str = "") -> str:
-    """Готовая SMS. `starts` — начало визита по часам клиники, `on_day` — день
-    отправки. Без телефона клиники строки отмены нет. `link` — адрес ответа
-    пациента: при нём текст всегда `LINK_TEXTS` (выбор варианта и личный текст
-    не действуют), строка ссылки — перед строкой отмены. Негодный адрес
-    (`link_ok`) — ошибка вызывающего: молча убрать ссылку значило бы выдать код,
-    которого пациент не увидит."""
+         starts: datetime, on_day: date, custom: dict | None = None, link: str = "", ask: bool = True) -> str:
+    """Готовая SMS; со ссылкой `link` вариант и личный текст не действуют, `ask` — просить ли ответ. Негодный адрес — ValueError."""
     lang = lang if lang in LANGS else "ro"
     with_phone = phone_line and bool((phone or "").strip())
     if link:
         if not link_ok(link):
             raise ValueError("link")
-        tpl = LINK_TEXTS[lang]
+        tpl = (LINK_TEXTS if ask else VISIT_TEXTS)[lang]
     else:
         tpl = template_for(lang, variant, with_phone, custom)
     name, tel = clinic_label(clinic, lang), (phone or "").strip()
@@ -361,7 +384,7 @@ def text(lang: str, variant: str, *, clinic: str, phone: str, phone_line: bool,
               "data": starts.strftime("%d.%m"), "ora": starts.strftime("%H:%M"), "telefon": tel}
     out = render(tpl, values)
     if link:
-        out += LINK_LINE[lang] + link
+        out += (LINK_LINE if ask else VISIT_LINE)[lang] + link
         if with_phone:
             out += render(PHONE_LINE[lang], values)
     return out

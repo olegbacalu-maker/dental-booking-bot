@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { AppLink } from '../../components/AppLink'
 import { whenAct } from '../../components/confirm'
 import { Icon } from '../../components/Icon'
+import { defaultNavigate } from '../../hooks/useLoad'
 import { asApiError } from '../../services/api'
 import { useDialogFromOrigin, useKeepTop } from '../patients/card/dialog'
 import { day, svcLabel, type ServiceOption, type StatusAction, type VisitCardView } from './day'
@@ -11,6 +12,7 @@ import { labRows } from './marks'
 import type { Room } from './move'
 import { DurField, durOk, durRule, type DurRule } from './DurPick'
 import { copyText, next, type NextAsk, type NextBooked, type NextModel, type WaHint, type WaText } from './next'
+import { askLink, copyLater, ticketUrl, type LinkWhy } from './visitLink'
 
 /* Окно визита в две колонки: слева факты, связь с пациентом и комментарий, справа ход визита и действия, внизу
    шкала. Комментарий правится полный (`cards`): в блоке сетки он обрезан. Кнопки — матрица сервера по классу. */
@@ -39,7 +41,7 @@ const T = {
   scale: 'Etapele vizitei',
   planned: 'Programat',
   move: 'Mută',
-  tray: 'Mută în altă zi',
+  tray: 'În altă zi',
   trayHint: 'Programarea rămâne la ora ei până o puneți în altă zi',
   moveHint: 'Mută programarea: altă zi, oră, medic sau cabinet',
   control: 'Control în paralel',
@@ -61,6 +63,16 @@ const T = {
   waHint: 'Copiază mesajul cu ziua, ora și adresa clinicii — îl lipiți în conversația cu pacientul',
   waDone: 'Copiat — lipiți în WhatsApp',
   waFail: 'Nu s-a copiat',
+  waBare: 'Copiat fără link',
+  waBareHead: 'Mesajul s-a copiat, dar fără link',
+  waBareUse: 'Puteți lipi mesajul așa: ziua și ora sunt în el.',
+  ticket: 'Tipărește talonul',
+  ticketHint: 'Foaie A4 cu ziua, ora și codul QR al vizitei',
+  ticketHead: 'Codul QR nu s-a putut pregăti',
+  ticketNot: 'Talonul nu s-a tipărit.',
+  ticketAgain: 'Reîncearcă',
+  ticketBare: 'Tipărește fără cod',
+  noServer: 'Nu există legătură cu serverul DentPilot.',
   waManual: 'Copierea automată nu a reușit. Selectați textul de mai jos și copiați-l (Ctrl+C):',
   offline: 'Programul nu răspunde. Reîncercați.',
 } as const
@@ -69,7 +81,7 @@ const T = {
    предлагает следующий. Остальные исходы окно закрывают. */
 const DONE = 'done'
 const PLANNED = 'confirmed'
-/* Сколько чип держит «Copiat» — и «Nu s-a copiat». */
+/* Сколько чип держит «Copiat», «Copiat fără link» и «Nu s-a copiat». */
 const WA_SAY_MS = 3000
 
 /** Исключения ряда исходов — по классу кнопки сервера; всё остальное — ступени. */
@@ -121,6 +133,8 @@ interface Props {
   onCall?: (result: CallResult) => Promise<boolean>
   /** Переключатель «Vrea mai devreme», когда сервер положил `card.earlier`; окно остаётся открытым. */
   onEarlier?: (on: boolean) => Promise<boolean>
+  /** Крестик «Am văzut» на опоздании, о котором предупредил пациент; минуты — те, что показаны. */
+  onLateSeen?: (minutes: number) => Promise<boolean>
   /** Смена процедуры: список окно спрашивает само при `service_edit`; `true` — сменено, отказ — словом в окне. */
   onService?: (serviceId: string, fail: (text: string) => void) => Promise<boolean>
   /** Длительность руками — по тому же `service_edit` и ответу `GET …/service`; отказ (сосед, закрыт) — словом в окне. */
@@ -141,9 +155,8 @@ interface Props {
   onNext?: (ask: NextAsk) => void
   /** «Deschide în jurnal» у будущей записи пациента — экран уходит на её день. */
   onJournal?: (booked: NextBooked) => void
-  /** Чип «Copiază pentru WhatsApp» у будущей записи с пациентом (то же
-   *  `callable` сервера, что у отметки звонка). Текст окно получает при
-   *  открытии и по щелчку копирует готовую строку. */
+  /** «Copiază pentru WhatsApp» и «Tipărește talonul» у будущей записи с пациентом (то же `callable` сервера, что у
+   *  отметки звонка). Прежний текст окно получает при открытии, ссылку просит только нажатие. */
   wa?: boolean
 }
 
@@ -151,7 +164,7 @@ const NO_ROOMS: readonly Room[] = []
 const NO_STEPS: StatusAction[] = []
 
 export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = '', note = '', back, busy,
-  onClose, onComment, onStatus, onCall, onEarlier, onService, onDuration, rooms = NO_ROOMS, onRoom, onControl,
+  onClose, onComment, onStatus, onCall, onEarlier, onLateSeen, onService, onDuration, rooms = NO_ROOMS, onRoom, onControl,
   onMove, onTray, onNext, onJournal, wa = false }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   /* Черновик и то, чем его засеяли, — ОДНИМ состоянием: «тронут ли» решается
@@ -209,9 +222,17 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
   if (addOpen && !addable) { setAdding(false); setNxMore(false) }
   const waAsk = wa && !note && card.callable && !!card.pid
   /* текст для WhatsApp: `null` — в пути (чип стоит выключенным), `false` — не пришёл */
-  const [waText, setWaText] = useState<WaText | null | false>(null)
-  const [waSay, setWaSay] = useState<'' | 'ok' | 'fail'>('')
-  const [waManual, setWaManual] = useState(false)
+  const [waText, setWaText] = useState<(WaText & { page?: boolean }) | null | false>(null)
+  const [waSay, setWaSay] = useState<'' | 'ok' | 'bare' | 'fail'>('')
+  const [waBusy, setWaBusy] = useState(false)
+  /* почему сообщение ушло без ссылки: строка под фактами стоит до следующего нажатия */
+  const [waBare, setWaBare] = useState<LinkWhy>('')
+  /* буфер не дался — текст на виду, и второе нажатие копирует его же, уже без ожидания сети */
+  const [waLeft, setWaLeft] = useState<{ text: string; why: LinkWhy } | null>(null)
+  const [tkBusy, setTkBusy] = useState(false)
+  const [tkWhy, setTkWhy] = useState<LinkWhy>('')
+  /* визит закрыли, пока окно открыто: ни сообщения, ни талона, только слово сервера */
+  const [linkNo, setLinkNo] = useState('')
   /* черновик держит окно, не экран: нетронутое поле пересевается правкой со второго места, тронутое остаётся;
      чистоту решает сравнение с засевом, а не с карточкой — иначе совпавший слово в слово текст был бы грязным */
 
@@ -257,14 +278,13 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
     return () => ctl.abort()
   }, [nxWant, id])
 
-  /* Текст для WhatsApp — заранее: по щелчку копируется готовая строка, а не
-     ответ сети (запись в буфер после ожидания браузер может не пустить). Час
-     в зависимостях: запись перенесли со второго рабочего места — текст новый. */
+  /* Текст без ссылки — заранее: он уходит, если ссылка не пришла за три секунды. Час в зависимостях: запись
+     перенесли со второго рабочего места — текст новый. */
   useEffect(() => {
     if (!waAsk) return
     const ctl = new AbortController()
     next.wa(id, ctl.signal).then(
-      (r) => { if (!ctl.signal.aborted) setWaText(r.data?.text ? r.data : false) },
+      (r) => { if (!ctl.signal.aborted) { setWaText(r.data?.text ? r.data : false); setWaLeft(null) } },
       () => { if (!ctl.signal.aborted) setWaText(false) },
     )
     return () => ctl.abort()
@@ -372,12 +392,51 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
   }
 
   async function copyWa() {
-    if (!waText) return
-    const ok = await copyText(waText.text, ref.current ?? document.body)
-    setWaSay(ok ? 'ok' : 'fail')
-    /* не вышло — текст на виду, чтобы скопировать руками: молчащая кнопка хуже отказа */
-    setWaManual(!ok)
+    if (!waText || waBusy) return
+    const host = ref.current ?? document.body
+    const plain = waText.text
+    let text = waLeft?.text ?? plain
+    let why: LinkWhy = waLeft?.why ?? 'off'
+    let ok: boolean
+    setWaBare('')
+    setLinkNo('')
+    if (waLeft || !waText.page) {
+      ok = await copyText(text, host)
+    } else {
+      setWaBusy(true)
+      const asked = askLink(id)
+      ok = await copyLater(asked.then((r) => (r.why === 'no' ? null : r.text || plain)), host)
+      const r = await asked
+      text = r.text || plain
+      why = r.why
+      setWaBusy(false)
+      if (why === 'no') {
+        setWaSay('fail')
+        setLinkNo(r.say ?? '')
+        return
+      }
+    }
+    const bare = why !== '' && why !== 'off'
+    setWaSay(!ok ? 'fail' : bare ? 'bare' : 'ok')
+    setWaBare(ok && bare ? why : '')
+    setWaLeft(ok ? null : { text, why })
   }
+
+  async function printTicket() {
+    if (tkBusy) return
+    setTkWhy('')
+    setLinkNo('')
+    setTkBusy(true)
+    const { why, say } = await askLink(id, true)
+    setTkBusy(false)
+    /* страницы у клиники нет или визит вот-вот начнётся: ждать кода незачем, спрашивать не о чем */
+    if (why === '' || why === 'off' || why === 'gone') openTicket(why !== '')
+    else if (why === 'no') setLinkNo(say ?? '')
+    else setTkWhy(why)
+  }
+
+  /* тем же окном: новое окно Tauri отдаёт системному браузеру, а там нет входа */
+  const openTicket = (bare: boolean) => leave(() => defaultNavigate(ticketUrl(id, back, bare)))()
 
   async function pickNext(m: NextModel, weeks: number) {
     if (!onNext) return
@@ -396,6 +455,7 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
   }
 
   const { steps, neg, reopen } = splitActions(actions)
+  const late = card.late
   const [first, ...rest] = steps
   /* Исход закрывает окно, кроме «Finalizat»: после него окно остаётся и
      предлагает следующий визит. Отказ оставляет окно как было. */
@@ -519,25 +579,34 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
       ) : null}
       {/* Три подписи лежат одна на другой, видна одна: ширина кнопки — по самой длинной с первого кадра. */}
       {waShown ? (
-        <button type="button" title={T.waHint} disabled={busy || !waText}
-                className={`dp-card-act dp-card-wa${waSay === 'ok' ? ' strong' : ''}${waSay === 'fail' ? ' bad' : ''}`}
+        <button type="button" title={T.waHint} disabled={busy || !waText} aria-busy={waBusy || undefined}
+                className={`dp-card-act dp-card-wa${waSay === 'ok' ? ' strong' : ''}${waSay === 'fail' || waSay === 'bare' ? ' bad' : ''}`}
                 onClick={() => { void copyWa() }}>
           <span aria-hidden={waSay !== ''}><Icon name="clipboard" /> {T.wa}</span>
           <span aria-hidden={waSay !== 'ok'}><Icon name="check" /> {T.waDone}</span>
+          <span aria-hidden={waSay !== 'bare'}><Icon name="excl" /> {T.waBare}</span>
           <span aria-hidden={waSay !== 'fail'}><Icon name="excl" /> {T.waFail}</span>
         </button>
       ) : null}
-      {canMove ? (
-        <button type="button" className="dp-card-act dp-card-move" disabled={busy}
-                title={T.moveHint} onClick={leave(onMove)}>
-          <Icon name="cal" /> {T.move}
+      {waAsk ? (
+        <button type="button" className="dp-card-act dp-card-talon" title={T.ticketHint} disabled={busy}
+                aria-busy={tkBusy || undefined} onClick={() => { void printTicket() }}>
+          <Icon name="print" /> {T.ticket}
         </button>
       ) : null}
-      {canMove && onTray ? (
-        <button type="button" className="dp-card-act dp-card-tray" disabled={busy}
-                title={T.trayHint} onClick={leave(onTray)}>
-          <Icon name="pin" /> {T.tray}
-        </button>
+      {canMove ? (
+        <div className="dp-card-pair">
+          <button type="button" className="dp-card-act dp-card-move" disabled={busy}
+                  title={T.moveHint} onClick={leave(onMove)}>
+            <Icon name="cal" /> {T.move}
+          </button>
+          {onTray ? (
+            <button type="button" className="dp-card-act dp-card-tray" disabled={busy}
+                    title={T.trayHint} onClick={leave(onTray)}>
+              <Icon name="pin" /> {T.tray}
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {onControl ? (
         <button type="button" className="dp-card-act dp-card-ctl" disabled={busy}
@@ -678,16 +747,53 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
               ) : null}
             </div>
           )}
+          {late && !note ? (
+            <div className="dp-card-cant late" role="status">
+              <Icon name="clock" />
+              <b>{CALL_WORDS.late.replace('{n}', String(late.min))}</b>
+              <span>{CALL_WORDS.lateWhen.replace('{at}', late.at).replace('{time}', card.time)}</span>
+              {onLateSeen && (
+                <button type="button" className="dp-card-seen" title={CALL_WORDS.lateSeen} aria-label={CALL_WORDS.lateSeen}
+                  disabled={busy} onClick={() => { void onLateSeen(late.min) }}><Icon name="close" /></button>
+              )}
+            </div>
+          ) : null}
           {waWarn ? (
             <div className="dp-card-warn" role="note">
               <Icon name="excl" />
               <span><b>{waLead}</b>{waRest.length ? ` — ${waRest.join(' — ')}` : ''}</span>
             </div>
           ) : null}
-          {waAsk && waText && waManual ? (
+          {waAsk && waBare ? (
+            <div className="dp-card-warn dp-card-bare" role="status">
+              <Icon name="excl" />
+              <span><b>{T.waBareHead}</b><br />{waBare === 'wait' ? `${T.noServer} ` : ''}{T.waBareUse}</span>
+            </div>
+          ) : null}
+          {waAsk && linkNo ? (
+            <div className="dp-card-warn dp-card-linkno" role="alert">
+              <Icon name="excl" />
+              <span>{linkNo}</span>
+            </div>
+          ) : null}
+          {waAsk && tkWhy ? (
+            <div className="dp-card-warn dp-card-tkask" role="alert">
+              <Icon name="excl" />
+              <div>
+                <span><b>{T.ticketHead}</b><br />{tkWhy === 'wait' ? `${T.noServer} ` : ''}{T.ticketNot}</span>
+                <div className="dp-card-tkask-b">
+                  <button type="button" className="dp-card-chip strong" disabled={busy}
+                          onClick={() => { void printTicket() }}>{T.ticketAgain}</button>
+                  <button type="button" className="dp-card-chip" disabled={busy}
+                          onClick={() => { setTkWhy(''); openTicket(true) }}>{T.ticketBare}</button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+          {waAsk && waLeft ? (
             <div className="dp-card-wa-txt" role="alert">
               <small className="hint">{T.waManual}</small>
-              <p tabIndex={0}>{waText.text}</p>
+              <p tabIndex={0}>{waLeft.text}</p>
             </div>
           ) : null}
           {lab.map((r) => (

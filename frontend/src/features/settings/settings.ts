@@ -567,6 +567,12 @@ export interface SmsLinkForm {
   /** До какой глубины цепочки место предлагается SMS-ом (0 — нет). */
   offer_chain?: number
   offer_ack?: { ed: number; by: string; at: string } | null
+  /** Страница визита на телефоне пациента; нет ключа — включена. */
+  page?: boolean
+  /** «Cum ajung» на этой странице. */
+  way?: boolean
+  /** Ссылка на страницу визита в напоминании у клиники без права ответа (Plus). */
+  plus?: boolean
 }
 
 /** Вариант текста: `parts` — сколько SMS он обещает (румынский, худший случай); `null` — личный текст. */
@@ -683,6 +689,8 @@ export interface SmsData {
   support: { phone: string; email: string }
   /** Ответ пациента ссылкой; нет поля — блока нет. */
   link?: SmsLink
+  /** Ссылка на визит без вопроса (Plus): уходит ли, сколько SMS стоит, предпросмотр по языкам. */
+  visit?: { on: boolean; parts: number; preview: Record<string, SmsPreview> }
   /** Места SMS-ом: кто вправе включать SMS о местах (`PERM_PLACES`) и автоперенос (директор). */
   can_places?: boolean
   can_auto?: boolean
