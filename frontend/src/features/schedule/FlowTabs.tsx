@@ -6,6 +6,7 @@ import type { IconName } from '../../components/icons'
 import { useFlip } from '../../utils/flip'
 import { motionOk, stepMs } from '../../utils/motion'
 import type { DashActions } from './dash'
+import { CALL_WORDS } from './desk'
 import { dur, JUST_CAME_MIN, LATE_AFTER_MIN, type Flow, type FlowKind, type FlowRow } from './flow'
 import { askLate, useLateHere } from './Late'
 
@@ -66,7 +67,7 @@ export function FlowBar({ tab, onTab, flow, total, labels }: BarProps) {
     rows.some(alarm) ? hot : rows.length ? base : ''
   const tabs: { id: FlowTab; label: string; n: number; tone: string }[] = [
     { id: 'all', label: W.all, n: total, tone: '' },
-    { id: 'late', label: W.late, n: flow.late.length, tone: tone(flow.late, 'amber', (r) => r.long, 'red') },
+    { id: 'late', label: W.late, n: flow.late.length, tone: tone(flow.late, flow.late.some((r) => r.min > 0) ? 'amber' : 'blue', (r) => r.long, 'red') },
     { id: 'waiting', label: labels.waiting, n: flow.waiting.length,
       tone: tone(flow.waiting, 'violet', (r) => r.long, 'red') },
     { id: 'incab', label: labels.arrived, n: flow.incab.length,
@@ -164,13 +165,16 @@ function Row({ kind, r, labels, busy, onCard, onFlow, moved, tops, leaving, stal
     m.set(it.id, el.offsetTop)
   })
   const to = NEXT[kind]
-  let chip: { text: string; cls: string }
+  let chip: { text: string; cls: string; tip?: string }
   let sub: string
   let note: { text: string; cls: string; icon?: IconName } | null = null
   if (kind === 'late') {
     // слово «întârzie» уже на вкладке — на плашке только минуты
-    chip = { text: dur(r.min), cls: r.long ? 'red' : 'amber' }
+    const said = r.said === undefined ? '' : CALL_WORDS.lateDone.replace('{n}', String(r.said))
+    chip = r.min > 0 ? { text: dur(r.min), cls: r.long ? 'red' : 'amber' }
+      : { text: CALL_WORDS.lateMin.replace('{n}', String(r.said)), cls: 'blue', tip: said }
     sub = [it.doctor, it.phone].filter(Boolean).join(' · ')
+    if (r.min > 0 && said) note = { text: said, cls: 'said', icon: 'clock' }
   } else if (kind === 'waiting') {
     chip = r.min < JUST_CAME_MIN ? { text: W.now, cls: 'violet' } : { text: dur(r.min), cls: r.long ? 'red' : 'violet' }
     sub = it.doctor
@@ -204,7 +208,7 @@ function Row({ kind, r, labels, busy, onCard, onFlow, moved, tops, leaving, stal
             ? <AppLink href={`/admin/patient/${it.patient_id}`} onClick={(e) => e.stopPropagation()}>
                 <b>{it.name}</b></AppLink>
             : <b>{it.name}</b>}
-          <span className={`fl-chip ${chip.cls}`}>{chip.text}</span>
+          <span className={`fl-chip ${chip.cls}`} title={chip.tip}>{chip.text}</span>
         </div>
         <small>{sub}</small>
         {note && (

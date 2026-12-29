@@ -25,6 +25,8 @@ export interface FlowRow {
   /** минуты: опоздания (late), ожидания (waiting), сверх плана (incab) */
   min: number
   long: boolean
+  /** «Întârzie»: на сколько минут пациент предупредил сам; `min` 0 — по часам ещё не опаздывает */
+  said?: number | undefined
   /** «A venit»: врач занят — до какого часа по плану и на сколько уже сверх
    *  него; null — свободен, можно звать в кабинет */
   busy: { until: string; over: number } | null
@@ -63,7 +65,10 @@ export function flowOf(items: DashAgendaItem[], now: number): Flow {
   for (const it of items) {
     if (it.status === 'confirmed') {
       const m = mins(now - it.start_ms)
-      if (m >= LATE_AFTER_MIN) late.push({ it, min: m, long: m >= LONG_MIN, busy: null, left: 0, next: null })
+      const over = m >= LATE_AFTER_MIN
+      if (over || it.late) {
+        late.push({ it, min: over ? m : 0, long: m >= LONG_MIN, said: it.late?.min, busy: null, left: 0, next: null })
+      }
     } else if (it.status === 'waiting') {
       const m = it.wait_since ? Math.max(0, mins(now - it.wait_since)) : 0
       const cab = items.find((x) => x.status === 'arrived' && docOf(x) === docOf(it))
@@ -89,7 +94,8 @@ export function flowOf(items: DashAgendaItem[], now: number): Flow {
         left: Math.max(0, mins(it.end_ms - now)), next })
     }
   }
-  late.sort((a, b) => b.min - a.min)
+  // сперва опоздавшие по часам, за ними предупредившие — по времени визита
+  late.sort((a, b) => b.min - a.min || a.it.start_ms - b.it.start_ms)
   waiting.sort((a, b) => b.min - a.min)
   // затянувшиеся — первыми: это то, ради чего вкладка
   incab.sort((a, b) => (b.min > 0 ? 1 : 0) - (a.min > 0 ? 1 : 0) || a.it.end_ms - b.it.end_ms)

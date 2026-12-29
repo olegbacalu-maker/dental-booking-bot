@@ -950,6 +950,8 @@ def suite_late_said(res: Result) -> None:
         res.check("перенос: предупреждение было о прежнем часе", seen(), at({}))
         said_late(s, rusu, 30, clinic_now())
         res.check("нажал ещё раз — снова видно", seen()["карточка"], {rusu: 30})
+        c.post_json(f"/api/schedule/appointments/{rusu}/status?screen=panel", {"to": "waiting"})
+        res.check("«A venit» — предупреждение снято отовсюду: опаздывающим его не считают", seen(), at({}))
 
 
 def suite_service(res: Result) -> None:

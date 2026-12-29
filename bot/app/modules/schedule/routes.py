@@ -78,7 +78,7 @@ MOVE_OK = frozenset({"ok_move", "ok_move_past", "ok_move_lab", "room_busy"})
 
 # цвет плашки повестки (бейдж .pl-badge, слово — из STATUS_LABEL) совпадает с .stat статуса на сетке;
 # ключи — layout.status_view, а не коды базы: звонок статуса не меняет
-_AG_CLS = {"confirmed": "pln", "called": "act", "noanswer": "att",
+_AG_CLS = {"confirmed": "pln", "called": "act", "noanswer": "att", "cant": "att",
            "waiting": "wai", "arrived": "trt", "done": "act", "noshow": "bad"}
 
 

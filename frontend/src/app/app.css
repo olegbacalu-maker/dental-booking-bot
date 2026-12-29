@@ -2228,6 +2228,7 @@ h1 > .dp-nou-tag { flex: none; line-height: 1.6; letter-spacing: 0; }
 .fl-b small.fl-note { white-space: normal; }
 .fl-note.warn { color: var(--amber-t) !important; font-weight: 600; }
 .fl-note.free { color: var(--green-t) !important; font-weight: 600; }
+.fl-note.said { color: var(--blue-t) !important; font-weight: 600; }
 .fl-note svg { width: 12px; height: 12px; vertical-align: -2px; }
 .fl-chip {
   flex: 0 0 auto; margin-left: auto; font-size: var(--fs-micro); font-weight: 600; padding: 2px 7px;

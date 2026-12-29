@@ -73,13 +73,14 @@ def suite_agenda_pure(res: Result) -> None:
     # статус тот же, меняются слово и класс ---
     calls = _ag([_row(9, name="Nesunat"), _row(10, name="Da", call_result="ok"),
                  _row(11, name="Nu", call_result="noanswer"),
+                 _row(11, name="Nu poate", call_result="cant"),
                  _row(12, name="Venit", status="waiting", call_result="ok"),
                  _row(13, name="Urg", service=urgent_svc, call_result="ok")])
-    res.check("до звонка «Programată», после ✓ «Confirmată», после ✗ «Nu răspunde»; "
+    res.check("до звонка «Programată», после ✓ «Confirmată», после ✗ «Nu răspunde», «Nu poate veni» — жёлтым; "
               "пришедшему и срочной звонок слова не меняет",
               [(x["name"], x["badge"]["cls"], x["badge"]["label"]) for x in calls["items"]],
               [("Nesunat", "pln", "Programată"), ("Da", "act", "Confirmată"),
-               ("Nu", "att", "Nu răspunde"), ("Venit", "wai", "A venit"),
+               ("Nu", "att", "Nu răspunde"), ("Nu poate", "att", "Nu poate veni"), ("Venit", "wai", "A venit"),
                ("Urg", "bad", "Urgent")])
     res.check("комментарий визита едет в строку повестки полностью (значок и подсказка)",
               [x["comment"] for x in _ag([_row(9, comment="alergie"), _row(10)])["items"]],
