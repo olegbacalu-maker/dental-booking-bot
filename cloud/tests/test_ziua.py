@@ -400,6 +400,9 @@ def suite_styles(res: Result) -> None:
     res.check("день: атрибута style нет", re.findall(r"\bstyle\s*:|\"style\"", src), [])
     used = set(re.findall(r"COLORS = (\d+)", src))
     res.check("день: цветов в стилях столько, сколько раздаёт скрипт", {str(len(re.findall(r"\.c\d\{--c:", css)))}, used)
+    # такое правило весомее цвета выбранного дня: серое число легло бы на фирменный фон
+    res.check("день: серым закрытый день пишут, только пока он не выбран",
+              [x for x in re.findall(r"(\.d\.inchis[^{}]*)\{[^}]*\bcolor:", css) if ":not([aria-pressed=true])" not in x], [])
 
 
 SUITES = [
