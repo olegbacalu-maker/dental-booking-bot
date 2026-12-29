@@ -168,6 +168,8 @@ def suite_sheet(res: Result) -> None:
     data = {"clinic": "Dent <b>", "address": {"ro": "", "ru": ""}, "phone": "", "start": datetime(2027, 1, 28, 15, 30), "link": ""}
     page = talon.render("ro", data, "/admin")
     res.ok("название экранировано; ни адреса, ни телефона, ни QR", "Dent &lt;b&gt;" in page and "Telefon" not in page and "<svg" not in page, page[-600:])
+    res.ok("кнопки листа на бумагу не идут: правило печати стоит после их раскладки",
+           0 < page.rindex(".noprint{display:flex") < page.rindex("@media print{body{padding:0}.noprint{display:none}}"), page[:300])
     for extra in ({**data, "name": "Ana"}, {k: v for k, v in data.items() if k != "phone"}):
         try:
             talon.render("ro", extra, "/admin")

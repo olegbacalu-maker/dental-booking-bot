@@ -31,7 +31,6 @@ NO_CODE = "Codul QR nu s-a putut pregăti"
 # поля листа нулевые и по бокам: линия отреза идёт во всю ширину, а лента 58 мм не теряет 20 мм
 _CSS = """__FONTS__
 @page{margin:0}
-@media print{body{padding:0}.noprint{display:none}}
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#000;font-family:Inter,'Segoe UI',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .noprint{display:flex;gap:8px;align-items:center;padding:10px 12mm;font-size:10.5pt}
@@ -49,7 +48,7 @@ body{margin:0;background:#fff;color:#000;font-family:Inter,'Segoe UI',Arial,sans
 .q b{font-size:9.5pt;font-weight:600;margin-top:.8mm}
 .t.none{grid-template-columns:1fr}
 @media (max-width:120mm){
-.t{display:block;height:auto;padding:5mm 4mm 6mm;border:0;text-align:center}
+.t{display:block;min-height:0;padding:5mm 4mm 6mm;border:0;text-align:center}
 .a{display:block;padding:0}
 .w{margin-top:3mm;font-size:10.5pt}
 .d{font-size:14.5pt}
@@ -58,6 +57,8 @@ body{margin:0;background:#fff;color:#000;font-family:Inter,'Segoe UI',Arial,sans
 .q svg{width:46.25mm;height:46.25mm}
 .q p,.q b{font-size:10pt}
 }
+/* последним: выше него `.noprint{display:flex}` вернул бы кнопки на бумагу */
+@media print{body{padding:0}.noprint{display:none}}
 """
 
 
