@@ -123,6 +123,9 @@ def suite_primeste(res: Result) -> None:
                   ["trimis", "too_big", "too_big"])
         send(con, a, 6, varsta=10 ** 15)
         res.check("безумная давность зажата в то, что программа прочтёт", con.execute("SELECT max(varsta) FROM porunci").fetchone()[0], 10 ** 9)
+        con.execute("UPDATE phones SET label=? WHERE id=?", (sorted(phones.IOS)[0], a[0]))
+        res.check("iPhone ещё закрыт — поручения не берём", send(con, a, 7), "ios_off")
+        con.execute("UPDATE phones SET label='Android' WHERE id=?", (a[0],))
         con.execute("UPDATE copii SET stare='oprita' WHERE clinic_id='c1'")
         res.check("клиника выключила телефоны — не принимаем", send(con, a, 7), "opt_off")
         con.execute("UPDATE copii SET stare='prima' WHERE clinic_id='c1'")
@@ -490,7 +493,7 @@ def suite_cereri(res: Result) -> None:
         res.check("телефоны закрыты: разговор о заявках прежний", _talk(s), _said(at, {"on": False, "roles": [], "max": 0}))
         _sql(s, "UPDATE app_in SET kid=?", K2["kid"])
         got = _post(Client(s.url), "/v1/app/answer", {"items": [{"id": _id(9), "st": "intrat", "enc": ENC, "ct": REPLY}]}, _prog(PC2))
-        res.check("телефоны закрыты: ответа на поручение сервер не знает", (got[0], got[1]["code"]), (400, "bad_json"))
+        res.check("телефоны закрыты: ответа на поручение сервер не знает", (got[0], got[1].get("code")), (400, "bad_json"))
         res.check("лишнее поле заявке не мешает, телефоны закрыты", _post(Client(s.url), "/v1/app/answer", EXTRA, _prog(PC2)), (200, {"ok": True, "done": nr(9), "gone": []}))
     with switched() as env, Server(env=env) as s:
         _open(s)
@@ -578,6 +581,7 @@ def suite_server(res: Result) -> None:
             most = {"tel": pid, "am": [[_id(1), ""]] + [[_id(n), "0" * 8] for n in range(1000, 1199)]}
             got = _tel(tel, "porunci/stare", most)
             res.check("двести номеров проходят, вопрос ничего не пишет", (got[0], [r["st"] for r in got[1]["rand"]], len(got[1]["lipsa"]), _dump(s) == before), (200, ["trimis"], 199, True))
+            res.check("вопрос ровно в 16 КиБ проходит", _tel(tel, "porunci/stare", json.dumps(most).encode().ljust(16384))[0], 200)
             res.check("предел вопроса — 16 КиБ, поручения — 8", [_tel(tel, p, b"[" * n)[1]["code"] for p, n in (("porunci/stare", 16385), ("porunci", 8193))], ["too_big"] * 2)
             res.check("подписка телефону нужна", json.loads(tel.get("/app/api/phone/keep").body)["keep"], True)
             health = tel.get("/health").body

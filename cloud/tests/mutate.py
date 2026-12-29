@@ -3474,7 +3474,7 @@ MUTATIONS = [
      ["test_porunci.suite_server"], "подписки нет"),
     ("поручения: вопрос о состояниях читает только восемь килобайт",
      "app/routes_telefon.py", '_body(request, porunci.STARE_BODY)', '_body(request)',
-     ["test_porunci.suite_server"], "двести номеров проходят"),
+     ["test_porunci.suite_server"], "вопрос ровно в 16 КиБ проходит"),
     ("поручения: телефон пишет без ожидания замка",
      "app/routes_telefon.py", 'with db.connect(immediate=True) as con:', 'with db.connect() as con:',
      ["test_porunci.suite_lock"], "/app/api/porunci"),
@@ -3489,7 +3489,7 @@ MUTATIONS = [
      ["test_porunci.suite_schema"], "поручения раньше телефонов"),
     ("брони: закрытый iPhone работает",
      "app/phones.py", '    return "ios_off" if row["label"] in IOS and not IOS_REZ else ""', '    return ""',
-     ["test_copii.suite_telefon"], "закрытый iPhone — нет"),
+     ["test_porunci.suite_primeste"], "iPhone ещё закрыт"),
     # --- копия для телефонов (depozit.py, copii.py, routes_copie.py, adresa.py) ---
     ("копия: чужой телефон открывается любой кукой",
      "app/copii.py", "phone, no = phones.al_lui(con, secret, tel, now) if", 'phone, no = (con.execute("SELECT * FROM phones WHERE id=?", (tel,)).fetchone(), "phone_lipsa") if',
