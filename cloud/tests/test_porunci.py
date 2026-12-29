@@ -222,6 +222,21 @@ def suite_ordine(res: Result) -> None:
         res.check("забор — от каждого телефона поровну", sorted([i["tel"] for i in got["items"]].count(w[0]) for w in who), [6, 7, 7])
         size = len(json.dumps(got, ensure_ascii=False, separators=(",", ":")).encode())
         res.ok("самый большой забор укладывается в предел программы", size + 50 * 80 < 128 * 1024, str(size))
+    with _mem() as con, on():
+        gata(con)
+        a = link(con)
+
+        def program(kinds: list, at) -> list:
+            body = {"kid": K1["kid"], "pk": K1["pk"], "kinds": kinds}
+            porunci.put_key(con, _row(con), PC1, body, at, {})
+            return porunci.take(con, _row(con), PC1, body, at, {})[1]["items"]
+        send(con, a, 3)
+        old = program(["cerere"], NOW)
+        got = [send(con, a, n, now=NOW + n * TICK) for n in (1, 2)]
+        old += program(["cerere"], NOW + DAY)
+        new = program(KINDS, NOW + 2 * DAY)
+        res.check("программа старая: поручения приняты и ждут, после обновления едут в прежнем порядке",
+                  (got, old, [i["id"] for i in new], {i["oprit"] for i in new}), (["trimis"] * 2, [], nr(3, 1, 2), {False}))
 
 
 def suite_raspuns(res: Result) -> None:
@@ -578,6 +593,8 @@ def suite_server(res: Result) -> None:
             res.check("чужому телефону — ни строки, ни чужим номером", [_tel(other, "porunci/stare", b)[1].get("code") or _tel(other, "porunci/stare", b)[1]["lipsa"] for b in (ask, {**ask, "tel": far})],
                       ["phone_lipsa", nr(1)])
             before = _dump(s)
+            got = [tel.get(p).status for p in (f"/app/api/copy/cur?tel={pid}", f"/app/api/chei?tel={pid}", "/app/api/phone/keep", "/app/api/link/x", "/health")]
+            res.ok("ни один GET телефона не пишет", got[0] == 200 and _dump(s) == before, str(got))
             most = {"tel": pid, "am": [[_id(1), ""]] + [[_id(n), "0" * 8] for n in range(1000, 1199)]}
             got = _tel(tel, "porunci/stare", most)
             res.check("двести номеров проходят, вопрос ничего не пишет", (got[0], [r["st"] for r in got[1]["rand"]], len(got[1]["lipsa"]), _dump(s) == before), (200, ["trimis"], 199, True))

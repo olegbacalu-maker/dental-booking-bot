@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
-from . import auth, catalog_page, contlink, db, phones, pwa, rez_page, tel_page, tel_pwa
+from . import catalog_page, phones, tel_page, tel_pwa
 
 
 def _on() -> None:
@@ -13,7 +13,7 @@ def _on() -> None:
 
 
 router = APIRouter(dependencies=[Depends(_on)])
-FILES = {**rez_page.MEDIA, **tel_page.FILES}
+FILES = tel_page.FILES
 
 
 @router.get(tel_page.HOME, response_class=HTMLResponse)
@@ -31,15 +31,6 @@ def tel_manifest() -> Response:
 @router.get(tel_page.SW_PATH)
 def tel_sw() -> Response:
     return Response(tel_pwa.sw_js(), media_type="text/javascript; charset=utf-8", headers={"Cache-Control": "no-cache"})
-
-
-@router.get(rez_page.REZERVARE, response_class=HTMLResponse)
-def rez_home(request: Request) -> Response:
-    """Прежний экран брони: живёт, пока его не заменит запись с телефона."""
-    got = auth.current_session(request)
-    with db.connect() as con:
-        acc = pwa.session(con, *got) if got else contlink.session(con, request)
-    return HTMLResponse(rez_page.rezervare(acc is not None), headers=rez_page.HEADERS)
 
 
 def tel_file(request: Request) -> Response:

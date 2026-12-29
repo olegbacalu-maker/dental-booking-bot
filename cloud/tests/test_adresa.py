@@ -16,7 +16,7 @@ from test_routes import SNAPSHOT  # noqa: E402
 
 ZI, CLOUD_HOST, SHORT = "zi.dentpilot.md", "cloud.dentpilot.md", "v.dentpilot.md"
 TEL = {"/app/amprenta.js", "/app/cards.js", "/app/cauta.js", "/app/cer.css", "/app/cer.js", "/app/fisa.css", "/app/fisa.js", "/app/inel.js",
-       "/app/leaga", "/app/leaga.js", "/app/pin.js", "/app/rez-ui.js", "/app/rezervare", "/app/rezervare.css", "/app/rezervare.js",
+       "/app/leaga", "/app/leaga.js", "/app/liber.js", "/app/pin.js", "/app/porunci.js",
        "/app/scrie.css", "/app/scrie.js", "/app/store.js", "/app/sw-zi.js", "/app/tel-ui.js", "/app/tel.css", "/app/tel.js", "/app/zi",
        "/app/zi.css", "/app/zi.js", "/app/zi.webmanifest"}
 TEL_API = ("/app/api/link/", "/app/api/phone/", "/app/api/copy/", "/app/api/porunci", "/app/api/half/", "/app/api/chei")
@@ -47,7 +47,7 @@ def suite_lists(res: Result) -> None:
     res.check("на адресе телефона открыты только его страницы и двери", {p for p in _paths() if adresa.open_at(ZI, _real(p))}, phone | BOTH)
     res.check("на `cloud` телефона нет, остальное на месте", {p for p in _paths() if not adresa.open_at(CLOUD_HOST, _real(p))}, phone)
     own = {f"/app/{p.name}" for p in (CLOUD / "app" / "assets" / "app").iterdir() if p.suffix in (".js", ".css")} - PACIENT
-    res.ok("якорь: скрипты телефона в папке есть", TEL - {"/app/zi", "/app/leaga", "/app/rezervare", "/app/zi.webmanifest", "/app/sw-zi.js"} <= own, str(sorted(own)))
+    res.ok("якорь: скрипты телефона в папке есть", TEL - {"/app/zi", "/app/leaga", "/app/zi.webmanifest", "/app/sw-zi.js"} <= own, str(sorted(own)))
     res.check("скрипт из папки — либо пациента, либо открыт на адресе телефона", [p for p in sorted(own) if not adresa.open_at(ZI, p)], [])
     keys = [f"/app/{n}.js" for n in ("inel", "pin", "cards", "porunci", "liber")]
     res.check("скрипты ключей и карточек: на адресе телефона открыты, на `cloud` закрыты", [(adresa.open_at(ZI, p), adresa.open_at(CLOUD_HOST, p)) for p in keys], [(True, False)] * 5)
@@ -56,7 +56,7 @@ def suite_lists(res: Result) -> None:
     res.check("хост: регистр, порт, точка в конце — тот же адрес", [adresa.open_at(h, "/cont") for h in (ZI.upper(), ZI + ":443", ZI + ".")], [False] * 3)
     res.check("непонятный хост — как `cloud`, без телефона", [(adresa.open_at(h, "/cont"), adresa.open_at(h, "/app/api/copy/cur")) for h in ("", SHORT, "zi.dentpilot.md.evil.md", "[", "10.0.0.5", "zi.dentpilot.md@x")],
               [(True, False)] * 6)
-    res.check("перевод строки в конце адреса ворот не обходит", [adresa.open_at(h, p + "\n") for h in (ZI, CLOUD_HOST) for p in ("/app/rezervare", "/app/api/porunci", "/app/api/copy/cur")], [False] * 6)
+    res.check("перевод строки в конце адреса ворот не обходит", [adresa.open_at(h, p + "\n") for h in (ZI, CLOUD_HOST) for p in ("/app/zi", "/app/api/porunci", "/app/api/copy/cur")], [False] * 6)
     res.check("свой компьютер видит всё", [adresa.open_at(h, p) for h in ("127.0.0.1:8000", "localhost") for p in ("/cont", "/app/api/copy/cur")], [True] * 4)
 
 
@@ -85,7 +85,7 @@ def suite_server(res: Result) -> None:
         shut = [c.get(p, zi) for p in ("/cont", "/admin", "/health", "/v1/license?seq=0", "/app", "/proba", "/descarca")]
         res.check("на адресе телефона облака нет — как несуществующий адрес", [_json(r) for r in shut], [none] * len(shut))
         res.check("запрет поисковикам — и на закрытом адресе", {r.headers.get("x-robots-tag", "")[:7] for r in shut}, {"noindex"})
-        res.check("на `cloud` страниц и дверей телефона нет", [_json(c.get(p, cloud)) for p in ("/app/leaga", "/app/rezervare", "/app/store.js", "/app/api/porunci", "/app/api/copy/cur")], [none] * 5)
+        res.check("на `cloud` страниц и дверей телефона нет", [_json(c.get(p, cloud)) for p in ("/app/leaga", "/app/zi", "/app/store.js", "/app/api/porunci", "/app/api/copy/cur")], [none] * 5)
         res.check("на `cloud` прочее на месте, на `zi` — страницы телефона", [c.get(p, h).status for p, h in (("/health", cloud), ("/app", cloud), ("/app/seal.js", cloud), ("/app/leaga", zi), ("/app/seal.js", zi))], [200] * 5)
         ask = lambda **h: _json(c._do("/app/api/copy/get", b'{"tel": "x", "want": []}', {**zi, "Content-Type": "application/json", **h}))      # noqa: E731
         no = phones.refuse("unknown")

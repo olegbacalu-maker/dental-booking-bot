@@ -8,8 +8,7 @@ from harness import CLOUD, Result
 sys.path.insert(0, str(CLOUD))
 from app import tel_page, tel_text  # noqa: E402
 from test_patient import _node  # noqa: E402
-from test_rezpage import _DOM, _src  # noqa: E402
-from test_telpage import _APP_RUN, _files  # noqa: E402
+from test_telpage import _APP_RUN, _DOM, _files, _src  # noqa: E402
 
 # четверг 14.01.2027, 10:20 по Кишинёву: врач, начало, минуты, имя, услуга, состояние, звонок
 _DAY = [
@@ -37,10 +36,11 @@ Date.now = () => at;
 globalThis.setTimeout = (f, ms) => { timers.set(++tn, [f, ms]); return tn; }; globalThis.clearTimeout = (id) => timers.delete(id);
 globalThis.setInterval = (f) => { timers.set(++tn, [f, "tick"]); return tn; }; globalThis.clearInterval = (id) => timers.delete(id);
 Object.defineProperty(globalThis, "navigator", { value: { onLine: true, userAgent: "Android" }, configurable: true });
-dom({ ui: "./tel-ui.mjs" });
+dom({ ui: "./tel-ui.mjs", seal: "./real.mjs", inel: "./inel.mjs", porunci: "./porunci.mjs", liber: "./liber.mjs", zi: "./zi.mjs", fisa: "./fisa.mjs", cauta: "./cauta.mjs" });
 const { El } = await import("./dom.mjs");
 Object.assign(El.prototype, { offsetTop: 0, clientHeight: 0, replaceWith(x) { const p = this.parentElement; x.parentElement = p; p.kids[p.kids.indexOf(this)] = x; } });
-const ui = await import("./tel-ui.mjs"), zi = await import("./zi.mjs");
+const ui = await import("./tel-ui.mjs"), zi = await import("./zi.mjs"), scrie = await import("./scrie.mjs");
+const FARA = { lista: () => [], inZi: () => ({ noi: [], semne: () => [] }), deschise: () => 0 };
 const run = (kind) => { for (const [id, [f, ms]] of [...timers]) if ((ms === "tick") === (kind === "tick")) { if (ms !== "tick") timers.delete(id); f(); } };
 const flush = async () => { await idle(8); run("soon"); await idle(4); };
 const clean = (s) => s.replace(/\u2060/g, "").replace(/\s+/g, " ").trim();
@@ -54,11 +54,11 @@ const model = () => { const o = {}; page.day.forEach(([m, a, d, n, sn, st, r], i
 const RECEPTIE = ["fise", "cont", "zi:ana", "zi:ion", "zi:vera"];
 
 /** Экран на своём ctx. `src(vid, pr, med)` → {cod, body}. */
-function scene({ drept = RECEPTIE, med = "", clinic = CLIN, days = { [DAY]: model() }, cards = {}, src = null, prefs = {}, arg = null, what = zi, find = () => {} } = {}) {
+function scene({ drept = RECEPTIE, med = "", clinic = CLIN, days = { [DAY]: model() }, cards = {}, src = null, prefs = {}, arg = null, what = zi, find = () => {}, poate = false, sent = FARA } = {}) {
   const s = { root: new El("main"), asked: [], went: [], heads: [], prefs, days, closed: false, drept, clinic };
   s.src = src || ((vid, pr, m) => { if (vid !== "zi") return cards[`${vid}|${pr}`] ? { cod: "", body: cards[`${vid}|${pr}`] } : { cod: "nu_e", body: null };
     const v = s.days[pr]?.[m]; return v ? { cod: "", body: { h: { n: s.n || 1 }, viz: v } } : { cod: "nu_e", body: null }; });
-  s.ctx = { t: T, arg, find, card: async (vid, pr, m = "") => { s.asked.push(`${vid}|${pr}|${m}`); const got = await s.src(vid, pr, m); if (s.closed) throw new Error("Closed"); return got; },
+  s.ctx = { t: T, arg, find, sent, poate: () => poate, vorba: (x) => scrie.vorba(T, x), fapte: (...a) => scrie.fapte(...a), card: async (vid, pr, m = "") => { s.asked.push(`${vid}|${pr}|${m}`); const got = await s.src(vid, pr, m); if (s.closed) throw new Error("Closed"); return got; },
     get me() { return { om: "o1", med, nume: med ? "Dr. Ana Exemplu" : "", drept: s.drept }; }, get clinic() { return s.clinic; }, today: () => ui.local(at, "Europe/Chisinau").zi,
     word: (cod, vid) => `${cod}!`, head: (x) => { s.heads.push(x); }, go: (...a) => { s.went.push(a); }, back() {}, tine: (k, v) => { if (v !== undefined) s.prefs[k] = v; return s.prefs[k]; } };
   s.view = what.mount(s.root, s.ctx);
@@ -178,6 +178,12 @@ out["окна сегодня — не раньше «сейчас»"] = zi.free(
   const med = CLIN.med.map((x) => (x.id === "ana" ? { ...x, cab: ["c1", "c2"] } : x)), rooms = await start({ drept: ["fise", "bani", "cont", "zi:ana", "zi:ion"], clinic: { ...CLIN, med, orar: { ana: { s: Array(7).fill([[660, 900]]) }, ion: { s: Array(7).fill([]) } } }, days: { [DAY]: { ana: [viz(1, 660, 60, { cab: "c2" }), viz(2, 840, 60)] } } });
   out["общий час двух кабинетов врача — один"] = clean(rooms.root.querySelector(".tls").textContent).includes("4 ore libere azi"); rooms.off();
 }
+// ---------- запись в окно ----------
+{
+  const s = await start({ poate: true, days: { [DAY]: { ana: [viz(1, 700, 30)] } } }), g = s.all("button").filter((b) => (b.a["aria-label"] || "").startsWith(T.N1)); await g[0].fire("click");
+  const off = await start({ days: { [DAY]: { ana: [viz(1, 700, 30)] } } }), old = off.all("button").filter((b) => (b.a["aria-label"] || "").startsWith(T.N1)).length;
+  out["окно дня — кнопка записи к этому врачу; программа записей не понимает — просто строка"] = [g.length > 0, s.went.at(-1), old]; s.off(); off.off();
+}
 // ---------- визит ----------
 {
   const day = { ana: [viz(1, 600, 60, { st: "arrived", sn: "Tratament canal", nota: "A cerut pauză\nla 10:30", in: { waiting: Date.parse("2027-01-14T07:55:00Z"), arrived: Date.parse("2027-01-14T08:02:00Z") },
@@ -273,6 +279,7 @@ _WANT = {
         "Sună Fișa Notița vizitei A cerut pauză la 10:30 Data trecută · joi 7 ian. Deschidere canal Dr. Ion Model"],
     "позвонить и фиша работают": [["tel:+37360000012"], [["fisa", 101]]],
     "кнопок записи нет, даже неживых": [],
+    "окно дня — кнопка записи к этому врачу; программа записей не понимает — просто строка": [True, ["scrie", {"zi": "2027-01-14", "med": "ana", "m": 620}], 0],
     "врачу его имя в визите не пишем": False,
     "визита в дне нет: перенесён, отменён, стёрт — три слова": [
         "Vizita a fost mutată la clinică Vineri 15 ian., 09:30, Dr. Ion Model Fișa", "Vizita a fost anulată la clinică Fișa",
@@ -295,14 +302,15 @@ def _judge(res: Result, out: dict | None, want: dict, what: str) -> None:
 def suite(res: Result) -> None:
     """Экран дня целиком: счёт, права, слова, жизнь экрана и визит."""
     js = tel_page.JS
-    files = {"run.mjs": _RUN, "zi.mjs": _src(js["zi"]), "tel-ui.mjs": _src(js["ui"]), "dom.mjs": _DOM,
+    files = {"run.mjs": _RUN, "zi.mjs": _src(js["zi"]), "tel-ui.mjs": _src(js["ui"]), "dom.mjs": _DOM, "real.mjs": _src("/app/seal.js"),
+             **{f"{n}.mjs": _src(js[n]) for n in ("inel", "porunci", "liber", "fisa", "cauta", "scrie")},
              "page.json": json.dumps({"t": tel_text.T, "day": _DAY}), "package.json": '{"type": "commonjs"}'}
     _judge(res, _node(res, 'import("./run.mjs").catch((e) => { console.error(e); process.exitCode = 1; });', files), _WANT, "день")
 
 
 # настоящие `tel.js` и `zi.js` вместе; `CTX` — то, что каркас даёт экрану
 _LIVE = r"""
-const zi1 = () => new Date(Date.now()).toISOString().slice(0, 10), rowOf = () => phones()[0].tine ?? null, lit = () => [...document.querySelector(".tabs").walk()].filter((e) => e.a.class === "on").map((e) => e.textContent.trim());
+const zi1 = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Chisinau" }).format(Date.now()), rowOf = () => phones()[0].tine ?? null, lit = () => [...document.querySelector(".tabs").walk()].filter((e) => e.a.class === "on").map((e) => e.textContent.trim());
 world(); await place("c1", "Clinica Unu", "AAAA1111", (c) => { c.grant(["fise", "cont", "zi:ana", "zi:ion"]);
   c.put("zi:ion", "zi", zi1(), { zi: zi1(), med: "ion", viz: [{ id: 6, c: "x6", m: 610, d: 45, st: "confirmed", sn: "Consultație", p: { id: 2, c: "p2", n: "Vera Exemplu" } }] }); c.pulses(); });
 await first(); await says("Vera Exemplu"); out["первый вид — список, на диске о нём ничего"] = [document.querySelectorAll(".grila").length, rowOf()];
@@ -332,7 +340,7 @@ def suite_live(res: Result) -> None:
     head, mark, _ = _APP_RUN.partition("const S = {};\n")
     if not res.ok("день в приложении: начало сценария `test_telpage` на месте", bool(mark), "в _APP_RUN нет «const S = {};»"):
         return
-    spy = {"zi0.mjs": _src(tel_page.JS["zi"]), "zi.mjs": 'import * as zi from "./zi0.mjs";\nexport const vizita = zi.vizita;\n'
+    spy = {"zi0.mjs": _src(tel_page.JS["zi"]), "zi.mjs": 'import * as zi from "./zi0.mjs";\nexport const { vizita, hours } = zi;\n'
                                                        "export const mount = (root, ctx) => { globalThis.CTX = ctx; return zi.mount(root, ctx); };\n"}
     files = {**_files(head + _LIVE), **spy}
     _judge(res, _node(res, files.pop("run.js"), files), _LIVE_WANT, "день в приложении")

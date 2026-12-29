@@ -24,7 +24,6 @@ import test_copii  # noqa: E402
 import test_depozit  # noqa: E402
 import test_phones  # noqa: E402
 import test_porunci  # noqa: E402
-import test_rezpage  # noqa: E402
 import test_telpage  # noqa: E402
 import test_fisatel  # noqa: E402
 import test_ziua  # noqa: E402
@@ -64,6 +63,7 @@ import test_qrsticker  # noqa: E402
 import test_receipts  # noqa: E402
 import test_renew  # noqa: E402
 import test_robots  # noqa: E402
+import test_scrie  # noqa: E402
 import test_revoke  # noqa: E402
 import test_routes  # noqa: E402
 import test_sms  # noqa: E402
@@ -344,7 +344,7 @@ SUITES = [
     *test_cereri.SUITES,
     *test_phones.SUITES,
     *test_porunci.SUITES,
-    *test_rezpage.SUITES,
+    *test_scrie.SUITES,
     *test_telpage.SUITES,
     *test_fisatel.SUITES,
     *test_ziua.SUITES,

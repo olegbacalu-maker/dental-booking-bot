@@ -1,0 +1,540 @@
+"""Поручения с телефона сотрудника: свободные часы, очередь, экраны записи и «Trimise de pe telefon» — в node."""
+import ast
+import asyncio
+import json
+import re
+from datetime import date, datetime, timedelta, timezone
+
+import test_telpage as tp
+from harness import CLOUD, ROOT, Result
+
+ASSETS = CLOUD / "app" / "assets" / "app"
+APP = CLOUD.parent / "bot" / "app"
+WIRE = json.loads((ROOT / "tests" / "fixtures" / "porunci.json").read_text(encoding="utf-8"))
+_HEAD = tp._APP_RUN.partition("const S = {};\n")[0]
+_TAIL = "for (const [name, f] of Object.entries(S))" + tp._APP_RUN.partition("for (const [name, f] of Object.entries(S))")[2]
+
+
+def _play(res: Result, run: str, want: dict, what: str) -> None:
+    files = {**tp._files(run), **EXTRA}
+    out = tp._node(res, files.pop("run.js"), files)
+    if out is None:
+        return
+    for name, must in want.items():
+        res.check(f"{what}: {name}", out.get(name), must)
+    res.check(f"{what}: проверка знает каждый ответ скрипта", {k: v for k, v in out.items() if k not in want}, {})
+
+
+# ---------- свободные часы ----------
+
+def _engine() -> dict:
+    """Правило свободных часов программы, исполненное из её же исходника: облако её не импортирует."""
+    env = {"datetime": datetime, "timedelta": timedelta, "date": date, "_iso": str, "ROWS": []}
+
+    async def fetch(sql: str, *_a) -> list[dict]:
+        live = re.findall(r"'(\w+)'", re.search(r"status IN \(([^)]*)\)", sql)[1])
+        return [r for r in env["ROWS"] if r["status"] in live]
+    env["_fetch"] = fetch
+    for path, names in (("engine.py", ("START_STEP", "OFFER_STEP", "DUR_STEP", "DUR_MAX", "MOVE_FIT", "DURATIONS", "offer_step", "_overlaps", "_free_in", "dur_ok")),
+                        ("db/slots.py", ("_ACT_SQL", "CONTROL_LANE", "_lane")), ("db/schedule.py", ("busy_lanes",))):
+        tree = ast.parse((APP / path).read_text(encoding="utf-8"))
+        body = [n for n in tree.body if getattr(n, "name", "") in names or (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") in names)]
+        exec(compile(ast.Module(body, []), path, "exec"), env)  # noqa: S102
+    return env
+
+
+_CABS = (["c1"], ["c1", "c2"], [])
+_WINS = ([[540, 780], [840, 1080]], [[480, 1140]], [[600, 630]], [])
+# врач уже занят: минута, длительность, кабинет, вид, состояние
+_BUSY = (
+    [], [(540, 60, "c1", "", "confirmed"), (840, 45, "c1", "", "waiting")], [(600, 30, "c1", "", "confirmed"), (600, 90, "c2", "", "arrived"), (690, 20, "c2", "", "confirmed")],
+    [(540, 120, "", "rez", "confirmed")], [(540, 240, "~control", "", "confirmed"), (900, 30, "c9", "", "confirmed")],
+    [(540, 60, "c1", "", "cancelled"), (600, 60, "c1", "", "noshow"), (660, 60, "c1", "", "done"), (855, 0, "c1", "", "confirmed")],
+)
+
+
+def _program_starts(env: dict, wins: list, busy: tuple, cab: list, dur: int, now: int) -> list[int]:
+    zero = datetime(2027, 1, 14, tzinfo=timezone.utc)
+    at = lambda m: zero + timedelta(minutes=m)      # noqa: E731
+    env["_windows"] = lambda _dk, _d: [(at(a), at(b)) for a, b in wins]
+    env["ROWS"] = [{"starts_at": at(m), "duration_min": d, "room_id": c, "source": "note" if tip else "admin", "status": st} for m, d, c, tip, st in busy]
+    lanes = asyncio.run(env["busy_lanes"]("ana", "Dr. Ana", zero, at(1440), tuple(cab)))
+    return [int((t - zero).total_seconds()) // 60 for t in env["_free_in"]("ana", zero.date(), dur, lanes, at(now))]
+
+
+_FREE_RUN = r"""
+import { readFileSync } from "node:fs";
+const L = await import("./liber.mjs"), q = JSON.parse(readFileSync("free.json", "utf8")), v = (rows) => rows.map(([m, d, cab, tip, st]) => ({ m, d, cab, st, ...(tip && { tip }) }));
+const out = { starts: q.map(([wins, busy, cab, dur, now]) => L.starts({ viz: v(busy), wins, cab, dur, now })), max: L.DUR_MAX, few: L.DURATIONS, ok: [...Array(260).keys()].filter(L.durOk) };
+const day = [[540, 780]], one = [[600, 60, "c1", "", "confirmed"]];
+out.muta = [L.starts({ viz: [], wins: day, cab: ["c1"], dur: 90, move: true }).at(-1), L.starts({ viz: [], wins: day, cab: ["c1"], dur: 90 }).at(-1), L.starts({ viz: v(one), wins: day, cab: ["c1"], dur: 60, move: true })];
+out.mine = [L.starts({ viz: L.withMine(v(one), [{ m: 660, d: 30 }], ["c1"]), wins: day, cab: ["c1"], dur: 30 }), L.starts({ viz: L.withMine(v(one), [{ m: 600, d: 60 }], ["c1", "c2"]), wins: day, cab: ["c1", "c2"], dur: 60 })];
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def suite_free(res: Result) -> None:
+    """`liber.js` отвечает то же, что `free_starts` программы, на каждом образце дня."""
+    env = _engine()
+    asks = [(w, b, c, d, n) for w in _WINS for b in _BUSY for c in _CABS for d in (10, 15, 30, 45, 60, 90, 240) for n in (-1, 607)]
+    want = [_program_starts(env, *a) for a in asks]
+    res.ok("якорь: образцы разные и не пустые", len({tuple(x) for x in want}) > 60, str(len({tuple(x) for x in want})))
+    out = tp._node(res, 'import("./run.mjs").catch((e) => { console.error(e); process.exit(1); });',
+                   {"run.mjs": _FREE_RUN, "liber.mjs": tp._src("/app/liber.js"), "free.json": json.dumps(asks)})
+    if out is None:
+        return
+    diff = [(a, x, y) for a, x, y in zip(asks, out["starts"], want, strict=True) if x != y]
+    res.check(f"часы телефона — часы программы ({len(asks)} образцов)", diff[:2], [])
+    res.check("длительности те же, что у программы", (out["max"], out["few"], out["ok"]), (env["DUR_MAX"], list(env["DURATIONS"]), [n for n in range(260) if env["dur_ok"](n)]))
+    res.check("перенос: в приёме обязаны лежать первые полчаса; без переноса — весь визит; своё место занято", out["muta"],
+              [780 - env["MOVE_FIT"], 690, [540, 660, 675, 690, 705, 720, 735, 750]])
+    res.check("ждущая запись занимает час: один кабинет — занят, второй свободен — встаёт в него", out["mine"],
+              [[540, 555, 570, 690, 705, 720, 735, 750], [540, 660, 675, 690, 705, 720]])
+
+
+# ---------- очередь ----------
+
+# Облако и программа клиники для поручений: сервер содержимого не видит, программа открывает его настоящим ключом
+_NOROD = r"""
+import { createHash } from "node:crypto";
+import * as seal from "./real.mjs";
+const te = new TextEncoder(), sha = (t) => createHash("sha256").update(t).digest("hex");
+export async function norod({ clinic, pair, phone }) {
+  const n = { rows: new Map(), log: [], down: false, lose: 0, code: "", kid: await seal.kidOf(pair.pk), clinic, count: 1800000000000, body: new Map() };
+  const amp = (r) => sha(`${r.st}|${r.luat ? 1 : 0}|${r.ct || ""}`).slice(0, 8), ok = (data) => ({ ok: true, code: "", data }), no = (code) => ({ ok: false, net: false, code, data: {} }), net = () => ({ ok: false, net: true, code: "unsure", data: {} });
+  n.amp = amp;
+  n.ask = async (path, body) => {
+    n.log.push([path, structuredClone(body)]);
+    if (n.down) return net();
+    const bad = typeof n.code === "function" ? n.code(path, body) : n.code;
+    return bad ? no(bad) : n.serve(path, body);
+  };
+  n.serve = (path, body) => {
+    if (path === "porunci") {
+      const was = n.rows.get(body.id), bytes = `${body.enc}|${body.ct}`;
+      if (was && was.bytes !== bytes) return no("id_taken");
+      if (!was) n.rows.set(body.id, { id: body.id, fel: body.fel, st: "trimis", luat: false, enc0: body.enc, ct0: body.ct, bytes, retrage: body.retrage });
+      if (n.lose > 0) { n.lose -= 1; return net(); }
+      return ok({ st: n.rows.get(body.id).st, at: 1, ...(body.retrage && { retras: true }) });
+    }
+    if (path === "porunci/seen") return ok({});
+    const rand = [], lipsa = [];
+    for (const [id, a] of body.am) { const r = n.rows.get(id); if (!r) lipsa.push(id); else if (!r.mut && amp(r) !== a) rand.push({ id, st: r.st, luat: r.luat ? 1 : 0, s: 1, enc: r.enc, ct: r.ct }); }
+    return ok({ rand, lipsa, prog_at: 1 });
+  };
+  /** Программа забрала всё, что лежит, и прочла: тела по порядку прихода. */
+  n.ia = async () => {
+    const out = [];
+    for (const r of n.rows.values()) {
+      if (!n.body.has(r.id)) n.body.set(r.id, JSON.parse(new TextDecoder().decode(await seal.hpkeOpen({ me: pair, from: phone.pk, ...seal.bind("porunca", { clinic, kid: n.kid, phone: phone.id, ref: r.id }), enc: r.enc0, ct: seal.unb64(r.ct0, 4096) }))));
+      r.luat = true;
+      out.push({ id: r.id, ...n.body.get(r.id) });
+    }
+    return out;
+  };
+  n.spune = async (id, rasp, { de = pair, ca = id, la = id } = {}) => {
+    const t = te.encode(JSON.stringify({ v: 1, n: ++n.count, id, ...rasp })), plain = new Uint8Array(Math.ceil((t.length + 16) / 512) * 512 - 16).fill(32); plain.set(t);
+    const { enc, ct } = await seal.hpkeSeal({ to: phone.pk, from: de, ...seal.bind("rasp", { clinic, kid: n.kid, phone: phone.id, ref: ca }), plain });
+    Object.assign(n.rows.get(la), { st: rasp.cod === "ok" ? "facut" : "refuzat", luat: true, enc, ct: seal.b64(ct) });
+  };
+  n.trimise = (fel = "p") => n.log.filter(([p, b]) => p === "porunci" && b.fel === fel).map(([, b]) => b);
+  return n;
+}
+"""
+EXTRA = {"porunci.json": json.dumps(WIRE, ensure_ascii=False), "norod.mjs": _NOROD}
+
+_QUEUE_RUN = r"""
+import { dom } from "./dom.mjs"; import { readFileSync } from "node:fs"; import { norod } from "./norod.mjs"; import * as seal from "./real.mjs";
+dom({ seal: "./real.mjs", inel: "./inel.mjs" });
+let lock = Promise.resolve(); const locks = { request: (_, f) => { const run = lock.then(f); lock = run.catch(() => {}); return run; } };
+Object.defineProperty(globalThis, "navigator", { value: { onLine: true, locks }, configurable: true });
+const P = await import("./porunci.mjs"), WIRE = JSON.parse(readFileSync("porunci.json", "utf8")), out = {}, S = {}, real = Date.now, MIN = 60000, DAY = 86400000;
+const disk = () => { const s = { porunci: new Map(), vazut: new Map() }, log = []; return { s, log, all: async (k) => structuredClone([...s[k].values()]), get: async (k, id) => structuredClone(s[k].get(id)), put: async (k, r) => { log.push(["put", k, r.id]); if (S.full) throw new Error("quota"); s[k].set(r.id, structuredClone(r)); }, del: async (k, id) => { log.push(["del", k, id]); s[k].delete(id); }, text: () => JSON.stringify([...s.porunci.values(), ...s.vazut.values()]) }; };
+/** Телефон со своим диском и свой народ на той стороне. `alt()` — приложение открыли заново на том же диске. */
+async function lume() {
+  const w = { ahead: 0, db: disk(), changed: 0 }, pair = await seal.newPair(), phone = await seal.newPair(), d = await crypto.subtle.generateKey({ name: "AES-GCM", length: 128 }, false, ["encrypt", "decrypt"]);
+  w.pair = pair; w.n = await norod({ clinic: "c1", pair, phone: { id: "t_1", pk: phone.pk } });
+  w.alt = async (ask = w.n.ask) => { const q = P.coada({ p: { id: "t_1", clinic: "c1", pk: pair.pk }, box: { d, pair: phone }, db: w.db, ask, now: () => real() + w.ahead, changed: () => { w.changed += 1; } }); await q.load(); return q; };
+  w.q = await w.alt(); w.st = (id) => { const x = w.q.lista().find(({ o }) => o.id === id); return x && [x.s.k, x.s.cod].filter(Boolean).join(":"); };
+  return w;
+}
+const nou = (m = "10:30", more = {}) => ({ op: "programeaza", ob: { pac: { id: 204, c: "9f3a11c0" } }, nou: { la: "2027-01-15T" + m, med: "ana", serv: "consultatie", dur: 30 }, vezi: { n: "Pavel Machetă", t: "+37360000099", d: 30 }, ...more });
+
+S["тела"] = async () => {
+  const w = await lume(), bad = [], p = WIRE.porunci.filter((x) => x.body.op !== "vazut");
+  for (const { id, body: { op, ob, era, nou, in_loc } } of p) await w.q.pune({ id, op, ob, era, nou, in_loc, vezi: { n: "Pavel Machetă" } });
+  await w.q.bate(); const got = await w.n.ia(), off = got.filter((x) => x.op === "renunta").map((x) => x.id), sent = p.filter(({ id, body }) => body.op === "renunta" || !p.some((x) => x.body.op === "renunta" && x.body.ob.por === id));
+  let nr = 0, prec; const order = [...sent].sort((a, b) => (b.body.op === "renunta") - (a.body.op === "renunta"));
+  for (const [i, { id, name, body }] of order.entries()) { const { id: gid, ...g } = got[i], want = { ...body, nr: ++nr, ...(prec ? { prec } : {}), ora: g.ora }; if (!prec) delete want.prec; const line = Object.fromEntries(["v", "op", "nr", "prec", "ora", "ob", "era", "nou", "in_loc"].filter((k) => k in want).map((k) => [k, want[k]])); prec = id; if (gid !== id || JSON.stringify(g) !== JSON.stringify(line)) bad.push([name, g, line]); }
+  out["тело каждого поручения — образец договора, номера подряд, каждое помнит прежнее"] = [bad.slice(0, 2), got.length, off.length, p.length - sent.length];
+  out["`ora` — часы телефона, `varsta` — секунды"] = [got.every((x) => Math.abs(x.ora - real()) < 60000), w.n.trimise().every((x) => x.varsta >= 0 && x.varsta < 60)];
+  out["в открытых полях — только номер, вид, возраст и шифровка"] = [...new Set(w.n.trimise().map((x) => Object.keys(x).join()))].sort();
+};
+S["двойное нажатие"] = async () => {
+  const w = await lume(), d = nou(), [a, b] = await Promise.all([w.q.pune(d), w.q.pune(d)]), c = await w.q.pune(d); await Promise.all([w.q.bate(), w.q.bate()]);
+  out["двойное нажатие — одно поручение"] = [a.id === b.id && b.id === c.id, w.q.lista().length, w.n.trimise().length];
+};
+S["повтор"] = async () => {
+  const w = await lume(), { id } = await w.q.pune(nou()); w.n.lose = 1; await w.q.bate(); const mid = w.st(id); w.q.close(); w.q = await w.alt(); await w.q.bate(); const [a, b] = w.n.trimise();
+  out["ответ потерялся, приложение открыли заново — повтор теми же байтами"] = [mid, a.enc === b?.enc && a.ct === b?.ct && a.id === b?.id, w.st(id), w.n.rows.size];
+  const w2 = await lume(); let sentAt = null; const q = await w2.alt(async (path, body) => { sentAt = w2.db.log.filter((x) => x[1] === "porunci" && x[2] === body.id).length; return new Promise(() => {}); }); const o = await q.pune(nou()); q.bate(); for (let i = 0; i < 200 && sentAt === null; i++) await new Promise((r) => setTimeout(r, 5));
+  const again = await w2.alt(); lock = Promise.resolve(); await again.bate(); out["шифровка легла на диск раньше сети"] = [sentAt, w2.n.trimise().length, again.get(o.id).nr]; w2.q.close();
+};
+S["сервер не знает номера"] = async () => {
+  const w = await lume(), { id } = await w.q.pune(nou()); await w.q.bate(); w.n.rows.clear(); await w.q.bate(); const [a, b] = w.n.trimise();
+  out["сервер потерял поручение — послано ещё раз теми же байтами"] = [w.n.trimise().length, a.ct === b?.ct, w.n.rows.has(id), w.st(id)];
+};
+S["отзыв"] = async () => {
+  const w = await lume(), a = await w.q.pune(nou()); const child = await w.q.pune({ op: "anuleaza", ob: { por: a.id }, era: {}, nou: { cine: "pacient" }, vezi: {} }); await w.q.retrage(a.id); await w.q.bate();
+  out["не печатали — убрано с телефона вместе с тем, что на нём держится; в сеть ничего"] = [w.q.toate().length, w.n.log.length, !w.q.get(child.id)];
+  const b = await w.q.pune(nou("11:00")); await w.q.bate(); const c = await w.q.pune(nou("11:30")); await w.q.retrage(b.id); await w.q.retrage(b.id); await w.q.bate(); const s = w.n.trimise();
+  out["отзыв ушёл один, вне очереди и назвал своё поручение"] = [s.map((x) => (x.retrage ? "renunta" : "alt")), s[1].retrage === b.id, s[2].id === c.id];
+  const mid = w.st(b.id); await w.q.bate(); const mid2 = w.st(b.id); await w.n.ia(); const off = w.q.toate().find((x) => x.op === "renunta"); await w.n.spune(off.id, { cod: "ok" }); await w.q.bate();
+  out["сервер сказал «снято» — ещё ждём; программа сказала — ушло из списка"] = [mid, mid2, w.st(b.id) ?? null];
+  await w.n.spune(c.id, { cod: "ok", viz: { id: 530, c: "0c11d2e3" } }); await w.q.retrage(c.id); await w.q.bate(); const off2 = w.q.toate().find((x) => x.op === "renunta" && x.ob.por === c.id); await w.n.spune(off2.id, { cod: "deja", viz: { id: 530, c: "0c11d2e3" } }); await w.q.bate(); const x = w.q.lista().find(({ o }) => o.id === c.id);
+  out["опоздали с отзывом — сказано, какой визит отменять"] = [x.s, x.deschis]; await w.q.inchide(c.id); out["«Am înțeles» на это закрывает вопрос только на телефоне"] = [w.q.deschise(), w.q.toate().filter((y) => y.op === "gata").length];
+};
+S["отзыв не взяли"] = async () => {
+  const w = await lume(), a = await w.q.pune(nou()); await w.q.bate(); await w.n.ia(); await w.q.retrage(a.id); await w.q.bate(); const offs = () => w.q.toate().filter((x) => x.op === "renunta"), was = w.st(a.id); await w.n.spune(offs()[0].id, { cod: "eroare" }); await w.q.bate(); const mid = w.st(a.id);
+  await w.q.retrage(a.id); await w.q.bate(); const again = w.st(a.id); await w.n.ia(); await w.n.spune(offs().at(-1).id, { cod: "ok" }); await w.q.bate(); out["программа отзыв не взяла — отозвать можно снова"] = [was, mid, again, offs().length, w.st(a.id) ?? null];
+  const b = await w.q.pune(nou("11:00")); w.n.down = true; await w.q.bate(); w.n.down = false; await w.q.retrage(b.id); await w.q.bate(); await w.n.ia(); await w.n.spune(offs().at(-1).id, { cod: "eroare" }); await w.q.bate(); await w.q.bate(); out["отзыва не взяли, а само поручение не уходило — не уйдёт и теперь"] = [offs().at(-1).ob.por === b.id, w.n.rows.has(b.id)];
+  w.ahead += 15 * DAY; w.q.close(); w.q = await w.alt(); await w.q.bate(); out["и через две недели: отзыв с телефона раньше отозванного не уходит"] = [offs().filter((x) => x.ob.por === b.id).length, w.n.rows.has(b.id)];
+};
+S["долго молчали"] = async () => {
+  const w = await lume(), ids = []; for (const m of ["09:00", "10:00", "11:00"]) ids.push((await w.q.pune(nou(m))).id); const [a, b, c] = ids; await w.q.bate(); w.ahead += 40 * DAY; w.q.close(); w.q = await w.alt(); const kept = w.q.lista().length;
+  w.n.rows.get(a).st = "tarziu"; w.n.rows.get(b).mut = true; w.n.rows.delete(c); const n = w.n.trimise().length; await w.q.bate(); const s = (id) => { const x = w.q.lista().find(({ o }) => o.id === id); return [x?.s.k, x?.s.luat, x?.deschis]; };
+  out["приложения не открывали 40 дней — поручение не пропало молча: не дошло или неизвестно"] = [kept, s(a), s(b), s(c), w.n.trimise().length - n];
+  w.ahead += 15 * DAY; w.q.close(); w.q = await w.alt(); const still = w.q.deschise(); for (const id of ids) await w.q.inchide(id); w.q.close(); w.q = await w.alt(); out["вопрос ждёт человека, закрытый уходит"] = [still, w.q.lista().length];
+};
+S["очередь полна"] = async () => {
+  const w = await lume(), a = await w.q.pune(nou()); await w.q.bate(); await w.n.ia(); await w.n.spune(a.id, { cod: "ok" }); const b = await w.q.pune(nou("11:00")); w.n.code = (path, body) => (path === "porunci" && !body.retrage ? "slow_down" : ""); const r = await w.q.bate(), n = w.n.trimise().length; w.n.code = ""; await w.q.bate();
+  out["очередь полна: об ответах спрашиваем, лишнего не шлём"] = [r.code, w.st(a.id), w.st(b.id), w.n.trimise().length - n]; w.ahead += 2 * MIN; await w.q.bate(); out["срок вышел — ушло само"] = w.st(b.id);
+  await w.q.vazut({ id: 1, c: "9f3a11c0" }); w.ahead += 6 * MIN; w.n.code = (path, body) => (body.fel === "v" ? "slow_down" : ""); const v = await w.q.bate(), c = await w.q.pune(nou("12:00")); await w.q.bate(); out["просмотры не берут — поручениям это не мешает"] = [v.ok, w.st(c.id), w.n.trimise("v").length];
+};
+S["много отвеченных"] = async () => {
+  const w = await lume(), first = await w.q.pune(nou()); await w.q.bate(); for (let i = 0; i < 205; i++) await w.q.pune(nou()); await w.q.bate(); for (const r of w.n.rows.values()) if (r.id !== first.id) r.st = "tarziu"; await w.q.bate(); w.ahead += 6 * MIN; await w.q.bate(); w.n.log.length = 0; w.ahead += 6 * MIN; await w.q.bate();
+  const am = w.n.log.find(([p]) => p === "porunci/stare")[1].am; out["отвеченных больше предела — о самом старом без ответа всё равно спрашиваем"] = [am.length, am[0][0] === first.id];
+};
+S["ответы"] = async () => {
+  const w = await lume(), { id } = await w.q.pune(nou()), seen = [w.st(id)]; await w.q.bate(); seen.push(w.st(id)); await w.n.ia(); await w.q.bate(); seen.push(w.st(id)); await w.n.spune(id, { cod: "ok", viz: { id: 530, c: "0c11d2e3" } }); await w.q.bate(); seen.push(w.st(id));
+  out["путь поручения: на телефоне, у облака, у программы, в журнале"] = seen;
+  const late = w.n.count; await w.n.spune(id, { cod: "ocupat", n: late - 5 }); await w.q.bate(); w.ahead += 6 * MIN; await w.q.bate(); out["ответ с меньшим `n` прежнего не перекрывает"] = [w.st(id), w.q.get(id).r.cod];
+  const b = await w.q.pune(nou("12:00")); await w.q.bate(); const alien = await seal.newPair(); await w.n.spune(b.id, { cod: "ok" }, { de: alien }); await w.q.bate(); const one = w.st(b.id); await w.n.spune(b.id, { cod: "ok" }, { ca: id }); await w.q.bate();
+  out["ответ чужим ключом или на другое поручение — не ответ"] = [one, w.st(b.id)]; await w.n.spune(b.id, { cod: "ocupat", ore: [] }); await w.q.bate(); out["настоящий ответ после него принят"] = [w.st(b.id), w.q.deschise()];
+  await w.q.bate(); out["отказ показан — сервер об этом знает, один раз; о вошедшем не говорим"] = w.n.log.filter(([p]) => p === "porunci/seen").map(([, x]) => x.id === b.id);
+  const c = await w.q.pune(nou("13:00")); await w.q.bate(); w.n.rows.get(c.id).st = "tarziu"; await w.q.bate(); const c1 = w.q.lista().find((x) => x.o.id === c.id).s; w.n.rows.get(c.id).luat = true; await w.q.bate(); w.ahead += 6 * MIN; await w.q.bate();
+  out["срок вышел: программа не забирала и забирала — разное"] = [c1, w.q.lista().find((x) => x.o.id === c.id).s];
+};
+S["отказ сервера"] = async () => {
+  const w = await lume(), a = await w.q.pune(nou()), b = await w.q.pune(nou("11:00")); w.n.code = (path, body) => (body.id === a.id ? "too_big" : ""); await w.q.bate(); out["поручение не взяли никогда — сказано, следующее ушло"] = [w.st(a.id), w.st(b.id)];
+  const c = await w.q.pune(nou("12:00")); w.n.code = "opt_off"; const r = await w.q.bate(); w.n.code = ""; const mid = w.st(c.id); await w.q.bate(); out["опция выключена — ждёт на телефоне, потом уходит само"] = [r.code, mid, w.st(c.id)];
+  const d = await w.q.pune(nou("13:00")), sentD = () => w.n.trimise().filter((x) => x.id === d.id); w.n.code = "key_changed"; const k = await w.q.bate(); await w.q.bate(); out["ключ клиники сменился — поручение ждёт, другим ключом не закрыто"] = [k.code, w.st(d.id), w.n.rows.has(d.id), new Set(sentD().map((x) => x.ct)).size];
+};
+S["закрыть и повторить"] = async () => {
+  const w = await lume(), a = await w.q.pune(nou()); await w.q.bate(); await w.n.ia(); await w.n.spune(a.id, { cod: "ocupat", ore: [{ la: "2027-01-15T11:30", med: "ana" }] }); await w.q.bate(); const n0 = w.q.deschise();
+  const [x, y] = await Promise.all([w.q.dinNou(a.id, { nou: { ...a.nou, la: "2027-01-15T11:30" } }), w.q.dinNou(a.id)]); await w.q.bate(); const body = (await w.n.ia()).at(-1);
+  out["другой час — новое поручение называет прежнее, вопрос закрыт"] = [n0, x.id === y.id, body.in_loc === a.id, body.nou.la, w.q.deschise(), w.n.trimise().length];
+  await w.n.spune(x.id, { cod: "trecut" }); await w.q.bate(); await w.q.inchide(x.id); await w.q.inchide(x.id); await w.q.bate(); const last = (await w.n.ia()).at(-1); out["«Renunță» под отказом — закрыто и в клинике, один раз"] = [last.op, last.ob.por === x.id, last.nou, w.q.deschise(), w.q.toate().filter((o) => o.op === "gata").length];
+  const s = await w.q.pune({ op: "nota", ob: { viz: { id: 5, c: "77aa01fe" } }, era: { nota: "" }, nou: { nota: "x" }, vezi: {} }); await w.q.bate(); await w.n.spune(s.id, { cod: "schimbat", acum: { nota: "y" } }); await w.q.bate(); const before = w.n.trimise().length; await w.q.inchide(s.id); await w.q.bate(); out["о заметке в клинике не спрашивают — закрыто только на телефоне"] = [w.q.deschise(), w.n.trimise().length - before];
+  const t = await w.q.pune(nou("13:00")); await w.q.bate(); w.n.rows.get(t.id).st = "tarziu"; await w.q.bate(); const t2 = await w.q.dinNou(t.id); await w.q.bate(); out["программа прежнего не видела — в новом оно не названо"] = [(await w.n.ia()).at(-1).in_loc ?? null, w.st(t2.id)];
+};
+S["просмотры"] = async () => {
+  const w = await lume(); for (let i = 0; i < 53; i++) await w.q.vazut({ id: i, c: "9f3a11c0" }); await w.q.bate(); const early = w.n.trimise("v").length; w.ahead += 6 * MIN; w.n.lose = 1; await w.q.bate(); w.q.close(); w.q = await w.alt(); await w.q.bate();
+  const v = w.n.trimise("v"), got = (await w.n.ia()).filter((x) => x.op === "vazut"), ids = got.flatMap((x) => x.ob.pac.map((p) => p.id)).sort((a, b) => a - b), ex = WIRE.porunci.find((x) => x.body.op === "vazut").body;
+  out["просмотры: пачкой через пять минут, не больше пятидесяти, ни один не потерян и не удвоен"] = [early, got.map((x) => x.ob.pac.length), ids.length, new Set(ids).size, v[0].ct === v[1].ct, w.db.s.vazut.size];
+  out["тело пачки — образец договора; своё состояние у неё не спрашивают"] = [Object.keys(got[0]).filter((k) => k !== "id").join() === Object.keys(ex).join(), Object.keys(got[0].ob.pac[0]).join() === Object.keys(ex.ob.pac[0]).join(), w.q.lista().length];
+};
+S["диск"] = async () => {
+  const w = await lume(), a = await w.q.pune(nou()); await w.q.vazut({ id: 204, c: "9f3a11c0" }); const n1 = await P.netrimise(w.db), t = w.db.text(); await w.q.bate(); await w.q.retrage(a.id); const n2 = await P.netrimise(w.db);
+  out["на диске ни имени, ни телефона, ни часа; неотправленное сосчитано и без ключа"] = [["Machet", "60000099", "2027-01", "programeaza", "9f3a11c0"].filter((x) => t.includes(x)), n1, n2];
+  S.full = true; const w2 = await lume().catch(() => null), e = await w.q.pune(nou("12:00")).then(() => "принято", (x) => x.message); S.full = false; out["места на диске нет — поручение не принято"] = [e, w.q.lista().length, !!w2];
+};
+S["два окна"] = async () => {
+  const w = await lume(), b = await w.alt(); const x = await w.q.pune(nou()), y = await b.pune(nou("11:00")); await Promise.all([w.q.bate(), b.bate()]); await w.q.bate(); const got = await w.n.ia();
+  out["два окна одного телефона: каждое поручение ушло раз, номера разные, оба видят оба"] = [w.n.trimise().length, got.map((g) => g.nr).sort(), w.q.lista().length, b.lista().length, !!w.q.get(y.id) && !!x];
+};
+S["старое"] = async () => {
+  const w = await lume(), a = await w.q.pune(nou()); await w.q.bate(); await w.n.ia(); await w.n.spune(a.id, { cod: "ok" }); await w.q.bate(); w.ahead += 15 * DAY; w.q = await w.alt(); const left = w.q.lista().length, b = await w.q.pune(nou("11:00")); await w.q.bate(); const g = (await w.n.ia()).at(-1);
+  out["через две недели поручение ушло с телефона, а номер и ссылка на него — нет"] = [left, g.nr, g.prec === a.id, w.db.text().includes("Machet")];
+};
+S["закрыли посреди"] = async () => {
+  const w = await lume(); await w.q.pune(nou()); const p = w.q.bate(); w.q.close(); out["экран закрыт замком посреди отправки — без ошибки"] = [await p.then((r) => r.ok, (e) => e.message)]; w.q = await w.alt(); await w.q.bate(); out["поручение после этого дошло"] = [w.n.rows.size, w.q.lista().length];
+};
+S["в дне"] = async () => {
+  const w = await lume(), a = await w.q.pune(nou()), day = { zi: "2027-01-15", med: "ana" }, v = { id: 5, c: "77aa01fe", m: 600 }; const m = await w.q.pune({ op: "muta", ob: { viz: { id: 5, c: "77aa01fe" } }, era: { la: "2027-01-15T10:00", med: "ana" }, nou: { la: "2027-01-15T16:00", med: "ana" }, vezi: { n: "Vera", d: 45 } });
+  const x = w.q.inZi({ ...day, viz: [v], n: 1 }); out["в дне: своё стоит на новом месте, визит помечен"] = [x.noi.map((y) => [y.m, y.d]), x.semne(v).map((y) => y.o.op), x.semne({ id: 6, c: "0" }).length, w.q.inZi({ zi: "2027-01-16", med: "ana" }).noi.length, w.q.inZi({ ...day, med: "ion" }).noi.length];
+  await w.q.bate(); await w.n.ia(); await w.n.spune(a.id, { cod: "ok", viz: { id: 530, c: "0c11d2e3" }, n: 50 }); await w.n.spune(m.id, { cod: "ocupat" }); await w.q.bate();
+  out["вошло, а карточка старая — ещё видно; карточка новее ответа — рисует она; отказ с дня ушёл"] = [w.q.inZi({ ...day, viz: [v], n: 40 }).noi.map((y) => y.m), w.q.inZi({ ...day, viz: [v], n: 51 }).noi.length, w.q.inZi({ ...day, viz: [v, { id: 530, c: "0c11d2e3", m: 630 }], n: 40 }).noi.length, w.q.inZi({ ...day, viz: [v], n: 40 }).semne(v).length];
+};
+S["состояния"] = async () => {
+  const all = []; for (const { body } of WIRE.raspunsuri) all.push([body.cod, P.stare({ id: "a", op: "programeaza", acc: true, r: body }, []).k]); out["каждый ответ образцов имеет состояние"] = [...new Set(all.map((x) => x.join(" ")))].sort();
+  out["заметка: отпечаток прежней — первые 16 знаков SHA-256, не было — пусто"] = [await P.semn("password"), await P.semn("")]; out["пределы — как в договоре"] = [P.NOTA_MAX === WIRE.limite.nota, P.NUME_MAX === WIRE.limite.nume];
+};
+delete S.full;
+for (const [name, f] of Object.entries(S)) { if (typeof f !== "function") continue; try { await f(); } catch (e) { out["СЦЕНА " + name] = [String(e.stack).slice(0, 900)]; } }
+process.stdout.write(JSON.stringify(out)); process.exit(0);
+"""
+
+_QUEUE_WANT = {
+    "тело каждого поручения — образец договора, номера подряд, каждое помнит прежнее": [[], 17, 1, 1],
+    "`ora` — часы телефона, `varsta` — секунды": [True, True],
+    "в открытых полях — только номер, вид, возраст и шифровка": ["tel,id,fel,varsta,s,enc,ct", "tel,id,fel,varsta,s,enc,ct,retrage"],
+    "двойное нажатие — одно поручение": [True, 1, 1],
+    "ответ потерялся, приложение открыли заново — повтор теми же байтами": ["in_telefon", True, "trimis", 1],
+    "шифровка легла на диск раньше сети": [2, 1, 1],
+    "сервер потерял поручение — послано ещё раз теми же байтами": [2, True, True, "trimis"],
+    "не печатали — убрано с телефона вместе с тем, что на нём держится; в сеть ничего": [0, 0, True],
+    "отзыв ушёл один, вне очереди и назвал своё поручение": [["alt", "renunta", "alt"], True, True],
+    "сервер сказал «снято» — ещё ждём; программа сказала — ушло из списка": ["se_retrage", "se_retrage", None],
+    "программа отзыв не взяла — отозвать можно снова": ["se_retrage", "luat", "se_retrage", 2, None],
+    "отзыва не взяли, а само поручение не уходило — не уйдёт и теперь": [True, False],
+    "и через две недели: отзыв с телефона раньше отозванного не уходит": [1, False],
+    "приложения не открывали 40 дней — поручение не пропало молча: не дошло или неизвестно": [3, ["tarziu", False, True], ["tarziu", True, True], ["tarziu", True, True], 0],
+    "вопрос ждёт человека, закрытый уходит": [3, 0],
+    "очередь полна: об ответах спрашиваем, лишнего не шлём": ["slow_down", "intrat", "in_telefon", 0],
+    "срок вышел — ушло само": "trimis",
+    "просмотры не берут — поручениям это не мешает": [True, "trimis", 1],
+    "отвеченных больше предела — о самом старом без ответа всё равно спрашиваем": [200, True],
+    "опоздали с отзывом — сказано, какой визит отменять": [{"k": "nu_a_intrat", "cod": "deja", "viz": {"id": 530, "c": "0c11d2e3"}}, True],
+    "«Am înțeles» на это закрывает вопрос только на телефоне": [0, 0],
+    "путь поручения: на телефоне, у облака, у программы, в журнале": ["in_telefon", "trimis", "luat", "intrat"],
+    "ответ с меньшим `n` прежнего не перекрывает": ["intrat", "ok"],
+    "ответ чужим ключом или на другое поручение — не ответ": ["trimis", "trimis"],
+    "отказ показан — сервер об этом знает, один раз; о вошедшем не говорим": [True],
+    "настоящий ответ после него принят": ["nu_a_intrat:ocupat", 1],
+    "срок вышел: программа не забирала и забирала — разное": [{"k": "tarziu", "luat": False}, {"k": "tarziu", "luat": True}],
+    "поручение не взяли никогда — сказано, следующее ушло": ["nu_a_intrat:too_big", "trimis"],
+    "опция выключена — ждёт на телефоне, потом уходит само": ["opt_off", "in_telefon", "trimis"],
+    "ключ клиники сменился — поручение ждёт, другим ключом не закрыто": ["key_changed", "in_telefon", False, 1],
+    "другой час — новое поручение называет прежнее, вопрос закрыт": [1, True, True, "2027-01-15T11:30", 0, 2],
+    "«Renunță» под отказом — закрыто и в клинике, один раз": ["gata", True, {"gata": "ramane"}, 0, 1],
+    "о заметке в клинике не спрашивают — закрыто только на телефоне": [0, 0],
+    "программа прежнего не видела — в новом оно не названо": [None, "trimis"],
+    "просмотры: пачкой через пять минут, не больше пятидесяти, ни один не потерян и не удвоен": [0, [50, 3], 53, 53, True, 0],
+    "тело пачки — образец договора; своё состояние у неё не спрашивают": [True, True, 0],
+    "на диске ни имени, ни телефона, ни часа; неотправленное сосчитано и без ключа": [[], 1, 0],
+    "места на диске нет — поручение не принято": ["quota", 1, True],
+    "два окна одного телефона: каждое поручение ушло раз, номера разные, оба видят оба": [2, [1, 2], 2, 2, True],
+    "через две недели поручение ушло с телефона, а номер и ссылка на него — нет": [0, 2, True, False],
+    "экран закрыт замком посреди отправки — без ошибки": [True],
+    "поручение после этого дошло": [1, 1],
+    "в дне: своё стоит на новом месте, визит помечен": [[[960, 45], [630, 30]], ["muta"], 0, 0, 0],
+    "вошло, а карточка старая — ещё видно; карточка новее ответа — рисует она; отказ с дня ушёл": [[630], 0, 0, 0],
+    "каждый ответ образцов имеет состояние": ["a_venit nu_a_intrat", "anulat nu_a_intrat", "cerere_alta nu_a_intrat", "deja nu_a_intrat", "inchis inchis", "mai_nou nu_a_intrat", "ocupat nu_a_intrat", "ok intrat", "schimbat nu_a_intrat"],
+    "заметка: отпечаток прежней — первые 16 знаков SHA-256, не было — пусто": ["5e884898da280471", ""],
+    "пределы — как в договоре": [True, True],
+}
+
+
+def suite_queue(res: Result) -> None:
+    """Очередь: одно нажатие — одно поручение, те же байты, свой порядок, ответ и отзыв только со слов программы."""
+    _play(res, _QUEUE_RUN, _QUEUE_WANT, "очередь")
+
+
+
+# ---------- экраны ----------
+
+_SCREEN_RUN = _HEAD + r"""
+import { norod } from "./norod.mjs";
+const WIRE = JSON.parse(readFileSync("porunci.json", "utf8")), P60 = 60000, S = {};
+const zile = (n) => { const d = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Chisinau" }).format(real.now()); return new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10); };
+const AZI = zile(0), MAI = zile(1), WEEK = Array(7).fill([[540, 780], [840, 1080]]), fill1 = (w, v) => W[w].replace(/\{(\w+)\}/g, (_, k) => v[k]);
+const VIZ = (id, m, more = {}) => ({ id, c: "77aa01f" + id, m, d: 30, s: "consult", sn: "Consultație", st: "confirmed", cab: "c1", p: { id: 1, c: "9f3a11c0", n: "Ștefan Probă", t: "+37360000001" }, ...more });
+/** Клиника с настоящими поручениями: два врача, приём каждый день, завтра в 10:00 визит у Анны. */
+async function clin({ rights = ["fise", "cont", "zi:ana", "zi:ion"], zi = {}, rau = "" } = {}) {
+  // прошлая сцена досылает своё: без сети она закончит раньше, чем сотрут её диск
+  if (N) { timers.forEach((t) => real.clearI(t)); N.down = true; await new Promise((r) => real.set(r, 30)); await idle(60); }
+  world(); const c = await place("c1", "Clinica Unu", "AAAA1111", (c) => {
+    c.told = { v: { porunci: 1 } }; c.grant(rights);
+    c.put("fise", "clinica", "", { nume: "Clinica Unu", tel: "+37322000000", prefix: "373", fus: "Europe/Chisinau", cab: [{ id: "c1", nume: "Cabinet 1" }],
+      med: [["ana", "Dr. Ana Exemplu" + rau, "A. Exemplu" + rau], ["ion", "Dr. Ion Model", "I. Model"]].map(([id, nume, scurt]) => ({ id, nume, scurt, activ: true, cab: ["c1"] })),
+      serv: [{ id: "consult", nume: "Consultație", dur: 30 }, { id: "canal", nume: "Tratament canal", dur: 90, med: ["ion"] }], orar: { ana: { s: WEEK }, ion: { s: WEEK } } });
+    c.put("fise", "idx", "7|0", { rand: [[1, "9f3a11c0", "Ștefan Probă", "+37360000001", 1990, "100", 0], [2, "9f3a11c1", "Vera Exemplu", "+37360000002", 1985, "101", 0]] });
+    c.put("fise", "fisa", "1", { id: 1, c: "9f3a11c0", n: "Ștefan Probă", t: "+37360000001", viz: [] }); c.r.fise.delete("fisa|1");
+    c.zi = (m, day, viz) => { if (c.keys["zi:" + m]) c.put("zi:" + m, "zi", day, { zi: day, med: m, viz }); };
+    for (const m of ["ana", "ion"]) for (const day of [AZI, MAI]) c.zi(m, day, zi[m]?.[day] || []);
+    c.pulses();
+  });
+  const base = c.ask; c.ask = async (path, body) => { if (!path.startsWith("porunci")) return base(path, body); if (!c.n) c.n = await norod({ clinic: c.id, pair: c.pair, phone: { id: c.phone, pk: N.phones[c.phone].pk } }); return c.n.ask(path, body); };
+  await first(); browser(); await idle(20); return c;
+}
+/** «Назад» и снятые узлы — как в браузере: выбор пациента ловит «Назад» раньше приложения. */
+function browser() {
+  globalThis.addEventListener = (t, f, early) => { (on[t] ||= [])[early ? "unshift" : "push"](f); }; globalThis.removeEventListener = (t, f) => { on[t] = (on[t] || []).filter((x) => x !== f); };
+  history.go = (n) => { if (N.depth + n < 0) return; N.depth += n; setImmediate(() => { let stop = false; for (const f of [...(on.popstate || [])]) if (!stop) f({ stopImmediatePropagation() { stop = true; } }); }); };
+  Object.defineProperty(El.prototype, "isConnected", { get() { for (let e = this; e; e = e.parentElement) { if (e === document.body) return true; if (!e.parentElement?.kids.includes(e)) return false; } return false; }, configurable: true });
+  Object.defineProperty(El.prototype, "checked", { get() { return this.on1 ?? "checked" in this.a; }, set(v) { this.on1 = v; }, configurable: true });
+}
+const beat = async () => { N.every[20000](); await idle(40); }, sentN = (c) => c.n?.trimise().length || 0, clean = (e) => e.textContent.replace(/\u2060/g, "").replace(/\s+/g, " ").trim();
+const arrived = (c, n) => until(() => sentN(c) >= n, `у сервера ${n} поручений`), one = async (c, n) => { await arrived(c, n); return (await c.n.ia()).filter((x) => x.op !== "vazut").at(-1); };
+const answer = async (c, id, rasp) => { await c.n.ia(); await c.n.spune(id, rasp); let k = c.n.log.length; ahead += 5 * P60 + 1000; const amp = c.n.amp(c.n.rows.get(id));
+  // ответ принят, когда телефон в следующий раз спрашивает уже с его отпечатком
+  await until(() => { const asks = c.n.log.slice(k).filter(([p]) => p === "porunci/stare"); if (asks.some(([, b]) => b.am.some(([x, a]) => x === id && a === amp))) return true; if (asks.length) { k = c.n.log.length; ahead += 5 * P60 + 1000; } N.every[20000](); return false; }, "ответ принят"); await idle(10); };
+const buttons = () => [...app().walk()].filter((e) => e.tag === "button" && !("disabled" in e.a)).map((e) => e.a["aria-label"] || clean(e)), has = (w) => buttons().some((x) => x.startsWith(w));
+const input = (label) => [...app().walk()].filter((e) => e.tag === "label").find((l) => clean(l).startsWith(label)).querySelector("input"), typeIn = (label, v) => { const i = input(label); i.value = v; i.fire("input"); };
+const day = async (zi) => { const b = await until(() => [...app().walk()].find((e) => e.a["data-zi"] === zi), "день " + zi); await b.fire("click"); await until(() => document.querySelector(".os") || document.querySelector(".gol"), "часы дня"); };
+const sentList = async () => { await (await until(() => [...app().walk()].find((e) => e.tag === "button" && clean(e).endsWith(W["Z1/4"])), "«Mai mult»")).fire("click"); await press(W["M1/2"]); };
+const openViz = async (zi, id, sign = W.V4) => { await press(W.Z1); await idle(10); const d = [...app().walk()].find((e) => e.tag === "button" && [e.a["data-zi"], e.a["data-k"], e.a["data-d"]].some((x) => x && x.endsWith(zi))); await d.fire("click"); await (await until(() => [...app().walk()].find((e) => (e.a["data-v"] || "").endsWith("." + id)), "визит " + id)).fire("click"); await says(sign); };
+/** Форма тела: имена полей и вид значения; по ней тело с экрана сверяется с образцом договора. */
+const shape = (x) => (Array.isArray(x) ? [shape(x[0])] : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, shape(v)])) : typeof x === "string" ? Object.entries(WIRE.patterns).find(([k, re]) => k !== "nota" && new RegExp(re).test(x))?.[0] || "text" : typeof x);
+const like = (body, name) => { const { id, ...b } = body, ex = structuredClone(WIRE.porunci.find((x) => x.name === name).body), cut = ({ nr, prec, ora, in_loc, ...r }) => JSON.stringify(shape(r)); if (b.nou.sms === undefined) delete ex.nou.sms; return cut(b) === cut(ex) || [cut(b), cut(ex)]; };
+
+S["запись"] = async () => {
+  const c = await clin(); await press(W["Z1/3"]); await says(W.F6); await press(W.F1); await until(() => document.getElementById("cauta")); const i = document.getElementById("cauta"); i.value = "stefan"; i.fire("input"); await idle(5); await press("Ștefan"); await says("Ștefan Probă");
+  const empty = text().includes(W["N2/2"]); await press("Dr. Ana"); await press("Consultație"); await day(MAI); const hours = [...document.querySelector(".os").walk()].filter((e) => e.tag === "button").map(clean);
+  await press("10:30"); const area = await until(() => document.querySelector("textarea")); area.value = "  durere 36 "; const go = await until(() => find(W.N7.split(" · ")[0] + " · ")); go.fire("click"); go.fire("click"); const b = await one(c, 1); await says(W.N8);
+  out["запись пациента: тело — образец, два нажатия — одно поручение"] = [like(b, "programeaza: pacient din cartotecă"), b.ob, b.nou, sentN(c), c.n.rows.size];
+  out["услуги спрашивают после врача; часы — с начала приёма, по четверти часа, не больше дюжины"] = [empty, hours[0], hours[1], hours.length];
+  const before = text(); out["до ответа программы нигде не сказано, что записано"] = [/programat|în jurnal: /i.test(before.replace(W.N1, "").replace(W["S32/2"], "")), before.includes(W["S2/2"])];
+  await press(W.S32); await until(() => text().includes("Ștefan")); const row = [...app().walk()].find((e) => (e.a["data-v"] || "").endsWith("." + b.id)); out["в дне своё стоит на месте и ждёт"] = [clean(row).includes("10:30"), clean(row).includes(W["S2/2"]), text().includes(W.D9 + " · 1")];
+  await row.fire("click"); await idle(5); await answer(c, b.id, { cod: "ok", viz: { id: 530, c: "0c11d2e3" }, cabinet: true }); await says("A intrat în jurnal: "); out["программа записала — час, врач и занятый кабинет"] = [text().includes("10:30, Dr. Ana Exemplu"), text().includes(W.N13)];
+};
+S["новый пациент"] = async () => {
+  const c = await clin(); await press(W["Z1/3"]); await press(W.F6); typeIn(W["N2/8"], "  Proba   Unu "); await press("Dr. Ion"); const list = buttons().filter((x) => ["Consultație", "Tratament canal"].includes(x)); await press("Tratament canal"); await day(MAI); await press("09:00"); const go = () => press(W.N7.split(" · ")[0] + " · ");
+  await go(); const e1 = clean(document.querySelector(".err")); typeIn(W["N2/8"], ""); await go(); const e2 = clean(document.querySelector(".err")); typeIn(W["N2/8"], "  Proba   Unu "); typeIn(W["N2/4"], "0600 00 077"); typeIn(W["N2/6"], "1990-05-02"); await go(); const b = await one(c, 1);
+  out["новый пациент: без имени и с коротким номером не уходит; номер полный, услуга врача, её минуты"] = [e1 === W["N14/2"], e2 === W.N14, list, b.ob, b.nou];
+  await answer(c, b.id, { cod: "ok", viz: { id: 531, c: "0c11d2e4" }, alt_nume: true }); await says(W.N12.split("„")[0].trim()); out["номер уже был у другого — сказано"] = [text().includes("0600 00 077")];
+  await press(W["S32/2"]); await press(W.F6); typeIn(W["N2/8"], "Proba Doi"); const ck = [...app().walk()].filter((e) => e.a.type === "checkbox")[0]; ck.checked = true; ck.fire("change"); await press("Dr. Ana"); await press("Consultație"); await day(MAI); await press("11:00"); await go(); const b2 = await one(c, 2); out["без телефона: номера в теле нет"] = [b2.ob];
+};
+S["врач"] = async () => {
+  const c = await clin({ rights: ["fise", "zi:ana"] }); await press(W["Z1/3"]); await press(W.F6); await says("Consultație"); out["врач пишет только к себе: врачей не выбирают, про SMS не спрашивают, чужих услуг нет"] = [has("Dr. Ion"), text().includes(W["N2/7"]), has("Tratament canal")]; void c;
+};
+S["перенос"] = async () => {
+  const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600), VIZ(6, 660, { p: { id: 2, c: "9f3a11c1", n: "Vera Exemplu" } })] } } }); await openViz(MAI, 5); await press(W["V3/3"]); await says(W.V7); await until(() => document.querySelector(".os")); const hours = [...document.querySelector(".os").walk()].filter((e) => e.tag === "button").map(clean);
+  await press("10:00"); const same = has(W.V8.split(" · ")[0] + " · "); await press("10:30"); const go = await until(() => find("Mută · ")); go.fire("click"); go.fire("click"); const b = await one(c, 1);
+  out["перенос: своё место свободно, чужое нет; тот же час не предлагают; тело — образец"] = [hours.slice(3, 9), same, like(b, "muta: cere iar, închide ID12"), b.era, b.nou, sentN(c)];
+  await press(W.S32); await idle(10); await openViz(MAI, 5); out["перенос ждёт: визит говорит об этом, второй раз не переносят и не отменяют"] = [text().includes("Mută · "), has(W["V3/3"]), has(W["V3/4"]), has(W["Z14/3"])];
+  await answer(c, b.id, { cod: "schimbat", acum: { la: MAI + "T12:00", med: "ana" } }); await sentList(); await says(W.S4); out["перенесли и в клинике — показаны оба часа"] = [text().includes("12:00"), has("Rămâne 12:00"), has("Cere iar 10:30")];
+  await press("Cere iar"); const b2 = await one(c, 2); out["«Cere iar» несёт новое «было» и называет прежнее"] = [b2.era, b2.nou, b2.in_loc === b.id];
+};
+S["отмена, статус, заметка"] = async () => {
+  const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600, { nota: "password" }), VIZ(6, 660)], [AZI]: [VIZ(7, 600), VIZ(8, 5, { st: "waiting" })] } } }); await openViz(MAI, 5);
+  await press(W["V3/4"]); await says(W.V9); out["отмену переспрашивают: кто отменил"] = [sentN(c), has(W.V10), has(W["V10/2"])]; await press(W.V10); const b = await one(c, 1); out["отмена: тело — образец"] = [like(b, "anuleaza: clinica"), b.nou, b.era]; await press(W["Z14/3"]); const off = await one(c, 2); out["«Renunță» просит программу, а не убирает само"] = [off.op, off.ob.por === b.id, text().includes(W.S24)];
+  await openViz(MAI, 6); await press(W.V4); const area = await until(() => document.querySelector("textarea")); area.value = "aduce radiografia"; await press(W["V4/2"]); const n1 = await one(c, 3); out["заметка: первая — «прежней не было»"] = [like(n1, "nota: prima"), n1.era, n1.nou];
+  await openViz(MAI, 5); await press("password"); const area2 = await until(() => document.querySelector("textarea")); const shown = area2.value; area2.value = ""; await press(W["V4/2"]); const n2 = await one(c, 4); out["заметку стёрли: пустая строка и отпечаток прежней"] = [shown, n2.era, n2.nou];
+  await openViz(AZI, 7); await press(W["V2/2"]); const s1 = await one(c, 5); out["статус: тело — образец; отмеченное назад не ставят"] = [like(s1, "stare: arrived"), s1.nou, has(W.V2), has(W["V2/3"])]; await openViz(AZI, 8); out["пришёл — перенести и отменить нельзя, сказано почему"] = [has(W["V3/3"]), has(W["V3/4"]), text().includes(W.V11)];
+  await openViz(MAI, 6); out["статус — только в день визита"] = [has(W["V2/2"])];
+};
+S["отказ и список"] = async () => {
+  const c = await clin(); const book = async (hour) => { await press(W["Z1/3"]); if (!text().includes(W["N2/5"])) await press(W.F6); typeIn(W["N2/8"], "Proba Trei"); typeIn(W["N2/4"], "060000078"); await press("Dr. Ana"); await press("Consultație"); await day(MAI); await press(hour); await press("Programează · "); };
+  await book("10:00"); const a = await one(c, 1); await book("10:30"); await one(c, 2); await answer(c, a.id, { cod: "ocupat", ore: [{ la: MAI + "T11:00", med: "ana" }, { la: MAI + "T09:30", med: "ion" }] });
+  await press(W.Z1); await idle(10); const strip = text().includes(W["por/nu_a_intrat"] + " · 1"), dot = clean(document.querySelector(".nr")); await sentList(); await says(W.S3); const t = text();
+  out["отказ виден в дне, на «Mai mult» и в списке; ждущее ждёт"] = [strip, dot, t.includes("10:00 la Dr. Ana Exemplu"), t.includes(W["por/luat"]), t.includes(W.S34)]; out["соседние часы — кнопками, чужой врач назван"] = [has("11:00"), t.includes("09:30 I. Model")];
+  await press("11:00"); const b = await one(c, 3); out["час нажали — новое поручение вместо прежнего"] = [b.nou.la, b.in_loc === a.id, b.ob, text().includes(W.S3)]; await answer(c, b.id, { cod: "ok", viz: { id: 540, c: "0c11d2e5" } }); await sentList(); await says(W.S33.split("{")[0].trim()); out["вошедшие свёрнуты со счётом"] = [text().includes("Au intrat în jurnal · 1"), !!document.querySelector(".nr")];
+};
+S["отказ при открытом ожидании"] = async () => {
+  const c = await clin(), POI = zile(2); c.zi("ana", POI, []); c.pulses(); await beat(); await (await until(() => [...app().walk()].find((e) => e.tag === "button" && [e.a["data-zi"], e.a["data-k"], e.a["data-d"]].some((x) => x && x.endsWith(MAI))), "завтра")).fire("click");
+  await (await until(() => [...app().walk()].find((e) => (e.a["aria-label"] || "").startsWith(W.N1 + ", ")), "окно дня")).fire("click"); await press(W.F6); typeIn(W["N2/8"], "Proba Cinci"); typeIn(W["N2/4"], "060000079"); if (has("Dr. Ana")) await press("Dr. Ana"); if (!document.querySelector(".os")) await press("Consultație"); await day(POI); await press("10:00"); await press("Programează · ");
+  const a = await one(c, 1); await answer(c, a.id, { cod: "ocupat", ore: [{ la: POI + "T11:00", med: "ana" }] }); await says(W.S3); await press("11:00"); await one(c, 2); await idle(10); out["отказ при открытом ожидании: выбрали час — экран ждёт уже новое"] = [text().includes(W["por/nu_a_intrat"]), text().includes("11:00"), sentN(c)];
+  await press(W.S32); await until(() => text().includes("Proba Cinci"), "день записи"); out["«Vezi toată ziua» — день записи, а не тот, откуда ушли"] = text().includes("Proba Cinci");
+};
+S["каждый отказ"] = async () => {
+  const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); await openViz(MAI, 5); await press(W["V3/3"]); await until(() => document.querySelector(".os")); await press("11:00"); await press("Mută · "); const { id } = await one(c, 1), seen = {}; await sentList();
+  for (const cod of [...WIRE.coduri.filter((x) => !["ok", "inchis", "deja"].includes(x)), "cod_nou"]) { await answer(c, id, { cod, acum: { la: MAI + "T12:00", med: "ana", st: "waiting" } }); const box = await until(() => document.querySelector(".ref")); seen[cod] = [clean(box.kids[1]), [...box.walk()].filter((e) => ["button", "a"].includes(e.tag)).length > 0, /\{\w+\}/.test(clean(box))]; }
+  out["каждый код договора и незнакомый — словом и с выходом"] = [Object.entries(seen).filter(([, x]) => !x[0] || !x[1] || x[2]), new Set(Object.values(seen).map((x) => x[0])).size, seen.cod_nou[0] === W.Z13];
+};
+S["без сети"] = async () => {
+  const c = await clin(); nav.onLine = false; N.down = true; await press(W["Z1/3"]); await press(W.F6); typeIn(W["N2/8"], "Proba Patru"); typeIn(W["N2/4"], "060000079"); await press("Dr. Ana"); await press("Consultație"); await day(MAI); await press("10:00"); await press("Programează · "); await says(W.N10); const off = has(W["Z14/3"]);
+  await press(W["Z1/4"]); await press(W.M2); await says(W.M4.split("}")[1].trim().slice(0, 12)); out["без сети: ждёт на телефоне, отозвать можно, стереть — предупредят о потере"] = [off, text().includes(W.M4.replace("{n}", "1").slice(0, 12))]; await press(W["Z14/3"]); await press(W["M1/2"]); out["состояние сказано"] = [text().includes(W.S2)];
+  nav.onLine = true; N.down = false; await beat(); await arrived(c, 1); await says(W["S2/2"]); out["сеть вернулась — ушло само"] = [sentN(c)]; out["на диске поручение только шифровкой"] = [idb.text().includes("Patru"), idb.text().includes("60000079")];
+};
+S["отмена без сети"] = async () => {
+  const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); await openViz(MAI, 5); nav.onLine = false; N.down = true; await press(W["V3/4"]); await says(W.V9); await press(W.V10); await idle(20); await openViz(MAI, 5); const t = text();
+  out["отмена без сети: визит стоит и ждёт, отменённым не назван"] = [t.includes("Vizita"), t.includes(W["st/cancelled"]), has(W["V3/4"]), has(W["Z14/3"]), sentN(c)]; nav.onLine = true; N.down = false; await beat(); const b = await one(c, 1); out["сеть вернулась — отмена ушла сама"] = b.op;
+};
+S["имя с разметкой"] = async () => {
+  const RAU = "<img src=x onerror=alert(1)>", p = { id: 1, c: "9f3a11c0", n: "Vera " + RAU, t: "+37360000001" }, seen = [], look = () => { const t = text(); seen.push([t.includes("Vera " + RAU), t.includes("Exemplu" + RAU), document.querySelectorAll("img").length]); };
+  const c = await clin({ rau: RAU, zi: { ana: { [MAI]: [VIZ(5, 600, { p, sn: "Proba " + RAU, nota: "Nota " + RAU })] } } }); await openViz(MAI, 5, W["V3/2"]); look(); const nota = text().includes("Nota " + RAU); await press(W["Z14/4"]);
+  for (const v of ["D2", "D2/2", "D2/3"]) { await press(W[v]); await idle(10); look(); }
+  await openViz(MAI, 5, W["V3/2"]); await press(W["V3/3"]); await until(() => document.querySelector(".os")); await press("11:00"); await press("Mută · "); const { id } = await one(c, 1); await sentList(); look();
+  await answer(c, id, { cod: "ocupat", ore: [{ la: MAI + "T12:00", med: "ana" }] }); await until(() => document.querySelector(".ref h2")); look(); out["имя с разметкой — текст: визит, день тремя видами, список ждущих и отказов"] = [seen, nota];
+};
+S["старая программа"] = async () => {
+  const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); c.told = { v: { zi: 1 } }; await beat(); await openViz(MAI, 5, W["V3/2"]); const acts = [has(W["V3/3"]), has(W["V3/4"]), has(W.V4)]; await press(W["Z1/3"]); out["программа поручений не понимает — кнопок нет, сказано обновить"] = [...acts, text().includes(W.Z11), has(W.F6)];
+};
+S["программа поумнела"] = async () => {
+  const c = await clin(); c.told = { v: { zi: 1 } }; await beat(); const row = phones()[0].porunci; c.net = false; const run = open(); await typed("402917"); await run; browser(); await idle(20); await press(W["Z1/3"]); await says(W.Z11.slice(0, 20));
+  out["программа поручений не понимает: открыли заново без ответа копии — кнопок нет"] = [row, has(W.F6)]; c.net = true; c.told = { v: { porunci: 1 } }; await beat();
+  out["программа обновилась — кнопки на том же экране с первым ответом"] = [has(W.F6), text().includes(W.Z11), phones()[0].porunci];
+};
+S["не дошло"] = async () => {
+  const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); await openViz(MAI, 5); await press(W["V3/3"]); await until(() => document.querySelector(".os")); await press("11:00"); await press("Mută · "); await arrived(c, 1); await press(W.Z1); await idle(10); const was = text().includes(W.S18), r = [...c.n.rows.values()][0];
+  Object.assign(r, { st: "tarziu", luat: false }); await beat(); await says(W.S18); const day1 = [was, !!document.querySelector(".ref"), buttons().filter((x) => x === W["M1/2"]).length]; await press(W["M1/2"]); await until(() => document.querySelector(".ref"));
+  out["не дошло за 14 дней — строкой на экране дня, оттуда в список, где сказано почему"] = [...day1, text().includes(W["S18/t"])]; await press(W["Z14/3"]); await press(W.Z1); await idle(10); out["вопрос закрыт — строки больше нет"] = [text().includes(W.S18)];
+};
+S["просмотр"] = async () => {
+  const c = await clin(); await find1("stefan"); await press("Ștefan"); await says(W.F13); await press(W["Z1/2"]); ahead += 5 * P60 + 5000; N.every[20000](); await until(() => c.n?.trimise("v").length, "просмотр у сервера"); const v = (await c.n.ia()).find((x) => x.op === "vazut"); out["открытая фиша ушла просмотром"] = [v.ob.pac.map(({ id, c: k }) => [id, k])];
+};
+S["день словом"] = async () => { for (const k of Object.keys(out)) out[k] = JSON.parse(JSON.stringify(out[k]).replaceAll(MAI, "MÂINE")); };
+""" + _TAIL
+
+_SCREEN_WANT = {
+    "запись пациента: тело — образец, два нажатия — одно поручение": [True, {"pac": {"id": 1, "c": "9f3a11c0"}}, {"la": "MÂINET10:30", "med": "ana", "serv": "consult", "dur": 30, "nota": "durere 36"}, 1, 1],
+    "услуги спрашивают после врача; часы — с начала приёма, по четверти часа, не больше дюжины": [False, "09:00", "09:15", 12],
+    "до ответа программы нигде не сказано, что записано": [False, True],
+    "в дне своё стоит на месте и ждёт": [True, True, True],
+    "отказ при открытом ожидании: выбрали час — экран ждёт уже новое": [False, True, 2],
+    "«Vezi toată ziua» — день записи, а не тот, откуда ушли": True,
+    "программа записала — час, врач и занятый кабинет": [True, True],
+    "новый пациент: без имени и с коротким номером не уходит; номер полный, услуга врача, её минуты": [True, True, ["Consultație", "Tratament canal"], {"nou_pac": {"nume": "Proba Unu", "tel": "+37360000077", "dn": "1990-05-02"}}, {"la": "MÂINET09:00", "med": "ion", "serv": "canal", "dur": 90, "sms": True}],
+    "номер уже был у другого — сказано": [True],
+    "без телефона: номера в теле нет": [{"nou_pac": {"nume": "Proba Doi"}}],
+    "врач пишет только к себе: врачей не выбирают, про SMS не спрашивают, чужих услуг нет": [False, False, False],
+    "перенос: своё место свободно, чужое нет; тот же час не предлагают; тело — образец": [["09:45", "10:00", "10:15", "10:30", "11:30", "11:45"], False, True, {"la": "MÂINET10:00", "med": "ana"}, {"la": "MÂINET10:30", "med": "ana"}, 1],
+    "перенос ждёт: визит говорит об этом, второй раз не переносят и не отменяют": [True, False, False, True],
+    "перенесли и в клинике — показаны оба часа": [True, True, True],
+    "«Cere iar» несёт новое «было» и называет прежнее": [{"la": "MÂINET12:00", "med": "ana"}, {"la": "MÂINET10:30", "med": "ana"}, True],
+    "отмену переспрашивают: кто отменил": [0, True, True],
+    # в сетке имя пациента сокращено, целиком там только врач
+    "имя с разметкой — текст: визит, день тремя видами, список ждущих и отказов": [[[True, True, 0]] * 3 + [[False, True, 0]] + [[True, True, 0]] * 2, True],
+    "отмена без сети: визит стоит и ждёт, отменённым не назван": [True, False, False, True, 0],
+    "сеть вернулась — отмена ушла сама": "anuleaza",
+    "отмена: тело — образец": [True, {"cine": "pacient"}, {"la": "MÂINET10:00", "med": "ana"}],
+    "«Renunță» просит программу, а не убирает само": ["renunta", True, True],
+    "заметка: первая — «прежней не было»": [True, {"nota": ""}, {"nota": "aduce radiografia"}],
+    "заметку стёрли: пустая строка и отпечаток прежней": ["password", {"nota": "5e884898da280471"}, {"nota": ""}],
+    "статус: тело — образец; отмеченное назад не ставят": [True, {"st": "arrived"}, False, True],
+    "пришёл — перенести и отменить нельзя, сказано почему": [False, False, True],
+    "статус — только в день визита": [False],
+    "отказ виден в дне, на «Mai mult» и в списке; ждущее ждёт": [True, "1", True, True, True],
+    "соседние часы — кнопками, чужой врач назван": [True, True],
+    "час нажали — новое поручение вместо прежнего": ["MÂINET11:00", True, {"nou_pac": {"nume": "Proba Trei", "tel": "+37360000078"}}, False],
+    "вошедшие свёрнуты со счётом": [True, False],
+    "каждый код договора и незнакомый — словом и с выходом": [[], 21, True],
+    "без сети: ждёт на телефоне, отозвать можно, стереть — предупредят о потере": [True, True],
+    "состояние сказано": [True],
+    "сеть вернулась — ушло само": [1],
+    "на диске поручение только шифровкой": [False, False],
+    "программа поручений не понимает — кнопок нет, сказано обновить": [False, False, False, True, False],
+    "программа поручений не понимает: открыли заново без ответа копии — кнопок нет": [0, False],
+    "программа обновилась — кнопки на том же экране с первым ответом": [True, False, 1],
+    "не дошло за 14 дней — строкой на экране дня, оттуда в список, где сказано почему": [False, False, 1, True],
+    "вопрос закрыт — строки больше нет": [False],
+    "открытая фиша ушла просмотром": [[[1, "9f3a11c0"]]],
+    "ни на одном экране нет false, undefined, null и пустых скобок": [],
+}
+
+
+def suite_screens(res: Result) -> None:
+    """Экраны в настоящем приложении: каждое нажатие — одно поручение с телом по договору, до ответа — «așteaptă»."""
+    if res.ok("якорь: начало и конец набора приложения нашлись", "async function open(" in _HEAD and "process.stdout.write" in _TAIL):
+        _play(res, _SCREEN_RUN, _SCREEN_WANT, "экраны")
+
+
+def suite_words(res: Result) -> None:
+    """Каждый ключ экранов есть в словаре, каждый код договора — в таблице отказов."""
+    t, src = tp.tel_text.T, (ASSETS / "scrie.js").read_text(encoding="utf-8")
+    table = re.search(r"const REFUZ = \{(.*?)\n\};", src, re.S)[1]
+    keys = {a or b for a, b in re.findall(r"\bt\.([A-Z]\d+)\b|\bt\[\"([^\"]+[^/])\"\]", src)} | set(re.findall(r"\"([A-Z]\d+(?:/\w+)?|por/\w+)\"", src))
+    res.ok("якорь: ключи экранов нашлись", len(keys) > 70, str(len(keys)))
+    res.check("у каждого ключа экрана есть слово", sorted(k for k in keys if k not in t), [])
+    codes = set(re.findall(r"[ {](\w+): \[", table)) | {x.split("/")[0] for x in re.findall(r"\"(\w+/\w+)\": \[", table)}
+    res.check("у каждого отказа договора есть своя карточка", sorted(set(WIRE["coduri"]) - codes - {"ok", "inchis"}), [])
+
+
+SUITES = [
+    ("Поручения с телефона: свободные часы как у программы", suite_free),
+    ("Поручения с телефона: очередь в node", suite_queue),
+    ("Поручения с телефона: слова экранов", suite_words),
+    ("Поручения с телефона: экраны в приложении", suite_screens),
+]
