@@ -9,7 +9,7 @@ from datetime import datetime, time, timedelta, timezone
 
 from .. import db
 from .. import engine as eng
-from . import app_key, app_loop
+from . import app_key, app_loop, plink, plink_loop
 from . import app_wire as wire
 from .labels import dmy
 from .messages import cerere_visit_text
@@ -62,6 +62,8 @@ async def _take(it: dict, link: app_loop.Link) -> dict | None:
         await refresh()
     else:
         await db.cerere_again(it["id"])     # сервер прислал снова — прошлый ответ до него не дошёл
+    if plink.nr_ok(body.get("nr")):
+        await db.cerere_phone_add(it["id"], body["nr"])
     return None
 
 
@@ -85,6 +87,7 @@ async def _tidy() -> None:
         _run["tidy"] = now
         if await db.cereri_prune(now - KEEP):
             await refresh()
+        await db.cereri_phones_prune()
 
 
 def attach() -> None:
@@ -246,6 +249,7 @@ class Booking:
         want = ", ".join(x for x in (dmy(r["zi"]), PARTE.get(r["parte"], "")) if x)
         await db.log_event(pid, "cerere", "Cerere de programare din aplicația DentPilot" + (f": {want}" if want else ""),
                            actor="pacient")
+        await plink_loop.cerere_booked(r["id"], pid, appt_id)
         await _after()
         return BOOKED
 

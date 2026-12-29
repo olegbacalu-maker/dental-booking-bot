@@ -141,11 +141,19 @@ SNAPSHOT = frozenset((
     "LINK_WANT", "LINK_STOP", "LINK_MOVED", "LINK_TAKEN", "LINK_MOVING", "LINK_CONFIRM", "LINK_OFFER",
     "LINK_RESULTS", "plink_hold", "plink_unhold", "plink_result", "plink_results_unsent", "plink_results_shut",
     "plink_stop", "plink_no_at",
+    # визиты на телефоне пациента: принятое сервером, номера телефонов, «Întârzie»
+    "_owed_sql", "plink_close_later", "_only", "visit_rows", "visit_fresh", "visit_add", "visit_accept",
+    "_visit_reset", "visit_reset", "visit_gone", "visit_undo", "visit_get", "visit_pace",
+    "visit_phone_of", "_visit_phone_cmd", "visit_phone_one", "visit_phone_all", "visit_nr_seen",
+    "visit_phone_gone", "cerere_phone_add", "cerere_phone", "cerere_phone_bound", "visit_phone_release",
+    "cereri_phones_prune", "visit_late_set", "visit_late_open", "visit_late_shut", "visit_patient_rows",
+    "visit_forget_sql", "visit_forget", "LINK_VISIT", "_ANSWER_KINDS_SQL", "SMS_SILENT", "VISIT_DROP_META",
+    "_NR", "_VISIT_NR_SQL", "_VISIT_ASK_SQL", "_VISIT_OPEN_SQL",
     # кто отменил визит и поздние отмены пациента
     "CANCEL_PATIENT", "CANCEL_CLINIC", "CANCEL_BY", "LATE_CANCEL", "_misses", "patient_misses",
     # колокольчик в шапке: отметки «прочитано» и ответы пациентов
     "NOTICE_DDL", "_READS", "notice_reads_load", "notice_reads", "notice_read_mark", "notice_cant_answers",
-    "notice_holds",
+    "notice_holds", "notice_lates",
     # «Vrea mai devreme»: места, которые освободились, и переносы на них
     "WAITLIST_DDL", "OFFER_OPEN", "OFFER_FILLED", "OFFER_TAKEN", "OFFER_PASSED", "OFFER_DROPPED", "OFFER_STATES",
     "OFFER_CAUSES", "INVITE_WON", "INVITE_LOST", "MOVED_DESK", "MOVED_AUTO", "WAITLIST_KEEP_DAYS", "_OFFER_COLS",

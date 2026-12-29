@@ -35,6 +35,20 @@ describe('flow.ts: пороги', () => {
     expect(f.late.map((r) => [r.it.id, r.min, r.long])).toEqual([[4, 15, true], [3, 14, false], [2, 5, false]])
   })
 
+  it('предупредил сам — в «Întârzie» и до своего часа; опаздывает и по часам — одной строкой, минуты часов', () => {
+    const said = { min: 20, at: '06.10, 11:05' }
+    const f = flowOf([
+      it_({ id: 1, start_ms: NOW + 60 * 60_000, late: { ...said, min: 10 } }),
+      it_({ id: 2, start_ms: NOW + 30 * 60_000, late: said }),
+      it_({ id: 3, start_ms: NOW - 2 * 60_000, late: said }),
+      it_({ id: 4, start_ms: NOW - 7 * 60_000, late: said }),
+      it_({ id: 5, start_ms: NOW - 9 * 60_000 }),
+      it_({ id: 6, start_ms: NOW + 30 * 60_000 }),
+      it_({ id: 7, status: 'waiting', wait_since: NOW, late: said }),
+    ], NOW)
+    expect(f.late.map((r) => [r.it.id, r.min, r.said])).toEqual([[5, 9, undefined], [4, 7, 20], [3, 0, 20], [2, 0, 20], [1, 0, 10]])
+  })
+
   it('в «Întârzie» — только ещё не пришедшие: пришёл, в кабинете, закрыт — не опаздывает', () => {
     const f = flowOf(['waiting', 'arrived', 'done', 'noshow', 'cancelled'].map((status, i) =>
       it_({ id: i + 1, status, start_ms: T(10, 0), end_ms: T(10, 30), wait_since: T(10, 0) })), NOW)

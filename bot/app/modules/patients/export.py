@@ -124,6 +124,8 @@ async def collect(pid: int) -> dict | None:
         # ответы ссылкой из SMS-напоминания (Premium): код, визит, что нажал и когда —
         # та же таблица, что стирает удаление
         "raspunsuri_link": await db.plink_patient_rows(pid),
+        # «Vizitele mele» — те же таблицы, что стирает удаление
+        "vizite_pe_telefon": await db.visit_patient_rows(pid),
         # «Vrea mai devreme»: pe ce loc eliberat a fost mutat și de cine — та же таблица, что
         # стирает удаление
         "locuri_eliberate": await db.waitlist_patient_rows(pid),
@@ -243,6 +245,12 @@ def render_html(data: dict) -> str:
         [[_dt(m["starts_key"]), _esc(_LINK_WORD.get(m["state"], m["state"])), _dt(m["created_at"]),
           _dt(m["answer_at"])]
          for m in data.get("raspunsuri_link", [])])
+    viz = data.get("vizite_pe_telefon") or {}
+    vizite = _table(
+        ["Ce s-a păstrat", "Programarea nr.", "Detalii", "La"],
+        [["Telefon care vede vizitele", _esc(m["appt_id"] or "toate"), "—", _dt(m["at"])] for m in viz.get("telefoane", [])]
+        + [["Link către vizită", _esc(m["appt_id"]), _esc(m["code"]), "—"] for m in viz.get("coduri", [])]
+        + [["Întârzie", _esc(m["appt_id"]), f"{m['minutes']} min — {_dt(m['starts_key'])}", _dt(m["at"])] for m in viz.get("intarzieri", [])])
     cereri = _table(
         ["Primită", "Nume", "Telefon", "Ziua dorită", "Motiv", "Stare", "Închisă la"],
         [[_dt(m["at"]), _esc(m["nume"]), _esc(m["tel"]),
@@ -470,6 +478,7 @@ def render_html(data: dict) -> str:
 <h2>Confirmări telefonice ({len(data.get('confirmari_telefonice', []))})</h2>{confirmari}
 <h2>Rechemări ({len(data.get('rechemari', []))})</h2>{rechemari}
 <h2>Răspunsuri prin link din SMS ({len(data.get('raspunsuri_link', []))})</h2>{raspunsuri}
+<h2>Vizitele pe telefonul pacientului ({sum(len(x) for x in viz.values())})</h2>{vizite}
 {cereri}<h2>Mutări pe locuri eliberate ({len(data.get('locuri_eliberate', []))})</h2>{locuri}
 <h2>Atenționări medicale ({len(data['atentionari'])})</h2>{atentionari}
 <h2>Anamneză</h2>{anamneza}

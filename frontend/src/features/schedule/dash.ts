@@ -8,7 +8,7 @@ import type { Choice } from '../../components/confirm'
 import type { ServerNotice } from '../../components/Notice'
 import { api } from '../../services/api'
 import type { FormService, HoldView, NewAppt, NewNote, NoteView, VisitCardView, VisitDoc } from './day'
-import type { CallMark, CallResult, Desk } from './desk'
+import type { CallMark, CallResult, Desk, VisitLate } from './desk'
 import { CONTROL, dragOf, type Drag, type Occupies, type Room } from './move'
 import type { Slot, SlotFormView } from './slot'
 import type { FillKey } from './tileFill'
@@ -76,6 +76,7 @@ export interface DashAppt extends BlockBase {
   /** `'sms'` — отметку поставил пациент ссылкой; `call_at` — когда нажал (`27.11, 10:04`). */
   call_via?: string
   call_at?: string
+  late?: VisitLate
   callable: boolean
   /** Процедура и можно ли её менять — `core.visits.service_fields`; списка услуг нет: блок едет в каждом конверте. */
   service_id: string
@@ -148,7 +149,8 @@ export interface DashAgendaItem {
   name: string
   service: string
   status: string
-  badge: { cls: string; label: string }
+  /** `by` — кто ответил, если это сам пациент: компактная строка повестки его не печатает. */
+  badge: { cls: string; label: string; by?: string }
   urgent: boolean
   bar: string
   /** `future` / `current` / `past`, и `null` в ЧУЖОМ дне: там «прошло»
@@ -170,6 +172,7 @@ export interface DashAgendaItem {
   /** плановый конец и вход в кабинет — HH:MM в поясе клиники ("" — не в кабинете) */
   end: string
   in_at: string
+  late?: VisitLate
 }
 
 /** Бронь без пациента строкой повестки: в `count` и на вкладки потока не входит. */
@@ -431,6 +434,9 @@ export const dash = {
   /* отметка звонка («De confirmat»): как статус — команда без состояния, экран спрашивает канал */
   call: (date: string, id: number, result: CallResult) =>
     api.post<void>(`/schedule/desk/call/${id}${cmdQuery(date)}`, { result }),
+  /* крестик «Am văzut»: минуты с экрана — пациент мог уже назвать другие, их стойка не видела */
+  lateSeen: (date: string, id: number, minutes: number) =>
+    api.post<void>(`/schedule/appointments/${id}/late/seen${cmdQuery(date)}`, { minutes }),
   /* «Vrea mai devreme» окна визита — как отметка звонка: команда, состояние едет каналом */
   earlier: (date: string, id: number, on: boolean) =>
     api.post<void>(`/schedule/appointments/${id}/earlier${cmdQuery(date)}`, { on }),

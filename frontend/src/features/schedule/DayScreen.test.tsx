@@ -1965,7 +1965,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect((document.querySelector('dialog .dp-card-wa') as HTMLButtonElement)?.disabled).toBe(false))
     expect(get).toHaveBeenCalledWith('/schedule/appointments/1/wa', expect.anything())
     expect(Array.from(document.querySelectorAll('dialog .dp-card-acts > *')).map((x) => x.className.split(' ').pop()))
-      .toEqual(['dp-card-add', 'dp-card-link', 'dp-card-link', 'dp-card-wa', 'dp-card-move', 'dp-card-tray'])
+      .toEqual(['dp-card-add', 'dp-card-link', 'dp-card-link', 'dp-card-wa', 'dp-card-talon', 'dp-card-pair'])
     /* у закрытой записи (`callable` снят) чипа нет и текст не спрашивается */
     fireEvent.click(document.querySelector('dialog[open] .dlg-head button') as HTMLElement)
     get.mockClear()

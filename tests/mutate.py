@@ -635,6 +635,18 @@ MUTATIONS = [
       "    body = await api_body(request)\n"
       "    if body is None:\n"
       '        return msg_json(False, "bad", field="comment", status=422)\n')),
+    # крестик на опоздании: врач закрыл бы предупреждение о чужом визите
+    ("команда к визиту журнала спрашивает", "app/modules/schedule/api.py",
+     ("    if (deny := await api_own_appt(aid)) is not None:\n"
+      "        return deny\n"
+      "    body = await api_body(request)\n"
+      "    minutes = ",
+      "    body = await api_body(request)\n"
+      "    minutes = ")),
+    # у часов опоздание с именем: повод пошёл за строками в базу сам
+    ("у часов — только поводы из закрытого списка", "app/core/notices.py",
+     ('    came = [t for t, _ in _lates["rows"] if at - t < LATE_WINDOW]\n',
+      '    came = [t for t, _ in db.notice_lates(at) if at - t < LATE_WINDOW]\n')),
     # обрезок под именем целого: живой канал не заметил бы правки за 60-м знаком
     # (204 «день не менялся»), а диалог записал бы обрезок
     ("обрезок не носит имени", "app/modules/schedule/canvas.py",
@@ -1038,12 +1050,12 @@ MUTATIONS = [
      ("\nTEXTS = {", "\nTEXTS_ = {")),
     # Список расширили именем пациента — первое правило довольно, второе краснеет.
     ("белый список WhatsApp без врача", "app/core/wa_text.py",
-     ('PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon")',
-      'PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon", "nume")')),
+     ('PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon", "link")',
+      'PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon", "link", "nume")')),
     # Врач дописан строкой мимо словаря: сборке пришлось бы его принять.
     ("сборка текста WhatsApp знает о визите только время", "app/core/wa_text.py",
-     ("def message(lang, clinic: str, address, phone: str, start: datetime) -> dict:",
-      "def message(lang, clinic: str, address, phone: str, start: datetime, doctor: str = \"\") -> dict:")),
+     ("def message(lang, clinic: str, address, phone: str, start: datetime, link: str = \"\") -> dict:",
+      "def message(lang, clinic: str, address, phone: str, start: datetime, link: str = \"\", doctor: str = \"\") -> dict:")),
     # Врач в тексте опоздания — тот же белый список, свой словарь.
     ("подстановки текста WhatsApp — белый список", "app/core/wa_text.py",
      ('"în jurul orei {ora_noua}. Ne cerem scuze!"', '"în jurul orei {ora_noua}. {medic} își cere scuze!"')),
@@ -1057,6 +1069,23 @@ MUTATIONS = [
     # ЯКОРЬ: сборку опоздания переименовали — правило перестало бы её видеть.
     ("сборка текста WhatsApp знает о визите только время", "app/core/wa_text.py",
      ("def late_message(", "def late_message_(")),
+    # Услуга строкой со ссылкой — тот же белый список, словарь ссылки.
+    ("подстановки текста WhatsApp — белый список", "app/core/wa_text.py",
+     ('"ro": "\\nVizita dvs.: {link}"', '"ro": "\\nVizita dvs. ({serviciu}): {link}"')),
+    # Врача дописали талону: в список, в аргументы и в маршрут.
+    ("талон визита знает о визите только время", "app/modules/schedule/talon.py",
+     ('FIELDS = ("clinic", "address", "phone", "start", "link")', 'FIELDS = ("clinic", "address", "phone", "start", "link", "doctor")')),
+    ("талон визита знает о визите только время", "app/modules/schedule/talon.py",
+     ("def render(lang, data: dict, back: str, missed: bool = False) -> str:",
+      "def render(lang, data: dict, back: str, missed: bool = False, name: str = \"\") -> str:")),
+    ("талон визита знает о визите только время", "app/modules/schedule/routes.py",
+     ('"phone": eng.CLINIC_PHONE,\n            "start"', '"phone": eng.CLINIC_PHONE, "doctor": cur["doctor"],\n            "start"')),
+    # Лист сам просит код: он родился бы от обновления страницы, а не от нажатия.
+    ("код визита рождает только нажатие", "app/modules/schedule/routes.py",
+     ('link = "" if fara else await plink_loop.visit_known(appt_id)', 'link = "" if fara else (await plink_loop.visit_url(appt_id))[0]')),
+    # Открытие окна просит код вместе с текстом.
+    ("код визита рождает только нажатие", "app/modules/schedule/api.py",
+     ('"page": plink_loop.page_on()})', '"page": bool((await plink_loop.visit_url(appt_id))[0])})')),
     # подсказка меню решает «мало SMS» сама, своим порогом
     ("«мало SMS» — одно правило", test_structure._LAY_BANNERS,
      ("    lo = sms_loop.low()\n",
@@ -1232,6 +1261,27 @@ MUTATIONS = [
      ("wire.page_phone(eng.CLINIC_PHONE)", "(eng.CLINIC_PHONE or \"\").strip()")),
     ("телефон и подпись клиники — серверу ссылок по его правилу", "app/core/plink_loop.py",
      ("wire.page_label(_label())", "_label()")),
+    ("телефон и подпись клиники — серверу ссылок по его правилу", "app/core/plink_loop.py",
+     ("wire.visits_new, *t, wire.page_label(_label()),", "wire.visits_new, *t, _label(),")),
+    # QR у стойки и проход SMS разом: у визита два кода.
+    ("визиты с сервером сверяют под одним замком", "app/core/plink_loop.py",
+     ("    async with _guard():\n        if _old():", "    if True:\n        if _old():")),
+    ("визиты с сервером сверяют под одним замком", "app/core/plink_loop.py",
+     ("async def _sync(", "async def _syncs(")),
+    # врач поехал на сервер
+    ("о визите серверу — только поля договора", "app/core/plink.py",
+     ('"way": x["way"], "nr": x["nr"]} for x in items]}', '"way": x["way"], "nr": x["nr"], "medic": x.get("doctor")} for x in items]}')),
+    ("о визите серверу — только поля договора", "app/core/plink.py",
+     ('for k in ("code", "until", "ask_at", "way", "nr")}', 'for k in ("code", "until", "ask_at", "way", "nr", "name")}')),
+    ("о визите серверу — только поля договора", "app/core/plink.py",
+     ('{"until": x["until"], "lang": x["lang"], "ask_at": "",', '{**x, "until": x["until"], "lang": x["lang"], "ask_at": "",')),
+    # стёртого пациента по-прежнему открывает номер в его телефоне
+    ("стирание называет серверу номера телефонов", "app/db/erasure.py", ("    phones = await visit_forget_sql(", "    phones = await _nothing(")),
+    ("стирание называет серверу номера телефонов", "app/db/erasure.py", ("    await visit_forget(pid,", "    await _nothing(pid,")),
+    # Текст ссылки на Plus с услугой, и словарь под другим именем.
+    ("подстановки SMS — белый список", "app/core/sms_plan.py",
+     ('"Daca nu puteti veni, anuntati-ne din timp. Multumim!"),\n    "ru"', '"Daca nu puteti veni, {serviciu}. Multumim!"),\n    "ru"')),
+    ("подстановки SMS — белый список", "app/core/sms_plan.py", ("VISIT_TEXTS = {", "VISIT_TEXTS_ = {")),
     # Адрес без схемы: подсветка ссылки — на усмотрение телефона пациента.
     ("адрес ответа в SMS — со схемой https", "app/core/plink.py",
      ('return f"https://{host}/{code}" if', 'return f"{host}/{code}" if')),
@@ -1273,10 +1323,15 @@ MUTATIONS = [
       '        code = await _move(o["id"], inv["appt_id"])')),
     # Напоминание взяло бы код предложения места: «хочу место» стало бы «приду».
     ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
-     ("AND l.kind = 'confirm' AND l.state IN", "AND l.state IN")),
+     ("AND l.kind = ? AND l.state IN", "AND l.state IN")),
+    # код места прошёл бы под видом кода визита
+    ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
+     ("if kind not in (LINK_CONFIRM, LINK_VISIT):\n        raise ValueError(kind)", "if not kind:\n        raise RuntimeError")),
+    ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
+     ("_ANSWER_KINDS_SQL = \"('confirm','visit')\"", "_ANSWER_KINDS_SQL = \"('confirm','visit','offer')\"")),
     # «Nu, rămân» на предложение места — уведомление «пациент не придёт».
     ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
-     ("WHERE kind = 'confirm' AND state = 'no' AND", "WHERE state = 'no' AND")),
+     ("WHERE kind IN {_ANSWER_KINDS_SQL} AND state = 'no' AND", "WHERE state = 'no' AND")),
     # Живое состояние дописано в кортеж, но не в строку SQL.
     ("код подтверждения — только kind confirm, живые состояния — одним перечислением", "app/db/plink.py",
      ("LINK_LIVE = (LINK_OPEN, LINK_YES, LINK_NO, LINK_WANT)",

@@ -8,6 +8,7 @@ import { Icon, iconName } from '../../components/Icon'
 import { CELL_MIN, GRID_ZOOMS, clinicNow, clinicTz, focusHour, nowlineRows, onFold, useCardView, useFitAppts, useFitGrid,
   useGridZoom, useOdoButton, waitLabel, type OdoMode } from './dashFx'
 import type { DashAppt, DashBlock, DashCanvasModel, DashColumn } from './dash'
+import type { IconName } from '../../components/icons'
 import { CALL_WORDS } from './desk'
 import type { VisitDoc, VisitFacts } from './day'
 import { DocPen, FactCols, FactStrip } from './FactCols'
@@ -916,11 +917,18 @@ function ApptBlock(
   const urgent = block.urgent && block.status === 'confirmed'
   const ico = urgent ? 'excl' : STATUS_ICON[block.status] ?? ''
   /* значок — через `iconName`, неизвестный не роняет экран; слово — только у не подтверждённого (место решает,
-     влезет ли имя), кроме «nu poate veni» ответом ссылкой: это сигнал стойке */
+     влезет ли имя) и у ответа самого пациента: это сигнал стойке */
   const cant = block.status === 'confirmed' && block.call === 'cant'
   /* завершённый — приглушённый, без цвета категории: цвет — про то, что визита ждут; вместо слова — галочка */
   const done = block.status === 'done'
-  const word = cant ? CALL_WORDS.cantWord : block.status === 'confirmed' || done ? '' : block.status_label
+  /* свой ответ пациента назван всегда; отметка стойки «confirmat» слова не получает — место нужно имени */
+  const late = block.status === 'confirmed' ? block.late : undefined
+  const said: { cls: string; icon: IconName; text: string; tip: string } | null = late
+    ? { cls: 'late', icon: 'clock', text: CALL_WORDS.lateMin.replace('{n}', String(late.min)), tip: CALL_WORDS.late.replace('{n}', String(late.min)) }
+    : cant ? { cls: 'cant', icon: 'phone-off', text: CALL_WORDS.cantDone, tip: CALL_WORDS.cantSms }
+      : block.status === 'confirmed' && block.call === 'ok' && block.call_via === 'sms'
+        ? { cls: 'pok', icon: 'check', text: CALL_WORDS.okSmsDone, tip: CALL_WORDS.okSms } : null
+  const word = block.status === 'confirmed' || done ? '' : block.status_label
   const wait = block.wait_since ? waitLabel(block.wait_since, waitTick) : null
   const bg = done ? 'var(--line2)' : block.bg
   const bar = done ? 'var(--grey)' : block.bar
@@ -943,7 +951,7 @@ function ApptBlock(
       data-appt={block.id} data-st={block.status} data-fill={stage || undefined} data-tray={held ? '' : undefined}
       style={{ ...pos, ...(stage ? {} : { background: bg,
         '--bar': bar, '--tile': bg }) } as React.CSSProperties}
-      title={[block.title, block.comment ? `${T.comment}: ${block.comment}` : '', held ? T.trayTip : ''].filter(Boolean).join('\n')}
+      title={[block.title, said?.tip, block.comment ? `${T.comment}: ${block.comment}` : '', held ? T.trayTip : ''].filter(Boolean).join('\n')}
       onClick={(e) => { noteOrigin(e.currentTarget); onCard(block.id) }}
       onContextMenu={(e) => { e.preventDefault(); onCardMenu?.(block.id, e.clientX, e.clientY) }}
       {...grab}>
@@ -954,7 +962,12 @@ function ApptBlock(
         <span className="gtm">{block.time}<span className="gte">–{endOf(block.time, block.dur)}</span></span>
         {ck}
         {urgent && <span className="chip urg"><Icon name="excl" />{T.urgent}</span>}
-        {word && <span className={`stat s-${cant ? 'cant' : block.status}`}>{word}</span>}
+        {said && (
+          <span className={`stat said s-${said.cls}`}>
+            <Icon name={said.icon} /><span>{late && <span className="g-lead">{CALL_WORDS.lateLead}</span>}{said.text}</span>
+          </span>
+        )}
+        {word && <span className={`stat s-${block.status}`}>{word}</span>}
         {wait && <span className={`wait-min${wait.long ? ' long' : ''}`}>{wait.text}</span>}
       </span>
       {ico && <span className="stt"><Icon name={iconName(ico)} /></span>}

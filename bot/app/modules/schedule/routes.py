@@ -14,19 +14,21 @@ from ...core.auth import _guard, local_only, request_user
 from ...core import book, forms, pdf
 from ...core import doctor_groups as dgroups
 from ...core import lab as clab
+from ...core import plink_loop
 from ...core import stock as cstock
 from ...core import waitlist as cwait
 from ...core import xlsx
 from ...core.layout import msg_view, react_shell, shell_model
 from ...core.risks import denied_since, merge as merge_risks
 from ...core.visits import (SVC_PALETTE, _collect_cards, _parse_date,
-                            all_status_actions, duration_refusal, earlier_able, is_hold, mine, my_scope,
-                            of_doctor, room_fields, service_refusal, status_actions)
+                            all_status_actions, call_fields, duration_refusal, earlier_able, is_hold, mine, my_scope,
+                            of_doctor, room_fields, service_refusal, status_actions, with_late)
 from . import canvas as pcanvas
 from . import chair as pchair
 from . import day as pday
 from . import desk as pdesk
 from . import panel as ppanel
+from . import talon as ptalon
 from . import waitlist as pwait
 from . import week as pweek
 
@@ -76,7 +78,7 @@ MOVE_OK = frozenset({"ok_move", "ok_move_past", "ok_move_lab", "room_busy"})
 
 # цвет плашки повестки (бейдж .pl-badge, слово — из STATUS_LABEL) совпадает с .stat статуса на сетке;
 # ключи — layout.status_view, а не коды базы: звонок статуса не меняет
-_AG_CLS = {"confirmed": "pln", "called": "act", "noanswer": "att",
+_AG_CLS = {"confirmed": "pln", "called": "act", "noanswer": "att", "cant": "att",
            "waiting": "wai", "arrived": "trt", "done": "act", "noshow": "bad"}
 
 
@@ -184,8 +186,8 @@ async def _day_model(d: date, doctor: str = "", f: str = "",
                      scope: str | None = None) -> dict | None:
     """День «Programări»: все врачи или один `doctor` (с легаси-строками по снимку имени); None — врача нет."""
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
-    rows = [r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
-            if mine(r, scope)]
+    rows = await with_late([r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
+                            if mine(r, scope)])
     one = _only(scope, doctor)      # чей это день: ключ врача или никого
     if scope == "":
         # учётка врача без привязки: ни колонок, ни формы — на экране `notice`
@@ -339,8 +341,8 @@ async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
     # выборка одна не ради скорости: два запроса подряд — два разных дня, если между ними записались
     # со второго места, и канал отдал бы состояние, которого не было ни на одном экране
-    rows = [r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
-            if mine(r, scope)]
+    rows = await with_late([r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
+                            if mine(r, scope)])
     cards = _collect_cards(rows, _visit_labs(d, rows, await _day_orders(rows), _only(scope)), await _visit_docs(rows))
     # ёмкость загрузки — кресла, которые человек видит: все активные, своё
     # или ни одного (иначе врач видел бы «3% ocupare» на свой полный день)
@@ -430,6 +432,30 @@ def _chair_doctor(asked: str) -> str:
     if scope is None:
         return pchair.resolve_doctor(asked, request_user(), eng.DOCTORS)
     return scope
+
+
+# «Înapoi» ведёт только в журнал: чужой адрес в `back` был бы открытым редиректом
+_BACK = re.compile(r"^/admin(?:/all|/doctor/[\w-]+)?(?:\?[^\s\"'<>]*)?$")
+
+
+@router.get("/admin/visit/{appt_id}/talon", response_class=HTMLResponse)
+async def admin_visit_ticket(request: Request, appt_id: int, back: str = "", fara: str = ""):
+    """Талон визита. Лист только читает: код рождает нажатие (`/link`), `fara` — просили без кода."""
+    if (deny := _guard(request)) is not None:
+        return deny
+    cur = await db.appointment_brief(appt_id)
+    if cur is None:
+        return HTMLResponse(msg_view("mv_gone")["text"], status_code=404)
+    if not mine(cur, my_scope()):
+        return HTMLResponse(msg_view("other_doctor")["text"], status_code=403)
+    if not call_fields(cur)["callable"]:
+        return HTMLResponse(ptalon.CLOSED, status_code=409)
+    p = await db.get_patient(cur["patient_id"])
+    link = "" if fara else await plink_loop.visit_known(appt_id)
+    data = {"clinic": eng.CLINIC_NAME, "address": (eng.CONFIG or {}).get("address"), "phone": eng.CLINIC_PHONE,
+            "start": cur["starts_at"].astimezone(eng.TZ), "link": link}
+    return HTMLResponse(ptalon.render(p["lang"] if p else "", data, back if _BACK.match(back or "") else "/admin",
+                                      missed=not link and not fara and plink_loop.page_on()))
 
 
 @router.get("/admin/doctor/{dk}", response_class=HTMLResponse)

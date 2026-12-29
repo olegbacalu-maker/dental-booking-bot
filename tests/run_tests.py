@@ -120,6 +120,7 @@ import test_copie_trimite  # noqa: E402
 import test_cereri  # noqa: E402
 import test_cereri_ecran  # noqa: E402
 import test_next_visit  # noqa: E402
+import test_talon  # noqa: E402
 import test_late  # noqa: E402
 import test_page_cache  # noqa: E402
 import test_paylink  # noqa: E402
@@ -314,6 +315,19 @@ SUITES = [
     ("Ответ ссылкой из SMS: без права Premium — текст без ссылки", test_plink.suite_rights),
     ("Ответ ссылкой из SMS: сервер молчит до 20:00 — Detaliat без ссылки; телефон, забор частями",
      test_plink.suite_late),
+    ("Опрос: опоздания и сверка визитов не читают всю клинику", test_plink.suite_polls_plan),
+    ("Vizitele mele: SMS накануне — код, вопрос, ответ, опоздание", test_plink.suite_v_eve),
+    ("Vizitele mele: перенос — код прежний", test_plink.suite_v_move),
+    ("Vizitele mele: отмена, восстановление, архив, стирание", test_plink.suite_v_cancel),
+    ("Vizitele mele: чей телефон видит визиты", test_plink.suite_v_phone),
+    ("Vizitele mele: SMS в очереди, конец Premium, ссылка на Plus", test_plink.suite_v_queue),
+    ("Vizitele mele: sms.md промолчал до вечера", test_plink.suite_v_silence),
+    ("Vizitele mele: прежний сервер", test_plink.suite_v_old),
+    ("Vizitele mele: обрывы связи", test_plink.suite_v_lost),
+    ("Vizitele mele: сервер молчит, потолок", test_plink.suite_v_silent),
+    ("Vizitele mele: страница выключена", test_plink.suite_v_page_off),
+    ("Vizitele mele: границы сроков", test_plink.suite_v_far),
+    ("Vizitele mele: лог, летопись, выгрузка", test_plink.suite_v_quiet),
     ("SMS: пакет не предлагается, файл без renew", test_sms.suite_not_offered),
     ("Приложение: шифрование — векторы RFC, образцы провода", test_app_key.suite_wire),
     ("Приложение: шифрование — посылки в обе стороны", test_app_key.suite_cross),
@@ -336,6 +350,7 @@ SUITES = [
     ("Колокольчик: реестр поводов и две двери", test_notices_api.suite_registry),
     ("Колокольчик: конец абонемента — день в заголовке", test_notices_api.suite_license_bell),
     ("Колокольчик: три роли, «прочитано» у каждого, 7 дней, 204", test_notices_api.suite_roles),
+    ("Пациент опаздывает: колокольчик и часы", test_notices_api.suite_late),
     ("Ce e nou: файл описаний и описание выпуска туда и обратно", test_noutati.suite_file),
     ("Ce e nou: описание выпуска — только простой текст", test_noutati.suite_parse),
     ("Ce e nou: окно — что не видел, по правам, не больше шести", test_noutati.suite_view),
@@ -644,6 +659,7 @@ SUITES = [
     ("Cereri: запись визитом", test_cereri.suite_booking),
     ("Cereri: список, пометки, колокольчик по ролям, 30 дней", test_cereri.suite_list),
     ("Cereri: стирание и выгрузка пациента, общий номер", test_cereri.suite_erase),
+    ("Cereri: номер телефона для «Vizitele mele»", test_cereri.suite_phone),
     ("Cereri: живая программа и тишина при прежнем сервере", test_cereri.suite_live),
     ("Cereri: шаг схемы 17", test_cereri.suite_step),
     ("Cereri: клиника без раздела", test_cereri_ecran.suite_quiet),
@@ -734,6 +750,8 @@ SUITES = [
     ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),
     ("Окно визита: следующий визит — блок, место по нажатию, права врача", test_next_visit.suite_block),
     ("Окно визита: текст для WhatsApp — языки, адрес, кому кнопка", test_next_visit.suite_wa),
+    ("Талон визита: код только по нажатию, лист, права, режим чтения", test_talon.suite_live),
+    ("Талон визита: сборка листа — ровно свои поля", test_talon.suite_sheet),
     ("Опоздание врача: сборка текста WhatsApp", test_late.suite_text),
     ("Опоздание врача: маршрут, кому текст, права", test_late.suite_route),
     ("Пациенты: узел React экрана", test_patients_api.suite_switch),
@@ -797,6 +815,7 @@ SUITES = [
     ("Перенос и статус визита: старый экран чужую правку не перебивает", test_schedule_api.suite_was),
     ("Статус визита: исход дня визиту будущего дня не ставится", test_schedule_api.suite_future),
     ("Отметка звонка: перенос на другой час её снимает", test_schedule_api.suite_call_moved),
+    ("Пациент опаздывает: журнал, стойка, крестик", test_schedule_api.suite_late_said),
     ("Процедура визита: смена у стоящей записи", test_schedule_api.suite_service),
     ("Длительность визита: руками в окне визита и записи", test_schedule_api.suite_duration),
     ("Неделя: узел React, раздел «Programări»", test_schedule_api.suite_switch),
