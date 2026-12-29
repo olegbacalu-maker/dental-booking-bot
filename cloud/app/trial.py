@@ -44,7 +44,10 @@ ADDED = "added"                  # заведена без пробного (NO_
 NO_PHONE, BAD_PHONE = "no_phone", "bad_phone"
 ASK_PHONE = (NO_PHONE, BAD_PHONE)
 PHONE_PREFIX = "+373"            # вписан в поле заранее: сам по себе — не номер, на код другой страны заменяется
+PHONE_SAMPLE = f"{PHONE_PREFIX} 00 000 000"
 _BARE_PREFIX = re.compile(r"(?:\+|(?:\+|00)?373)[\s().-]*")
+# код страны и 0 перед ним могли вписать ещё раз — в поле, где он уже стоит
+_LOCAL = re.compile(r"(?:(?:00)?373)*0?([1-9][0-9]{7})")
 DEVICE_TAKEN = "device_taken"    # компьютер заявки уже у другой клиники (флот): новой не заводится
 NAME_MAX, EMAIL_MAX, CONTACT_MAX, PHONE_MAX = 120, 120, 80, 40
 # Голый адрес: одна «@», без пробелов и знаков, которыми в заголовке письма
@@ -143,18 +146,20 @@ def phone(raw: str | None) -> tuple[str, str]:
     text = " ".join((raw or "").split())
     if not text or _BARE_PREFIX.fullmatch(text):
         return "", NO_PHONE
+    pasted = text.removeprefix(PHONE_PREFIX).lstrip()
+    if pasted != text and pasted.startswith("+"):
+        value, code = phone(pasted)
+        return (text if code == BAD_PHONE else value), code
     digits = re.sub(r"[^0-9]", "", text)
     abroad = digits[2:] if digits.startswith("00") else digits if text.lstrip("( ").startswith("+") else ""
     if abroad and not abroad.startswith("373"):
         # первые три цифры — код страны: одинаковость смотрим у самого номера; 15 — потолок E.164
-        return text, "" if 8 <= len(abroad) <= 15 and len(set(abroad[3:])) > 1 else BAD_PHONE
-    if abroad or (len(digits) == 11 and digits.startswith("373")):
-        local = (abroad or digits)[3:]
-    else:
-        local = digits[1:] if len(digits) == 9 and digits.startswith("0") else digits
-    if len(local) != 8 or local.startswith("0") or len(set(local)) == 1:
+        known = 8 <= len(abroad) <= 15 and abroad[0] != "0" and len(set(abroad[3:])) > 1
+        return text, "" if known else BAD_PHONE
+    local = _LOCAL.fullmatch(abroad[3:] if abroad else digits)
+    if local is None or len(set(local[1])) == 1:
         return text, BAD_PHONE
-    return PHONE_PREFIX + local, ""
+    return PHONE_PREFIX + local[1], ""
 
 
 def canonical(email: str) -> str:

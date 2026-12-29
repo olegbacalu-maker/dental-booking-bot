@@ -508,7 +508,7 @@ TRIAL_MSG = {
     "bad_email": "Indicați o adresă de e-mail valabilă: pe ea primiți confirmarea și codurile de activare.",
     "too_long": "Persoana de contact sau telefonul sunt prea lungi.",
     trial.NO_PHONE: "Indicați numărul de telefon al clinicii: ne trebuie ca să vă ajutăm la instalarea programului.",
-    trial.BAD_PHONE: f"Verificați numărul de telefon: după {trial.PHONE_PREFIX} se scriu 8 cifre, fără 0 la început. "
+    trial.BAD_PHONE: f"Verificați numărul de telefon: după {trial.PHONE_PREFIX} se scriu 8 cifre. "
                      "La un număr din altă țară scrieți prefixul ei, de exemplu +40.",
     "no_consent": "Bifați acordul cu Termenii și condițiile și Politica de confidențialitate.",
     "limited": "Prea multe cereri de la această adresă — încercați peste o oră sau scrieți-ne.",
@@ -561,7 +561,7 @@ def _public(title: str, inner: str) -> str:
 def _phone_field(value: str, extra: str = "") -> str:
     """Поле телефона клиники: пустое открывается с кодом страны; `value` — уже экранирован."""
     return (f"<input name='phone' type='tel' value='{value or trial.PHONE_PREFIX + ' '}' "
-            f"placeholder='{trial.PHONE_PREFIX} 00000000' maxlength='{trial.PHONE_MAX}'{extra}>")
+            f"placeholder='{trial.PHONE_SAMPLE}' maxlength='{trial.PHONE_MAX}'{extra}>")
 
 
 def _phone_input(value: str, lang: str) -> str:

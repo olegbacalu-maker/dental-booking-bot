@@ -134,13 +134,16 @@ def _terms_box(privacy: bool = False) -> str:
             f"</label>")
 
 
+PHONE_PREFIX = "+373"
+
+
 # формы импорта файла на странице нет: клиник без интернета нет, файл клиника не видит;
 # маршрут POST /admin/license остаётся — инструмент поддержки (tests/test_license_page.py)
 def _request_form(v: dict) -> str:
     """Заявка на пробный: поля и правила — формы /proba сервера, отказ приходит его словами."""
     def val(k: str) -> str:
         return html.escape(v.get(k) or "", quote=True)
-    tel = "" if val("phone") == "+373" else val("phone")
+    tel = "" if val("phone") == PHONE_PREFIX else val("phone")
     return (f"<form class='req' method='post' action='/admin/license/request'>"
             f"<p><b>Activare automată.</b> Completați datele clinicii: cererea pleacă la DentPilot, "
             f"iar programul se activează singur. Prima lună este gratuită.</p>"
@@ -156,9 +159,10 @@ def _request_form(v: dict) -> str:
             f"<label for='r-email'>E-mail *</label>"
             f"<input id='r-email' name='email' type='email' value='{val('email')}' required maxlength='120'>"
             f"<label for='r-phone'>Telefon *</label>"
-            f"<input id='r-phone' name='phone' type='tel' value='{tel or '+373 '}' maxlength='40' "
-            f"placeholder='+373 00000000' aria-describedby='h-phone'>"
-            f"<p id='h-phone'>Numărul ne trebuie ca să vă ajutăm la instalarea programului. Exemplu: +373 00000000.</p>"
+            f"<input id='r-phone' name='phone' type='tel' value='{tel or PHONE_PREFIX + ' '}' maxlength='40' "
+            f"placeholder='{PHONE_PREFIX} 00 000 000' aria-describedby='h-phone'>"
+            f"<p id='h-phone'>Numărul ne trebuie ca să vă ajutăm la instalarea programului. "
+            f"Model: {PHONE_PREFIX} 00 000 000.</p>"
             f"{_terms_box(privacy=True)}"
             f"<button>Trimite cererea și activează programul</button></form>")
 

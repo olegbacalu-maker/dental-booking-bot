@@ -582,7 +582,7 @@ def suite_request(res: Result) -> None:
                    and "privacy.html" in page and "Aveți deja fișierul de licență" not in page
                    and 'name="file"' not in page and "fișier" not in page, page[-2500:])
             phone = re.search(r"<label for='r-phone'>Telefon \*</label><input id='r-phone'[^>]*>"
-                              r"<p id='h-phone'>Numărul ne trebuie ca să vă ajutăm la instalarea programului\. Exemplu: \+373 00000000\.</p>", page)
+                              r"<p id='h-phone'>Numărul ne trebuie ca să vă ajutăm la instalarea programului\. Model: \+373 00 000 000\.</p>", page)
             res.ok("телефон отмечен и объяснён, но форма без него уходит: знакомой клинике сервер шлёт код и так",
                    phone and " required" not in phone.group(0) and " value='+373 ' " in phone.group(0) and "telefonul nu este obligatoriu" in page,
                    phone and phone.group(0))
