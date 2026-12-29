@@ -14,8 +14,10 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 import test_app_people as tpe
 import test_app_phones as tph
@@ -1079,8 +1081,81 @@ async def _s_race(w: World) -> None:
     w.check("телефону — «больше нет»", rec.cod(got["id"]), "disparut")
 
 
+async def _s_fel(w: World) -> None:
+    """Визит состоялся или появился, пока фишу стирают: лечение не пропадает, ответ и летопись — о сделанном."""
+    _, rec, _ = await w.crew()
+    from app.db import erasure
+    from app.modules.patients import pimport_api
+    from app.modules.patients import routes as fise
+    from app.modules.schedule import gcal_auto
+    db = w.db
+
+    async def amid(door, change):
+        """Дверь нажали, пока журнал занят другим делом; оно кончилось — дверь идёт дальше."""
+        async with db._slot_lock():
+            got = asyncio.create_task(door)
+            await asyncio.wait({got}, timeout=1)
+            anchor.append(got.done())
+            await change
+        return await got
+
+    async def left(pid: int) -> tuple:
+        name = await db._fetchval("SELECT name FROM patients WHERE id = ?", pid)
+        return name, await w.count("appointments", f"patient_id = {pid}")
+    anchor = []
+
+    aid = (await w.visit("Pac Fel", "069700010", w.at(2, 9)))["viz"]["id"]
+    pid = (await w.row(aid))["patient_id"]
+    w.check("якорь: до визита фиша стирается целиком", await db.erasure_kind(pid), "delete")
+    cod = await amid(fise._erase(pid, "STERG"), db._execute("UPDATE appointments SET status = 'done' WHERE id = ?", aid))
+    w.check("визит состоялся посреди стирания: фиша обезличена, визит цел, ответ и летопись — об этом",
+            (cod, await left(pid), await w.count("activity", f"patient_id = {pid} AND kind = 'erase'")), ("ok_anon", (f"Pacient anonimizat #{pid}", 1), 1))
+
+    ob = await w.visit("Pac Telefon", "069700011", w.soon(30))
+    pid, real, got = (await w.row(ob["viz"]["id"]))["patient_id"], erasure.erasure_kind, {}
+
+    async def then(p: int) -> str:
+        kind = await real(p)
+        if not got:
+            got["id"] = rec.send("stare", ob, {"st": "waiting"})
+            got["tick"] = asyncio.create_task(w.loop.tick())
+            await asyncio.wait({got["tick"]}, timeout=3)      # под замком проход ждёт конца стирания
+        return kind
+    with mock.patch.object(erasure, "erasure_kind", then), mock.patch.object(db, "erasure_kind", then):
+        cod = await fise._erase(pid, "STERG")
+    await got["tick"]
+    await w.loop.tick()
+    w.check("«a venit» с телефона сразу после решения: фиши нет — и телефону «больше нет»", (cod, await left(pid), rec.cod(got["id"])), ("ok_del", (None, 0), "disparut"))
+
+    async def pair(nr: int) -> list[int]:
+        return [(await w.pac(f"Pac Nou {nr}{k}", f"0697{nr}000{k}"))["pac"]["id"] for k in (1, 2)]
+
+    def book(pid: int, day: int):
+        return db._book_locked(pid, "Consultație", w.eng.DOCTORS["d2"], w.at(day, 9), "admin", "d2", "consult", 30)
+
+    iid, (busy, free) = await db.import_open("proba.xlsx", 2), await pair(1)
+    for x in (busy, free):
+        await db.import_mark(x, iid)
+    name = (await left(busy))[0]
+    asked = types.SimpleNamespace(query_params={"id": str(iid), "phase": "p"})
+    with mock.patch.object(pimport_api, "api_require", lambda *a: None), mock.patch.object(pimport_api, "local_only", lambda *a: None):
+        r = await amid(pimport_api.api_pimport_undo(asked), book(busy, 5))
+    w.check("отмена импорта: фиша с новым визитом осталась как была, пустая снята, счёт верный",
+            (await left(busy), await left(free), json.loads(r.body)["data"]["removed"]), ((name, 1), (None, 0), 1))
+
+    busy, free = await pair(2)
+    name, key = (await left(busy))[0], f"auto:{db._utcnow_iso()}:abc"
+    rows = [{"id": i, "appt_id": i, "move_key": key, "move_pid": x} for i, x in enumerate((busy, free), 1)]
+    fake = {"gcal_rows": rows, "gcal_unlink": False, "gcal_unmove": True}
+    with mock.patch.multiple(db, **{k: mock.AsyncMock(return_value=v) for k, v in fake.items()}), \
+            mock.patch.object(gcal_auto, "moves", mock.AsyncMock(return_value=[{"key": key, "n": 2, "at": db._utcnow_iso()}])):
+        _, done = await amid(gcal_auto.undo(key), book(busy, 6))
+    w.check("отмена автопереноса Google: так же", (await left(busy), await left(free), done["cards"]), ((name, 1), (None, 0), 1))
+    w.check("якорь: каждая дверь ждала журнала", anchor, [False] * 3)
+
+
 SCENES = {"new_pc": _s_new_pc, "deeds": _s_deeds, "refuse": _s_refuse, "chain": _s_chain, "time": _s_time, "cereri": _s_cereri, "once": _s_once, "tx": _s_tx,
-          "copy": _s_copy, "erase": _s_erase, "card": _s_card, "sms": _s_sms, "quiet": _s_quiet, "race": _s_race}
+          "copy": _s_copy, "erase": _s_erase, "card": _s_card, "sms": _s_sms, "quiet": _s_quiet, "race": _s_race, "fel": _s_fel}
 
 
 def _encrypt(base: pathlib.Path) -> None:
@@ -1136,7 +1211,7 @@ suite_shape = _shape
 suite_deeds, suite_refuse, suite_chain, suite_time = (_scene(n) for n in ("deeds", "refuse", "chain", "time"))
 suite_cereri, suite_once, suite_tx, suite_copy = (_scene(n) for n in ("cereri", "once", "tx", "copy"))
 suite_erase, suite_card, suite_sms, suite_quiet = (_scene(n) for n in ("erase", "card", "sms", "quiet"))
-suite_new_pc, suite_race = _scene("new_pc"), _scene("race")
+suite_new_pc, suite_race, suite_fel = _scene("new_pc"), _scene("race"), _scene("fel")
 suite_once_crypt, suite_tx_crypt = _scene("once", True), _scene("tx", True)
 
 
