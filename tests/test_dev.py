@@ -791,7 +791,6 @@ def _ci_cloud_problems(wf: str) -> list[tuple[str, str]]:
 
 # Облако в миниатюре: настоящие parts.py, harness.py и mutate.py, свои наборы и пары. DP_FAKE ломает прогон
 # так, как он ломался бы на деле: часть умирает, набор не попадает ни в одну часть, проверка краснеет.
-# Перевод вывода в UTF-8 — строками настоящего run_tests.py: пропадёт там — покраснеет здесь.
 _CLOUD_RUN = """import os, pathlib, sys, tempfile, time
 from harness import free_port, run
 from parts import main
@@ -836,6 +835,7 @@ def _fake_cloud(root: pathlib.Path) -> pathlib.Path:
     (cloud / "app").mkdir()
     for name, to in (("parts.py", "parts.py"), ("harness.py", "harness.py"), ("mutate.py", "real_mutate.py")):
         shutil.copyfile(real / name, cloud / "tests" / to)
+    # строками настоящего файла: пропадёт перевод там — покраснеет здесь
     utf8 = [x for x in (real / "run_tests.py").read_text(encoding="utf-8").splitlines(True) if x.startswith("sys.std")]
     for rel, text in {"app/__init__.py": "", "app/auth.py": "def make_hash(p, iters=0):\n    return p\n",
                       "app/rule.py": "".join(f"{k} = 1\n" for k in "abcde"),
