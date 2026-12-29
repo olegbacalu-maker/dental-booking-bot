@@ -78,6 +78,9 @@ def _base_db(path: pathlib.Path) -> sqlite3.Connection:
     # номер пациента для поиска — тоже только шагом; его заполняет и ведёт каждый старт
     for sql in appdb.TEL_KEY_DDL:
         con.execute(sql)
+    # журнал копии для телефонов — тоже только шагом; его состояние читает каждый старт
+    for sql in appdb.COPIE_DDL:
+        con.execute(sql)
     return con
 
 

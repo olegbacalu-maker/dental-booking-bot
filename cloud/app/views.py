@@ -3778,29 +3778,24 @@ html.pwa-ios .rez-tile.no-ios,html.pwa-ios .rez-in.no-ios{display:none}
 .rez-in{border-top:1px solid var(--line);margin:18px 0 0;padding-top:8px}.rez-in a{display:inline-flex;align-items:center;min-height:44px}"""
 
 
-# rez_page берёт отсюда слова кабинета, поэтому импорт его — внутри функций
-_REZ_IN = {et.RO: ("Telefon pentru rezervări?", "Leagă-l cu codul din program"), et.RU: ("Телефон для брони?", "Подключите его кодом из программы")}
+_REZ_IN = {et.RO: ("Acces de pe telefon?", "Leagă telefonul cu codul din program"),
+           et.RU: ("Доступ с телефона?", "Подключите телефон кодом из программы")}
 
 
 def _rez_entry(lang: str) -> str:
-    """Под входом в кабинет: телефону брони кабинет не нужен, ему — ввод кода."""
+    """Под входом в кабинет: телефону сотрудника кабинет не нужен, у него свой адрес."""
     if not phones.ON:
         return ""
-    from . import rez_page
     ask, link = _REZ_IN[lang]
-    return f"<p class='rez-in{'' if phones.IOS_REZ else ' no-ios'}'>{ask} <a href='{rez_page.LEAGA}'>{link}</a></p>"
+    return f"<p class='rez-in{'' if phones.IOS_REZ else ' no-ios'}'>{ask} <a href='{esc(config.TEL_URL)}'>{link}</a></p>"
 
 
-def _rez_tile(rows: list) -> str:
-    """Дверь к броням с телефона: подключённый открывает день этой клиники, прочий — ввод кода."""
+def _rez_tile() -> str:
+    """Дверь к приложению сотрудника. Подключён ли этот телефон, кабинет не знает: у того адреса своё хранилище."""
     if not phones.ON:
         return ""
-    from . import rez_page
-    key = next((p["key"] for p in rows if p.get("rez") and p["own"]), "")
-    href = f"{rez_page.REZERVARE}#{esc(key)}" if key else rez_page.LEAGA
-    say = f"<b>{rez_page.T['T1']}</b>" + ("" if key else rez_page.T["T2"])
-    return (f"<a class='rez-tile{'' if phones.IOS_REZ else ' no-ios'}' href='{href}'>{_ic('phone', 24)}"
-            f"<span>{say}</span></a>")
+    return (f"<a class='rez-tile{'' if phones.IOS_REZ else ' no-ios'}' href='{esc(config.TEL_URL)}'>{_ic('phone', 24)}"
+            "<span><b>Acces de pe telefon</b>programările și fișele pe telefonul echipei</span></a>")
 
 
 def _cont_access(rows: list, me: str, q: str) -> str:
@@ -4586,7 +4581,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     # число на значке приложения — то же «ждёт вас», что у вкладок
     attrs = f" data-app='{1 if phone['app'] else 0}' data-badge='{sum(counts.values())}'"
     dialogs = _pwa_dialog() + (_access_dialog() if access_card else "")
-    return _cont_shell(c["name"], top + _pwa_strip() + summary + _rez_tile(phone["phones"]) + inner + dialogs, acc, msg, eyebrow=eyebrow,
+    return _cont_shell(c["name"], top + _pwa_strip() + summary + _rez_tile() + inner + dialogs, acc, msg, eyebrow=eyebrow,
                        attrs=attrs, said=said)
 
 

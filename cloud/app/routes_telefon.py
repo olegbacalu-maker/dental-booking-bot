@@ -1,13 +1,13 @@
-"""Адреса телефона брони: подключение, часы, посылки, уведомления; кука `dp_tel` и ничего кроме; закрыты, пока `phones.ON` выключен."""
+"""Адреса телефона брони: подключение, часы, посылки, уведомления; кука телефона и ничего кроме; закрыты, пока `phones.ON` выключен."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import JSONResponse, Response
 
-from . import auth, catalog_page, config, contlink, db, phones, plicuri, push, pwa, rez_page, rezervari, trial, web
+from . import auth, config, copii, db, phones, plicuri, push, rezervari, trial, web
 
 LINK_PER_HOUR = 120             # запросов подключения с одного адреса: без куки каждый берёт замок записи
 _links: dict[str, list[float]] = {}
@@ -34,54 +34,22 @@ def _json(got: tuple[int, dict], secret: str = "") -> Response:
 
 
 async def _run(request: Request, act, anon: bool = False) -> tuple[int, dict]:
-    """Общее у POST: свой источник, вход до чтения тела, тело целиком, одна транзакция; `act(con, body, secret, now)`."""
+    """Общее у POST: свой источник, тело целиком, одна транзакция; `act(con, body, secret, now)`."""
     if not auth.same_origin_post(request):
         return phones.refuse("unknown")
     secret = auth.phone_secret(request)
-    if not anon and not secret:
-        return phones.refuse("phone_off")
     raw = await plicuri.read(request, phones.BODY_MAX)
     body = plicuri.body_of(raw) if raw is not None else None
     if body is None:
         return phones.refuse("too_big" if raw is None else "unknown")
 
     def work() -> tuple[int, dict]:
+        if not anon and not secret:         # без замка записи: такой запрос пришлёт кто угодно
+            with db.connect() as con:
+                return phones.fara(con, body.get("tel") or body.get("phone"))
         with db.connect(immediate=True) as con:
             return act(con, body, secret, _now())
     return await run_in_threadpool(work)
-
-
-# ---------- страницы ----------
-
-
-def _html(page: str) -> Response:
-    return HTMLResponse(page, headers=rez_page.HEADERS)
-
-
-@router.get(rez_page.LEAGA, response_class=HTMLResponse)
-def leaga_page() -> Response:
-    return _html(rez_page.leaga())
-
-
-@router.get(rez_page.REZERVARE, response_class=HTMLResponse)
-def rez_home(request: Request) -> Response:
-    """Одна страница всем: чей телефон и подключён ли он, скрипт спрашивает сам."""
-    got = auth.current_session(request)
-    with db.connect() as con:
-        acc = pwa.session(con, *got) if got else contlink.session(con, request)
-    return _html(rez_page.rezervare(acc is not None))
-
-
-@router.get(rez_page.CSS_PATH)
-@router.get(rez_page.STORE_JS)
-@router.get(rez_page.UI_JS)
-@router.get(rez_page.LEAGA_JS)
-@router.get(rez_page.REZ_JS)
-def rez_static(request: Request) -> Response:
-    """Адрес несёт отпечаток файла, прежний можно хранить."""
-    path = request.url.path
-    return Response(catalog_page.asset(path), media_type=rez_page.MEDIA[path],
-                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 # ---------- подключение ----------
@@ -135,8 +103,6 @@ def tel_link_wait(request: Request, lid: str, x_link_key: str = Header("")) -> R
 def tel_rez(request: Request, tel: str = "", have: int = -1) -> Response:
     """Экран брони: `tel` — строка нужной клиники (нет — первая), `have` — номер снимка, который уже на телефоне."""
     secret = auth.phone_secret(request)
-    if not secret:
-        return _json(phones.refuse("phone_off"))
     with db.connect() as con:
         return _json(rezervari.view(con, secret, tel, have, _now()))
 
@@ -188,7 +154,7 @@ async def tel_push(request: Request) -> Response:
         on = phones.subscribe(con, secret, *sub, now, known=body.get("auto") is True)
         if on and session:
             push.resync(con, *session, *sub)
-        return (200, {"ok": True, "on": on}) if on or phones.mine(con, secret, now) else phones.refuse("phone_off")
+        return (200, {"ok": True, "on": on}) if on or phones.mine(con, secret, now) else phones.fara(con, body.get("phone"))
     return _json(await _run(request, act))
 
 
@@ -216,5 +182,33 @@ async def tel_off(request: Request) -> Response:
     got = await _run(request, act)
     resp = _json(got)
     if got[1].get("left") == 0:
-        resp.delete_cookie(auth.PHONE_COOKIE, path="/")
+        # кука с `__Host-` снимается только с `Secure`: без него браузер ответ пропустит
+        resp.delete_cookie(auth.PHONE_COOKIE, path="/", secure=config.SECURE_COOKIES, httponly=True, samesite="lax")
     return resp
+
+
+# ---------- половина PIN и связка ключей ----------
+
+
+@router.post("/app/api/half/set")
+async def tel_half_set(request: Request) -> Response:
+    return _json(await _run(request, lambda con, body, secret, now: phones.half_set(con, secret, body, now)))
+
+
+@router.post("/app/api/half/open")
+async def tel_half_open(request: Request) -> Response:
+    got = await _run(request, lambda con, body, secret, now: phones.half_open(con, secret, body, now))
+    return _json(got, auth.phone_secret(request) if got[0] == 200 else "")
+
+
+@router.post("/app/api/half/drop")
+async def tel_half_drop(request: Request) -> Response:
+    return _json(await _run(request, lambda con, body, secret, now: phones.half_drop(con, secret, body, now)))
+
+
+@router.get("/app/api/chei")
+def tel_chei(request: Request, tel: str = "", have: int = 0) -> Response:
+    """→ {seq, s, enc, ct} — связка ключей новее `have`; новее нет — 204."""
+    with db.connect() as con:
+        status, data = copii.chei(con, auth.phone_secret(request), tel, have, _now())
+    return _json((status, data)) if status != 204 else Response(status_code=204, headers={"Cache-Control": "no-store"})

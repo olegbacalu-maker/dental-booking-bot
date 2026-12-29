@@ -15,14 +15,16 @@ from .plink import PLINK_DDL
 from .notices import NOTICE_DDL
 from .waitlist import WAITLIST_DDL
 from .cereri import CERERI_DDL
+from .app_people import APP_PEOPLE_DDL
 from .app_phones import APP_PHONES_DDL
+from .copie import COPIE_DDL, copy_unhook
 from .schedule import seed
 from .teeth import TEETH_HIST_SINCE
 
 
 # шаги применяются по одному и пишутся в schema_meta: по базе видно, докуда она домигрирована;
 # шаг без поднятия версии — мёртвый
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 21
 
 
 # прикус: одна запись на пациента, графа раздела 4 формы 043/e; пусто — «не записано», не «норма».
@@ -501,6 +503,10 @@ MIGRATIONS = {
     # 18: телефоны клиники, с которых бронируют часы
     18: APP_PHONES_DDL,
     19: TEL_KEY_DDL,
+    # 20: журнал пометок и состояние копии для телефона; триггеры — не шагом, их ставит core/app_copy
+    20: COPIE_DDL,
+    # 21: люди с телефоном и чей телефон
+    21: APP_PEOPLE_DDL,
 }
 # строгий, в отличие от UQ_GUARD_STEP: меняет данные, недописанный снимок версию не пишет
 TEETH_HIST_STEP = 6
@@ -1041,6 +1047,8 @@ async def init(seed_rows: list | None = None) -> None:
     await db._CONN.create_function("dp_doctor", 2, _doctor_now)
     await db._CONN.execute("PRAGMA journal_mode=WAL")
     await db._CONN.execute("PRAGMA foreign_keys=ON")
+    # до любого шага схемы; обратно их ставит `app_copy.startup`, если копия включена
+    await copy_unhook()
     await db._CONN.executescript(SQLITE_SCHEMA)
     for coldef in SQLITE_PATIENT_COLS:
         try:

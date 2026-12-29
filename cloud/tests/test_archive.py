@@ -156,6 +156,14 @@ def suite_delete(res: Result) -> None:
                                       "terms_acceptances", "subscriptions")), held)
         res.check("не в архиве — удалить нельзя", (_msg(_delete(admin, cid)), _sql(s, "SELECT count(*) FROM clinics WHERE id=?", cid)[0][0]),
                   (archive.NOT_ARCHIVED, 1))
+        # копия для телефонов: строка в базе и три файла рядом; чужой файл обязан пережить удаление
+        loc, near, box = "1-" + "a" * 32, "1-" + "b" * 32, s.dir / "depozit"
+        box.mkdir()
+        for name in (f"{loc}.db", f"{loc}.db-wal", f"{loc}.db-shm", f"{near}.db"):
+            (box / name).write_bytes(b"x")
+        alt = _admin_clinic(admin, "Clinica Vecina", "1002600003778", "vecina@example.md")
+        for who, at in ((cid, loc), (alt, near)):
+            _sql(s, "INSERT INTO copii(clinic_id, loc, kid, stare) VALUES(?, ?, 'k_000000000000', 'la_zi')", who, at)
         admin.post(f"/admin/clinics/{cid}/archive", reason="demo")
         arc = _pane(admin.get("/admin").body, "archive")
         res.ok("вкладка «Архив»: «Удалить навсегда», слово, причина, предупреждение о действующем файле",
@@ -170,6 +178,8 @@ def suite_delete(res: Result) -> None:
         res.ok("стёрто: клиника и всё, что на ней держалось",
                not any(left.values()) and not _sql(s, "SELECT 1 FROM clinics WHERE id=?", cid)
                and not _sql(s, "SELECT 1 FROM reminders WHERE subscription_id=?", cid), left)
+        res.check("удаление: от копии клиники ни файла, ни -wal, ни -shm; файл соседки цел",
+                  sorted(p.name for p in box.iterdir()), [f"{near}.db"])
         res.check("учётная запись кабинета осталась, без открытой клиники",
                   _sql(s, "SELECT count(*), MAX(clinic_id) FROM accounts WHERE id=?", acc)[0], (1, None))
         row = _sql(s, "SELECT who, detail FROM audit WHERE what='clinic_deleted' AND clinic_id=?", cid)

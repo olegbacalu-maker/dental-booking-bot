@@ -4,6 +4,7 @@ import os
 import subprocess
 import tempfile
 
+import test_copie as tc
 from harness import BOT, PYTHON, Result
 
 # настольную ветку харнесс не проходит — маршруты зовутся в отдельном процессе,
@@ -402,3 +403,54 @@ def suite_watch_shell(res: Result) -> None:
     res.ok("оболочка уходит в сторожа раньше замка «один экземпляр»",
            0 < main_rs.find("watch::is_watch(&args)") < main_rs.find("tauri_plugin_single_instance::init"),
            "запущенная сторожем программа нашла бы «первый экземпляр» в нём и закрылась")
+
+
+# ---------- остановка и сеть ----------
+
+async def _s_oprire(w) -> None:
+    """Программа целиком: сервер копии замолчал — остановка ждёт его не дольше двух секунд; копия выключена — не ждёт вовсе."""
+    import asyncio
+    import time
+
+    import uvicorn
+
+    await w.up()
+    aid = await w.appt("Proba Azi", 0, 23)
+    await w.on()
+    await w.down()
+    from app import main
+    from app.core import app_copy
+
+    async def life(change) -> tuple[float, int]:
+        srv = uvicorn.Server(uvicorn.Config(main.app, host="127.0.0.1", port=0, log_level="warning"))
+        run = asyncio.create_task(srv.serve())
+        for _ in range(600):
+            await asyncio.sleep(0.05)
+            if srv.started and app_copy._run["link"] is not None and not (app_copy._aud["st"] or app_copy._run["due"] or app_copy._desk.locked()):
+                break
+        await change()
+        n, t0 = len(asked), time.monotonic()
+        srv.should_exit = True
+        await run
+        return time.monotonic() - t0, len(asked) - n
+
+    asked, real = [], w.stand.copy_put
+    async def edit() -> None:
+        app_copy._watching(False)           # правку везёт остановка, а не обычный проход
+        w.stand.copy_put = lambda b: (asked.append(1), time.sleep(8), real(b))[2]
+        await w.db._execute("UPDATE appointments SET status = 'cancelled' WHERE id = ?", aid)
+
+    took, puts = await life(edit)
+    w.check("одна попытка", puts, 1)
+    w.check("и остановка не дольше двух секунд сверх обычной", 1.0 < took < 4.0, True)
+    w.stand.copy_put = real
+
+
+SCENES = {"oprire": _s_oprire}
+suite_oprire = tc._scene("oprire", SCENES, __file__)
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) == 4 and sys.argv[1] == "worker":
+        tc._worker(sys.argv[2], sys.argv[3], SCENES)

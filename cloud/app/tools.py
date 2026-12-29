@@ -56,7 +56,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from . import account, auth, config, contracts, db, keys, license, mail, maib, payments, pdf, push, revoke, smsmd, tiers, trial
+from . import account, auth, config, contracts, db, keys, license, mail, maib, payments, pdf, phones, push, revoke, smsmd, tiers, trial
 
 OK, WARN, BAD = "ok", "⚠", "✗"
 PULL_MAX_DAYS = 3        # отметка вывоза копий старше — предупреждение (ПК выключен)
@@ -261,6 +261,8 @@ def check() -> list[tuple[str, str]]:
                else (WARN, "DP_SECRET пуст: после рестарта сервера всех разлогинит"))
     if config.BASE_URL.startswith("https://") and not config.SECURE_COOKIES:
         out.append((WARN, "DP_SECURE_COOKIES не 1, а адрес https — кука пойдёт и по http"))
+    if line := tel_line(config.BASE_URL, config.TEL_URL):
+        out.append((BAD, line))
     if license.renew_offered():
         out.append((OK, f"автообновление: программы спрашивают {license.renew_url()}"))
     else:
@@ -372,6 +374,15 @@ def check() -> list[tuple[str, str]]:
     if not config.SELLER_ADDRESS:
         out.append((WARN, "DP_SELLER_ADDRESS пуст: cont de plată без адреса продавца"))
     return out
+
+
+def tel_line(base_url: str, tel_url: str) -> str:
+    """Чем негоден адрес телефона при боевом адресе облака; '' — годен."""
+    if not base_url.startswith("https://"):
+        return ""
+    if not tel_url.startswith("https://") or not _host(tel_url):
+        return f"DP_TEL_URL={tel_url}: не https — кука телефона не встанет, QR программа не примет"
+    return f"DP_TEL_URL={tel_url}: тот же адрес, что у кабинета, — чужой код в кабинете достанет до телефона" if _host(tel_url) == _host(base_url) else ""
 
 
 def _host(url: str) -> str:
@@ -501,6 +512,11 @@ def main(argv=None) -> int:
     r.add_argument("--apply", action="store_true", help="выдать новые файлы (без него — только список)")
     w = sub.add_parser("vapid", help="ключ уведомлений на телефон: строка DP_VAPID_PRIVATE для cloud.env")
     w.add_argument("--force", action="store_true", help="новая пара и при живом ключе (гасит все подписки)")
+    p = sub.add_parser("phones-off", help="отключить телефоны сотрудников (взлом сервера): одной клиники или всех; без --apply — только счёт")
+    who = p.add_mutually_exclusive_group(required=True)
+    who.add_argument("--clinic", help="номер клиники")
+    who.add_argument("--all", action="store_true", help="у всех клиник")
+    p.add_argument("--apply", action="store_true", help="отключить: подключать придётся заново, программы сменят ключи")
     a = ap.parse_args(argv)
 
     if a.cmd == "hash-password":
@@ -570,6 +586,16 @@ def main(argv=None) -> int:
         db.init()
         for line in reissue(a.apply):
             print(line)
+        return 0
+    if a.cmd == "phones-off":
+        db.init()
+        with db.connect(immediate=True) as con:
+            if a.clinic and con.execute("SELECT 1 FROM clinics WHERE id=?", (a.clinic,)).fetchone() is None:
+                print("клиники нет")
+                return 1
+            n = (phones.opreste_tot(con, a.clinic, datetime.now(timezone.utc)) if a.apply else
+                 con.execute("SELECT count(*) FROM phones WHERE off_at IS NULL AND (?1 IS NULL OR clinic_id=?1)", (a.clinic,)).fetchone()[0])
+        print(f"телефонов отключено: {n}" if a.apply else f"телефонов подключено: {n}; отключить — с --apply")
         return 0
     return 2
 
