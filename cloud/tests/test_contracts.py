@@ -141,7 +141,7 @@ def suite_cabinet(res: Result) -> None:
             res.check("без входа: раздел — на вход", (anon.get("/cont/documente").status, anon.get("/cont/documente").location),
                       (303, "/cont/login"))
             res.check("без входа: PDF поставщика — на вход", anon.get("/cont/documente/contract.pdf").location, "/cont/login")
-            up = _upload(anon, data["contract"])
+            up = anon.head_only("/cont/documente/incarca", _multipart(b"", "contract")[1])
             res.check("без входа: загрузка — на вход, тело не читается", (up.status, up.location), (303, "/cont/login"))
 
             cab = _cabinet(s, "docs@example.md")

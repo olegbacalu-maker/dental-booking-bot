@@ -1,14 +1,20 @@
 """Мутационные пары облака: слом в копии дерева обязан покрасить именно проверку с куском названия `mark`."""
+import json
 import os
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+
+TESTS = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(TESTS))
+
+from parts import parse, part, together  # noqa: E402
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-TESTS = pathlib.Path(__file__).resolve().parent
 CLOUD = TESTS.parent
 ROOT = CLOUD.parent
 # что наборы читают за пределами cloud/ (harness.FIX, load_by_path движка, страницы сайта, файлы развёртывания)
@@ -4007,38 +4013,85 @@ def _run(cloud: pathlib.Path, suites: list) -> tuple[int, str]:
     return p.returncode, p.stdout + p.stderr
 
 
-def main() -> int:
-    bad = 0
-    # места слома — до копии и прогонов: устаревшая пара видна сразу, а не через десять минут
-    for name, rel, old, _new, _suites, _mark in MUTATIONS:
+def jobs() -> list[tuple[str, tuple]]:
+    """Пары с ключами `M<i>`: по ним сводка частей видит, что каждая прошла ровно раз; названия повторяются."""
+    return [(f"M{i}", m) for i, m in enumerate(MUTATIONS)]
+
+
+def _stale(pairs: list) -> list[str]:
+    out = []
+    for _key, (name, rel, old, *_) in pairs:
         n = (CLOUD / rel).read_text(encoding="utf-8").replace("\r\n", "\n").count(old)
         if n != 1:
-            print(f"✗ {name}: место слома в {rel} встретилось {n} раз, нужно ровно 1")
-            bad += 1
-    if bad:
-        print(f"УСТАРЕЛО ПАР: {bad}")
+            out.append(f"{name}: место слома в {rel} встретилось {n} раз, нужно ровно 1")
+    return out
+
+
+def _pair(cloud: pathlib.Path, pair: tuple) -> str | None:
+    """Сломать, прогнать, вернуть файл; что не так с парой (None — нужная проверка покраснела)."""
+    name, rel, old, new, suites, mark = pair
+    f = cloud / rel
+    raw = f.read_bytes()
+    f.write_bytes(raw.decode("utf-8").replace("\r\n", "\n").replace(old, new).encode("utf-8"))
+    try:
+        code, out = _run(cloud, suites)
+    finally:
+        f.write_bytes(raw)
+    red = [ln.strip()[:120] for ln in out.splitlines() if ln.strip().startswith("✗")]
+    hit = any(mark in ln for ln in red)
+    ok = code != 0 and hit
+    said = (f"{name}: код {code}, красных {len(red)}, "
+            f"нужная проверка {'красная' if hit else 'НЕ красная — сторож слепой'}")
+    print(f"{'ok' if ok else '✗ '} {said}")
+    if not ok:
+        print("\n".join("      " + ln for ln in (red[:5] or out.splitlines()[-15:])))
+    return None if ok else said
+
+
+def main(argv: list) -> int:
+    every = jobs()
+    try:
+        opts, rest = parse(argv)
+        unknown = sorted(set(opts["keys"] or ()) - {key for key, _ in every})
+        if rest or unknown:
+            raise ValueError(f"не понимаю {' '.join(rest)}" if rest else f"--keys: нет пар {', '.join(unknown)}")
+    except ValueError as e:
+        print(e)
+        return 2
+    if opts["keys"] is not None:
+        every = [j for j in every if j[0] in opts["keys"]]
+    # до копии, частей и прогонов: устаревшая пара видна сразу, а не через десять минут
+    if stale := _stale(every):
+        print("\n".join(f"✗ {line}" for line in stale) + f"\nУСТАРЕЛО ПАР: {len(stale)}")
         return 1
-    with tempfile.TemporaryDirectory(prefix="dp_cloud_mut_") as tmp:
-        cloud = _copy(pathlib.Path(tmp))
-        for name, rel, old, new, suites, mark in MUTATIONS:
-            f = cloud / rel
-            raw = f.read_bytes()
-            f.write_bytes(raw.decode("utf-8").replace("\r\n", "\n").replace(old, new).encode("utf-8"))
-            try:
-                code, out = _run(cloud, suites)
-            finally:
-                f.write_bytes(raw)
-            red = [ln.strip()[:120] for ln in out.splitlines() if ln.strip().startswith("✗")]
-            hit = any(mark in ln for ln in red)
-            ok = code != 0 and hit
-            bad += 0 if ok else 1
-            print(f"{'ok' if ok else '✗ '} {name}: код {code}, красных {len(red)}, "
-                  f"нужная проверка {'красная' if hit else 'НЕ красная — сторож слепой'}")
-            if not ok:
-                print("\n".join("      " + ln for ln in (red[:5] or out.splitlines()[-15:])))
-    print(f"все {len(MUTATIONS)} мутаций красные" if not bad else f"СЛЕПЫХ: {bad} из {len(MUTATIONS)}")
+    chosen = part(every, *opts["part"]) if opts["part"] else every
+    if opts["list"]:
+        print(json.dumps([key for key, _ in chosen]))
+        return 0
+    if opts["jobs"] > 1:
+        return together("cloud-mutate", opts["jobs"],
+                        [] if opts["keys"] is None else ["--keys", ",".join(opts["keys"])])
+    if opts["part"]:
+        print(f"Часть {opts['part'][0]}/{opts['part'][1]}: {len(chosen)} пар из {len(every)}")
+    t0 = time.monotonic()
+    ran: list[str] = []
+    bad: list[str] = []
+    try:
+        with tempfile.TemporaryDirectory(prefix="dp_cloud_mut_") as tmp:
+            cloud = _copy(pathlib.Path(tmp))
+            for key, pair in chosen:
+                if said := _pair(cloud, pair):
+                    bad.append(said)
+                ran.append(key)
+        print(f"все {len(chosen)} мутаций красные" if not bad else f"СЛЕПЫХ: {len(bad)} из {len(chosen)}")
+    finally:
+        # и при падении посреди части: недостающие ключи сводка назовёт сама
+        if opts["report"]:
+            pathlib.Path(opts["report"]).write_text(json.dumps(
+                {"part": opts["part"], "ran": ran, "bad": bad, "secs": round(time.monotonic() - t0, 1)},
+                ensure_ascii=False), encoding="utf-8")
     return 1 if bad else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
