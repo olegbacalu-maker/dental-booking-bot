@@ -89,7 +89,7 @@ const folds = (s) => s.all("summary").map((e) => clean(e.textContent)), pills = 
   out["три вида — один набор визитов"] = [full.length, list.join() === full.join(), seen.sort().join() === full.join(), grid.join() === full.join()];
   out["«Medic»: счёт у каждого врача"] = by;
   out["длинное окно — часами"] = [59, 60, 61, 120, 195, 300].map((n) => zi.liber(T, n));
-  out["сетка: «сейчас» — минута клиники, а не пояса телефона"] = [clean(s.root.querySelector("em").textContent), s.root.querySelector("em").style.top];
+  out["сетка: «сейчас» — минута клиники, а не пояса телефона"] = [clean(s.root.querySelector("em")?.textContent || ""), s.root.querySelector("em")?.style.top];
   out["сетка: час под «сейчас» не просвечивает, в узком окне слова нет"] = [s.root.querySelector(".hh").querySelectorAll("span").slice(0, 4).map((e) => clean(e.textContent)), s.all(".gl").map((e) => [parseInt(e.style.height, 10) >= 18, clean(e.textContent)].join()).filter((x, i, l) => l.indexOf(x) === i).sort()];
   out["сетка: место и высота визита"] = (() => { const e = s.all(".gv").find((x) => x.a["aria-label"].includes("Alina")); return [e.style.top, e.style.height, clean(e.textContent), e.a["aria-label"]]; })();
   out["вид запомнен"] = s.prefs.vedere; s.off();
