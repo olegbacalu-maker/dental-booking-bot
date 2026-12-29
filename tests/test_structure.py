@@ -3820,7 +3820,7 @@ def suite(res: Result) -> None:
             calls = _calls(f)
             if "_freed" in calls and not (rel == _WL_ROUTES and f.name in _WL_FREED_DOORS):
                 bad.append(f"{rel}: {f.name} зовёт _freed")
-            if "freed" in calls and rel != _WL_CORE and (rel, f.name) not in ((_WL_ROUTES, "_freed"), (_REZ, "_cancel")):
+            if "freed" in calls and rel != _WL_CORE and (rel, f.name) != (_WL_ROUTES, "_freed"):
                 bad.append(f"{rel}: {f.name} зовёт freed мимо routes._freed")
     res.ok("место освобождают только отмена и перенос", not bad, "; ".join(bad))
 
@@ -3973,22 +3973,22 @@ def suite(res: Result) -> None:
     res.ok("«Ce e nou»: запись — простой текст, значок из _I, право из PERMS, адрес экрана из карты",
            not (bad := _news_problems(by_path)), "; ".join(bad))
 
-    # ---- шифрование приложения: бронь без ключа отправителя вскрылась бы у любого, кто знает открытый ключ ----
-    res.ok("приложение: бронь вскрывается только ключом телефона, ключ и содержимое не выходят в лог и текст ошибки",
+    # ---- шифрование приложения: поручение без ключа отправителя вскрылось бы у любого, кто знает открытый ключ ----
+    res.ok("приложение: поручение вскрывается только ключом телефона, ключ и содержимое не выходят в лог и текст ошибки",
            not (bad := _app_key_problems(by_path)), "; ".join(bad))
 
     # ---- заявки пациентов из приложения ----
     for label, bad in {**_cereri_problems(by_path), **_cereri_screen_problems(by_path)}.items():
         res.ok(label, not bad, "; ".join(bad))
 
-    # ---- телефоны для броней ----
+    # ---- телефоны сотрудников и их поручения ----
     for label, bad in _phones_problems(by_path).items():
         res.ok(label, not bad, "; ".join(bad))
     for label, bad in _people_problems(by_path).items():
         res.ok(label, not bad, "; ".join(bad))
     for label, bad in _rights_problems(by_path).items():
         res.ok(label, not bad, "; ".join(bad))
-    for label, bad in {**_rez_problems(by_path), **_tel_problems(by_path)}.items():
+    for label, bad in _tel_problems(by_path).items():
         res.ok(label, not bad, "; ".join(bad))
 
     # ---- копия для телефонов сотрудников ----
@@ -4796,91 +4796,7 @@ def _people_problems(by_path: dict) -> dict[str, list[str]]:
     return out
 
 
-_REZ, _LOOP = "app/core/app_rez.py", "app/core/app_loop.py"
-_REZ_SEALS = {"open_rezervare", "seal_raspuns", "seal_ore"}
-
-
-def _rez_problems(by_path: dict) -> dict[str, list[str]]:
-    """Брони с телефона: чья посылка, решает своя таблица; содержимое не выходит из программы открытым."""
-    keys, said, order, late = ([] for _ in range(4))
-    out = {"брони телефона: ключ и номер телефона — из своей таблицы, не из конверта": keys,
-           "брони телефона: в лог уходят только слова": said,
-           "брони телефона: сперва журнал, потом ответ, и дверь одна": order,
-           "режим чтения: забираются только брони, ключ не рождается и не объявляется": late}
-    if gone := sorted({_REZ, _LOOP, "app/main.py"} - by_path.keys()):
-        for bad in out.values():
-            bad.append(f"{gone} не найдены — якорь правила пропал")
-        return out
-
-    def fns(rel: str) -> dict:
-        return {n.name: n for n in by_path[rel].body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
-
-    def calls(node, *names: str) -> list:
-        return [c for c in _walk(node) if isinstance(c, ast.Call) and ast.unparse(c.func) in names]
-    mine, loop = fns(_REZ), fns(_LOOP)
-
-    used = set()
-    for rel, tree in by_path.items():
-        for n in _walk(tree):
-            if isinstance(n, ast.Attribute) and n.attr in _REZ_SEALS and rel != _REZ and (rel, n.attr) != (_PHONES, "seal_ore"):
-                keys.append(f"{rel}:{n.lineno} {n.attr} мимо core/app_rez.py")
-            if rel == _REZ and isinstance(n, ast.Call) and ast.unparse(n.func).startswith("app_key.") and n.func.attr in _REZ_SEALS:
-                used.add(n.func.attr)
-                if {k.arg: ast.unparse(k.value) for k in n.keywords} != {"phone": "b.id", "phone_pk": "b.pk"}:
-                    keys.append(f"{rel}:{n.lineno} ключ или номер телефона не из booker")
-    if used != _REZ_SEALS:
-        keys.append(f"якорь пропал: {sorted(_REZ_SEALS - used)}")
-    for name, f in mine.items():
-        given = {a.arg: ast.unparse(a.annotation) if a.annotation else "" for a in f.args.args}
-        if given.get("b", "app_phones.Booker") != "app_phones.Booker":
-            keys.append(f"{name}: b — не Booker")
-        for n in _walk(f):
-            if isinstance(n, ast.Name) and n.id == "b" and isinstance(n.ctx, ast.Store) and not any(
-                    isinstance(a, ast.Assign) and n in a.targets and isinstance(a.value, ast.Await)
-                    and calls(a.value, "app_phones.booker") for a in _walk(f)):
-                keys.append(f"{name}:{n.lineno} b — не ответ booker")
-
-    seen = 0
-    for n in _walk(by_path[_REZ]):
-        name = ast.unparse(n.func) if isinstance(n, ast.Call) else ""
-        if isinstance(n, ast.Raise) or name == "print" or name.startswith(("logging.", "traceback.")) and name != "logging.getLogger":
-            said.append(f"{_REZ}:{n.lineno} исключение или печать — их текст ушёл бы в лог")
-        if name.startswith("log."):
-            seen += 1
-            if (name == "log.exception" or n.keywords or not (n.args and isinstance(n.args[0], ast.Constant))
-                    or {ast.unparse(a) for a in n.args[1:]} - {"why", "type(e).__name__"}):
-                said.append(f"{_REZ}:{n.lineno} в лог уходит не слово")
-        if name == "_quietly" and not isinstance(n.args[1], ast.Constant):
-            said.append(f"{_REZ}:{n.lineno} причина — не слово")
-    if not seen or not calls(by_path[_REZ], "_quietly"):
-        said.append("строк лога не нашлось — якорь правила пропал")
-
-    for door, home in (("db.add_hold", "_place"), ("db.cancel_hold", "_cancel")):
-        every = [(rel, c) for rel, t in by_path.items() for c in calls(t, door)]
-        if len(every) != 1 or home not in mine or every[0][1] not in calls(mine[home], door):
-            order.append(f"{door} зовут не из одного места — {home}")
-        elif "tel=b.id" not in ast.unparse(every[0][1]):
-            order.append(f"{door} без номера телефона")
-    steps = [ast.unparse(c.func) for c in sorted(calls(mine.get("_take") or ast.Pass(), "app_phones.booker", "app_key.open_rezervare", "app_loop.target",
-                                                       "_place", "app_key.seal_raspuns"), key=lambda c: c.lineno)]
-    if steps != ["app_phones.booker", "app_key.open_rezervare", "app_loop.target", "_place", "app_key.seal_raspuns"]:
-        order.append(f"в _take порядок {steps}")
-    start = sorted(calls(by_path["app/main.py"], "app_rez.attach", "app_loop.start_async"), key=lambda c: c.lineno)
-    if [ast.unparse(c.func) for c in start] != ["app_rez.attach", "app_loop.start_async"]:
-        order.append("крючок броней вешают не до запуска цикла")
-
-    wide = [c for t in by_path.values() for c in _walk(t) if isinstance(c, ast.Call) and ast.unparse(c.func).split(".")[-1] == "target"
-            and (c.args or c.keywords)]
-    if "_late" not in loop or len(wide) != 1 or wide[0] not in list(_walk(loop["_late"])):
-        late.append("target(late=True) зовут не из одного места — _late")
-    elif calls(loop["_late"], "_announce", "_born", "_work", "_each", "app_key.create"):
-        late.append("_late объявляет ключ или делает лишнее")
-    elif "owed=False" not in ast.unparse(loop["_late"]):
-        late.append("_late отправляет и накопленное")
-    return out
-
-
-_TEL, _POR = "app/modules/schedule/tel_orders.py", "app/db/porunci.py"
+_TEL, _POR, _LOOP = "app/modules/schedule/tel_orders.py", "app/db/porunci.py", "app/core/app_loop.py"
 _TEL_DB = {"porunca_get", "porunca_pune", "porunca_iar", "porunca_inchide", "porunci_datorate", "porunci_trimise", "porunci_max", "porunci_ids",
            "porunci_curata", "porunci_de_sters", "porunci_sterse_dus", "viz_semn", "pac_semn", "vazut_pune", "order_tx", "OrderBusy",
            "patient_gone", "appt_room_busy", "appt_calls", "set_appt_call", "cerere_get", "cerere_set", "log_event", "booked_by",
@@ -4890,14 +4806,15 @@ _TEL_LOG = {"type(e).__name__"}
 
 def _tel_problems(by_path: dict) -> dict[str, list[str]]:
     """Поручения с телефонов: исполняются дверями журнала, одной транзакцией с отметкой, чужому ключу не верят."""
-    keys, doors, inside, tx, said, again = ([] for _ in range(6))
+    keys, doors, inside, tx, said, again, late = ([] for _ in range(7))
     out = {"поручения: вскрывает их только ключ телефона из своей таблицы": keys,
            "поручения: журнал меняют только его двери": doors,
            "поручения: стёртую фишу спрашивают внутри транзакции": inside,
            "поручения: одна транзакция, и подтверждает её только она сама": tx,
            "поручения: в лог уходят только слова": said,
-           "поручения: после возврата базы сперва прежние, потом новые": again}
-    if gone := sorted({_TEL, _POR, "app/db/conn.py", "app/db/slots.py", "app/main.py"} - by_path.keys()):
+           "поручения: после возврата базы сперва прежние, потом новые": again,
+           "режим чтения: забираются только поручения, ключ не рождается и не объявляется": late}
+    if gone := sorted({_TEL, _POR, _LOOP, "app/db/conn.py", "app/db/slots.py", "app/main.py"} - by_path.keys()):
         for bad in out.values():
             bad.append(f"{gone} не найдены — якорь правила пропал")
         return out
@@ -4913,9 +4830,12 @@ def _tel_problems(by_path: dict) -> dict[str, list[str]]:
     mine, base = fns(_TEL), fns(_POR)
 
     used = set()
+    # годится ли ключ телефона, при подключении узнают пробной печатью пустого тела
+    probe = {id(c.func) for f in _walk(by_path["app/core/app_phones.py"]) if isinstance(f, ast.FunctionDef) and f.name == "_fits"
+             for c in calls(f, "app_key.seal_rasp") if len(c.args) == 4 and ast.unparse(c.args[3]) == "{}"}
     for rel, tree in by_path.items():
         for n in _walk(tree):
-            if isinstance(n, ast.Attribute) and n.attr in ("open_porunca", "seal_rasp") and rel != _TEL:
+            if isinstance(n, ast.Attribute) and n.attr in ("open_porunca", "seal_rasp") and rel != _TEL and id(n) not in probe:
                 keys.append(f"{rel}:{n.lineno} {n.attr} мимо {_TEL}")
             if rel == _TEL and isinstance(n, ast.Call) and ast.unparse(n.func) in ("app_key.open_porunca", "app_key.seal_rasp"):
                 used.add(n.func.attr)
@@ -4994,6 +4914,16 @@ def _tel_problems(by_path: dict) -> dict[str, list[str]]:
                                                   for c in calls(by_path["app/main.py"], x)), key=lambda c: c.lineno)]
     if start != ["schedule_tel.attach", "schedule_tel.startup", "app_loop.start_async"]:
         again.append(f"крючок вешают не до запуска цикла: {start}")
+
+    loop = fns(_LOOP)
+    wide = [c for t in by_path.values() for c in _walk(t) if isinstance(c, ast.Call) and ast.unparse(c.func).split(".")[-1] == "target"
+            and (c.args or c.keywords)]
+    if "_late" not in loop or len(wide) != 1 or wide[0] not in list(_walk(loop["_late"])):
+        late.append("target(late=True) зовут не из одного места — _late")
+    elif calls(loop["_late"], "_announce") + calls(loop["_late"], "_born") + calls(loop["_late"], "_work") + calls(loop["_late"], "_each"):
+        late.append("_late объявляет ключ или делает лишнее")
+    elif "owed=False" not in ast.unparse(loop["_late"]):
+        late.append("_late отправляет и накопленное")
     return out
 
 
@@ -5014,7 +4944,7 @@ def _app_key_problems(by_path: dict) -> list[str]:
                   and isinstance(n.value, ast.Call) and ast.unparse(n.value.func) == "MappingProxyType"
                   and isinstance(n.value.args[0], ast.Dict)), None)
     auth = {k.value: v.args[0].value for k, v in zip(kinds.keys, kinds.values, strict=True)} if kinds else {}
-    if auth != {"cerere": False, "rezervare": True, "raspuns": True, "ore": True, "chei": True, "porunca": True, "rasp": True}:
+    if auth != {"cerere": False, "chei": True, "porunca": True, "rasp": True}:
         bad.append(f"KINDS: подпись отправителя {auth} — без неё только заявка пациента")
     cipher = fns.get("_cipher")
     news = calls(tree, "HPKE.new")
@@ -5034,15 +4964,14 @@ def _app_key_problems(by_path: dict) -> list[str]:
         if fn and any(isinstance(n, ast.Name) and n.id in ("sender", "kind") and isinstance(n.ctx, ast.Store)
                       for n in _walk(fn)):
             bad.append(f"{fn.name} переписывает вид или ключ отправителя")
-    for name in ("open_rezervare", "open_porunca"):
-        rez = fns.get(name)
-        if rez is None:
-            bad.append(f"{name} не найдена — якорь правила пропал")
-            continue
-        need = {a.arg for a, d in zip(rez.args.kwonlyargs, rez.args.kw_defaults, strict=True) if d is None}
-        opened = calls(rez, "_open")
+    por = fns.get("open_porunca")
+    if por is None:
+        bad.append("open_porunca не найдена — якорь правила пропал")
+    else:
+        need = {a.arg for a, d in zip(por.args.kwonlyargs, por.args.kw_defaults, strict=True) if d is None}
+        opened = calls(por, "_open")
         if "phone_pk" not in need or len(opened) != 1 or ast.unparse(opened[0].args[-1]) != "_public(phone_pk)":
-            bad.append(f"{rel}:{rez.lineno}: {name} вскрывает без обязательного ключа телефона")
+            bad.append(f"{rel}:{por.lineno}: open_porunca вскрывает без обязательного ключа телефона")
 
     for n in _walk(tree):
         if isinstance(n, (ast.Import, ast.ImportFrom)) and {"logging", "traceback"} & (

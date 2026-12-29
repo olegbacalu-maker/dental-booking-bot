@@ -96,7 +96,7 @@ from .porunci import (
 )
 from .app_phones import (
     APP_PHONES_DDL, _APP_PHONE_COLS, app_phone_add, app_phone_get, app_phone_rows, app_phone_off, app_phone_told, app_phone_ok,
-    app_phone_used, app_phone_snap, app_phone_snapped, app_phones_prune,
+    app_phone_used, app_phones_prune,
 )
 from .recall import (
     recall_done_last, recall_future, recall_marks, recall_contacts_since,
@@ -110,7 +110,7 @@ from .plans import (
 from .schedule import (
     backfill_ids, relink_doctor, seed, create_appointment, admin_add,
     add_visit_for_patient, add_note, _insert_note, busy_lanes, doctor_future_count, control_future_count, set_control_lane, busy_with,
-    add_hold, cancel_hold, phone_holds, busy_spans, _hold_code, _hold_was, doctor_future_hold, hold_in_way, _hold_known, _insert_hold, _HOLD_WHY,
+    add_hold, cancel_hold, _hold_code, _hold_was, doctor_future_hold, hold_in_way, _hold_known, _insert_hold, _HOLD_WHY,
     appt_patient_id, day_appointments, appointments_by_ids, past_by_status, appointment_days, day_patient_facts, day_patient_forms, appt_calls,
     _misses, patient_misses, CANCEL_PATIENT, CANCEL_CLINIC, CANCEL_BY, LATE_CANCEL,
     set_appt_call, set_comment, move_appointment, set_appt_service, set_appt_duration,

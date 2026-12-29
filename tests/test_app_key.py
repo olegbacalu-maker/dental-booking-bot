@@ -49,14 +49,13 @@ const run = {
   },
   async open(p) {
     const a = { me: await pair(p.me), from: p.from, clinic: p.clinic, phone: p.phone, enc: p.enc, ct: p.ct, s: p.s };
-    const by = { ore: () => s.openOre({ ...a, seq: p.ref }), raspuns: () => s.openRaspuns({ ...a, id: p.ref }),
+    const by = {
       rasp: () => s.openRasp({ ...a, id: p.ref }), chei: () => s.openChei({ ...a, seq: p.ref, seen: p.seen ?? p.ref - 1 }) };
     return by[p.kind]();
   },
   porunca: async (a) => s.sealPorunca({ ...a, me: a.me && await pair(a.me) }),
   card: async ({ key, ...ask }) => inel.openCard(await inel.cardKey(key), ask),
   cerere: (a) => s.sealCerere(a),
-  rezervare: async (a) => s.sealRezervare({ ...a, me: a.me && await pair(a.me) }),
   unb64: ([t, most]) => hex(s.unb64(t, most)),
   kid: (pk) => s.kidOf(pk),
   kinds: () => s.KINDS,
@@ -97,10 +96,8 @@ def _open(p: dict) -> dict:
     key, frm = _key(p["me"]), p["from"]
     if p["kind"] == "cerere":
         return ak.open_cerere(key, p["clinic"], p["ref"], p["enc"], p["ct"])
-    if p["kind"] == "rezervare":
-        return ak.open_rezervare(key, p["clinic"], p["ref"], p["enc"], p["ct"], phone=p["phone"], phone_pk=frm)
     if p["kind"] == "porunca":
-        return ak.open_porunca(key, p["clinic"], p["ref"], p["enc"], p["ct"], phone=p["phone"], phone_pk=frm, s=p["s"])
+        return ak.open_porunca(key, p["clinic"], p["ref"], p["enc"], p["ct"], phone=p["phone"], phone_pk=frm, s=p.get("s", 1))
     raise AssertionError(p["kind"])
 
 
@@ -194,69 +191,48 @@ def suite_wire(res: Result) -> None:
 def suite_cross(res: Result) -> None:
     """Живые посылки в обе стороны: телефон — node, программа — Python."""
     key, phone = _key("clinic"), KEYS["phone"]["pk"]
-    ids = [p["ref"] for p in WIRE["parcels"] if p["kind"] == "rezervare"]
+    ids = [p["ref"] for p in PARCELS if p["kind"] == "porunca"]
     body = {"v": 1, "nume": "Ștefan Ţurcanu 🦷 «Иван»", "motiv": "x" * 200}
     to = {"to": key.pk, "clinic": CLINIC}
-    rez = {**to, "me": "phone", "phone": PHONE}
+    por = {**to, "me": "phone", "phone": PHONE}
+    write, back = {"v": 1, "op": "stare", "ob": {"viz": 5}, "nou": {"st": "arrived"}}, {"v": 1, "op": "renunta", "por": ids[0]}
     js = _node([["cerere", {**to, "id": ids[0], "body": body}],
-                ["rezervare", {**rez, "id": ids[0], "body": {"v": 1, "op": "pune", "med": "d3", "min": 45}}],
-                ["rezervare", {**rez, "id": ids[1], "body": {"v": 1, "op": "anuleaza"}}],
-                ["rezervare", {**rez, "me": None, "id": ids[0], "body": {"v": 1}}],
+                ["porunca", {**por, "id": ids[0], "body": write}], ["porunca", {**por, "id": ids[1], "body": back}],
                 ["cerere", {**to, "id": ids[0], "body": {"nume": "a\ud83d"}}],
                 ["cerere", {**to, "id": ids[0], "body": {"nume": "я" * 1000}}],
                 ["fresh", None], ["cerere", {**to, "id": ids[0], "body": None}], ["cerere", {**to, "id": ids[0], "body": []}]])
-    res.check("не объект seal.js не запечатывает", [r.get("code") for r in js[7:]], ["json", "json"])
-    cer, pune, anu = (r.get("got") or {} for r in js[:3])
-    res.check("номер ключа едет с посылкой телефона", {x.get("kid") for x in (cer, pune, anu)}, {key.kid})
+    res.check("не объект seal.js не запечатывает", [r.get("code") for r in js[6:]], ["json", "json"])
+    cer, one, two = (r.get("got") or {} for r in js[:3])
+    res.check("номер ключа едет с посылкой телефона", {x.get("kid") for x in (cer, one, two)}, {key.kid})
     res.check("заявка: телефон → программа", ak.open_cerere(key, CLINIC, ids[0], cer["enc"], cer["ct"]), body)
     who = {"phone": PHONE, "phone_pk": phone}
-    res.check("бронь: телефон → программа", ak.open_rezervare(key, CLINIC, ids[0], pune["enc"], pune["ct"], **who),
-              {"v": 1, "op": "pune", "med": "d3", "min": 45})
-    res.check("отмена: телефон → программа", ak.open_rezervare(key, CLINIC, ids[1], anu["enc"], anu["ct"], **who),
-              {"v": 1, "op": "anuleaza"})
-    res.check("бронь и отмена неотличимы по длине", len(pune["ct"]), len(anu["ct"]))
-    res.check("бронь без пары телефона seal.js не запечатывает", js[3].get("code"), "sender")
-    cut = js[4]["got"]
+    res.check("поручение: телефон → программа", ak.open_porunca(key, CLINIC, ids[0], one["enc"], one["ct"], **who), write)
+    res.check("отзыв: телефон → программа", ak.open_porunca(key, CLINIC, ids[1], two["enc"], two["ct"], **who), back)
+    res.check("поручение и отзыв неотличимы по длине", len(one["ct"]), len(two["ct"]))
+    cut = js[3]["got"]
     res.check("обрезанный эмодзи в заявке не делает её нечитаемой",
               ak.open_cerere(key, CLINIC, ids[0], cut["enc"], cut["ct"]), {"nume": "a\ufffd"})
-    res.check("заявка больше предела: отказ до отправки", js[5].get("code"), "size")
-    fresh = js[6]["got"]
+    res.check("заявка больше предела: отказ до отправки", js[4].get("code"), "size")
+    fresh = js[5]["got"]
     res.check("ключ телефона неизвлекаем", (fresh["out"], fresh["extractable"]), ("closed", False))
     res.ok("номер посылки — по форме провода", bool(re.fullmatch(WIRE["patterns"]["id"], fresh["id"])), fresh["id"])
 
-    ans = {"v": 1, "cod": "busy", "med": "Dr. Țîrdea"}
-    ore = {"v": 1, "z": [[i, i + 5] for i in range(4000)]}
-    a = ak.seal_raspuns(key, CLINIC, ids[0], ans, **who)
-    o = ak.seal_ore(key, CLINIC, 7, ore, **who)
-    most = {"v": 1, "z": ""}
-    most["z"] = "ț" * ((48 * 1024 - len(json.dumps(most, separators=(",", ":")))) // 2)
-    big = ak.seal_ore(key, CLINIC, 8, most, **who)
-    p = {"me": "phone", "from": key.pk, "clinic": CLINIC, "phone": PHONE}
-    js = _node([["open", {**p, "kind": "raspuns", "ref": ids[0], "enc": a[0], "ct": a[1]}],
-                ["open", {**p, "kind": "ore", "ref": 7, "enc": o[0], "ct": o[1]}],
-                ["open", {**p, "kind": "ore", "ref": 8, "enc": big[0], "ct": big[1]}]])
+    ans = {"v": 1, "cod": "ocupat", "med": "Dr. Țîrdea"}
+    a = ak.seal_rasp(key, CLINIC, ids[0], ans, **who)
+    js = _node([["open", {"me": "phone", "from": key.pk, "clinic": CLINIC, "phone": PHONE, "kind": "rasp", "ref": ids[0], "enc": a[0], "ct": a[1]}]])
     res.check("ответ: программа → телефон", js[0].get("got"), ans)
-    res.check("снимок часов: программа → телефон", js[1].get("got"), ore)
-    size = len(ak.unb64(big[1], 64 * 1024))
-    res.check("самый большой снимок (48 КБ) с дополнением: телефон открыл, предел шифровки и тела запроса не задет",
-              (js[2].get("got") == most, size % 1024, size <= 64 * 1024, len(big[1]) + 1024 < 96 * 1024), (True, ak.TAG, True, True))
-    day = [[[[108, 156, 168, 228], []], 0]] * 7
-    some = [[[[108, 156, 168, 228], [114, 120, 180, 186]], 0], *day[1:]]
-    res.check("пустой и слегка занятый снимок — одной длины",
-              len({len(ak.seal_ore(key, CLINIC, 9, {"v": 1, "z": z}, **who)[1]) for z in (day, some)}), 1)
-    res.check("ответ дополнен до шага", len(ak.unb64(a[1], 1024)) % 256, ak.TAG)
-    for label, body in (("NaN", {"z": float("nan")}), ("половину суррогатной пары", {"z": "a\ud83d"}), ("не объект", [1])):
-        res.check(f"{label} программа не запечатывает",
-                  _refused(lambda b=body: ak.seal_raspuns(key, CLINIC, ids[0], b, **who)), ("json", False))
-    res.check("номер снимка сверх точного числа телефона — отказ",
-              _refused(lambda: ak.seal_ore(key, CLINIC, 2 ** 53, {}, **who))[0], "bind")
-    res.check("снимок больше предела: отказ, а не обрезка",
-              _refused(lambda: ak.seal_ore(key, CLINIC, 8, {"z": "x" * 65536}, **who))[0], "size")
+    res.check("ответ дополнен до шага", len(ak.unb64(a[1], 4096)) % 512, ak.TAG)
+    for label, bad in (("NaN", {"z": float("nan")}), ("половину суррогатной пары", {"z": "a\ud83d"}), ("не объект", [1])):
+        res.check(f"{label} программа не запечатывает", _refused(lambda b=bad: ak.seal_rasp(key, CLINIC, ids[0], b, **who)), ("json", False))
+    res.check("номер связки сверх точного числа телефона — отказ",
+              _refused(lambda: ak.seal_chei(key, CLINIC, 2 ** 53, {}, **who))[0], "bind")
+    res.check("связка больше предела: отказ, а не обрезка",
+              _refused(lambda: ak.seal_chei(key, CLINIC, 8, {"z": "x" * 16384}, **who))[0], "size")
 
 
 def suite_refuse(res: Result) -> None:
     """Отказы образцов: каждый — своим кодом, без содержимого в тексте."""
-    ours = [p for p in REFUSE if p["kind"] in ("cerere", "rezervare", "porunca")]
+    ours = [p for p in REFUSE if p["kind"] in ("cerere", "porunca")]
     theirs = [p for p in REFUSE if p not in ours]
     res.ok("seal.js и inel.js не пишут в консоль", not any("console" in f.read_text(encoding="utf-8") for f in (SEAL, INEL)))
     res.ok("отказы есть у обеих сторон", len(ours) > 20 and len(theirs) > 8, f"{len(ours)} и {len(theirs)}")
@@ -265,13 +241,13 @@ def suite_refuse(res: Result) -> None:
     for p, r in zip(theirs, _node([["open", p] for p in theirs]), strict=True):
         res.check(f"{p['name']} (seal.js)", (r.get("code"), r.get("text")), (p["code"],) * 2)
     # забытый ключ отправителя: библиотека перешла бы в base молча
-    rez = next(p for p in WIRE["refuse"] if p["name"].startswith("бронь в режиме base"))
+    por = next(p for p in MEA["refuse"] if p["name"].startswith("поручение в режиме base"))
     key = _key("clinic")
-    bound = ak.bind("rezervare", rez["clinic"], key.kid, rez["ref"], rez["phone"])
-    res.check("бронь в режиме base не вскрыть и в обход двери",
-              _refused(lambda: ak._open("rezervare", key, bound, rez["enc"], rez["ct"]))[0], "sender")
+    bound = ak.bind("porunca", por["clinic"], key.kid, por["ref"], por["phone"])
+    res.check("поручение в режиме base не вскрыть и в обход двери",
+              _refused(lambda: ak._open("porunca", key, bound, por["enc"], por["ct"]))[0], "sender")
     res.check("заявку с ключом отправителя не вскрывают",
-              _refused(lambda: ak._open("cerere", key, bound, rez["enc"], rez["ct"], key.sk.public_key()))[0], "sender")
+              _refused(lambda: ak._open("cerere", key, bound, por["enc"], por["ct"], key.sk.public_key()))[0], "sender")
 
 
 def suite_orders(res: Result) -> None:
@@ -397,7 +373,7 @@ def suite_key(res: Result) -> None:
         res.check("второй вызов отдаёт тот же ключ", (ak.create(over_lost=True).kid, path.read_text("utf-8")),
                   (key.kid, text))
         res.check("временного файла не осталось", [p.name for p in tmp.iterdir()], [ak.NAME])
-        clinic = ak.seal_raspuns(key, CLINIC, "A" * 22, {"v": 1}, phone=PHONE, phone_pk=KEYS["phone"]["pk"])
+        clinic = ak.seal_rasp(key, CLINIC, "A" * 22, {"v": 1}, phone=PHONE, phone_pk=KEYS["phone"]["pk"])
         res.check("рождённым ключом запечатано", len(ak.unb64(clinic[0], 65)), 65)
 
         newer = ak.create(anew=True)
@@ -502,7 +478,7 @@ def suite_build(res: Result) -> None:
                                    " 'e5e67b325ac98536d7b61a1af4b78e5b7f951c0900be863c403ce65c9bfcb9382657222d18c4'"),
                           ("base", "ak.RFC['base']['pt'] = '00'"),
                           ("base", "ak._ecc = lambda: 1 / 0"),
-                          ("seal", "ak.seal_raspuns = lambda *a, **k: 1 / 0")):
+                          ("seal", "ak.seal_rasp = lambda *a, **k: 1 / 0")):
             res.check(f"проверка сборки краснеет: {fix[:36]}…", run("--check-seal", fix=fix)[:2], (1, step))
         plain = run()
         res.ok("обычный запуск без оболочки — прежний отказ, модуля ключа не грузит",

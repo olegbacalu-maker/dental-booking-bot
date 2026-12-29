@@ -113,7 +113,6 @@ import test_tray  # noqa: E402
 import test_hold  # noqa: E402
 import test_app_people  # noqa: E402
 import test_app_phones  # noqa: E402
-import test_app_rez  # noqa: E402
 import test_porunci  # noqa: E402
 import test_copie  # noqa: E402
 import test_copie_fisa  # noqa: E402
@@ -725,17 +724,8 @@ SUITES = [
     ("Porunci: визит в карточке дня", test_porunci.suite_card),
     ("Porunci: SMS — только после записи в журнал", test_porunci.suite_sms),
     ("Porunci: без телефонов стойка прежняя", test_porunci.suite_quiet),
-    ("Rezervări: бронь и отмена с телефона", test_app_rez.suite_place),
-    ("Rezervări: каждый отказ своим кодом", test_app_rez.suite_refuse),
-    ("Rezervări: повтор и обрыв на каждом шаге", test_app_rez.suite_breaks),
-    ("Rezervări: гонки за один час", test_app_rez.suite_race),
-    ("Rezervări: предложенные часы — ровно принимаемые", test_app_rez.suite_hours),
-    ("Rezervări: снимок занятых часов", test_app_rez.suite_snap),
-    ("Rezervări: тишина без телефонов, ничего открытого", test_app_rez.suite_quiet),
-    ("Rezervări: второй компьютер", test_app_rez.suite_new_pc),
-    ("Rezervări: живая программа без телефонов", test_app_rez.suite_live),
-    ("Rezervări: бронь без записанного телефона", test_app_rez.suite_old),
-    ("Rezervări: две колонки без шага схемы", test_app_rez.suite_cols),
+    ("Porunci: второй компьютер", test_porunci.suite_new_pc),
+    ("Бронь: две колонки без шага схемы", test_hold.suite_cols),
     ("Лоток «De mutat»: состояние визитов полки, права врача", test_tray.suite_state),
     ("Лоток «De mutat»: визит держит час, перенос на другой день, копия", test_tray.suite_hold),
     ("Лоток «De mutat»: режим чтения лицензии — видно, но не положить", test_tray.suite_readonly),

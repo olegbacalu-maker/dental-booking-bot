@@ -1,4 +1,4 @@
-"""Провод приложения `/v1/app/*`: заявки пациентов и брони с телефона клиники; пишет не в лог, а в ответ."""
+"""Провод приложения `/v1/app/*`: заявки пациентов, поручения с телефонов сотрудников, копия для них; пишет не в лог, а в ответ."""
 from __future__ import annotations
 
 import http.client
@@ -15,10 +15,9 @@ MAX_REPLY = 128 * 1024
 BODY_MAX = 64 * 1024            # предел сервера на тело запроса
 PATH = "/v1/app/"
 V = 1                           # версия содержимого посылки
-CERERE, REZERVARE = "cerere", "rezervare"
-PORUNCA = "porunca"
-KINDS = (CERERE, REZERVARE, PORUNCA)
-CT_CAP = {CERERE: 1536, REZERVARE: 1024}    # байт шифровки с меткой
+CERERE, PORUNCA = "cerere", "porunca"
+KINDS = (CERERE, PORUNCA)
+CT_CAP = {CERERE: 1536}         # байт шифровки с меткой
 CT_MEA = 4096                   # поручение и ответ на него, байт шифровки с меткой
 CARD_MAX = 200                  # карточек в пачке `copy/put`
 IDS_MAX = 2000                  # номеров в одном `again`
@@ -126,8 +125,7 @@ def call(base: str, op: str, token: str, payload: dict | None, timeout: float = 
         if e.code < 500 and code is not None:
             cer = _cereri(body.get("cereri"))
             rez = {"rez": _rez(body["rez"])} if isinstance(body.get("rez"), dict) else {}
-            seq = {"seq": body["seq"]} if type(body.get("seq")) is int else {}
-            return DENIED, {"code": word(code), **({"cereri": cer} if cer else {}), **rez, **seq}
+            return DENIED, {"code": word(code), **({"cereri": cer} if cer else {}), **rez}
         return OFFLINE, {}
     except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
         return OFFLINE, {}
@@ -190,8 +188,7 @@ def _phones(raw) -> list[dict]:
     out = []
     for p in raw[:PHONES_MAX] if isinstance(raw, list) else ():
         if isinstance(p, dict) and isinstance(p.get("id"), str) and _NAME.fullmatch(p["id"]):
-            out.append({"id": p["id"], "state": word(p.get("state")), "want": p.get("want") is True,
-                        **({"why": p["why"]} if p.get("why") in WHYS else {})})
+            out.append({"id": p["id"], "state": word(p.get("state")), **({"why": p["why"]} if p.get("why") in WHYS else {})})
     return out
 
 

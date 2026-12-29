@@ -14,7 +14,7 @@ import tempfile
 import zipfile
 from datetime import datetime, timedelta, timezone
 
-from harness import (BOT, FIXTURES, PYTHON, TZ, Client, Result, Server, _rmtree_settled, add_appt, clinic_today,
+from harness import (BOT, FIXTURES, PYTHON, TZ, Client, Result, Server, _rmtree_settled, add_appt, appt_id, clinic_today,
                      day_model, new_patient, panel_live, set_rooms)
 
 if str(BOT) not in sys.path:
@@ -670,6 +670,64 @@ def suite_step(res: Result) -> None:
             res.check("вторая строка с тем же номером посылки", twice, "отказ")
     finally:
         _rmtree_settled(work)
+
+
+def suite_cols(res: Result) -> None:
+    """Колонки брони без шага схемы: база без них, обрыв между двумя, повтор; наружу они не выходят."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_hold_cols_"))
+    f, day = d / "dental.db", (clinic_today() + timedelta(days=1)).isoformat()
+    cols = ("rez_tel", "rez_was")
+
+    def sql(*steps: str) -> list:
+        con = sqlite3.connect(str(f))
+        try:
+            got = [con.execute(q).fetchall() for q in steps]
+            con.commit()
+            return got[-1]
+        finally:
+            con.close()
+
+    def seen() -> tuple:
+        have = [r[1] for r in sql("PRAGMA table_info(appointments)") if r[1] in cols]
+        return sorted(have), sql("SELECT COUNT(*) FROM appointments")[0][0], sql("SELECT value FROM schema_meta WHERE key = 'version'")[0][0]
+
+    def start() -> tuple:
+        with Server(dir_=d):
+            pass
+        return seen()
+    try:
+        with Server(dir_=d) as s:
+            c = Client(s.url).login()
+            res.check("якорь: две записи стоят", [add_appt(c, day, t, "Ana Proba", "022815001").msg for t in ("09:00", "11:00")], ["ok", "ok"])
+        whole = seen()
+        res.check("якорь: колонки есть", whole[:2], (sorted(cols), 2))
+        for label, gone in (("база схемы 18 без обеих колонок", cols), ("обрыв между двумя колонками", cols[1:])):
+            sql(*(f"ALTER TABLE appointments DROP COLUMN {x}" for x in gone))
+            res.check(f"якорь: {label}", seen()[0], sorted(set(cols) - set(gone)))
+            res.check(f"{label}: поднялась, строки целы, и второй раз тоже", (start(), start()), (whole, whole))
+        # одна строка — визит вписанного пациента, другая — бронь
+        sql("UPDATE appointments SET rez_id = 'rez-' || id, rez_by = 'u1', rez_name = 'Dir Popa', rez_tel = 'TAINATEL', rez_was = 'TAINAWAS'",
+            "UPDATE appointments SET source = 'note', patient_id = NULL, service = '' WHERE id = (SELECT MAX(id) FROM appointments)")
+        with Server(dir_=d) as s:
+            c = Client(s.url).login()
+            pid = sql("SELECT patient_id FROM appointments WHERE patient_id IS NOT NULL")[0][0]
+            aid = appt_id(c, day, "Ana Proba")
+            pages = [f"/api/schedule/{x}?date={day}" for x in ("day", "live", "canvas", "week", "tray", "places")]
+            pages += [f"/api/visits/{aid}", f"/api/patients/{pid}", f"/api/patients/{pid}/activity", "/api/notices", "/api/stats", "/api/doctors/d2",
+                      "/api/chair"]
+            got = {p: c.get(p) for p in pages}
+            res.check("якорь: адреса живые", {p: r.status for p, r in got.items() if r.status != 200}, {})
+            res.check("якорь: день показывает и визит, и бронь", [x in got[pages[0]].body for x in ("Ana Proba", '"hold"')], [True, True])
+            res.check("ответы экранам колонок не несут", [p for p, r in got.items() if "TAINA" in r.body or any(x in r.body for x in cols)], [])
+            for p in (f"/admin/patient/{pid}/export", "/admin/export.xlsx", "/admin/patients.xlsx"):
+                raw = c.get(p).raw
+                files = [z.read(n) for z in [zipfile.ZipFile(io.BytesIO(raw))] for n in z.namelist()]
+                res.check(f"выгрузка {p.split('/')[-1]}: файлы есть, колонок нет",
+                          (bool(files), [x for x in (b"TAINA", *(k.encode() for k in cols)) if any(x in t for t in files)]), (True, []))
+            log = s.log_text()
+        res.check("и лог тоже", [x for x in ("TAINA", *cols) if x in log], [])
+    finally:
+        _rmtree_settled(d)
 
 
 if __name__ == "__main__":

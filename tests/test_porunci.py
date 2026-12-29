@@ -932,7 +932,19 @@ def _shape(res: Result) -> None:
     res.check("значения дел — из образца", (list(t.STEPS[1:]), sorted(t.cereri.MARKS)), (FIX["valori"]["stare"], sorted(FIX["valori"]["cer"])))
 
 
-SCENES = {"deeds": _s_deeds, "refuse": _s_refuse, "chain": _s_chain, "time": _s_time, "cereri": _s_cereri, "once": _s_once, "tx": _s_tx,
+async def _s_new_pc(w: World) -> None:
+    """Второй компьютер: раздел телефонов виден и там, где заявки закрыты."""
+    w.stand.key = {"kid": "k_0a1b2c3d4e5f", "pk": KEYS["clinic"]["pk"], "dev": "alt-pc", "kinds": []}
+    await w.up()
+    w.check("сервер о телефонах не сказал — раздела нет", (await w.loop.tick(), w.ap.shown()), ("key_elsewhere", False))
+    w.stand.elsewhere_extra = {"rez": {"on": True, "roles": ["director"], "max": 1}}
+    w.check("сказал — раздел виден, перевод предложен", (await w.loop.tick(), w.ap.shown(), w.ap.limit(), w.loop.status()["elsewhere"]),
+            ("key_elsewhere", True, 1, True))
+    w.stand.elsewhere_extra = {"rez": "да"}
+    w.check("кривое поле известного не стирает", (await w.loop.tick(), w.ap.shown()), ("key_elsewhere", True))
+
+
+SCENES = {"new_pc": _s_new_pc, "deeds": _s_deeds, "refuse": _s_refuse, "chain": _s_chain, "time": _s_time, "cereri": _s_cereri, "once": _s_once, "tx": _s_tx,
           "copy": _s_copy, "erase": _s_erase, "card": _s_card, "sms": _s_sms, "quiet": _s_quiet}
 
 
@@ -989,6 +1001,7 @@ suite_shape = _shape
 suite_deeds, suite_refuse, suite_chain, suite_time = (_scene(n) for n in ("deeds", "refuse", "chain", "time"))
 suite_cereri, suite_once, suite_tx, suite_copy = (_scene(n) for n in ("cereri", "once", "tx", "copy"))
 suite_erase, suite_card, suite_sms, suite_quiet = (_scene(n) for n in ("erase", "card", "sms", "quiet"))
+suite_new_pc = _scene("new_pc")
 suite_once_crypt, suite_tx_crypt = _scene("once", True), _scene("tx", True)
 
 

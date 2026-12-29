@@ -169,7 +169,7 @@ async def ready() -> tuple[Link | None, str]:
 
 
 async def take_over(actor: str, phones: bool = True) -> str:
-    """Директор перевёл приём сюда: код ответа для экрана; `phones` — говорить ли о бронях. Другой двери с `take_over` нет."""
+    """Директор перевёл приём сюда: код ответа для экрана; `phones` — говорить ли о телефонах. Другой двери с `take_over` нет."""
     async with _lock:
         t = target()
         if t is None:
