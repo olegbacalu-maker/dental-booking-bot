@@ -1192,7 +1192,7 @@ MUTATIONS = [
     ("отмена снимает только нетронутые", "app/db/gcal.py",
      ("   AND {free};", "   ;")),
     ("отмена снимает только нетронутые", "app/modules/schedule/gcal_auto.py",
-     ("await db.delete_untouched(pid)", "await db.erase_patient(pid, None)")),
+     ("await db.delete_untouched(pid)", "await db.erase_patient(pid)")),
     ("отмена снимает только нетронутые", "app/modules/schedule/gcal_auto.py",
      "\nasync def _mut(db, i):\n    await db._execute('DELETE FROM appointments WHERE id = ?', i)\n"),
     # Подпись брони из вкладки: строка брони перестала её читать; бронь пачки вышла из-под booked_by.
@@ -1283,7 +1283,10 @@ MUTATIONS = [
     ("пациента стирают под замком часов", "app/db/erasure.py", ("    async with _slot_lock():\n        await _anonymize(", "    if True:\n        await _anonymize(")),
     # вид спрошен раньше замка: визит, состоявшийся между ними, стёрся бы вместе с фишей
     ("пациента стирают под замком часов", "app/db/erasure.py",
-     ("    async with _slot_lock():\n        kind = await erasure_kind(pid)\n", "    kind = await erasure_kind(pid)\n    async with _slot_lock():\n")),
+     ("    async with _slot_lock():\n        if await erasure_kind(pid) == ", "    kind = await erasure_kind(pid)\n    async with _slot_lock():\n        if kind == ")),
+    # платёж со второго компьютера замка часов не берёт
+    ("пациента стирают под замком часов", "app/db/erasure.py", ("await _delete(pid, _treated_sql(pid)):", "await _delete(pid):")),
+    ("пациента стирают под замком часов", "app/db/erasure.py", ("_delete(pid, _treated_sql(pid), _touched_sql(pid))", "_delete(pid)")),
     ("пациента стирают под замком часов", "app/db/erasure.py", (" or not await import_untouched(pid)", "")),
     ("пациента стирают под замком часов", "app/modules/patients/pimport_api.py", ("await db.delete_untouched(pid)", "await db.delete_patient_fully(pid) or 1")),
     ("пациента стирают под замком часов", "app/modules/patients/routes.py", "\nasync def _mut(pid):\n    await db._delete(pid)\n"),

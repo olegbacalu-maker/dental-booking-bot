@@ -942,13 +942,6 @@ async def _open_doc(request: Request, doc_id: int) -> str:
     return ""
 
 
-async def _drop_files(pid: int) -> None:
-    for d in await db.documents_with_paths(pid):
-        pathlib.Path(d["stored_path"]).unlink(missing_ok=True)
-        _thumb_path(d["stored_path"]).unlink(missing_ok=True)
-    shutil.rmtree(_files_dir(pid), ignore_errors=True)
-
-
 async def _erase(pid: int, confirm: str) -> str:
     """Право на стирание. Ветку выбирает НЕ рецепция, а состояние фиши
     (db.erasure_kind): физическое удаление доступно только контакту без
@@ -961,9 +954,11 @@ async def _erase(pid: int, confirm: str) -> str:
     """
     if confirm.strip().upper() != "STERG":
         return "bad_erase"
-    done = await db.erase_patient(pid, _drop_files)
+    done = await db.erase_patient(pid)
     pscan.cancel(pid)
     if done == "delete":
+        # фиша с документом целиком не удаляется: в папке только брошенное
+        shutil.rmtree(_files_dir(pid), ignore_errors=True)
         return "ok_del"
     # событие — в летопись, которая у обезличенного остаётся: проверяющему
     # видно, что стирание состоялось и когда

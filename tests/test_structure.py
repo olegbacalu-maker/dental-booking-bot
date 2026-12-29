@@ -3805,8 +3805,8 @@ def suite(res: Result) -> None:
     # Вошедшее между вопросом о виде, чтением списков и стиранием пережило бы пациента или ушло бы вместе с лечением:
     # всё это — одна секция замка часов, и другой дороги к стиранию у модулей нет.
     bad = []
-    for name, inside in (("erase_patient", {"erasure_kind", "files", "_delete", "_anonymize"}), ("delete_patient_fully", {"_delete"}),
-                         ("delete_untouched", {"erasure_kind", "import_untouched", "_delete"}), ("anonymize_patient", {"_anonymize"})):
+    for name, inside in (("erase_patient", {"erasure_kind", "_treated_sql", "_delete", "_anonymize"}), ("delete_patient_fully", {"_delete"}),
+                         ("delete_untouched", {"erasure_kind", "import_untouched", "_treated_sql", "_touched_sql", "_delete"}), ("anonymize_patient", {"_anonymize"})):
         fn = next((n for n in _walk(etree) if isinstance(n, ast.AsyncFunctionDef) and n.name == name), None) if etree else None
         held = [_calls(w) for w in _walk(fn) if isinstance(w, ast.AsyncWith)
                 and any("_slot_lock" in _calls(i.context_expr) for i in w.items)] if fn is not None else []

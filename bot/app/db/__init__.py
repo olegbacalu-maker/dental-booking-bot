@@ -33,7 +33,7 @@ from .patients import (
 )
 from .pimport import (
     IMPORT_DDL, IMPORT_FILL, import_index, import_open, import_get, import_list, import_count,
-    import_mark, import_drop, import_pids, import_untouched, import_undone, fill_patient_blanks,
+    import_mark, import_drop, import_pids, import_untouched, _touched_sql, import_undone, fill_patient_blanks,
     _APPT_SIG, _APPT_CHILDREN, import_appt_mark, import_appts, import_appt_ids, import_appt_drop,
     import_set_notes, import_visit_exists,
 )
@@ -157,7 +157,7 @@ from .gpush import (
 )
 from .erasure import (
     erasure_kind, _PATIENT_CHILD_TABLES, _PATIENT_GRAND_CHILDREN, _patient_phone, delete_patient_fully,
-    anonymize_patient, _anonymize, erase_patient, delete_untouched, _delete,
+    anonymize_patient, _anonymize, erase_patient, delete_untouched, _delete, _TREATED, _treated_sql,
 )
 from .registre import (
     SAN_TABLES, SAN_KINDS, san_items, san_item, san_item_save, san_insert, san_close,
