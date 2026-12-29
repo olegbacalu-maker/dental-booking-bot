@@ -5,7 +5,7 @@ import os
 
 from .. import db
 from .cereri import _cereri_forget_sql, cereri_forget, cereri_of
-from .conn import _execute, _fetch, _fetchval, _utcnow_iso, log
+from .conn import _execute, _fetch, _fetchval, _utcnow_iso, _yes, log
 from .gcal import _gcal_erase_sql, gcal_erase, gcal_ids_with_phone, gcal_menu_refresh
 from .patients import ERASED_KEY
 from .pimport import _touched_sql, import_untouched
@@ -112,7 +112,7 @@ async def _delete(pid: int, *stop: str) -> bool:
         raw.execute("BEGIN IMMEDIATE")
         try:
             # платёж, план и запись приёма замка часов не берут: последний вопрос — в самой транзакции
-            if any(raw.execute(q).fetchall()[0][0] for q in stop):
+            if any(_yes(raw, q) for q in stop):
                 raw.execute("ROLLBACK")
                 return False
             for sql in script:

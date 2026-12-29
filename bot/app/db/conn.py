@@ -138,6 +138,11 @@ def _job(raw, sql: str, args, take, commit: bool):
         raise
 
 
+def _yes(raw, sql: str) -> bool:
+    """Вопрос «да или нет» из потока базы, внутри транзакции вызывающего."""
+    return bool(_job(raw, sql, (), lambda cur: cur.fetchone(), commit=False)[0])
+
+
 async def _run(sql: str, args, take, commit: bool = True):
     con = db._CONN
     # `own_tx` — транзакцию ведёт вызывающий: подтверждать её запрос не вправе

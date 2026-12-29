@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .conn import (
     DATABASE_URL, log, _iso, _utcnow_iso, _parse_dt, _DT_COLS, _rowdict, _fetch, _fetchval,
-    _execute, _insert, _job, _run, _script, get_meta, set_meta, del_meta, Order, _ORDER, order_now, Store,
+    _execute, _insert, _job, _yes, _run, _script, get_meta, set_meta, del_meta, Order, _ORDER, order_now, Store,
 )
 from .events import (
     _actor_now, EVENT_TEXT_MAX, log_event, log_clinic_event, _log_booking, _BOOKER, booked_by,
