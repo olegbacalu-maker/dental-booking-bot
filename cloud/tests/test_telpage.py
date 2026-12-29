@@ -873,7 +873,7 @@ S["поиск открыт раньше карточки клиники"] = asyn
 S["смена сцены посреди догона"] = async () => {
   world(); await place("c1", "Clinica Unu", "AAAA1111"); await first(); const was = lost.length, wire = globalThis.fetch, seen = []; let free; const gate = new Promise((r) => { free = r; });
   globalThis.fetch = async (url, o) => { seen.push(url); await gate; return wire(url, o); }; N.by.AAAA1111.pulses(); await until(() => { N.every[20000](); return seen.length; }, "догон в пути");
-  world(); globalThis.fetch = wire; free(); await new Promise((r) => real.set(r, 100)); out["страница прошлой сцены закрыта: её догон ничего не роняет"] = [lost.length - was];
+  world(); globalThis.fetch = wire; free(); await new Promise((r) => real.set(r, 100)); out["страница прошлой сцены закрыта: её догон ничего не роняет и не рисует"] = [lost.length - was, !!document.querySelector(".tabs")];
 };
 for (const [name, f] of Object.entries(S)) { try { await f(); } catch (e) { patience = 60; out["СЦЕНАРИЙ " + name] = [String(e.stack).slice(0, 1500)]; } }
 out["ни на одном экране нет false, undefined, null и пустых скобок"] = [...dirty]; out["отказов, которых никто не ждал, нет"] = lost;
@@ -931,7 +931,7 @@ _APP_WANT = {
     "строка поиска ломается только после точки-разделителя": [['0600_00_002_·', 'n._1990_·', 'dosar_101']],
     "карточка клиники приехала — телефоны в открытом поиске по-местному": [True, False],
     "дефис внутри слова строку не рвёт, между цифрами — рвёт": "Nu s-|a salvat, 10-12 ian.",
-    "страница прошлой сцены закрыта: её догон ничего не роняет": [0],
+    "страница прошлой сцены закрыта: её догон ничего не роняет и не рисует": [0, True],
     "ни на одном экране нет false, undefined, null и пустых скобок": [],
     "отказов, которых никто не ждал, нет": [],
 }

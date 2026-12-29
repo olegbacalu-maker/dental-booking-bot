@@ -3006,7 +3006,7 @@ MUTATIONS = [
     ("телефон: без файла пальца приложение не открывается",
      "app/assets/app/pin.js", "D.amprenta ? await import(D.amprenta).catch(() => null) : null",
      "await import(D.amprenta)",
-     ["test_telpage.suite_app"], "node исполнил скрипт"),
+     ["test_telpage.suite_app"], "без файла пальца всё работает"),
     ("телефон: палец «включён» без секрета",
      "app/assets/app/amprenta.js", "if (!got.f) {",
      "if (false) {",
@@ -3098,7 +3098,7 @@ MUTATIONS = [
     ("телефон: отказ хранить роняет экран",
      "app/assets/app/tel.js", "await navigator.storage.persist(); } catch {",
      "await navigator.storage.persist(); } finally {",
-     ["test_telpage.suite_app"], "node исполнил скрипт"),
+     ["test_telpage.suite_app"], "отказов, которых никто не ждал"),
     ("телефон: час картотеки двигается, а указатель не доехал",
      "app/assets/app/cards.js", '(done || name !== "fise")',
      "true",
@@ -4550,7 +4550,7 @@ MUTATIONS = [
      ["test_harness.suite_ports"], "диапазон кончается под ними"),
     ("стенд телефона: страница прошлой сцены живёт дальше",
      "tests/test_telpage.py", "(idb.disk.delete(n), idb.closed.add(n))", "idb.disk.delete(n)",
-     ["test_telpage.suite_app"], "её догон ничего не роняет"),
+     ["test_telpage.suite_app"], "её догон ничего не роняет и не рисует"),
 ]
 
 RUNNER = ("import importlib, sys\n"
