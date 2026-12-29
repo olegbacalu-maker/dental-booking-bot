@@ -567,7 +567,7 @@ const page = JSON.parse(readFileSync("page.json", "utf8")), W = JSON.parse(page.
 const say = (code, status = 400, more = {}) => ({ status, json: async () => ({ ok: false, code, ...more }) }), ok = (d = {}) => ({ status: 200, json: async () => ({ ok: true, ...d }) });
 const real = { set: globalThis.setTimeout, clear: globalThis.clearTimeout, setI: globalThis.setInterval, clearI: globalThis.clearInterval, now: Date.now };
 let ahead = 0, mono = 0, boot = 0; Date.now = () => real.now() + ahead; Object.defineProperty(globalThis, "performance", { value: { now: () => real.now() - 1.7e12 + mono }, configurable: true });
-const lost = []; process.on("unhandledRejection", (e) => { lost.push(String(e?.stack || e).slice(0, 600)); });   // отказ, который никто не ждал, назван проверкой, а не обрывает набор
+const lost = []; for (const ev of ["unhandledRejection", "uncaughtException"]) process.on(ev, (e) => { lost.push(String(e?.stack || e)); });   // отказ, который никто не ждал, назван проверкой, а не обрывает набор
 let N;                                                   // облако и клиника этого сценария
 const nav = { onLine: true, userAgent: "Android", maxTouchPoints: 5, asked: [], storage: { persisted: async () => false, persist: async () => { nav.asked.push("persist"); throw new Error("no"); } } };
 Object.defineProperty(globalThis, "navigator", { value: nav, configurable: true });
