@@ -428,7 +428,7 @@ export function fapte(ctx, a, paint) {
     stare(v, med) {
       if (!can(v) || a.zi !== ctx.today()) return null;
       const list = semne(v), at = last(list, "stare")?.nou.st || v.st, order = ["waiting", "arrived", "done"], i = order.indexOf(at);
-      if (!["confirmed", "waiting", "arrived"].includes(v.st) || last(list, "anuleaza")) return null;
+      if (!["confirmed", "waiting", "arrived"].includes(v.st) || last(list, "anuleaza") || at === "done") return null;
       return h("div", { class: "st3" }, order.map((st, k) => k >= i && h("button", { type: "button", "aria-pressed": String(k === i), disabled: k === i,
         onclick: () => one("stare", { op: "stare", ob: ob(v), nou: { st }, vezi: vezi(v, med) }) }, t[ST[st]])));
     },

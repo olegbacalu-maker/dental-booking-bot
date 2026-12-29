@@ -415,6 +415,7 @@ S["отмена, статус, заметка"] = async () => {
   await openViz(MAI, 5); await press("password"); const area2 = await until(() => document.querySelector("textarea")); const shown = area2.value; area2.value = ""; await press(W["V4/2"]); const n2 = await one(c, 4); out["заметку стёрли: пустая строка и отпечаток прежней"] = [shown, n2.era, n2.nou];
   await openViz(AZI, 7); await press(W["V2/2"]); const s1 = await one(c, 5); out["статус: тело — образец; отмеченное назад не ставят"] = [like(s1, "stare: arrived"), s1.nou, has(W.V2), has(W["V2/3"])]; await openViz(AZI, 8); out["пришёл — перенести и отменить нельзя, сказано почему"] = [has(W["V3/3"]), has(W["V3/4"]), text().includes(W.V11)];
   await openViz(MAI, 6); out["статус — только в день визита"] = [has(W["V2/2"])];
+  await openViz(AZI, 8); await press(W["V2/3"]); await one(c, 6); const st3 = [...app().walk()].filter((e) => e.a?.class === "st3").length; out["последний статус отправлен — кнопки нет, есть строка ожидания"] = [st3, has(W["Z14/3"])];
 };
 S["отказ и список"] = async () => {
   const c = await clin(); const book = async (hour) => { await press(W["Z1/3"]); if (!text().includes(W["N2/5"])) await press(W.F6); typeIn(W["N2/8"], "Proba Trei"); typeIn(W["N2/4"], "060000078"); await press("Dr. Ana"); await press("Consultație"); await day(MAI); await press(hour); await press("Programează · "); };
@@ -527,6 +528,7 @@ _SCREEN_WANT = {
     "статус: тело — образец; отмеченное назад не ставят": [True, {"st": "arrived"}, False, True],
     "пришёл — перенести и отменить нельзя, сказано почему": [False, False, True],
     "статус — только в день визита": [False],
+    "последний статус отправлен — кнопки нет, есть строка ожидания": [0, True],
     "отказ виден в дне, на «Mai mult» и в списке; ждущее ждёт": [True, "1", True, True, True],
     "соседние часы — кнопками, чужой врач назван": [True, True],
     "час нажали — новое поручение вместо прежнего": ["MÂINET11:00", True, {"nou_pac": {"nume": "Proba Trei", "tel": "+37360000078"}}, False],
