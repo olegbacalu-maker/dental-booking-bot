@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from harness import CLOUD, Result
 
 sys.path.insert(0, str(CLOUD))
-from app import catalog_page, cereri_page, mea_page, vizite_page  # noqa: E402
+from app import catalog_page, cereri_page, config, mea_page, vizite_page  # noqa: E402
 from test_mea import _MEA, CARDS, NOW, _card  # noqa: E402
 from test_patient import _loose, _node, _text, _Tree  # noqa: E402
 
@@ -120,6 +120,11 @@ def suite_page(res: Result) -> None:
     head = page.split("</head>")[0]
     res.check("предпросмотр ссылки: ни клиники, ни часа, ни кода", [w for w in ("Zâmbet", "13.01", "14:00", "VVVVVV") if w in head], [])
     hidden = {n[1].get("id"): "hidden" in n[1] for n in tree.all if n[1].get("id") in ("pas", "nup", "model-v")}
+    pics = [n[1] for p in (page, _page(STATES["ask"], lang="ru"), _page(STATES["closed"])) for n in _Tree(p).all
+            if n[0] == "meta" and n[1].get("property", "").startswith("og:image")]
+    res.check("картинка ссылки — календарь: галочка над чужим сообщением читалась бы как «подтверждено»",
+              [(m["property"], m["content"]) for m in pics],
+              [("og:image", f"https://{config.LINK_HOST}/og/vizita.png"), ("og:image:width", "1200"), ("og:image:height", "630"), ("og:image:alt", "")] * 3)
     res.check("что делает только скрипт, без него не видно", hidden, {"pas": True, "nup": True, "model-v": True})
     res.check("«хранить» предлагается, только когда сервер разрешил, и не у закрытого",
               ["id='pas'" in p for p in (page, _page(STATES["ask"]), _page(STATES["closed"], keep=True))], [True, False, False])
