@@ -4545,6 +4545,12 @@ MUTATIONS = [
      "app/account.py", "    f[\"idno\"] = f[\"idno\"].replace(\" \", \"\")\n    if not 2 <=",
      "    f[\"idno\"] = f[\"idno\"].replace(\" \", \"\")\n    if not f[\"phone\"]:\n        return f, trial.NO_PHONE\n    if not 2 <=",
      ["test_trial_phone.suite_offer"], "реквизиты сохраняются и без телефона"),
+    ("каркас: порт сервера берётся и из динамических Linux",
+     "tests/harness.py", "    return min(47000, low) if low > PORT_LO else 47000\n", "    return 47000\n",
+     ["test_harness.suite_ports"], "диапазон кончается под ними"),
+    ("стенд телефона: страница прошлой сцены живёт дальше",
+     "tests/test_telpage.py", "(idb.disk.delete(n), idb.closed.add(n))", "idb.disk.delete(n)",
+     ["test_telpage.suite_app"], "её догон ничего не роняет"),
 ]
 
 RUNNER = ("import importlib, sys\n"
@@ -4604,7 +4610,8 @@ def _pair(cloud: pathlib.Path, pair: tuple) -> str | None:
             f"нужная проверка {'красная' if hit else 'НЕ красная — сторож слепой'}")
     print(f"{'ok' if ok else '✗ '} {said}")
     if not ok:
-        print("\n".join("      " + ln for ln in (red[:5] or out.splitlines()[-15:])))
+        # покраснела чужая проверка: её причина — в строках под «✗», а не в самой строке
+        print("\n".join("      " + ln[:300] for ln in out.splitlines()[-30:]))
     return None if ok else said
 
 

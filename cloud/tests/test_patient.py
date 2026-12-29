@@ -457,7 +457,7 @@ def _node(res: Result, code: str, files: dict[str, str]) -> dict | None:
     try:
         return json.loads(p.stdout)
     except ValueError:
-        res.ok("node исполнил скрипт", False, (p.stdout + p.stderr)[-1500:])
+        res.ok("node исполнил скрипт", False, f"код {p.returncode}\n" + (p.stdout + p.stderr)[-1500:])
         return None
 
 

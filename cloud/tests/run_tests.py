@@ -33,6 +33,7 @@ import test_contstats  # noqa: E402
 import test_deploy  # noqa: E402
 import test_email  # noqa: E402
 import test_fleet  # noqa: E402
+import test_harness  # noqa: E402
 import test_inel  # noqa: E402
 import test_issue  # noqa: E402
 import test_jobs  # noqa: E402
@@ -333,6 +334,7 @@ SUITES = [
      test_modele.suite_rules),
     ("Образцы 195 в кабинете: только под входом, своя клиника и филиал, вкладка, SMS, вход из программы",
      test_modele.suite_cabinet),
+    *test_harness.SUITES,
     *test_trial_phone.SUITES,
     *test_plink.SUITES,
     *test_vizite.SUITES,
