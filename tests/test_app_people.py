@@ -187,12 +187,75 @@ async def _s_count(w: World) -> None:
                              rooms=w.eng.room_plan(doc))
     a, b = w.docs[:2]
     await visit("Unu Proba", "022815001", 3, a)
-    await visit("Unu Proba", "022815001", 4, a)
+    await visit("Unu Proba", "022815001", 14, a)
     await visit("Unu Proba", "022815001", 5, b)
     await visit("Doi Proba", "022815002", 30, a, 11)
     await visit("Trei Proba", "022815003", 31, a, 12)
-    n = await w.pe._limite()
+    n = await w.pe._limite(set())
     w.check("один человек у врача — один раз, день за пределом не в счёт, всего — разные люди", (n.get(a), n.get(b), n[""]), (2, 1, 2))
+
+
+async def _s_limit(w: World) -> None:
+    """Предел фиш: числа те же, а журнал ради них читается редко и короткими частями."""
+    import time
+    from datetime import datetime
+    tels = await w.team()
+    calls, spans, count, fetch = [], [], w.db.app_people_patients, w.db.app_people._fetch
+
+    async def counted(*a):
+        calls.append(a)
+        return await count(*a)
+
+    async def fetched(sql, *a):
+        if "appointments" in sql:
+            spans.append((datetime.fromisoformat(a[1]) - datetime.fromisoformat(a[0]), sql, a))
+        return await fetch(sql, *a)
+    base = datetime.now(w.eng.TZ).replace(minute=0, second=0, microsecond=0)
+    for d in range(-7, 31):             # каждый день — свой человек, каждый седьмой — один и тот же
+        doc, who = w.docs[d % 2], 10 + d if d % 7 else 99
+        await w.db.admin_add(f"Proba {who}", f"0228150{who:02d}", "Consultație", w.eng.DOCTORS[doc], (base + timedelta(days=d)).replace(hour=10), doctor_id=doc,
+                             service_id="consult", duration_min=30, rooms=w.eng.room_plan(doc))
+    w.db.app_people_patients, w.db.app_people._fetch = counted, fetched
+    try:
+        w.pe.reset()
+        await w.ticks(3)
+        w.check("три прохода подряд — счёт один", len(calls), 1)
+        w.check("журнал читается частями, по индексу дня",
+                (len(spans) > 1, max(s for s, _, _ in spans) <= timedelta(days=5, hours=1),
+                 {"ix_appt_starts" in " ".join(r["detail"] for r in await fetch("EXPLAIN QUERY PLAN " + q, *a)) for _, q, a in spans}), (True, True, {True}))
+        raw = await fetch("SELECT doctor_id AS k, count(DISTINCT patient_id) AS n FROM appointments GROUP BY doctor_id")
+        want = {**{r["k"]: r["n"] for r in raw}, "": 33}
+        w.check("числа — как одним запросом по всему сроку", ({k: v for k, v in w.pe._num["n"].items() if v}, len(raw)), (want, 2))
+        oms = {await w.om(u): u for u in tels}
+        w.check("в списке — предел по этим числам", {oms[o["om"]]: o["lim"] for o in w.stand.lists[-1]["oameni"]},
+                {u: 2 * (2 * n + w.pe.LIM_PLUS) for u, n in (("u1", want[""]), ("u2", want[""]), ("u3", want[w.docs[0]]))})
+
+        docs = {k.removeprefix(w.k.ZI) for u in tels for k in w.rights(u) if k.startswith(w.k.ZI)} | {"nou"}
+        await w.pe._limite(docs)
+        await w.pe._limite(docs)
+        w.check("врача ещё не считали — сразу, и один раз", (len(calls), w.pe._num["n"].get("nou")), (2, 0))
+        w.pe._num["at"] = time.monotonic() - 540
+        await w.ticks()
+        w.check("десяти минут не прошло — прежние числа", len(calls), 2)
+        w.pe._num["at"] -= 61
+        await w.ticks()
+        w.check("прошло — заново, один раз", len(calls), 3)
+
+        class Mai(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime.now(tz) + timedelta(days=1)
+        w.pe.datetime = Mai
+        try:
+            await w.ticks()
+        finally:
+            w.pe.datetime = datetime
+        w.check("сменился день — заново, один раз", (len(calls), calls[-1][0] - calls[0][0]), (4, timedelta(days=1)))
+        w.pe.reset()
+        await w.ticks()
+        w.check("программу перезапустили — заново", len(calls), 5)
+    finally:
+        w.db.app_people_patients, w.db.app_people._fetch = count, fetch
 
 
 async def _s_role(w: World) -> None:
@@ -586,8 +649,8 @@ async def _s_stop(w: World) -> None:
     w.auth.phone_people = real
 
 
-SCENES = {"share": _s_share, "count": _s_count, "role": _s_role, "off": _s_off, "cut": _s_cut, "wait": _s_wait, "server": _s_server, "all": _s_all,
-          "window": _s_window, "lost": _s_lost, "screen": _s_screen, "stop": _s_stop}
+SCENES = {"share": _s_share, "count": _s_count, "limit": _s_limit, "role": _s_role, "off": _s_off, "cut": _s_cut, "wait": _s_wait, "server": _s_server,
+          "all": _s_all, "window": _s_window, "lost": _s_lost, "screen": _s_screen, "stop": _s_stop}
 
 
 def _worker(name: str, d: str) -> None:
@@ -627,7 +690,7 @@ def _scene(name: str):
     return suite
 
 
-suite_share, suite_count, suite_role, suite_off = (_scene(n) for n in ("share", "count", "role", "off"))
+suite_share, suite_count, suite_limit, suite_role, suite_off = (_scene(n) for n in ("share", "count", "limit", "role", "off"))
 suite_cut, suite_wait, suite_server, suite_all = (_scene(n) for n in ("cut", "wait", "server", "all"))
 suite_window, suite_lost, suite_screen, suite_stop = (_scene(n) for n in ("window", "lost", "screen", "stop"))
 
