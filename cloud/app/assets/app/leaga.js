@@ -168,7 +168,7 @@ export async function start({ known = false, done }) {
   if (isIos() && D.ios !== "1") return closed();
   if (isIos() && !standalone()) return page(h("p", { class: "lead" }, T.L17));
   if (!await db.works(seal.newPair).catch(() => false)) return broken();
-  await db.sweep(Date.now());
+  await db.sweep(Date.now()).catch((e) => { console.error(e.name); });
   ask("", code);
   if (code) document.querySelector("form.ask").requestSubmit();
 }

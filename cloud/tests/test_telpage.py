@@ -963,6 +963,106 @@ def suite_app(res: Result) -> None:
     _play(res, _APP_RUN, _APP_WANT, "телефон")
 
 
+# Те же приложение и облако, что в _APP_RUN; память телефона по приказу сцены отказывает или молчит.
+_WIPE_SCENES = r"""const S = {}, realOpen = indexedDB.open; let how = "", where = () => true; const mem = new Map(); let closed = false; patience = 400;
+const lost = new Set(); process.on("unhandledRejection", (e) => lost.add(e.message)); out["ни один отказ базы не остался без ответа"] = lost;
+Object.defineProperty(globalThis, "localStorage", { configurable: true, value: Object.fromEntries(["getItem", "setItem", "removeItem"].map((k) => [k, (n, v) => {
+  if (closed) throw new Error("closed"); return k === "getItem" ? mem.get(n) ?? null : k === "setItem" ? void mem.set(n, String(v)) : void mem.delete(n); }])) });
+indexedDB.open = (name) => {
+  const req = {}; if (how === "не открывается" && where(name, [], "")) return req;
+  const inner = realOpen(name); inner.onupgradeneeded = () => { req.result = inner.result; req.onupgradeneeded?.(); };
+  inner.onsuccess = () => { const db = req.result = inner.result, tx = db.transaction;
+    db.transaction = (s, mode) => { if (!how || !where(name, [].concat(s), mode)) return tx(s); if (how === "отказ") throw new Error("base"); return { objectStore: () => new Proxy({}, { get: () => () => ({}) }) }; };
+    req.onsuccess?.(); };
+  return req;
+};
+const cards = (n) => n.startsWith("dentpilot-zi-"), zi = () => [...idb.disk.keys()].filter(cards).length, broken = (mode, at = () => true) => { how = mode; where = at; N.fast = mode === "молчит" || mode === "не открывается"; };
+const start = async (two = false) => { how = ""; closed = false; mem.clear(); world(); nav.onLine = true; await place("c1", "Clinica Unu", "AAAA1111"); if (two) await place("c2", "Clinica Doi", "BBBB2222"); if (two) await first("BBBB2222", "135790"); await first(); await until(() => phones().every((p) => "tel" in p), "строка телефона"); await idle(20); };
+const hit = async (code) => { N.answer = { "copy/cur": code }; await until(() => { N.every[20000](); return !document.querySelector(".tabs"); }, "экран закрыт"); await until(() => find(W.L1) || find(W.M11) || find(W.Z14), "кнопка на экране отказа"); };
+const lies = () => /s-au șters/.test(text()), seen = (...w) => w.map((x) => text().includes(W[x]) || !!find(W[x]));
+S["стёрлось"] = async () => {
+  const got = {}; for (const code of ["phone_off", "opt_off", "half_gone"]) { await start(); await hit(code); got[code] = [phones().length, zi(), mem.size, lies(), !!find(W.M2)]; }
+  out["стёрлось — сказано, что стёрто, отметки не осталось"] = got;
+};
+for (const [mode, tag] of [["отказ", "база отказала"], ["молчит", "база молчит"]]) S[tag] = async () => {
+  const got = {}; for (const code of ["phone_off", "opt_off", "half_gone"]) { await start(); broken(mode); await hit(code); got[code] = [phones().length, lies(), ...seen("Z13", "M2", "L1")]; }
+  out[`${tag} — экран и кнопки на месте, «стёрто» не сказано`] = got;
+  await press(W.M2); await until(() => find(W.M2), "кнопка снова"); const still = [phones().length, lies(), ...seen("M2")]; broken(""); await press(W.M2); await until(() => !phones().length, "стёрто со второго раза"); await until(() => !find(W.M2), "кнопки больше нет");
+  out[`${tag}, потом ответила — стирает кнопка того же экрана`] = [...still, zi(), mem.size, ...seen("P11", "Z13")];
+};
+S["следующее открытие"] = async () => {
+  for (const [tag, net] of [["без сервера", false], ["с сервером", true]]) {
+    await start(); broken("отказ"); await hit("opt_off"); const left = [phones().length, zi()]; broken(""); nav.onLine = net; N.down = !net; const n = N.log.length;
+    open(); await until(() => document.getElementById("cod") || document.querySelector("div.pad") || find(W.Z14), "первый экран"); out[`следующее открытие ${tag} — стёрто раньше любого экрана`] = [...left, phones().length, zi(), mem.size, N.log.length - n, !!document.getElementById("cod")]; }
+};
+S["и при следующем открытии база не отвечает"] = async () => {
+  const got = {}; for (const mode of ["отказ", "молчит", "не открывается"]) { await start(); broken("отказ"); await hit("phone_off"); broken(mode); open(); await says(W.M6); got[mode] = [phones().length, lies(), ...seen("Z13", "M2", "L1")]; broken(""); await press(W.M2); await until(() => !phones().length, "стёрто"); got[mode].push(zi(), mem.size); }
+  out["база не отвечает и при следующем открытии — тот же экран с кнопкой"] = got;
+};
+S["отметку записать негде"] = async () => {
+  await start(); closed = true; broken("отказ"); await hit("phone_off"); broken(""); N.answer = null; N.phones = {}; open(); await pin("402917"); await says(W["M6/2"]); out["отметку записать негде — стирает новый отказ сервера"] = [phones().length, zi()];
+};
+S["вторая клиника"] = async () => {
+  await start(true); broken("отказ", (n) => n.includes("t_c1")); await hit("opt_off"); const at = [phones().length, ...seen("M2", "M11")]; await press(W.M11); at.push(location.went.at(-1)); N.answer = null;
+  const r = open(); await says("Clinica Doi"); at.push(!!document.querySelector("div.pad"), phones().length); await typed("135790"); await r; at.push((await find1("vera")).includes("Vera")); broken(""); open(); await says("Clinica Doi"); at.push(phones().length, zi());
+  out["одна клиника не стирается — другая открывается, а первую стирает каждое открытие"] = at;
+};
+S["стирают руками"] = async () => {
+  for (const mode of ["отказ", "молчит"]) { await start(); await press(W["Z1/4"]); broken(mode); await press(W.M2); await says(W.M3); await press(W.M2); await says(W.Z13); const at = [phones().length, lies(), ...seen("M2")]; broken(""); const n = location.went.length; await press(W.M2); await until(() => location.went.length > n, "ушли на начало");
+    out[`стирают руками, база: ${mode}`] = [...at, phones().length, zi(), mem.size, location.went.at(-1)]; }
+};
+S["замок и открытие"] = async () => {
+  const got = {}; for (const mode of ["отказ", "молчит"]) {
+    await start(); broken(mode); await idleFor(300001); await says(W.Z13); got["замок, " + mode] = seen("Z14");
+    await start(); open(); await until(() => document.querySelector("div.pad"), "PIN"); broken(mode, cards); await pin("402917"); await says(W.Z13); got["чтение копии, " + mode] = seen("Z14");
+    await start(); broken(mode); open(); app().append(W.L14); await until(() => !text().includes(W.L14), "заготовка снята"); out["пока база молчит, страница не говорит, что браузер не подходит"] = [true]; await says(W.L14); got["начало, " + mode] = seen("L14");
+    await start(); broken(mode, (n, s) => s.includes("links")); open("/app/leaga"); await until(() => document.getElementById("cod"), "поле кода"); got["уборка перед подключением, " + mode] = true; }
+  out["замок, открытие и подключение при больной базе — экран есть"] = got;
+};
+S["смена PIN"] = async () => {
+  await start(); await press(W["Z1/4"]); broken("отказ", (n, s, m) => m === "readonly"); await press(W["M1/4"]); await says(W.P19); broken("отказ", (n, s, m) => m === "readwrite"); await pin("402917"); await says(W.P1); await pin("135790"); await pin("135790"); await working();
+  out["смена PIN при больной базе — рабочий экран и слова о неудаче"] = [text().includes(W.Z13), phones()[0].schimb ?? false]; broken(""); const r = open(); await typed("402917"); await r; out["PIN остался прежним"] = [true];
+};
+S["подключают заново"] = async () => {
+  await start(); const old = phones()[0].id; broken("отказ", (n) => n.includes(old)); await first("AAAA1111", "135790"); const at = [phones().length, phones()[0].id !== old, idb.disk.has("dentpilot-zi-" + old)]; broken(""); open(); await until(() => document.querySelector("div.pad"), "PIN");
+  out["прежняя копия не стирается — подключение проходит, копию стирает следующее открытие"] = [...at, idb.disk.has("dentpilot-zi-" + old), mem.size];
+};
+"""
+_WIPE_WANT = {
+    "стёрлось — сказано, что стёрто, отметки не осталось": {"phone_off": [0, 0, 0, True, False], "opt_off": [0, 0, 0, True, False], "half_gone": [0, 0, 0, False, False]},
+    **{f"{tag} — экран и кнопки на месте, «стёрто» не сказано": {c: [1, False, True, True, True] for c in ("phone_off", "opt_off", "half_gone")} for tag in ("база отказала", "база молчит")},
+    **{f"{tag}, потом ответила — стирает кнопка того же экрана": [1, False, True, 0, 0, True, False] for tag in ("база отказала", "база молчит")},
+    **{f"следующее открытие {tag} — стёрто раньше любого экрана": [1, 1, 0, 0, 0, 0, True] for tag in ("без сервера", "с сервером")},
+    "база не отвечает и при следующем открытии — тот же экран с кнопкой": {m: [1, False, True, True, True, 0, 0] for m in ("отказ", "молчит", "не открывается")},
+    "отметку записать негде — стирает новый отказ сервера": [0, 0],
+    "одна клиника не стирается — другая открывается, а первую стирает каждое открытие": [2, True, True, "/app/zi", True, 2, True, 1, 1],
+    **{f"стирают руками, база: {m}": [1, False, True, 0, 0, 0, "/app/zi"] for m in ("отказ", "молчит")},
+    "замок, открытие и подключение при больной базе — экран есть": {f"{k}, {m}": v for m in ("отказ", "молчит") for k, v in
+        (("замок", [True]), ("чтение копии", [True]), ("начало", [True]), ("уборка перед подключением", True))},
+    "пока база молчит, страница не говорит, что браузер не подходит": [True],
+    "смена PIN при больной базе — рабочий экран и слова о неудаче": [True, False],
+    "PIN остался прежним": [True],
+    "ни один отказ базы не остался без ответа": [],
+    "прежняя копия не стирается — подключение проходит, копию стирает следующее открытие": [1, True, True, False, 0],
+    "ни на одном экране нет false, undefined, null и пустых скобок": [],
+}
+
+
+def _wipe_run() -> str:
+    """Сцены _WIPE_SCENES в мире _APP_RUN: у каждой открытой заново страницы и своя память о базах."""
+    head, rest = _APP_RUN.split("const S = {};\n")
+    for was, now in (('store: "./store.mjs"', 'store: fresh("store")'), ("(ms === 1500 ? 5 : 1e6)", "(ms === 1500 ? 5 : N.fast && ms <= 30000 ? 60 : 1e6)")):
+        assert head.count(was) == 1, was
+        head = head.replace(was, now)
+    tail = rest[rest.index("for (const [name, f] of Object.entries(S))"):]
+    return head + _WIPE_SCENES + tail.replace("JSON.stringify(out)", "JSON.stringify(out, (k, v) => (v instanceof Set ? [...v] : v))")
+
+
+def suite_wipe(res: Result) -> None:
+    """Память телефона отказала или молчит: отказ сервера, стирание, замок и открытие всегда кончаются экраном."""
+    _play(res, _wipe_run(), _WIPE_WANT, "больная база")
+
+
 SUITES = [
     ("Телефон сотрудника: страница, файлы, политика", suite_pages),
     ("Телефон сотрудника: вход /app по кукам, плитка кабинета", suite_home),
@@ -972,4 +1072,5 @@ SUITES = [
     ("Телефон сотрудника: подключение в node", suite_link),
     ("Телефон сотрудника: копия картотеки в node", suite_cards),
     ("Телефон сотрудника: PIN, замок, палец и отказы в node", suite_app),
+    ("Телефон сотрудника: память телефона отказала, в node", suite_wipe),
 ]

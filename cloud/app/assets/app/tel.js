@@ -5,9 +5,9 @@ const { h, icon, btn, link, big, end, warn, screen, tile, api, say, local, hm, l
 const DAY_SCREENS = Object.fromEntries(await Promise.all(["zi", "fisa", "scrie", "cer"].map(async (k) => [k, await import(D[k])])));
 const { coada, netrimise } = await import(D.porunci);
 
-const POLL = 20000, IDLE = 5 * 60000, AWAY = 60000, WATCH = 5000;
-// код сервера → [заголовок, текст]; «стереть» — только своя клиника
-const WIPE = { phone_off: ["M6", "M6/2"], opt_off: ["M7", "M7/2"], half_gone: ["P11"] };
+const POLL = 20000, IDLE = 5 * 60000, AWAY = 60000, WATCH = 5000, LOAD = 30000;
+// код сервера → [заголовок, текст]; «стереть» — только своя клиника; `sters` — стирает сам человек
+const WIPE = { phone_off: ["M6", "M6/2"], opt_off: ["M7", "M7/2"], half_gone: ["P11"], sters: ["Z13"] };
 const SHUT = { phone_lipsa: ["Z16"], opt_neplatit: ["M8", "M8/2"], license_off: ["M8", "M8/2"], prea_multi: ["M9", "M9/2"], ios_off: ["L15"] };
 const RELINK = ["phone_off", "phone_lipsa", "half_gone"];
 const BAND = { key_changed: "M10/2", se_verifica: "Z12", depozit_off: "Z12", slow_down: "Z15", prea_multe_fise: "Z19" };
@@ -35,7 +35,9 @@ const half = new Map();
 
 async function enter(p) {
   cover(false);
-  const list = await linked(), side = list.length > 1 ? back(() => choose(list), T["Z14/4"]) : null;
+  const list = await linked().catch(failed);
+  if (!list) return refused(p, "");
+  const side = list.length > 1 ? back(() => choose(list), T["Z14/4"]) : null;
   for (const [id, h1] of half) if (id !== p.id && pin.stale(h1)) half.delete(id);
   p = list.find((x) => x.id === p.id);
   if (!p) return location.replace(D.home);      // клинику стёрли в соседнем окне
@@ -44,8 +46,12 @@ async function enter(p) {
   await open(got.p, got.box, got.held);
 }
 
-/** Клиники, у которых PIN заведён до конца. */
-const linked = async () => (await db.all("phones")).filter((p) => p.wd).sort((a, b) => (b.last || 0) - (a.last || 0));
+const clock = () => h("main", { class: "pg" }, big("w", "clock"));
+const failed = (e) => { console.error(e.name); };
+
+/** Клиники, у которых PIN заведён до конца; недостёртых среди них нет. */
+const ready = (rows) => rows.filter((p) => p.wd && !db.due().has(p.id)).sort((a, b) => (b.last || 0) - (a.last || 0));
+const linked = async () => ready(await db.all("phones"));
 
 const choose = (list) => screen({ title: T.M11 }, h("main", { class: "pg" }, h("ul", { class: "menu" }, list.map((p) => h("li", {},
   h("button", { type: "button", onclick: () => enter(p) }, tile(p.name), h("span", { class: "m" }, h("b", {}, p.name)), icon("go", 20)))))));
@@ -66,9 +72,12 @@ function connect(list) {
   } });
 }
 
+/** Сколько поручений не ушло; база не ответила — считать нечего. */
+const unsent = (id) => db.soon(netrimise(db.copy(id))).catch(() => 0);
+
 /** Та же клиника подключается заново — прежняя база уйдёт вместе с неотправленным: сперва спросить. */
 async function agreed(p, list) {
-  const old = list.filter((x) => x.clinic === p.clinic && x.id !== p.id), n = (await Promise.all(old.map((x) => netrimise(db.copy(x.id)).catch(() => 0)))).reduce((a, b) => a + b, 0);
+  const old = list.filter((x) => x.clinic === p.clinic && x.id !== p.id), n = (await Promise.all(old.map((x) => unsent(x.id)))).reduce((a, b) => a + b, 0);
   if (!n) return true;
   const yes = await new Promise((ok) => screen({ title: p.name }, h("main", { class: "pg" }, big("w", "warn"), h("h2", { role: "alert" }, say(T.M4, { n: many(n) })),
     end(btn(T["L3/2"], () => ok(true)), btn(T["Z14/3"], () => ok(false), "w")))));
@@ -78,18 +87,28 @@ async function agreed(p, list) {
   return false;
 }
 
+/** Стереть клинику → стёрта ли. */
+const wiped = (id, code) => db.forget(id, code).then(() => true, (e) => { failed(e); return false; });
+
 /** Отказ сервера: у части кодов клиника стирается с телефона, у прочих данные остаются, а экран закрыт. */
 async function refused(p, code) {
   if (ses) shut();
-  const [title, text] = WIPE[code] || SHUT[code] || ["Z13"];
-  if (WIPE[code]) { half.delete(p.id); await db.forget(p.id); }
-  const others = (await linked().catch(() => [])).some((x) => x.id !== p.id);
-  const again = RELINK.includes(code) ? link(T.L1, D.link) : WIPE[code] ? btn(others ? T.M11 : T.L1, () => location.replace(others ? D.home : D.link)) : btn(T.Z14, () => location.reload());
+  if (WIPE[code]) half.delete(p.id);
+  screen({ title: p.name }, clock());
+  const [gone, list] = await Promise.all([!WIPE[code] || wiped(p.id, code), linked().catch(() => [])]);
+  if (gone && code === "sters") return location.replace(D.home);
+  stopped(p, code, gone, list.some((x) => x.id !== p.id));
+}
+
+/** Экран отказа. `gone` — нет: стереть не удалось, и «данные стёрты» он не говорит. */
+function stopped(p, code, gone, others) {
+  const [title, sure] = WIPE[code] || SHUT[code] || ["Z13"], text = gone ? sure : title !== "Z13" && "Z13", kind = gone ? "" : "w";
+  const again = RELINK.includes(code) ? link(T.L1, D.link, kind) : WIPE[code] ? btn(others ? T.M11 : T.L1, () => location.replace(others ? D.home : D.link), kind) : btn(T.Z14, () => location.reload());
   // сервер телефона не знает, а данные на нём остались: убрать их можно только отсюда
   const lost = code === "phone_lipsa", box = h("div");
   if (lost) box.append(btn(T.M2, () => erase(p, box, () => refused(p, code)), "w"));
   screen({ title: p.name }, h("main", { class: "pg" }, big(WIPE[code] ? "r" : "w", WIPE[code] ? "x" : "lock"),
-    h("h2", { role: "alert" }, T[title]), text && h("p", {}, T[text]), end(again, lost && others && btn(T.M11, () => location.replace(D.home), "w"), lost && box, p.tel && link(T["Z14/2"], "tel:" + p.tel, "w", "call"))));
+    h("h2", { role: "alert" }, T[title]), text && h("p", {}, T[text]), end(!gone && btn(T.M2, () => refused(p, code), "red"), again, lost && others && btn(T.M11, () => location.replace(D.home), "w"), lost && box, p.tel && link(T["Z14/2"], "tel:" + p.tel, "w", "call"))));
 }
 
 // ---------- работа ----------
@@ -102,8 +121,7 @@ async function open(p, box, held, note = "") {
   half.set(p.id, held);
   try {
     await db.patch(p.id, { last: s.p.last });
-    await s.copy.load();
-    await s.coada.load();
+    await db.soon(s.copy.load().then(() => s.coada.load()), LOAD);
   } catch (e) {
     if (ses !== s) return;             // замок закрыл экран посреди чтения
     console.error(e.name);
@@ -388,7 +406,8 @@ function more(box, c) {
   // PIN спрашивается на весь экран, поэтому после него каркас строится заново
   const turn = async (what) => {
     s.turning = true;
-    const got = await what(await db.get("phones", s.p.id) || s.p, s.held, keepRow).finally(() => { s.turning = false; });
+    const row = await db.get("phones", s.p.id).catch(failed) || s.p;
+    const got = await what(row, s.held, keepRow).catch((e) => { failed(e); return { note: T.Z13 }; }).finally(() => { s.turning = false; });
     if (ses !== s) return;
     if (got?.code) return refused(s.p, got.code);
     s.note = got?.note || "";
@@ -418,15 +437,11 @@ function more(box, c) {
 
 /** Стереть клинику с телефона. Сервер не ответил — данные уходят всё равно: ради них и нажато. */
 async function erase(p, box, stay) {
-  const s = ses, lostN = await netrimise(db.copy(p.id));
+  const s = ses, lostN = await unsent(p.id);
   const go1 = btn(T.M2, async () => {
     go1.disabled = true;
     await api("phone/off", { phone: p.id });
-    if (ses !== s) return;
-    if (s) shut();
-    half.delete(p.id);
-    await db.forget(p.id);
-    location.replace(D.home);
+    if (ses === s) await refused(p, "sters");
   }, "red");
   box.replaceChildren(h("div", { class: "card ask2" }, h("p", {}, T.M3), lostN > 0 && h("p", { class: "err" }, say(T.M4, { n: many(lostN) })), go1, btn(T["Z14/3"], stay, "w")));
 }
@@ -440,7 +455,15 @@ async function begin() {
   for (const on of ["online", "offline"]) window.addEventListener(on, () => { if (ses?.ready) { Object.assign(ses.copy.state, { net: navigator.onLine !== false, heard: false }); paint(); tick(); } });
   for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, () => { if (ses) ses.touched = pin.mark(); }, { capture: true, passive: true });
   if (ui.isIos() && D.ios !== "1") return leaga.start({ done: () => {} });
-  const list = await linked().catch(() => []);
+  // под заготовкой страницы стоят слова «браузер не подходит»: медленная база довела бы до них
+  const wait = clock();
+  wait.setAttribute("class", "pg late");
+  root().replaceChildren(wait);
+  // сорванное стирание доделывается раньше любого экрана: сервер для него не нужен
+  await Promise.all([...db.due()].map(([id, why]) => wiped(id, why)));
+  const rows = await db.all("phones").catch(failed), list = ready(rows || []), left = db.due();
+  const stuck = (rows || [...left.keys()].map((id) => ({ id, name: T.Z20 }))).find((x) => left.has(x.id));
+  if (stuck && !list.length && location.pathname !== D.link) return stopped(stuck, left.get(stuck.id) || "sters", false, false);
   if (!list.length || location.pathname === D.link) return connect(list);
   if (list.length > 1) return choose(list);
   await enter(list[0]);
