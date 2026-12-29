@@ -847,7 +847,7 @@ POST /v1/link/close  {codes:[…до 200]}  → 200 {ok:true, closed:N}
   `test_contstats.suite_counters`; удаление клиники стирает и счётчик (`archive.CLEARED`). Админка итогов не показывает.
 
 **Страница** (`plink_page.py`; кадры — `design\premium-w2\patient\`): `GET/POST /r/{code}` на любом хосте;
-Caddy короткого хоста переписывает `/{code}` → `/r/{code}`, отдаёт `/og/confirm.png`, остальное — 404. Состояния:
+Caddy короткого хоста переписывает `/{code}` → `/r/{code}`, отдаёт `/og/confirm.png` и `/og/vizita.png`, остальное — 404. Состояния:
 вопрос (`open`), «Vin» с анимацией CSS сразу после нажатия, «уже ответил» с временем ответа по Кишинёву, «Nu pot
 veni» с кнопкой `tel:` клиники, «изменено» (`closed`), безликая 404 (кода нет / стёрт / визит начался — не
 различаются). Сменить ответ `yes ↔ no` можно до `until`. Без JavaScript и cookie, `Cache-Control: no-store`, CSP

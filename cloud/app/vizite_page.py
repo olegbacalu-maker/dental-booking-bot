@@ -224,7 +224,7 @@ def _html(lang: str, inner: str, data: str = "", script: bool = True) -> str:
     i = lang == "ru"
     og = (f"<meta property='og:type' content='website'><meta property='og:title' content='{esc(T['sc'][i])}'>"
           f"<meta property='og:description' content='{esc(T['og'][i])}'><meta name='description' content='{esc(T['og'][i])}'>"
-          f"<meta property='og:image' content='{plink_page.og_url()}'>")
+          f"{plink_page.og_image(plink_page.OG_VISIT_PATH)}")
     css = "".join(f"<link rel='stylesheet' href='{asset_url(p)}'>" for p in (CERERE_CSS, MEA_CSS))
     css += head() if script else f"<link rel='stylesheet' href='{asset_url(VIZITE_CSS)}'>"
     page = _page(*T["sc"], _logo(), inner, "my", data, og + css)

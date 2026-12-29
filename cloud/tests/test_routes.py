@@ -199,6 +199,7 @@ SNAPSHOT = [
     ("GET", "/r/{code}", "link_page"),
     ("POST", "/r/{code}", "link_answer"),
     ("GET", "/og/confirm.png", "link_og"),
+    ("GET", "/og/vizita.png", "visit_og"),
     ("GET", "/app/proba", "proba_page"),
     ("GET", "/app/proba/manifest.webmanifest", "proba_manifest"),
     ("GET", "/app/proba/proba.js", "proba_script"),
