@@ -192,20 +192,17 @@ async def tel_off(request: Request) -> Response:
 
 @router.post("/app/api/half/set")
 async def tel_half_set(request: Request) -> Response:
-    """{tel, ce, dovada, vechi?} → {s}: придумать или сменить PIN, включить палец."""
     return _json(await _run(request, lambda con, body, secret, now: phones.half_set(con, secret, body, now)))
 
 
 @router.post("/app/api/half/open")
 async def tel_half_open(request: Request) -> Response:
-    """{tel, ce, dovada} → {s}: вход; удачный продлевает куку на месяц."""
     got = await _run(request, lambda con, body, secret, now: phones.half_open(con, secret, body, now))
     return _json(got, auth.phone_secret(request) if got[0] == 200 else "")
 
 
 @router.post("/app/api/half/drop")
 async def tel_half_drop(request: Request) -> Response:
-    """{tel, ce}: убрать половину пальца."""
     return _json(await _run(request, lambda con, body, secret, now: phones.half_drop(con, secret, body, now)))
 
 
