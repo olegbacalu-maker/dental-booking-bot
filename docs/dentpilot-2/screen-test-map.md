@@ -5,7 +5,7 @@
 Пересобрать — `python scripts/screen_map.py`.
 
 
-Маршрутов **362** · наборов **127** · мест вызова `res.ok`/`res.check` в исходниках — **10347**.
+Маршрутов **362** · наборов **127** · мест вызова `res.ok`/`res.check` в исходниках — **10405**.
 
 
 ⚠️ Это статические МЕСТА ВЫЗОВА, а живой прогон даёт больше: часть
@@ -234,7 +234,7 @@
 
 | Маршрут | Тип | стр | Наборы | Проверок | Экран React |
 |---|---|---|---|---|---|
-| `GET /admin` | HTML | 7 | admin, admin_canvas, api, backup, cereri_ecran, cont_link, dbcrypt, demo, desk, dev, doctor_groups, doctor_rights, doctors, gcal, gcal_doctor, hardening, hold, lab, lab_pages, license_email, license_existing, license_gate, license_page, license_renew, license_terms, migrate, notices, notices_api, noutati, orders, page_cache, patient_card, patients_api, paylink, pimport, pin, plan_tpl, plink, react_default, recall, registre, review3_auth, schedule_api, security_screen, settings_api, settings_stale, sms, split, stats_api, stock, stock_tc, structure, talon, tarife, theme, update_server, visit_api, visit_tpl, waitlist | 6741 | schedule_dash |
+| `GET /admin` | HTML | 7 | admin, admin_canvas, api, backup, cereri_ecran, cont_link, dbcrypt, demo, desk, dev, doctor_groups, doctor_rights, doctors, gcal, gcal_doctor, hardening, hold, lab, lab_pages, license_email, license_existing, license_gate, license_page, license_renew, license_terms, migrate, notices, notices_api, noutati, orders, page_cache, patient_card, patients_api, paylink, pimport, pin, plan_tpl, plink, react_default, recall, registre, review3_auth, schedule_api, security_screen, settings_api, settings_stale, sms, split, stats_api, stock, stock_tc, structure, talon, tarife, theme, update_server, visit_api, visit_tpl, waitlist | 6799 | schedule_dash |
 | `GET /admin/all` | HTML | 12 | admin, admin_canvas, cereri_ecran, demo, doctor_rights, doctors, gcal, hold, notices_api, pin, schedule_api, stats_api, visit_api | 1848 | schedule_all |
 | `GET /admin/cabinet` | HTML | 10 | chair, doctor_rights | 131 | chair |
 | `GET /admin/doctor/{dk}` | HTML | 15 | admin, doctor_rights, pin, schedule_api, talon | 1068 | schedule_doctor |
@@ -337,7 +337,7 @@
 | `GET /icon-{px}.png` | other | 11 | admin, demo | 397 | — |
 | `GET /manifest.webmanifest` | other | 19 | admin, demo | 397 | — |
 | `GET /plata/{ticket}` | HTML | 9 | cont_link, paylink, sms | 347 | — |
-| `GET /static/{kind}/{name}` | other | 19 | admin, api, demo, dev, doctors, odontogram_api, page_cache, patient_card, patients_api, perio_api, schedule_api, settings_api, split, structure, theme, visit_api | 2669 | — |
+| `GET /static/{kind}/{name}` | other | 19 | admin, api, demo, dev, doctors, odontogram_api, page_cache, patient_card, patients_api, perio_api, schedule_api, settings_api, split, structure, theme, visit_api | 2727 | — |
 
 ## Прочее — не мигрирует
 
