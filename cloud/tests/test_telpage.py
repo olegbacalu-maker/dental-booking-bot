@@ -263,6 +263,7 @@ async function open(over = {}, hash = "", store = mem()) {
   const m = await import(`./leaga.mjs?${n}`); await m.start({ known: S.known, done: (p) => { S.got = p; } }); await idle(); return m;
 }
 const settled = async () => { for (let i = 0; i < 400; i++) { await new Promise((r) => later(r, 5)); if (timers.size === 1 && [...timers][0][1].name === "poll") return; } };
+const says = async (w) => { for (let i = 0; i < 400 && !text().includes(w); i++) await new Promise((r) => later(r, 5)); return text().includes(w); };
 const tick = async () => { await settled(); const [id, f] = [...timers].at(-1); timers.delete(id); await f(); await idle(); };
 const press = async (w) => { const b = [...document.querySelector("#app").walk()].filter((e) => e.tag === "button" && e.textContent.trim() === w).pop(); await b.fire("click"); await idle(); };
 const did = () => S.calls.map((c) => c[0].replace(wire.link.lid, "<lid>")), lay = () => Object.values(S.store.dump).flatMap((x) => Object.keys(x));
@@ -276,7 +277,7 @@ await compared(); const shown = document.querySelector(".code").textContent.repl
 out["цифры — от своих ключей и чисел"] = [shown === await m.digits(mine), key.com === await m.promise(mine)];
 await press(W["L7/2"]); const wait = text().includes(W.L10); S.step = "done"; await tick(); const legat = text().includes(W.L11); await press(W["L3/2"]);
 out["подключён: ключ клиники закреплён, пара отдана в память, на диске пусто"] = [wait, legat, S.got.pk === PK, S.got.kid === KID, S.got.pair.pk === key.pk, lay()];
-await open({ pk: wire.keys.clinic2.pk }, "#ABCD1234"); out["подменённый ключ — отказ"] = [text().includes(W.L12), did()];
+await open({ pk: wire.keys.clinic2.pk }, "#ABCD1234"); out["подменённый ключ — отказ"] = [await says(W.L12), did()];
 await open({}, "#ABCD1234"); await compared(); S.nc = wire.link.nt; await tick(); out["число программы сменилось — отказ"] = [text().includes(W.L12)];
 await open({ known: true }, "#ABCD1234"); await settled(); const hid = !document.getElementById("inapoi"); S.step = "gone"; await tick(); const back = !!document.getElementById("inapoi"); await open(); out["назад: во время попытки и у первой клиники нет, после — есть"] = [hid, back, !document.getElementById("inapoi")];
 await open({}, "#ABCD1234"); await settled(); S.step = "done"; await tick(); const early = [!!S.got, text().includes(W.L12)];
