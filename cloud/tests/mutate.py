@@ -4047,7 +4047,8 @@ def _pair(cloud: pathlib.Path, pair: tuple) -> str | None:
             f"нужная проверка {'красная' if hit else 'НЕ красная — сторож слепой'}")
     print(f"{'ok' if ok else '✗ '} {said}")
     if not ok:
-        print("\n".join("      " + ln for ln in (red[:5] or out.splitlines()[-15:])))
+        # покраснела чужая проверка: её причина — в строках под «✗», а не в самой строке
+        print("\n".join("      " + ln[:300] for ln in out.splitlines()[-30:]))
     return None if ok else said
 
 
