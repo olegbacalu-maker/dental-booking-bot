@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import pathlib
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -17,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 import test_license_renew as lr
 import test_sms as ts
 from harness import (BOT, PYTHON, Client, Clock, Result, Server, _rmtree_settled, add_appt, appt_id, day_model,
-                     panel_live, pid_by_phone)
+                     panel_live, pid_by_phone, said_late)
 
 WIRE = BOT / "app" / "core" / "plink.py"
 SHELL_TOKEN = "t" * 40
@@ -809,6 +810,63 @@ class VWorld:
 
 def _utc(day: tuple, hour: int) -> str:
     return ts._at(*day, hour).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def suite_polls_plan(res: Result) -> None:
+    """Опрос колокольчика, канал журнала и проход цикла идут от своих строк и не читают все визиты клиники."""
+    from app.db import notices as bell
+    from app.db import plink as rows
+    now, far = ts._at(*FRI, 9), ts._at(*FRI, 9) + timedelta(days=390)
+    asked: list = []
+
+    async def fetch(sql: str, *args) -> list:
+        asked.append((sql, args))
+        return [{"n": 0, "hot": 0}] if "AS hot" in sql else []
+
+    def sql_of(mod, call) -> tuple:
+        real, mod._fetch = mod._fetch, fetch
+        try:
+            asyncio.run(call)
+        finally:
+            mod._fetch = real
+        return asked.pop()
+
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_polls_"))
+    try:
+        with Clock(now), Server(dir_=d) as s:
+            c, day = Client(s.url).login(), "2026-11-09"
+            for t, name, phone in (("12:00", "Pl Unu", "069170501"), ("10:00", "Pl Doi", "069170502"), ("15:00", "Pl Trei", "069170503")):
+                add_appt(c, day, t, name, phone)
+            one, two, three = (appt_id(c, day, n) for n in ("Pl Unu", "Pl Doi", "Pl Trei"))
+            for aid, minutes, back in ((one, 10, 3), (two, 20, 1), (three, 30, 2)):
+                said_late(s, aid, minutes, now - timedelta(minutes=back))
+        con = sqlite3.connect(str(d / "dental.db"))
+        try:
+            for i, aid in enumerate((one, two, three)):
+                con.execute("""INSERT INTO sms_links(code, kind, appt_id, patient_id, starts_key, until_at, created_at)
+                               SELECT ?, 'visit', id, patient_id, strftime('%Y-%m-%dT%H:%M:%SZ', starts_at), starts_at, created_at
+                                 FROM appointments WHERE id = ?""", (f"PLANA{i + 2}", aid))
+                con.execute("INSERT INTO visit_codes(code, appt_id, patient_id) SELECT ?, id, patient_id FROM appointments WHERE id = ?",
+                            (f"PLANA{i + 2}", aid))
+            sql, args = sql_of(rows, rows.visit_pace(now, now, now))
+            res.check("«пора ли спросить ответы» — от кодов визитов, не от всех SMS",
+                      [r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args)][0], "SCAN v")
+            for label, (sql, args), start, want in (
+                    ("колокольчик, «Întârzii» — новое выше", sql_of(bell, bell.notice_lates(now - timedelta(hours=1))), "SCAN t", [two, three, one]),
+                    ("канал журнала, «Întârzii» дня", sql_of(rows, rows.visit_late_open([one, two])), "", None),
+                    ("сверка с сервером — по времени визита", sql_of(rows, rows.visit_rows(now, far)), "SCAN v", ["PLANA3", "PLANA2", "PLANA4"]),
+                    ("сверка одного визита", sql_of(rows, rows.visit_rows(now, far, [one])),
+                     "SEARCH v USING INDEX ix_visit_codes_appt (appt_id=?)", ["PLANA2"])):
+                plan = [r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args)]
+                res.check(f"{label}: визит — только по номеру", [p for p in plan if p.split()[1] == "a"],
+                          ["SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"])
+                if want:
+                    res.check(f"{label}: начинает со своих строк", plan[0], start)
+                    res.check(f"{label}: строки и порядок", [r[0] for r in con.execute(sql, args)], want)
+        finally:
+            con.close()
+    finally:
+        _rmtree_settled(d)
 
 
 async def _v_eve(w: VWorld) -> None:

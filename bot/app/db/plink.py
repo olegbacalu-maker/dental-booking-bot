@@ -288,18 +288,19 @@ _VISIT_ASK_SQL = f"""COALESCE((SELECT strftime('%Y-%m-%dT%H:%M:%SZ', MIN(s.creat
 _VISIT_OPEN_SQL = "a.status <> 'cancelled' AND a.source <> 'note' AND COALESCE(p.archived, 0) = 0"
 
 
-def _only(ids: list[int] | None) -> tuple[str, list]:
-    return ("", []) if ids is None else (f" AND a.id IN ({','.join('?' * len(ids))})", list(ids))
+def _only(ids: list[int] | None, col: str = "a.id") -> tuple[str, list]:
+    return ("", []) if ids is None else (f" AND {col} IN ({','.join('?' * len(ids))})", list(ids))
 
 
 async def visit_rows(now: datetime, far: datetime, ids: list[int] | None = None) -> list[dict]:
     """Будущие визиты с кодом: что принял сервер (`starts_key`, `ask`, `way`, `nr`) и что должно быть (`want_*`)."""
-    more, args = _only(ids)
+    # CROSS JOIN держит порядок обхода от кодов: иначе ради ORDER BY читаются все прошлые визиты клиники
+    more, args = _only(ids, "v.appt_id")
     return await _fetch(
         f"""SELECT l.code, l.state, l.starts_key, v.ask, v.way, v.nr, a.id AS appt_id, a.starts_at,
                    {_STARTS_SQL} AS want_key, {_VISIT_NR_SQL} AS want_nr, {_VISIT_ASK_SQL} AS want_ask
-            FROM visit_codes v JOIN sms_links l ON l.code = v.code
-                 JOIN appointments a ON a.id = l.appt_id AND a.patient_id = l.patient_id
+            FROM visit_codes v CROSS JOIN sms_links l ON l.code = v.code
+                 CROSS JOIN appointments a ON a.id = l.appt_id AND a.patient_id = l.patient_id
                  JOIN patients p ON p.id = a.patient_id
             WHERE {_VISIT_OPEN_SQL} AND (a.starts_at > ? OR l.until_at > ?) AND a.starts_at < ?{more}
             ORDER BY a.starts_at, l.code""", _iso(now), _iso(now), _iso(far), *args)
@@ -388,7 +389,7 @@ async def visit_pace(now: datetime, near: datetime, young: datetime) -> int:
     """Как часто спрашивать ответы: 0 — кодов визитов нет, 1 — все далёкие, 2 — визит до `near` или код новее `young`."""
     rows = await _fetch(
         f"""SELECT COUNT(*) AS n, COALESCE(SUM(l.until_at < ? OR l.created_at > ? OR COALESCE(v.pressed_at, '') > ?), 0) AS hot
-            FROM sms_links l JOIN visit_codes v ON v.code = l.code
+            FROM visit_codes v CROSS JOIN sms_links l ON l.code = v.code
             WHERE l.state IN {_LIVE_SQL} AND l.until_at > ?""", _iso(near), _iso(young), _iso(young), _iso(now))
     return 0 if not rows[0]["n"] else 2 if rows[0]["hot"] else 1
 

@@ -309,6 +309,7 @@ SUITES = [
     ("Ответ ссылкой из SMS: без права Premium — текст без ссылки", test_plink.suite_rights),
     ("Ответ ссылкой из SMS: сервер молчит до 20:00 — Detaliat без ссылки; телефон, забор частями",
      test_plink.suite_late),
+    ("Опрос: опоздания и сверка визитов не читают всю клинику", test_plink.suite_polls_plan),
     ("Vizitele mele: SMS накануне — код, вопрос, ответ, опоздание", test_plink.suite_v_eve),
     ("Vizitele mele: перенос — код прежний", test_plink.suite_v_move),
     ("Vizitele mele: отмена, восстановление, архив, стирание", test_plink.suite_v_cancel),

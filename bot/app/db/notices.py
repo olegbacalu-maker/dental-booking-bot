@@ -64,10 +64,11 @@ async def notice_cant_answers(since: datetime) -> list:
 
 async def notice_lates(since: datetime) -> list:
     """Предупреждения «Întârzii» о нынешнем часе визита после `since`, которых стойка не закрыла."""
+    # CROSS JOIN держит порядок обхода: без него SQLite начинает с визитов и на каждом опросе читает все
     return await _fetch(
         f"""SELECT a.id, a.patient_id, a.starts_at, a.doctor, a.doctor_id, p.name, t.minutes, t.at
               FROM visit_late t
-              JOIN appointments a ON a.id = t.appt_id
+              CROSS JOIN appointments a ON a.id = t.appt_id
               LEFT JOIN patients p ON p.id = a.patient_id
              WHERE t.shut_at IS NULL AND t.at > ? AND a.status = 'confirmed' AND t.starts_key = {_STARTS_SQL}
              ORDER BY t.at DESC, a.id DESC""",
