@@ -1154,8 +1154,97 @@ async def _s_fel(w: World) -> None:
     w.check("якорь: каждая дверь ждала журнала", anchor, [False] * 3)
 
 
+async def _s_plata(w: World) -> None:
+    """Платёж вошёл, пока фишу стирают: деньги целы, ответ — о сделанном; обрыв не меняет ничего, файлы уходят последними."""
+    _, rec, _ = await w.crew()
+    from app.db import erasure
+    from app.modules.patients import pimport_api
+    from app.modules.patients import routes as fise
+    from app.modules.schedule import gcal_auto
+    db, real, late = w.db, erasure.visit_forget_sql, set()
+
+    async def pays(pid: int, *a):
+        if pid in late:
+            late.discard(pid)
+            await db.add_payment(pid, 700, "numerar", "")
+        return await real(pid, *a)
+
+    async def breaks(*a):
+        raise RuntimeError("proba")
+
+    async def pac(nr: int, k: int = 1) -> tuple[int, pathlib.Path]:
+        pid = (await w.pac(f"Pac Plata {nr}{k}", f"0698{nr}000{k}"))["pac"]["id"]
+        file = fise._files_dir(pid) / "proba.txt"
+        file.write_text("proba", encoding="utf-8")
+        return pid, file
+
+    async def left(pid: int) -> tuple:
+        return await db._fetchval("SELECT name FROM patients WHERE id = ?", pid), await w.count("payments", f"patient_id = {pid} AND amount_mdl = 700")
+
+    pid, file = await pac(1)
+    late.add(pid)
+    w.check("якорь: до платежа фиша стирается целиком", await db.erasure_kind(pid), "delete")
+    with mock.patch.object(erasure, "visit_forget_sql", pays):
+        cod = await fise._erase(pid, "STERG")
+    w.check("якорь: платёж вошёл посреди стирания", late, set())
+    w.check("стирание фиши: платёж цел, фиша обезличена, ответ и летопись — об этом",
+            (cod, await left(pid), await w.count("activity", f"patient_id = {pid} AND kind = 'erase'")), ("ok_anon", (f"Pacient anonimizat #{pid}", 1), 1))
+    w.check("и файлы фиши на месте", file.exists(), True)
+
+    (busy, _), (free, _) = await pac(2), await pac(2, 2)
+    iid, name = await db.import_open("proba.xlsx", 2), (await left(busy))[0]
+    for x in (busy, free):
+        await db.import_mark(x, iid)
+    late.add(busy)
+    asked = types.SimpleNamespace(query_params={"id": str(iid), "phase": "p"})
+    with mock.patch.object(pimport_api, "api_require", lambda *a: None), mock.patch.object(pimport_api, "local_only", lambda *a: None), \
+            mock.patch.object(erasure, "visit_forget_sql", pays):
+        r = await pimport_api.api_pimport_undo(asked)
+    w.check("отмена импорта: фиша с платежом осталась как была, пустая снята, счёт верный",
+            (late, await left(busy), await left(free), json.loads(r.body)["data"]["removed"]), (set(), (name, 1), (None, 0), 1))
+
+    (busy, _), (free, _) = await pac(3), await pac(3, 2)
+    name, key = (await left(busy))[0], f"auto:{db._utcnow_iso()}:abc"
+    late.add(busy)
+    rows = [{"id": i, "appt_id": i, "move_key": key, "move_pid": x} for i, x in enumerate((busy, free), 1)]
+    fake = {"gcal_rows": rows, "gcal_unlink": False, "gcal_unmove": True}
+    with mock.patch.multiple(db, **{k: mock.AsyncMock(return_value=v) for k, v in fake.items()}), mock.patch.object(erasure, "visit_forget_sql", pays), \
+            mock.patch.object(gcal_auto, "moves", mock.AsyncMock(return_value=[{"key": key, "n": 2, "at": db._utcnow_iso()}])):
+        _, done = await gcal_auto.undo(key)
+    w.check("отмена автопереноса Google: так же", (late, await left(busy), await left(free), done["cards"]), (set(), (name, 1), (None, 0), 1))
+
+    pid, file = await pac(4)
+    ob = {"pac": {"id": pid, "c": _c(await w.raw_at("patients", pid))}}
+    cod, _ = await w.do(rec, "programeaza", ob, _nou(w.at(3, 9), nota="durere"))
+    w.check("якорь: у фиши есть визит с телефона, и она стирается целиком", (cod, await db.erasure_kind(pid)), ("ok", "delete"))
+
+    async def whole() -> tuple:
+        return (await left(pid), await db._fetch("SELECT id, status FROM appointments WHERE patient_id = ?", pid), await w.count("activity", f"patient_id = {pid}"),
+                await db._fetch("SELECT cerut, sters FROM phone_orders WHERE patient_id = ?", pid))
+
+    async def broken(door) -> tuple:
+        file.parent.mkdir(exist_ok=True)
+        file.write_text("proba", encoding="utf-8")
+        try:
+            await door
+            out = "прошло"
+        except Exception as e:  # noqa: BLE001
+            out = "proba" in str(e)
+        return out, [c.in_transaction for c in (db._CONN, db._CONN.second) if c is not None], await whole() == before, file.exists()
+    before = await whole()
+    with mock.patch.object(erasure, "visit_forget_sql", breaks):
+        w.check("обрыв до скрипта: ошибка, транзакции нет, фиша и файлы целы", await broken(fise._erase(pid, "STERG")), (True, [False, False], True, True))
+        other, _ = await pac(5)
+        name = (await left(other))[0]
+        w.check("то же у снятия пачкой", (await broken(db.delete_untouched(other)), await left(other)), ((True, [False, False], True, True), (name, 0)))
+    await db._execute("CREATE TRIGGER proba_rupt BEFORE DELETE ON patients BEGIN SELECT RAISE(ABORT, 'proba'); END")
+    w.check("обрыв на последней строке: откат целиком, транзакции нет, файлы целы", await broken(fise._erase(pid, "STERG")), (True, [False, False], True, True))
+    await db._execute("DROP TRIGGER proba_rupt")
+    w.check("повтор доводит до конца, файлов нет", (await fise._erase(pid, "STERG"), await left(pid), file.parent.exists()), ("ok_del", (None, 0), False))
+
+
 SCENES = {"new_pc": _s_new_pc, "deeds": _s_deeds, "refuse": _s_refuse, "chain": _s_chain, "time": _s_time, "cereri": _s_cereri, "once": _s_once, "tx": _s_tx,
-          "copy": _s_copy, "erase": _s_erase, "card": _s_card, "sms": _s_sms, "quiet": _s_quiet, "race": _s_race, "fel": _s_fel}
+          "copy": _s_copy, "erase": _s_erase, "card": _s_card, "sms": _s_sms, "quiet": _s_quiet, "race": _s_race, "fel": _s_fel, "plata": _s_plata}
 
 
 def _encrypt(base: pathlib.Path) -> None:
@@ -1213,6 +1302,7 @@ suite_cereri, suite_once, suite_tx, suite_copy = (_scene(n) for n in ("cereri", 
 suite_erase, suite_card, suite_sms, suite_quiet = (_scene(n) for n in ("erase", "card", "sms", "quiet"))
 suite_new_pc, suite_race, suite_fel = _scene("new_pc"), _scene("race"), _scene("fel")
 suite_once_crypt, suite_tx_crypt = _scene("once", True), _scene("tx", True)
+suite_plata, suite_plata_crypt = _scene("plata"), _scene("plata", True)
 
 
 if __name__ == "__main__":
