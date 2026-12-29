@@ -87,7 +87,7 @@ MUTATIONS = [
     ("внутри чужой транзакции", "app/db/conn.py",
      "\nasync def _mut(sql):\n    await db._CONN.executescript(sql)\n"),
     ("имеет три триггера", "app/core/app_cards.py",
-     ('FROM phone_orders o', 'FROM plan_items o')),
+     ('FROM phone_orders o', 'FROM sms_log o')),
     # обход без файлов обязан краснеть здесь, а не зеленить остальные правила разом
     ("исходники нашлись", None, None),
     ("__file__", test_structure._DB_STATE,
