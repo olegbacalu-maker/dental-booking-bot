@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 
 from ... import db
 from ... import engine as eng
-from ...core import app_cards, app_key, app_keys, app_loop, app_people, app_phones, auth, cereri, notices, visits
+from ...core import app_cards, app_key, app_keys, app_loop, app_people, app_phones, auth, cereri, visits
 from ...core import app_wire as wire
 from . import routes
 
@@ -526,7 +526,7 @@ async def _after(row: int, b: app_phones.Booker, o: Order | None, said: Said, st
     async def pushed() -> None:
         await asyncio.to_thread(app_keys.porunca_pusa, row)
 
-    steps = [pushed(), notices.refresh()]
+    steps = [pushed()]
     if sters:
         steps.append(asyncio.to_thread(app_keys.adauga_sterse, [sters]))    # и после возврата базы не исполнится
     if o is not None and said.cod == OK and o.op != "vazut":
@@ -538,7 +538,6 @@ async def _after(row: int, b: app_phones.Booker, o: Order | None, said: Said, st
             await step
         except Exception as e:  # noqa: BLE001 — в тексте исключения может быть содержимое поручения
             log.warning("orders: follow-up failed: %s", type(e).__name__)
-    notices.poke()
 
 
 async def _unread(it: dict, b: app_phones.Booker | None = None) -> dict:

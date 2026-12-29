@@ -4864,7 +4864,7 @@ def _tel_problems(by_path: dict) -> dict[str, list[str]]:
     where = {name for name, f in mine.items() if calls(f, "db.patient_gone")}
     if where != {"_visit", "_programeaza", "_vazut"}:
         inside.append(f"patient_gone спрашивают в {sorted(where)}")
-    run = [n for n in _walk(mine.get("_write") or ast.Pass()) if isinstance(n, ast.AsyncWith) and "db.order_tx()" in ast.unparse(n.items[-1].context_expr)]
+    run = [n for n in _walk(mine.get("_write") or ast.Pass()) if isinstance(n, ast.AsyncWith) and any("db.order_tx()" in ast.unparse(i.context_expr) for i in n.items)]
     if len(run) != 1 or "DO[o.op](o, held)" not in ast.unparse(run[0]) or len([1 for f in mine.values() if "DO[" in text(f)]) != 1:
         inside.append("дело исполняют не внутри order_tx")
     elif not calls(run[0], "db.porunca_despre"):

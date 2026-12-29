@@ -593,7 +593,7 @@ async def set_comment(appt_id: int, text: str, was: str | None = None) -> str:
     # условия — в самом UPDATE: комментарий пишут без замка, и между чтением и записью фишу могли бы обезличить
     n = await _execute(
         f"""UPDATE appointments SET comment = ? WHERE id = ? AND (? IS NULL OR COALESCE(comment, '') = ?)
-             AND (patient_id IS NULL OR patient_id NOT IN (SELECT id FROM patients WHERE {ERASED_SQL}))""",
+             AND NOT {_OF_ERASED}""",
         text, appt_id, was, was)
     if n:
         return ""

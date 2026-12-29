@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import secrets
 import shutil
 import sqlite3
@@ -387,6 +388,17 @@ async def _s_refuse(w: World) -> None:
     await no("новый пациент на занятый час", "ocupat", "programeaza", {"nou_pac": {"nume": "Pac Fantoma", "tel": "069199999"}}, _nou(t))
     w.check("отказ фиши не оставил", await w.count("patients"), fresh)
 
+    real = w.routes._set_comment
+
+    async def half(aid: int, text: str, was: str) -> str:
+        await real(aid, "pe jumătate", was)
+        return "comment_stale"
+    w.routes._set_comment = half
+    try:
+        await no("дверь записала и отказала: записанного нет", "schimbat", "nota", ob, {"nota": "nou"}, {"nota": ""}, st="inchis")
+    finally:
+        w.routes._set_comment = real
+
     r = await no("визит уже перенесли", "schimbat", "muta", ob, {"la": _la(w.at(4, 9)), "med": "d2"}, _era(w.at(3, 9)), st="nerezolvat")
     w.check("где он сейчас", r["acum"], {"la": _la(t), "med": "d2"})
     await no("отмена не того часа", "schimbat", "anuleaza", ob, {"cine": "clinica"}, _era(t, "d3"), st="nerezolvat")
@@ -684,6 +696,10 @@ async def _s_once(w: World) -> None:
     w.check("подтверждение потеряно: ответ повторён слово в слово", (rec.read(id)[1], len(w.stand.replies[id]) > 1, await w.count("patients", "name = 'Pac Pierdut'")),
             (first, True, 1))
     w.check("ничего не должно", await db.porunci_datorate(), [])
+    n, w.stand.rows[id]["st"] = len(w.stand.replies[id]), "wait"
+    await w.loop.tick()
+    w.check("сервер прислал исполненное снова: прежний ответ, а не второе дело",
+            (len(w.stand.replies[id]) - n, rec.read(id)[1], await w.count("patients", "name = 'Pac Pierdut'")), (1, first, 1))
 
 
 async def _s_tx(w: World) -> None:
@@ -732,6 +748,33 @@ async def _s_tx(w: World) -> None:
     w.waitlist.freed = real
     await w.loop.tick()
     w.check("вторая попытка прошла", (await w.row(ob["viz"]["id"]))["status"], "cancelled")
+
+    # запрос, который обходит всю картотеку, на большой базе держал бы стойку при каждом поручении
+    from app.db import conn
+    asked, job = {}, conn._job
+
+    def noted(raw, sql, args, *a):
+        asked.setdefault(sql, args)
+        return job(raw, sql, args, *a)
+    conn._job = noted
+    try:
+        ob, era = await w.visit("Pac Plan", "069600002", w.at(4, 9)), _era(w.at(4, 9))
+        cods = [(await w.do(rec, op, ob, nou, was))[0] for op, nou, was in (
+            ("nota", {"nota": "da"}, {"nota": ""}), ("suna", {"suna": "ok"}, era), ("muta", {"la": _la(w.at(4, 11)), "med": "d2"}, era),
+            ("anuleaza", {"cine": "clinica"}, _era(w.at(4, 11))))]
+        cods.append((await w.do(rec, "programeaza", {"nou_pac": {"nume": "Pac Plan Nou", "tel": "069600003"}}, _nou(w.at(4, 13))))[0])
+        mine = len(asked)
+        await w.notices.refresh()
+    finally:
+        conn._job = job
+    whole, big = [], r"\b(appointments|patients|activity)\b(?:\s+(?:AS\s+)?(\w+))?"
+    for sql, args in asked.items():
+        if sql.lstrip().upper().startswith(("SELECT", "UPDATE", "DELETE", "WITH")):
+            names = {x for pair in re.findall(big, sql) for x in pair}
+            whole += [" ".join(sql.split())[:120] for r in await db._fetch("EXPLAIN QUERY PLAN " + sql, *args)
+                      if (t := re.match(r"SCAN (\w+)", r["detail"])) and t[1] in names]
+    w.check("поручения и опрос колокольчика не просматривают визиты, пациентов и летопись целиком",
+            (cods, mine > 20, len(asked) > mine, whole), (["ok"] * 5, True, True, []))
 
     # тысяча записей стойки рядом с поручениями
     ids = [rec.send("programeaza", {"nou_pac": {"nume": f"Pac Rand {i}", "tel": f"0696{i:05d}"}}, _nou(w.at(7 + i // 20, 8 + i % 10, 30 * (i // 10 % 2)), "d3"))
@@ -847,6 +890,7 @@ async def _s_erase(w: World) -> None:
     """Стирание и обезличивание: слова поручений уходят, номер остаётся; через тридцать дней — у всех."""
     _, rec, med = await w.crew()
     ob = await w.visit("Pac Anonim", "069800001", w.at(3, 9))
+    past = await w.visit("Pac Anonim", "069800001", w.at(-1, 10))
     a = rec.send("nota", ob, {"nota": "secret"}, {"nota": ""})
     new = rec.send("programeaza", {"nou_pac": {"nume": "Pac Anonim", "tel": "+373 69 800 001"}}, _nou(w.at(3, 9)))
     keep = rec.send("programeaza", {"nou_pac": {"nume": "Pac Altul", "tel": "069800002"}}, _nou(w.at(3, 9)))
@@ -872,6 +916,11 @@ async def _s_erase(w: World) -> None:
     late = rec.send("nota", ob, {"nota": "iar"}, {"nota": ""})
     await w.loop.tick()
     w.check("поручение о стёртом", (rec.cod(late), (await w.row(ob["viz"]["id"]))["comment"] or ""), ("disparut", ""))
+    call = rec.send("suna", past, {"suna": "ok"}, {"la": _la(w.at(-1, 10))})
+    await w.loop.tick()
+    w.check("прошлый визит стёртого остался, но отметки звонка и строки в летописи он не получает",
+            ((await w.row(past["viz"]["id"]))["patient_id"], rec.cod(call), await w.count("appt_calls"), await w.count("activity", f"patient_id = {pid} AND kind = 'call'")),
+            (pid, "disparut", 0, 0))
     later = [late, rec.send("programeaza", fisa, _nou(w.at(4, 9), nota="secret")),
              rec.raw({"v": 2, "op": "muta", "ora": int(time.time() * 1000), "ob": {"por": a}, "nou": {"nota": "secret"}})]
     await w.loop.tick()
@@ -907,7 +956,7 @@ async def _s_erase(w: World) -> None:
     old = datetime.now(timezone.utc)
     w.check("двадцать восемь дней — ещё есть", await w.db.porunci_curata(old + timedelta(days=28)), 0)
     await w.db.porunci_curata(old + timedelta(days=31))
-    w.check("через тридцать — только номер", [(o["cerut"], o["rasp"], o["acum"]) for o in await w.orders()], [(None,) * 3] * 16)
+    w.check("через тридцать — только номер", [(o["cerut"], o["rasp"], o["acum"]) for o in await w.orders()], [(None,) * 3] * 17)
 
 
 async def _s_card(w: World) -> None:
