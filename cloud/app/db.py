@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import sqlite3
 from datetime import datetime, timezone
 
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 32
+SCHEMA_VERSION = 35
 TS = "%Y-%m-%dT%H:%M:%SZ"
+log = logging.getLogger("cloud.db")
 
 
 def _hash_idem(con: sqlite3.Connection) -> None:
@@ -37,6 +39,21 @@ def _add_revoked(con: sqlite3.Connection) -> None:
                      ("revoked_reason", "TEXT NOT NULL DEFAULT ''"), ("revoked_seq", "INTEGER")):
         if col not in have:
             con.execute(f"ALTER TABLE clinics ADD COLUMN {col} {ddl}")
+
+
+def _add_people(con: sqlite3.Connection) -> None:
+    """Шаг 35: чей телефон, чем он отключён, его связка ключей и счёт фиш; у копии — выбор «кто остаётся» и ожидание полного списка."""
+    text = "TEXT NOT NULL DEFAULT ''"
+    new = {"phones": (("om", text), ("why", text), ("mutat_at", "TEXT"), ("pin_at", "TEXT"), ("chei_seq", "INTEGER NOT NULL DEFAULT 0"),
+                      ("chei_s", "INTEGER NOT NULL DEFAULT 0"), ("chei_enc", text), ("chei_ct", text), ("fise_zi", text),
+                      ("fise_n", "INTEGER NOT NULL DEFAULT 0")),
+           "phone_links": (("om", text),),
+           "copii": (("peste_la", "TEXT"), ("verif", "INTEGER NOT NULL DEFAULT 0"))}
+    for table, cols in new.items():
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        for col, ddl in cols:
+            if col not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
 
 def _acts_from_card(con: sqlite3.Connection) -> None:
@@ -105,6 +122,16 @@ def _add_pauza(con: sqlite3.Connection) -> None:
     """Шаг 31: перерыв дня — своей колонкой: внутри `hours` прежний код отвечал бы 500 на странице заявки."""
     if "pauza" not in {r[1] for r in con.execute("PRAGMA table_info(clinic_cards)")}:
         con.execute("ALTER TABLE clinic_cards ADD COLUMN pauza TEXT NOT NULL DEFAULT '[]'")
+
+
+def _add_vizite(con: sqlite3.Connection) -> None:
+    """Шаг 33: у кода `visit` — когда включён вопрос, «Cum ajung», минуты опоздания, номер телефона и меняли ли начало."""
+    have = {r[1] for r in con.execute("PRAGMA table_info(links)")}
+    for col, ddl in (("ask_at", "TEXT NOT NULL DEFAULT ''"), ("way", "INTEGER NOT NULL DEFAULT 0"),
+                     ("late", "INTEGER NOT NULL DEFAULT 0"), ("nr", "TEXT NOT NULL DEFAULT ''"),
+                     ("moved", "INTEGER NOT NULL DEFAULT 0")):
+        if col not in have:
+            con.execute(f"ALTER TABLE links ADD COLUMN {col} {ddl}")
 
 
 MIGRATIONS = {
@@ -501,6 +528,34 @@ MIGRATIONS = {
             tries INTEGER NOT NULL DEFAULT 0, result TEXT, UNIQUE(phone_id, kind, key))""",
         "CREATE INDEX IF NOT EXISTS ix_app_in_phone ON app_in(phone_id, at)",
     ],
+    # Визиты на телефоне пациента (vizite.py): номер телефона случайный и свой у каждой клиники, имени у него нет.
+    33: [
+        _add_vizite,
+        """CREATE TABLE IF NOT EXISTS link_phones(
+            nr TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id), at TEXT NOT NULL,
+            last_at TEXT NOT NULL)""",
+        "CREATE INDEX IF NOT EXISTS ix_link_phones_clinic ON link_phones(clinic_id, at)",
+        "CREATE INDEX IF NOT EXISTS ix_links_nr ON links(nr) WHERE nr<>''",
+    ],
+    # Копия клиники для телефонов (copii.py): где файл шифровок, состояние и счётчики; сами карточки — в depozit.py.
+    34: [
+        """CREATE TABLE IF NOT EXISTS copii(
+            clinic_id TEXT PRIMARY KEY REFERENCES clinics(id), loc TEXT NOT NULL DEFAULT '', kid TEXT NOT NULL,
+            gen INTEGER NOT NULL DEFAULT 0, v TEXT NOT NULL DEFAULT '{}', stare TEXT NOT NULL,
+            n INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0,
+            cur INTEGER NOT NULL DEFAULT 0, epoca TEXT NOT NULL DEFAULT '', puls INTEGER NOT NULL DEFAULT 0,
+            put_at TEXT, gata_at TEXT)""",
+    ],
+    # Люди с телефоном (oameni.py): случайный номер от программы и метки прав; имени, почты и учётки сервер не знает.
+    35: [
+        """CREATE TABLE IF NOT EXISTS oameni(
+            clinic_id TEXT NOT NULL REFERENCES clinics(id), om TEXT NOT NULL, t TEXT NOT NULL DEFAULT '[]',
+            ramane INTEGER NOT NULL DEFAULT 0, lim INTEGER NOT NULL DEFAULT 0, on_at TEXT NOT NULL, off_at TEXT,
+            PRIMARY KEY(clinic_id, om))""",
+        "CREATE TABLE IF NOT EXISTS copii_meta(id INTEGER PRIMARY KEY CHECK(id=1), pas INTEGER NOT NULL)",
+        "INSERT OR IGNORE INTO copii_meta(id, pas) VALUES(1, 0)",
+        _add_people,
+    ],
 }
 
 
@@ -517,15 +572,30 @@ def parse_ts(s: str | None) -> datetime | None:
         return None
 
 
+class Con(sqlite3.Connection):
+    """Соединение запроса и то, что он просил сделать после COMMIT."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.after: list = []
+
+
+def after_commit(con: sqlite3.Connection, act) -> None:
+    """Исполнить `act()` вне транзакции, когда она закоммитится; откат — не исполнять. Сбой `act` запроса не роняет."""
+    if isinstance(con, Con):
+        con.after.append(act)
+
+
 @contextlib.contextmanager
 def connect(immediate: bool = False):
     """`immediate` — транзакция сразу берёт замок записи: для маршрута, который
     сперва читает, потом пишет по прочитанному (форма пробного — «уже есть?» →
     INSERT); две такие заявки одновременно иначе упирались бы в «database is
     locked» вместо того, чтобы вторая дождалась первой и увидела её строку."""
-    con = sqlite3.connect(config.DB_PATH, isolation_level=None, timeout=10)
+    con = sqlite3.connect(config.DB_PATH, isolation_level=None, timeout=10, factory=Con)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
+    con.execute("PRAGMA secure_delete=ON")      # свойство соединения, а не файла: иначе стёртая строка лежит в свободной странице
     try:
         con.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
         yield con
@@ -533,6 +603,20 @@ def connect(immediate: bool = False):
     except BaseException:
         con.execute("ROLLBACK")
         raise
+    finally:
+        con.close()
+    for act in con.after:
+        try:
+            act()
+        except Exception as e:  # noqa: BLE001 — запись уже закоммичена, ответ запроса прежний
+            log.error("after commit: %s", type(e).__name__)
+
+
+def checkpoint() -> None:
+    """Перенести журнал WAL в базу и обрезать его: стёртое не должно дожидаться там следующей записи."""
+    con = sqlite3.connect(config.DB_PATH, isolation_level=None, timeout=2)
+    try:
+        con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
     finally:
         con.close()
 
@@ -562,6 +646,11 @@ def init() -> None:
             con.execute("COMMIT")
     finally:
         con.close()
+    if SCHEMA_VERSION < 35:         # тесты миграций останавливают базу раньше: сверять ещё нечего
+        return
+    from . import jumatati      # jumatati → db: наверху файла импорт замкнул бы круг
+    with connect(immediate=True) as con:
+        jumatati.verifica(con)
 
 
 def audit(con: sqlite3.Connection, who: str, what: str, clinic_id: str | None = None,

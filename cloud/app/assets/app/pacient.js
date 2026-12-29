@@ -10,7 +10,7 @@
     catch (e) { return null; }
   }
 
-  var KEPT = "dp-clinici", SENT = "dp-cereri";
+  var KEPT = "dp-clinici", SENT = "dp-cereri", VISITS = "dp-vizite";
   function sent() { return (read(SENT) || []).filter(function (r) { return typeof r.id === "string"; }); }
   // клиники этого телефона [{c: код, n: имя}], первой — та, где пациент был последней
   function clinics() {
@@ -26,8 +26,48 @@
     return ok;
   }
   function others(code) { return function (x) { return x.c !== code; }; }
+  function text(x) { return typeof x === "string"; }
+  function isVisit(v) {
+    return !!v && /^[A-HJ-NP-Z2-9]{6}$/.test(v.cod) && text(v.name) && text(v.tel) && text(v.state)
+      && (v.state === "closed" || !isNaN(Date.parse(v.start)));
+  }
+  // визиты, которые пациент сам решил хранить: [{nr: номер для этой клиники, c: её код, n: имя, v: последний список}]
+  function visits() {
+    return (read(VISITS) || []).filter(function (x) { return text(x.nr) && x.nr; }).map(function (x) {
+      return { nr: x.nr, c: x.c, n: text(x.n) ? x.n : "", v: Array.isArray(x.v) ? x.v.filter(isVisit) : [] };
+    });
+  }
+  function hold(list) { return put(VISITS, JSON.stringify(list)); }
+  // прежний час знает только телефон: `w` — час до переноса, `b` — визит вернулся на него, говорить не о чем
+  function carry(was, v) {
+    delete v.w;
+    delete v.b;
+    // ответ дан на нынешний час: дальше прежним будет он
+    if (!was || !was.start || !v.start || v.state === "yes" || v.state === "no") return v;
+    var before = was.start === v.start ? was.w : was.w || was.start;
+    if (was.start === v.start ? was.b : before === v.start) v.b = true;
+    else if (before) v.w = before;
+    return v;
+  }
   window.dp = {
-    clinics: clinics, sent: sent,
+    clinics: clinics, sent: sent, visits: visits,
+    // закрытая память: «хранить» обещало бы неправду
+    works: function () { return put("dp-lang", lang); },
+    hold: function (nr, code, name) {
+      var list = visits(), was = list.filter(function (x) { return x.nr === nr; })[0];
+      var rest = list.filter(function (x) { return x.nr !== nr; });
+      return hold([{ nr: nr, c: code, n: name, v: was ? was.v : [] }].concat(rest).slice(0, 10));
+    },
+    seen: function (nr, got) {
+      hold(visits().map(function (x) {
+        if (x.nr !== nr) return x;
+        x.v = got.filter(isVisit).map(function (v) {
+          return carry(x.v.filter(function (o) { return o.cod === v.cod; })[0], v);
+        });
+        return x;
+      }));
+    },
+    drop: function (nrs) { hold(visits().filter(function (x) { return nrs.indexOf(x.nr) < 0; })); },
     keep: function (code, name) {
       var list = clinics(), was = list.filter(function (x) { return x.c === code; })[0];
       return write([{ c: code, n: name || (was && was.n) || "" }].concat(list.filter(others(code))));
@@ -41,11 +81,12 @@
     // номер устройства остаётся: по нему сервер держит суточный предел заявок
     forget: function (code) {
       put(SENT, JSON.stringify(sent().filter(others(code))));
+      if (visits().length) hold(visits().filter(others(code)));
       return write(clinics().filter(others(code)));
     }
   };
 
-  var lang = location.hash === "#ru" || (location.hash !== "#ro" && get("dp-lang") === "ru") ? "ru" : "ro";
+  var lang = location.hash === "#ru" || (location.hash !== "#ro" && (get("dp-lang") || html.getAttribute("data-l")) === "ru") ? "ru" : "ro";
   html.setAttribute("data-l", lang);
   html.lang = lang;
 

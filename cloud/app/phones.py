@@ -1,8 +1,9 @@
-"""Телефоны брони: подключение кодом с компьютера, кука `dp_tel`, кто из них работает по тарифу, снимок занятых часов."""
+"""Телефоны сотрудников: подключение кодом с компьютера, чья это кука, кто работает по тарифу, отключение, снимок занятых часов."""
 # телефон в журнал клиники пускает программа, а не сервер: ключ телефона она берёт из своей таблицы; сервер носит
 # открытые части обмена и умеет телефон только отнять
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import re
@@ -11,7 +12,7 @@ import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
 
-from . import archive, auth, config, db, license, plicuri, pwa, revoke, tiers, trial
+from . import archive, config, db, jumatati, license, oameni, plicuri, pwa, revoke, trial
 
 ON = False                      # брони с телефона открыты; включать не раньше catalog.ON: страницы `/app` под ним
 IOS_REZ = False                 # подключение и новая бронь с iPhone и iPad
@@ -24,10 +25,12 @@ CODE_LEN = 8
 LINK_FOR = timedelta(minutes=10)
 LINKS_MAX = 30                  # попыток клиники, чей срок ещё не вышел
 TRIES_PER_HOUR = 20             # неверных кодов с одного адреса
-IDLE_FOR = timedelta(seconds=auth.PHONE_TTL)
+IDLE_FOR = oameni.IDLE_FOR
+PIN_FOR = timedelta(minutes=10)     # без PIN телефон живёт столько
+MUTAT_FOR = timedelta(days=14)      # приём переехал на другой компьютер: половина ждёт, чтобы открыть неотправленное
 SNAP_FOR = timedelta(hours=24)
 LOOK_FOR = timedelta(minutes=10)
-OFF_KEEP = timedelta(days=30)   # строка отключённого: программа могла всё это время быть выключена
+OFF_KEEP = timedelta(days=365)  # строка отключённого: телефон, найденный через полгода, обязан узнать, что отключён
 LIST_MAX = 50                   # строк, которые читает программа
 SEQ_MAX = 2 ** 53 - 1
 SNAP_BODY = 96 * 1024
@@ -36,11 +39,14 @@ BODY_MAX = 8 * 1024
 WAIT, SENT, NONCE, COMPARE, DONE, REFUSED = "wait", "sent", "nonce", "compare", "done", "refused"
 PHONE_ON, PHONE_OVER, PHONE_OFF = "on", "over", "off"
 
+CONT, TELEFON, PIN, VECHI, PROGRAM = "cont", "telefon", "pin", "vechi", "program"     # чем отключён: от этого зависит, менять ли ключи
+
 LINKED, UNLINKED = "rez_phone_on", "rez_phone_off"      # строки журнала
 
 HTTP = {"phone_off": 401, "rez_off": 403, "ios_off": 403, "rez_limit": 403, "license_off": 403, "key_changed": 409,
         "old_program": 409, "id_taken": 409, "already_taken": 409, "too_big": 413, "slow_down": 429, "unknown": 400,
-        "bad_code": 404, "bad_step": 409, "seq_old": 409, "gone": 404}
+        "bad_code": 404, "bad_step": 409, "seq_old": 409, "gone": 404, "prea_multi": 403, "prea_multe_telefoane": 403,
+        "phone_lipsa": 401, "se_verifica": 503, "half_gone": 410, "pin_gresit": 403}
 OK = (200, {"ok": True})
 
 
@@ -93,10 +99,9 @@ def licensed(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> boo
 
 
 def mode(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict:
-    """Программе: открыты ли брони, чьи телефоны можно подключать и сколько."""
-    sub = _sub(con, clinic["id"])
-    roles = list(tiers.rez_roles(sub)) if ON and licensed(con, clinic, now) else []
-    return {"on": bool(roles), "roles": roles, "max": tiers.rez_phones(sub) if roles else 0}
+    """Программе: открыт ли раздел, слова ролей и сколько людей могут держать телефон."""
+    on = ON and licensed(con, clinic, now)
+    return {"on": on, "roles": list(oameni.ROLES) if on else [], "max": oameni.locuri(con, clinic["id"], now) if on else 0}
 
 
 def _dead(row: sqlite3.Row, now: datetime) -> bool:
@@ -109,26 +114,22 @@ def _live(con: sqlite3.Connection, clinic_id: str, now: datetime) -> list[sqlite
 
 
 def places(con: sqlite3.Connection, clinic_id: str, kid: str, now: datetime) -> dict[str, str]:
-    """Телефоны под нынешним ключом клиники: {номер: ''} — работает, иначе `rez_off` или `rez_limit`."""
+    """Телефоны под нынешним ключом клиники: {номер: ''} — работает, `rez_limit` — человеку не хватило места, `rez_off` — ничей."""
     # не хранится: тариф вернулся — телефоны ожили сами
-    sub = _sub(con, clinic_id)
-    roles, most, out, taken = tiers.rez_roles(sub), tiers.rez_phones(sub), {}, 0
-    for r in sorted((r for r in _live(con, clinic_id, now) if r["kid"] == kid), key=lambda r: r["role"] != tiers.DIRECTOR):
-        if r["role"] not in roles:
-            out[r["id"]] = "rez_off"
-            continue
-        out[r["id"]] = "" if taken < most else "rez_limit"
-        taken += 1
-    return out
+    over = oameni.peste(con, clinic_id, kid, now)
+    return {r["id"]: "rez_off" if not r["om"] else "rez_limit" if r["om"] in over else "" for r in oameni.vii(con, clinic_id, kid, now)}
 
 
 def listed(con: sqlite3.Connection, clinic_id: str, kid: str, now: datetime) -> list[dict]:
     """Строки `take.phones`: работающие и лишние, следом недавно отключённые."""
-    got = places(con, clinic_id, kid, now)
+    got, wait = places(con, clinic_id, kid, now), oameni.se_verifica(con, clinic_id)
     rows = con.execute("SELECT * FROM phones WHERE clinic_id=? AND kid=? ORDER BY off_at IS NOT NULL, off_at DESC, created_at, rowid",
                        (clinic_id, kid)).fetchall()
+    if wait:        # часы захода вернувшейся базы старые: по слову «vechi» программа отключила бы живой телефон насовсем
+        got = {**{r["id"]: "" for r in rows if not r["off_at"]}, **got}
     out = [{"id": r["id"], "state": PHONE_OFF if r["id"] not in got else PHONE_OVER if got[r["id"]] else PHONE_ON,
-            "want": r["id"] in got and not got[r["id"]] and r["look_at"] is not None and now - db.parse_ts(r["look_at"]) < LOOK_FOR} for r in rows]
+            "want": r["id"] in got and not got[r["id"]] and r["look_at"] is not None and now - db.parse_ts(r["look_at"]) < LOOK_FOR,
+            **({"why": r["why"] or VECHI} if r["id"] not in got else {})} for r in rows]
     return sorted(out, key=lambda p: p["state"] == PHONE_OFF)[:LIST_MAX]
 
 
@@ -150,19 +151,21 @@ def link_new(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: date
     """Код подключения: один телефон, одна попытка, десять минут; прежняя незаконченная попытка клиники сгорает."""
     if (no := _key_problem(con, clinic, body.get("kid"))) is not None:
         return no
-    cid, role, can = clinic["id"], body.get("role"), mode(con, clinic, now)
-    if role not in can["roles"]:
+    cid, role, om = clinic["id"], body.get("role"), body.get("om")
+    if role not in mode(con, clinic, now)["roles"]:
         return refuse("rez_off")
-    if sum(why != "rez_off" for why in places(con, cid, body["kid"], now).values()) >= can["max"]:
-        return refuse("rez_limit")
+    if not oameni.om_ok(om):
+        return plicuri.answer("bad_json")
+    if why := oameni.loc_nou(con, cid, body["kid"], om, now):
+        return refuse(why)
     con.execute("DELETE FROM phone_links WHERE until<=?", (ts(now),))
     if con.execute("SELECT count(*) FROM phone_links WHERE clinic_id=?", (cid,)).fetchone()[0] >= LINKS_MAX:
         return refuse("slow_down")
     _unfinished(con, "clinic_id", cid)
     lid, code, until = secrets.token_urlsafe(16), "".join(secrets.choice(ALPHABET) for _ in range(CODE_LEN)), ts(now + LINK_FOR)
-    con.execute("INSERT INTO phone_links(lid, clinic_id, code_hash, role, kid, step, until) VALUES(?,?,?,?,?,?,?)",
-                (lid, cid, _hash(code), role, body["kid"], WAIT, until))
-    return 200, {"ok": True, "lid": lid, "code": code, "url": config.BASE_URL.rstrip("/") + PAGE + code, "until": until,
+    con.execute("INSERT INTO phone_links(lid, clinic_id, code_hash, role, kid, step, until, om) VALUES(?,?,?,?,?,?,?,?)",
+                (lid, cid, _hash(code), role, body["kid"], WAIT, until, om))
+    return 200, {"ok": True, "lid": lid, "code": code, "url": config.TEL_URL.rstrip("/") + PAGE + code, "until": until,
                  "ios": IOS_REZ}
 
 
@@ -216,11 +219,10 @@ def link_end(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: date
         return 200, {"ok": True, "phone": row["phone_id"]}
     if (no := _key_problem(con, clinic, row["kid"])) is not None:
         return no
-    can = mode(con, clinic, now)
-    if row["role"] not in can["roles"]:
+    if not mode(con, clinic, now)["on"]:
         return refuse("rez_off")
-    if sum(why != "rez_off" for why in places(con, clinic["id"], row["kid"], now).values()) >= can["max"]:
-        return refuse("rez_limit")
+    if why := oameni.loc_nou(con, clinic["id"], row["kid"], row["om"], now):
+        return refuse(why)
     pid = PREFIX + secrets.token_hex(8)
     con.execute("UPDATE phone_links SET phone_id=? WHERE lid=?", (pid, row["lid"]))
     if row["yes_phone"]:
@@ -233,19 +235,22 @@ def _join(con: sqlite3.Connection, link: sqlite3.Row, now: datetime) -> None:
     # у телефона другой клиники остаётся прежняя кука: одна кука, строка на каждую клинику
     secret = link["cookie_hash"] or link["key_hash"]
     for old in con.execute("SELECT * FROM phones WHERE clinic_id=? AND secret_hash=?", (link["clinic_id"], secret)).fetchall():
-        drop(con, old, now, "program")
-    con.execute("INSERT INTO phones(id, clinic_id, secret_hash, role, label, kid, pk, created_at, seen_at) VALUES(?,?,?,?,?,?,?,?,?)",
-                (link["phone_id"], link["clinic_id"], secret, link["role"], link["label"], link["kid"], link["pk"], ts(now), ts(now)))
+        drop(con, old, now, "program", PROGRAM)
+    con.execute("INSERT INTO phones(id, clinic_id, secret_hash, role, label, kid, pk, created_at, seen_at, om) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (link["phone_id"], link["clinic_id"], secret, link["role"], link["label"], link["kid"], link["pk"], ts(now), ts(now), link["om"]))
+    jumatati.creste(con)
     con.execute("UPDATE phone_links SET step=? WHERE lid=?", (DONE, link["lid"]))
     db.audit(con, "program", LINKED, link["clinic_id"], f"{link['label']}, {link['role']}")
 
 
-def drop(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str) -> None:
-    """Отключить телефон: вход, ключ, снимок, посылки и подписка стираются; остаётся номер, по нему узнаёт программа."""
+def drop(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str, why: str) -> None:
+    """Отключить телефон: вход, половина PIN, связка, ключ, снимок, посылки и подписка стираются; остаётся номер, по нему узнают программа и сам телефон."""
     if row["off_at"]:
         return
-    con.execute("UPDATE phones SET off_at=?, secret_hash='', pk='', look_at=NULL, endpoint=NULL, p256dh=NULL, auth=NULL "
-                "WHERE id=?", (ts(now), row["id"]))
+    con.execute("UPDATE phones SET off_at=?, secret_hash='', pk='', look_at=NULL, endpoint=NULL, p256dh=NULL, auth=NULL, "
+                "why=?, chei_enc='', chei_ct='' WHERE id=?", (ts(now), why, row["id"]))
+    jumatati.sterge([row["id"]])
+    jumatati.creste(con)
     con.execute("DELETE FROM phone_snaps WHERE phone_id=?", (row["id"],))
     con.execute("DELETE FROM phone_out WHERE phone_id=?", (row["id"],))
     con.execute("DELETE FROM app_in WHERE phone_id=? AND kind=?", (row["id"], plicuri.REZERVARE))
@@ -260,14 +265,17 @@ def phone_off(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: dat
         return plicuri.answer("bad_json")
     row = con.execute("SELECT * FROM phones WHERE id=? AND clinic_id=?", (pid, clinic["id"])).fetchone()
     if row is not None:
-        drop(con, row, now, "program")
+        drop(con, row, now, "program", PROGRAM)
+        db.after_commit(con, db.checkpoint)
     # «да» директора уже было, а телефон своего ещё не сказал: строки нет, но попытка жива
     con.execute("UPDATE phone_links SET step=? WHERE phone_id=? AND clinic_id=?", (REFUSED, pid, clinic["id"]))
     return OK
 
 
-def rekey(con: sqlite3.Connection, clinic_id: str, kid: str) -> None:
-    """Ключ клиники сменился: открытые попытки сгорают, снимки прежнего ключа стираются; телефоны ждут подключения заново."""
+def rekey(con: sqlite3.Connection, clinic_id: str, kid: str, now: datetime) -> None:
+    """Ключ клиники сменился: открытые попытки сгорают, снимки и связки прежнего ключа стираются; телефоны ждут подключения заново."""
+    con.execute("UPDATE phones SET mutat_at=?, chei_enc='', chei_ct='' WHERE clinic_id=? AND kid<>? AND off_at IS NULL AND mutat_at IS NULL",
+                (ts(now), clinic_id, kid))
     con.execute("UPDATE phone_links SET step=?, code_hash='' WHERE clinic_id=? AND kid<>? AND step<>?",
                 (REFUSED, clinic_id, kid, DONE))
     con.execute("DELETE FROM phone_snaps WHERE clinic_id=? AND phone_id IN (SELECT id FROM phones WHERE kid<>?)", (clinic_id, kid))
@@ -398,14 +406,36 @@ def pick(rows: list[sqlite3.Row], pid) -> sqlite3.Row | None:
     return next((r for r in rows if r["id"] == pid), None)
 
 
+def al_lui(con: sqlite3.Connection, secret: str, tel, now: datetime) -> tuple[sqlite3.Row | None, str]:
+    """(строка телефона, '') по его куке или (None, код). `phone_off` велит телефону стирать — только по строке, которая есть и отключена."""
+    row = con.execute("SELECT * FROM phones WHERE id=?", (tel,)).fetchone() if isinstance(tel, str) and tel.isascii() else None
+    if row is None:
+        return None, "phone_lipsa"
+    if row["off_at"]:
+        return None, "phone_off"
+    if oameni.se_verifica(con, row["clinic_id"]):
+        return None, "se_verifica"
+    if _dead(row, now):
+        return None, "phone_off"
+    return (row, "") if secret and hmac.compare_digest(row["secret_hash"], _hash(secret)) else (None, "phone_lipsa")
+
+
+def fara(con: sqlite3.Connection, tel) -> tuple[int, dict]:
+    """Отказ запросу, чья кука никого не назвала: «отключён» — только если строка `tel` и правда отключена."""
+    code = al_lui(con, "", tel, datetime.now(timezone.utc))[1]
+    return refuse("phone_off" if code == "phone_off" else "phone_lipsa")
+
+
 def problem(con: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> str:
     """Почему телефон сейчас не бронирует — первая причина по порядку; '' — можно."""
     clinic = con.execute("SELECT * FROM clinics WHERE id=?", (row["clinic_id"],)).fetchone()
     if not licensed(con, clinic, now):
         return "license_off"
     key = plicuri.key_of(con, row["clinic_id"], None)
-    if key is None or key["kid"] != row["kid"]:
+    if key is None or key["kid"] != row["kid"] or row["mutat_at"]:
         return "key_changed"
+    if oameni.se_verifica(con, row["clinic_id"]):
+        return "se_verifica"
     if why := places(con, row["clinic_id"], row["kid"], now)[row["id"]]:
         return why
     if plicuri.REZERVARE not in key["kinds"].split():
@@ -421,7 +451,7 @@ def look(con: sqlite3.Connection, secret: str, pid, now: datetime) -> tuple[int,
     rows = mine(con, secret, now)
     row = pick(rows, pid)
     if row is None:
-        return refuse("phone_off")
+        return fara(con, pid)
     con.execute("UPDATE phones SET seen_at=? WHERE secret_hash=? AND off_at IS NULL", (ts(now), row["secret_hash"]))
     con.execute("UPDATE phones SET look_at=? WHERE id=?", (ts(now), row["id"]))
     return OK
@@ -432,8 +462,9 @@ def leave(con: sqlite3.Connection, secret: str, pid, now: datetime) -> tuple[int
     rows = mine(con, secret, now)
     row = pick(rows, pid)
     if row is None:
-        return refuse("phone_off")
-    drop(con, row, now, "phone")
+        return fara(con, pid)
+    drop(con, row, now, "phone", TELEFON)
+    db.after_commit(con, db.checkpoint)
     return 200, {"ok": True, "left": len(rows) - 1}
 
 
@@ -519,9 +550,97 @@ def disconnect(con: sqlite3.Connection, clinic_id: str, key: str, who: str, now:
     row = (con.execute("SELECT * FROM phones WHERE id=? AND clinic_id=? AND off_at IS NULL", (key, clinic_id)).fetchone()
            if ON else None)
     if row is not None:
-        drop(con, row, now, who)
+        drop(con, row, now, who, CONT)
+        db.after_commit(con, db.checkpoint)
     return row is not None
 
+
+def doar(con: sqlite3.Connection, clinic_id: str, kid: str, kept: set[str], now: datetime) -> int:
+    """Погасить телефоны клиники, которых программа не назвала в полном списке."""
+    rows = [r for r in con.execute("SELECT * FROM phones WHERE clinic_id=? AND kid=? AND off_at IS NULL", (clinic_id, kid)) if r["id"] not in kept]
+    for r in rows:
+        drop(con, r, now, "program", PROGRAM)
+    if rows:
+        db.after_commit(con, db.checkpoint)
+    return len(rows)
+
+
+def opreste_tot(con: sqlite3.Connection, clinic_id: str | None, now: datetime) -> int:
+    """Отключить все телефоны одной клиники или всех: после взлома сервера половины и куки считаются украденными."""
+    rows = con.execute("SELECT * FROM phones WHERE off_at IS NULL AND (? IS NULL OR clinic_id=?)", (clinic_id, clinic_id)).fetchall()
+    for r in rows:
+        drop(con, r, now, "tools", CONT)
+    if rows:
+        db.after_commit(con, db.checkpoint)
+    return len(rows)
+
+
+# ---------- половина PIN и связка ключей ----------
+
+
+def _dovada(raw) -> bytes | None:
+    got = plicuri.unb64(raw, jumatati.SIZE)
+    return got if got is not None and len(got) == jumatati.SIZE else None
+
+
+def _half(con: sqlite3.Connection, row: sqlite3.Row, got: tuple[str, bytes | None, int], ce: str, now: datetime) -> tuple[int, dict]:
+    code, half, left = got
+    if code == jumatati.OK:
+        return 200, {"ok": True, "s": base64.urlsafe_b64encode(half).rstrip(b"=").decode("ascii")}
+    if code == jumatati.GRESIT or code == jumatati.GONE and ce != jumatati.PIN:
+        return refuse("pin_gresit", ramase=left)
+    if code == jumatati.GONE:
+        drop(con, row, now, "phone", PIN)
+        db.after_commit(con, db.checkpoint)
+    return refuse(code)
+
+
+def half_set(con: sqlite3.Connection, secret: str, body: dict, now: datetime) -> tuple[int, dict]:
+    """{tel, ce, dovada, vechi?} → {s}: новая половина; поверх прежней — только с её доказательством."""
+    ce, dovada, vechi = body.get("ce"), _dovada(body.get("dovada")), _dovada(body.get("vechi"))
+    if ce not in jumatati.CE or dovada is None or vechi is None and body.get("vechi") is not None:
+        return refuse("unknown")
+    row, no = al_lui(con, secret, body.get("tel"), now)
+    if row is None:
+        return refuse(no)
+    if ce == jumatati.PIN and not row["pin_at"]:
+        if now - db.parse_ts(row["created_at"]) >= PIN_FOR:
+            drop(con, row, now, "phone", VECHI)
+            return refuse("phone_off")
+    elif not jumatati.are(row["id"]) and not (ce == jumatati.PIN and jumatati.stins(row["id"])):
+        return refuse("phone_lipsa")            # половину потерял сервер: новую без прежней не кладём, телефон подключают заново
+    got = jumatati.pune(row["id"], ce, dovada, vechi)
+    if got[0] == jumatati.OK:
+        jumatati.creste(con)
+        if not row["pin_at"]:
+            con.execute("UPDATE phones SET pin_at=? WHERE id=?", (ts(now), row["id"]))
+    return _half(con, row, got, ce, now)
+
+
+def half_open(con: sqlite3.Connection, secret: str, body: dict, now: datetime) -> tuple[int, dict]:
+    """{tel, ce, dovada} → {s}: вход по PIN или пальцу; десятая ошибка PIN стирает половину и отключает телефон."""
+    ce, dovada = body.get("ce"), _dovada(body.get("dovada"))
+    if ce not in jumatati.CE or dovada is None:
+        return refuse("unknown")
+    row, no = al_lui(con, secret, body.get("tel"), now)
+    if row is None:
+        return refuse(no)
+    got = jumatati.deschide(row["id"], ce, dovada)
+    if got[0] == jumatati.OK:
+        con.execute("UPDATE phones SET seen_at=? WHERE id=?", (ts(now), row["id"]))
+    return _half(con, row, got, ce, now)
+
+
+def half_drop(con: sqlite3.Connection, secret: str, body: dict, now: datetime) -> tuple[int, dict]:
+    """{tel, ce}: убрать палец; PIN так не снять."""
+    if body.get("ce") != jumatati.AMPRENTA:
+        return refuse("unknown")
+    row, no = al_lui(con, secret, body.get("tel"), now)
+    if row is None:
+        return refuse(no)
+    jumatati.sterge([row["id"]], jumatati.AMPRENTA)
+    jumatati.creste(con)
+    return OK
 
 # ---------- сроки ----------
 
@@ -530,7 +649,10 @@ def purge(con: sqlite3.Connection, now: datetime) -> int:
     """Стереть то, чей срок вышел (в транзакции вызывающего): попытки, снимки, забытые и давно отключённые телефоны."""
     n = con.execute("DELETE FROM phone_links WHERE until<=?", (ts(now),)).rowcount
     n += con.execute("DELETE FROM phone_snaps WHERE ok_at<=?", (ts(now - SNAP_FOR),)).rowcount
-    for r in con.execute("SELECT * FROM phones WHERE off_at IS NULL AND seen_at<=?", (ts(now - IDLE_FOR),)).fetchall():
-        drop(con, r, now, "cards")
+    # база вернулась из копии — час последнего захода в ней старый: сперва полный список
+    for r in con.execute("SELECT * FROM phones WHERE off_at IS NULL AND (seen_at<=? OR mutat_at<=? OR pin_at IS NULL AND om<>'' AND created_at<=?) "
+                         "AND clinic_id NOT IN (SELECT clinic_id FROM copii WHERE verif=1)",
+                         (ts(now - IDLE_FOR), ts(now - MUTAT_FOR), ts(now - PIN_FOR))).fetchall():
+        drop(con, r, now, "cards", VECHI)
         n += 1
     return n + con.execute("DELETE FROM phones WHERE off_at<=?", (ts(now - OFF_KEEP),)).rowcount

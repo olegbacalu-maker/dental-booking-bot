@@ -763,6 +763,34 @@ def suite_limit(res: Result) -> None:
         res.check("без кнопки звонка, когда телефона клиники нет", "tel:" in r.body, False)
 
 
+def suite_hard_limit(res: Result) -> None:
+    """Жёсткий предел: 100 промахов в час с адреса — и живой код 429, на показ и на ответ; робот считается тоже."""
+    with Server(env={**BANK_ENV, **SMS_ENV}) as s:
+        admin = Client(s.url).login()
+        _, tok = _premium(s, admin, "Clinica Limit", "7777777777794")
+        c = Client(s.url)
+        code = _api(c, "POST", "/v1/link/new", tok, {"kind": "confirm", "until": _until(), "langs": ["ro"], "label": "Clinica Limit", "phone": ""})[1]["codes"][0]
+
+        def miss(n: int, ip: str, ua: str) -> set:
+            return {c.get(f"/r/ZZZZZZ?x={i}", headers={"X-Forwarded-For": ip, "User-Agent": ua}).status for i in range(n)}
+
+        def live(ip: str) -> tuple:
+            h = {"X-Forwarded-For": ip, "User-Agent": HUMAN}
+            page = c.get(f"/r/{code}", headers=h)
+            mark = re.search(r"name=.t. value=.([^'\"]+)", page.body)
+            return page.status, c.post(f"/r/{code}", headers=h, a="yes", t=mark[1] if mark else "").status
+
+        res.check("человек: сверх мягкого предела промахи идут в жёсткий счёт", miss(99, "203.0.113.7", HUMAN), {404, 429})
+        res.check("99 промахов — живой код отвечает", live("203.0.113.7"), (200, 200))
+        miss(1, "203.0.113.7", HUMAN)
+        _sql(s, "UPDATE links SET state='open' WHERE code=?", code)
+        res.check("100 промахов — живой код 429, показ и ответ", live("203.0.113.7"), (429, 429))
+        res.check("ответ сверх предела не записан", _sql(s, "SELECT state FROM links WHERE code=?", code), [("open",)])
+        res.check("другой адрес не задет", live("203.0.113.8"), (200, 200))
+        miss(100, "203.0.113.9", BOT)
+        res.check("подпись робота предела не обходит", live("203.0.113.9"), (429, 429))
+
+
 def suite_jobs(res: Result) -> None:
     """Уборка: код стирается через LINK_KEEP_DAYS после начала визита; удаление клиники стирает её коды."""
     with Server(env={**BANK_ENV, **SMS_ENV}) as s:
@@ -984,6 +1012,7 @@ SUITES = [
     ("Стоп-кран Premium: общий и у клиники — только код и SMS места, автоперенос в inbox, админка, журнал",
      suite_offer_stop),
     ("Ссылки ответа: перебор с адреса — 429, живой код отвечает, робот превью не копит промахов", suite_limit),
+    ("Ссылки ответа: 100 промахов с адреса — живой код молчит, соседний адрес не задет", suite_hard_limit),
     ("Ссылки ответа: уборка ежедневной задачей", suite_jobs),
     ("Ссылки ответа: код — мимо журнала доступа, IP промахов — только в памяти", suite_log),
     ("Ссылки ответа: второй хост в Caddyfile — страница кода и картинка, прочее 404", suite_caddy),

@@ -10,11 +10,13 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from urllib.parse import urlsplit
 
 from harness import CLOUD, FIX, ROOT, Client, Result, Server, cid_from, free_port
 
 sys.path.insert(0, str(CLOUD))
 from app.auth import make_hash  # noqa: E402
+from app.config import TEL_URL  # noqa: E402
 from app import push  # noqa: E402 — пара ключей из вывода `tools vapid`
 
 DEPLOY = CLOUD / "deploy"
@@ -293,6 +295,8 @@ def suite_files(res: Result) -> None:
     uploads = _app_uploads()
     named, rest = _caddy_limits(caddy)
     res.ok("маршруты загрузки файла в исходниках нашлись", len(uploads) >= 2, str(uploads))
+    res.check("Caddyfile: у пачки шифровок предел тела — ровно тот, что читает приложение",
+              named.pop("/v1/app/copy/put", None), importlib.import_module("app.copii").PUT_BODY)
     res.check("Caddyfile: свой предел тела ровно у маршрутов загрузки файла", sorted(named), sorted(uploads))
     low = {path: (named.get(path), need) for path, need in uploads.items() if (named.get(path) or 0) < need}
     res.ok("Caddyfile: предел тела у загрузки не ниже того, что дочитывает приложение", not low, str(low))
@@ -301,6 +305,13 @@ def suite_files(res: Result) -> None:
            bool(named) and min(named.values()) > max(ceilings.values()) + 64 * 1024, f"{named} / {ceilings}")
     res.ok("Caddyfile: у остальных адресов предел тела остался малым",
            rest is not None and rest <= 1024 * 1024, str(rest))
+    tel = re.search(r"^" + re.escape(urlsplit(TEL_URL).hostname) + r" \{\n(.*?)^\}", caddy, re.M | re.S)
+    tel = tel.group(1) if tel else ""
+    res.check("Caddyfile: адрес телефона — своим блоком, с малым пределом тела до всякого handle",
+              [_caddy_bytes(m) for m in re.findall(r"^\trequest_body \{\n\t\tmax_size (\S+)", tel, re.M)], [rest])
+    res.ok("Caddyfile: на адресе телефона — приложение и значки, прочее закрыто голым handle",
+           "\t@app path / /app/* /aplicatie/icon-*\n\thandle @app {\n\t\treverse_proxy " in tel
+           and re.search(r'^\thandle \{\n\t\trespond "" 404\n\t\}', tel, re.M) is not None and tel.count("reverse_proxy") == 1, tel)
     res.check("Caddyfile: каждый reverse_proxy — на один и тот же порт",
               set(re.findall(r"^\s*reverse_proxy\s+(\S+)", caddy, re.M)), {f"cloud:{port}"})
     res.ok("Caddy: X-Forwarded-For принимается только за прокси",

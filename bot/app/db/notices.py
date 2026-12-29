@@ -77,6 +77,7 @@ async def notice_lates(since: datetime) -> list:
 
 async def notice_holds() -> list:
     """Брони с телефона, которым не вписали пациента: стоят, пока не впишут или не освободят."""
+    # `+` уводит выборку с индекса по времени: ради готового порядка она читала бы все визиты клиники
     return await _fetch(
         f"""SELECT id, starts_at, duration_min, doctor, doctor_id, created_at AS at
-              FROM appointments WHERE {_HOLD_LIVE} ORDER BY starts_at, id""")
+              FROM appointments WHERE {_HOLD_LIVE} ORDER BY +starts_at, id""")

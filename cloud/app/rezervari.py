@@ -4,7 +4,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import datetime, timedelta
 
-from . import catalog, db, fleet, phones, plicuri, push
+from . import catalog, copii, db, fleet, phones, plicuri, push
 
 # состояния для телефона: посылка на сервере, у программы, с ответом, отозвана телефоном, срок вышел
 WAIT, TAKEN, ANSWERED, DROPPED, LATE = plicuri.WAIT, "taken", "answered", "dropped", "late"
@@ -49,7 +49,7 @@ def submit(con: sqlite3.Connection, secret: str, body: dict, now: datetime) -> t
     """Посылка, прошедшая `early`: бронь или отмена — внутри шифровки, сервер их не различает."""
     phone = phones.pick(phones.mine(con, secret, now), body.get("phone"))
     if phone is None:
-        return phones.refuse("phone_off")
+        return phones.fara(con, body.get("phone"))
     if phones.over(_sent, phone["id"], PER_HOUR):
         return phones.refuse("slow_down")
     phones.note(_sent, phone["id"])
@@ -83,7 +83,7 @@ def drop(con: sqlite3.Connection, secret: str, body: dict, now: datetime) -> tup
     """Отказаться от посылки, пока её не забрали; забранную отменяет только новая посылка."""
     ids = [r["id"] for r in phones.mine(con, secret, now)]
     if not ids:
-        return phones.refuse("phone_off")
+        return phones.fara(con, body.get("phone"))
     row = _owned(con, body.get("id"), ids)
     st = state(row, now) if row is not None else ""
     if st in (TAKEN, ANSWERED):
@@ -97,7 +97,7 @@ def seen(con: sqlite3.Connection, secret: str, body: dict, now: datetime) -> tup
     """Телефон показал эти исходы: строки больше не нужны."""
     mine, ids = [r["id"] for r in phones.mine(con, secret, now)], body.get("ids")
     if not mine:
-        return phones.refuse("phone_off")
+        return phones.fara(con, body.get("phone"))
     if not isinstance(ids, list) or len(ids) > SEEN_MAX:
         return phones.refuse("unknown")
     for row in filter(None, (_owned(con, i, mine) for i in ids)):
@@ -119,7 +119,7 @@ def view(con: sqlite3.Connection, secret: str, pid: str, have: int, now: datetim
     """Экран телефона: его клиники и, для выбранной, часы новее `have`, связь компьютера и посылки с ответами."""
     rows = phones.mine(con, secret, now)
     if not rows:
-        return phones.refuse("phone_off")
+        return phones.fara(con, pid)
     row = phones.pick(rows, pid) if pid else rows[0]
     out = {"ok": True, "now": phones.ts(now), "push_key": push.public_key(), "phones": [_brief(con, r, now) for r in rows], "cur": None}
     if row is None:
@@ -167,7 +167,7 @@ def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dic
     """`plicuri.put_key`; с новым ключом телефоны прежнего ждут подключения заново, их посылки никто не прочтёт."""
     got = plicuri.put_key(con, clinic, device, body, now, cereri)
     if got[0] == 200:
-        phones.rekey(con, clinic["id"], body["kid"])
+        phones.rekey(con, clinic["id"], body["kid"], now)
         for r in con.execute("SELECT * FROM app_in WHERE clinic_id=? AND kind=? AND st=? AND kid<>?",
                              (clinic["id"], plicuri.REZERVARE, WAIT, body["kid"])).fetchall():
             _late(con, r, now)
@@ -182,6 +182,7 @@ def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, 
         key = plicuri.key_of(con, clinic["id"], None)
         data["rez"] = phones.mode(con, clinic, now)
         data["phones"] = phones.listed(con, clinic["id"], key["kid"], now) if key is not None else []
+        data["copie"] = copii.fata(con, clinic, now)
     _elsewhere(con, clinic, data, now)
     return status, data
 

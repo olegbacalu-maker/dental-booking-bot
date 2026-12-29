@@ -10,8 +10,8 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import (
-    auth, catalog, catalog_page, cereri, cereri_page, contlink, db, mea_page, phones, plicuri, plink_page, pwa, rez_page,
-    trial, web,
+    auth, catalog, catalog_page, cereri, cereri_page, contlink, db, mea_page, plicuri, plink_page, pwa, trial, vizite,
+    web,
 )
 
 SCANS_PER_HOUR = 30
@@ -32,12 +32,10 @@ def _now() -> datetime:
 
 
 def _home(con: sqlite3.Connection, request: Request) -> str:
-    """Куда ведёт общий вход: открытый здесь кабинет, иначе «День врача» телефона брони, иначе '' — экран пациента."""
+    """Куда ведёт общий вход: открытый здесь кабинет, иначе '' — экран пациента; телефон сотрудника живёт на своём адресе."""
     got = auth.current_session(request)
     acc = pwa.session(con, *got) if got else contlink.session(con, request)
-    if acc is not None:
-        return "/cont"
-    return rez_page.REZERVARE if phones.ON and phones.mine(con, auth.phone_secret(request), _now()) else ""
+    return "/cont" if acc is not None else ""
 
 
 @router.get("/app", response_class=HTMLResponse)
@@ -66,7 +64,7 @@ def mea() -> Response:
     now = _now()
     with db.connect() as con:
         cards = catalog.visible(con, now)
-    return HTMLResponse(mea_page.page(cards, now), headers=catalog_page.HEADERS)
+    return HTMLResponse(mea_page.page(cards, now, **({"visits": True} if vizite.VISITS else {})), headers=catalog_page.HEADERS)
 
 
 @router.get("/c/{code}", response_class=HTMLResponse)
@@ -115,7 +113,8 @@ def cerere(code: str, s: str = "") -> Response:
     with db.connect() as con:
         crd = catalog.by_code(con, code, now)
         to = cereri.target(con, code, now) if crd else None
-    page = (cereri_page.page(crd, to, cereri.mark(crd["code"], now), s if s in cereri.SRC else "", now) if crd
+        keep = {"keep": True, "ios": vizite.IOS_KEEP} if to and vizite.keep_offer(con, to["clinic"]) else {}
+    page = (cereri_page.page(crd, to, cereri.mark(crd["code"], now), s if s in cereri.SRC else "", now, **keep) if crd
             else catalog_page.gone())
     return HTMLResponse(page, headers=catalog_page.HEADERS)
 

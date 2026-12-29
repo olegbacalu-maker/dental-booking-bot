@@ -13,7 +13,12 @@ export class SealError extends Error {
 export const KINDS = {
   cerere: { auth: false, step: 512, cap: 1536 }, rezervare: { auth: true, step: 256, cap: 1024 },
   raspuns: { auth: true, step: 256, cap: 1024 }, ore: { auth: true, step: 1024, cap: 64 * 1024 },
+  chei: { auth: true, step: 256, cap: 16 * 1024 }, porunca: { auth: true, step: 512, cap: 4096 },
+  rasp: { auth: true, step: 512, cap: 4096 },
 };
+const COUNTED = ["ore", "chei"];        // aad — растущий номер, а не номер посылки
+/** Наборы шифров, которые страница умеет открыть. */
+export const SETS = [1];
 
 const utf8 = (s) => new TextEncoder().encode(s);
 // половина суррогатной пары (обрезанный эмодзи) становится знаком замены: иначе клиника посылку отвергнет
@@ -56,20 +61,21 @@ export async function kidOf(pk) {
 
 export const newId = () => b64(crypto.getRandomValues(new Uint8Array(16)));
 
-/** Пара телефона: закрытая часть неизвлекаема, хранится как CryptoKey в IndexedDB. */
-export async function newPair() {
-  const p = await S.generateKey(EC, false, ["deriveBits"]);
+/** Пара телефона: закрытая часть неизвлекаема. `wrap` — извлекаема: её ещё предстоит завернуть (`inel.js`), до того она только в памяти. */
+export async function newPair(wrap = false) {
+  const p = await S.generateKey(EC, wrap, ["deriveBits"]);
   return { sk: p.privateKey, pk: b64(new Uint8Array(await S.exportKey("raw", p.publicKey))) };
 }
 
 const NAME = /^[A-Za-z0-9_-]{1,64}$/, KID = /^k_[0-9a-f]{12}$/, ID = /^[A-Za-z0-9_-]{22}$/;
 
 /** `info` и `aad` посылки: по ним ответ не сойдёт за бронь, а посылка одной клиники — за посылку другой. */
-export function bind(kind, { clinic, kid, ref, phone }) {
+export function bind(kind, { clinic, kid, ref, phone, s = 1 }) {
   const parts = KINDS[kind].auth ? [clinic, kid, phone] : [clinic, kid];
-  const good = kind === "ore" ? Number.isSafeInteger(ref) && ref >= 0 : typeof ref === "string" && ID.test(ref);
+  const good = COUNTED.includes(kind) ? Number.isSafeInteger(ref) && ref >= 0 : typeof ref === "string" && ID.test(ref);
   if (!good || !parts.every((p) => typeof p === "string" && NAME.test(p)) || !KID.test(kid)) throw new SealError("bind");
-  return { info: utf8([`DentPilot ${kind} v1`, ...parts].join("|")), aad: utf8(String(ref)) };
+  if (!SETS.includes(s)) throw new SealError("s");
+  return { info: utf8([`DentPilot ${kind} v${s}`, ...parts].join("|")), aad: utf8(String(ref)) };
 }
 
 // ---------- HPKE ----------
@@ -135,9 +141,9 @@ async function sealKind(kind, { to, from, clinic, phone, id, body }) {
   return { kid, enc, ct: b64(ct) };
 }
 
-async function openKind(kind, { me, from, clinic, phone, ref, enc, ct }) {
+async function openKind(kind, { me, from, clinic, phone, ref, enc, ct, s }) {
   if (!from) throw new SealError("sender");
-  const bound = bind(kind, { clinic, kid: await kidOf(from), ref, phone });
+  const bound = bind(kind, { clinic, kid: await kidOf(from), ref, phone, s });
   const plain = await hpkeOpen({ me, from, ...bound, enc, ct: unb64(ct, KINDS[kind].cap) });
   let body;
   try { body = JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(plain)); } catch { throw new SealError("json"); }
@@ -159,3 +165,17 @@ export const openRaspuns = ({ me, from, clinic, phone, id, enc, ct }) =>
 /** Снимок занятых часов номер `seq`. */
 export const openOre = ({ me, from, clinic, phone, seq, enc, ct }) =>
   openKind("ore", { me, from, clinic, phone, ref: seq, enc, ct });
+
+/** Поручение → {kid, enc, ct}. `me` — пара этого телефона; повтор шлёт прежние байты, а не запечатывает заново. */
+export const sealPorunca = ({ to, me, clinic, phone, id, body }) => sealKind("porunca", { to, from: me, clinic, phone, id, body });
+
+/** Ответ программы на поручение `id`. */
+export const openRasp = ({ me, from, clinic, phone, id, enc, ct, s }) =>
+  openKind("rasp", { me, from, clinic, phone, ref: id, enc, ct, s });
+
+/** Связка ключей номер `seq`; `seen` — наибольший принятый: сам HPKE повтора не ловит, а сервер мог бы вернуть старую. */
+export async function openChei({ me, from, clinic, phone, seq, seen, enc, ct, s }) {
+  if (!Number.isSafeInteger(seen)) throw new SealError("bind");
+  if (seq <= seen) throw new SealError("seq");
+  return openKind("chei", { me, from, clinic, phone, ref: seq, enc, ct, s });
+}

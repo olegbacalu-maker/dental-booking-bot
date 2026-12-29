@@ -5,6 +5,7 @@ import importlib.util
 import json
 import pathlib
 import re
+import types
 
 from harness import BOT, ROOT, Result
 
@@ -4055,7 +4056,15 @@ def suite(res: Result) -> None:
     # ---- телефоны для броней ----
     for label, bad in _phones_problems(by_path).items():
         res.ok(label, not bad, "; ".join(bad))
+    for label, bad in _people_problems(by_path).items():
+        res.ok(label, not bad, "; ".join(bad))
+    for label, bad in _rights_problems(by_path).items():
+        res.ok(label, not bad, "; ".join(bad))
     for label, bad in _rez_problems(by_path).items():
+        res.ok(label, not bad, "; ".join(bad))
+
+    # ---- копия для телефонов сотрудников ----
+    for label, bad in _copie_problems(by_path).items():
         res.ok(label, not bad, "; ".join(bad))
 
     # ---- перенос и статус визита, запись в стёртую фишу ----
@@ -4219,6 +4228,165 @@ def _order_problems(by_path: dict) -> dict[str, list[str]]:
 
 
 _OWN_FN_INDEX = re.compile(r"\bINDEX\b[^;]*\bdp_\w+\s*\(", re.I)
+
+
+_COPIE_DB, _COPIE, _CARDS = "app/db/copie.py", "app/core/app_copy.py", "app/core/app_cards"
+_CARD_DB_OK = {"db.ERASED_SQL", "db.finance"}      # константы: соединения они не держат
+_CARD_BANNED = re.compile(r"(?i)\b(?:idnp|address|adresa|email|insurance|gender)\b|\bselect\s+(?:\w+\.)?\*")
+_CARD_LOG_OK = {"vid", "k", "item[1]", "r['code']", "type(e).__name__", "wire.word(code)", "wire.word(e.args[0])"}
+
+
+def _copie_problems(by_path: dict) -> dict[str, list[str]]:
+    """Копия для телефонов: пропущенная пометка или рано снятая — телефон молча показывает старое."""
+    marks, repl, receipt, private, seen, empty, hook, said, screen, debt, stop = ([] for _ in range(11))
+    out = {"копия: таблица, которую читает карточка, имеет три триггера": marks,
+           "копия: `INSERT OR REPLACE` в таблицу карточки нельзя": repl,
+           "копия: пометка снимается только по квитанции": receipt,
+           "копия: в карточке нет IDNP, адреса, почты, страховки и пола": private,
+           "копия: правку замечают за две секунды, а не обычным проходом": seen,
+           "копия: день без визитов стирается и из оглавления уходит": empty,
+           "копия: триггеры сняты до шагов схемы, ставит их только включённая копия": hook,
+           "копия: в лог уходят вид и слово, без имени и предмета": said,
+           "копия: состояние для экрана — снимком, откат ключей — своим словом": screen,
+           "копия: долг — тем же запросом, что в фише, и только в карточке `cont`": debt,
+           "копия: остановка программы не ждёт сети дольше двух секунд": stop}
+    sources = sorted(r for r in by_path if r.startswith(_CARDS))
+    if gone := sorted({_COPIE_DB, _COPIE, "app/db/schema.py", "app/engine.py", "app/db/finance.py", "app/main.py", _CARDS + ".py", _CARDS + "_fisa.py"}
+                      - by_path.keys()):
+        for bad in out.values():
+            bad.append(f"{gone} не найдены — якорь правила пропал")
+        return out
+
+    def fns(rel: str) -> dict:
+        return {n.name: n for n in by_path[rel].body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+    def calls(node, name: str) -> list:
+        return [c for c in _walk(node) if isinstance(c, ast.Call) and ast.unparse(c.func) == name]
+
+    def words(tree) -> list[tuple[int, str]]:
+        return [(n.lineno, n.value) for n in _walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+
+    def value(rel: str, name: str):
+        return next((n.value for n in by_path[rel].body if isinstance(n, (ast.Assign, ast.AnnAssign))
+                     and ast.unparse(n.targets[0] if isinstance(n, ast.Assign) else n.target) == name), None)
+
+    table, ops = value(_COPIE_DB, "COPY_MARKS"), value(_COPIE_DB, "COPY_OPS")
+    have = {ast.literal_eval(k) for k in table.keys} if isinstance(table, ast.Dict) else set()
+    if ops is None or ast.unparse(ops) != "{'ins': 'INSERT', 'upd': 'UPDATE', 'del': 'DELETE'}":
+        marks.append("COPY_OPS — не вставка, правка и удаление")
+    read = 0
+    for rel in sources:
+        for line, text in words(by_path[rel]):
+            for t in re.findall(r"(?i)\b(?:from|join)\s+(\w+)", text) if re.search(r"(?i)\bselect\b", text) else ():
+                read += 1
+                if t not in have:
+                    marks.append(f"{rel}:{line} читает {t}, а в COPY_MARKS её нет")
+            if _CARD_BANNED.search(text):
+                private.append(f"{rel}:{line} {_CARD_BANNED.search(text).group(0)}")
+        marks += [f"{rel}:{n.lineno} читает базу мимо своего соединения: {ast.unparse(n)}" for n in _walk(by_path[rel])
+                  if isinstance(n, ast.Attribute) and ast.unparse(n.value) == "db" and not n.attr.startswith("COPY_")
+                  and ast.unparse(n) not in _CARD_DB_OK]
+        marks += [f"{rel}:{n.lineno} читает базу мимо своего соединения: {ast.unparse(n)}" for n in _walk(by_path[rel])
+                  if isinstance(n, ast.Attribute) and ast.unparse(n.value) == "db.finance" and n.attr != "FINANCE_SQL"]
+    if read < 6:
+        marks.append(f"таблиц в запросах сборщиков {read} — якорь правила пропал")
+
+    for rel, tree in by_path.items():
+        for line, text in words(tree):
+            repl += [f"{rel}:{line} {t}" for t in re.findall(r"(?i)\breplace\s+into\s+(\w+)", text) if t in have]
+            if rel != _COPIE_DB and re.search(r"(?i)\bcopy_(?:dirty|state)\b", text) and re.search(r"(?i)\b(?:delete|update|insert)\b", text):
+                receipt.append(f"{rel}:{line} правит журнал пометок мимо {_COPIE_DB}")
+    if not have:
+        repl.append("COPY_MARKS не найден — якорь правила пропал")
+
+    f = fns(_COPIE)
+    if need := sorted({"_post", "_release", "_gather", "_watch", "_settle", "porneste", "_done", "_gen", "_send", "_work", "_portion", "status"} - f.keys()):
+        for bad in (receipt, seen, empty, hook, screen):
+            bad.append(f"{_COPIE}: нет {need} — якорь правила пропал")
+        return out
+    post = f["_post"]
+    if [c.lineno for c in calls(by_path[_COPIE], "db.copy_release")] != [c.lineno for c in calls(f["_release"], "db.copy_release")] \
+            or "for got, left in _wait if not left" not in ast.unparse(f["_release"]):
+        receipt.append("_release снимает не только пометки без неподтверждённых карточек")
+    accepted = "_done({b.of[i][0] if i in b.of else b.gone[i] for i in ok if i in b.of or i in b.gone})"
+    if sorted(ast.unparse(c) for c in calls(by_path[_COPIE], "_done")) != sorted(["_done(same)", "_done(same)", accepted]) \
+            or not calls(f["_gather"], "_done") or not calls(f["_portion"], "_done"):
+        receipt.append("карточка считается принятой не по `done` сервера")
+    texts = [ast.unparse(s) for s in post.body]
+    steps = [next((i for i, t in enumerate(texts) if t.startswith(p)), -1) for p in (
+        "outcome, body = await link.call(wire.copy_put", "if outcome != wire.OK:", "ok = set(body['done'])", accepted, "await _release()")]
+    if -1 in steps or steps != sorted(steps):
+        receipt.append(f"в _post порядок {steps}: отправка, отказ, квитанция, снятие")
+
+    num = {n: ast.literal_eval(v) for n in ("POLL", "CALM", "LONGEST") if (v := value(_COPIE, n)) is not None}
+    if len(num) != 3 or num["POLL"] * num["CALM"] > 2 or num["POLL"] * num["LONGEST"] > 10:
+        seen.append(f"паузы {num}: тишина — 2 с, предел — 10 с")
+    if not calls(f["_watch"], "app_loop.wake") or not calls(f["_watch"], "_sign"):
+        seen.append("_watch не смотрит на пометки или не будит цикл")
+    seen += [f"{n} не запускает задачу _watch" for n in ("porneste", "_settle") if not calls(f[n], "_watching")]
+    save = fns("app/engine.py").get("save_config")
+    order = [ast.unparse(s) for s in save.body if "CLINIC_REV +=" in ast.unparse(s) or "apply_config" in ast.unparse(s)] if save else []
+    if order != ["CLINIC_REV += 1", "try:\n    apply_config(cfg)\nfinally:\n    CLINIC_REV += 1"]:
+        seen.append(f"save_config: {order} — правку профиля копия не заметит, соберёт наполовину или встанет")
+
+    zi = fns(_CARDS + ".py").get("_zi")
+    if zi is None or not ast.unparse(zi.body[-1]).endswith("if viz else None"):
+        empty.append("_zi: пустой день — не None")
+    if len(calls(post, "_sent.pop")) != 1 or "for i, item in b.gone.items()" not in ast.unparse(post):
+        empty.append("_post не забывает стёртую карточку — оглавление её назовёт")
+
+    start = fns("app/db/schema.py").get("init")
+    off, first = (calls(start, n) if start else [] for n in ("copy_unhook", "db._CONN.executescript"))
+    if len(off) != 1 or not first or off[0].lineno > min(c.lineno for c in first):
+        hook.append("schema.init снимает триггеры не раньше первого шага")
+    puts = [c for t in by_path.values() for c in calls(t, "db.copy_hook")]
+    guarded = [c for n in _walk(f["_settle"]) if isinstance(n, ast.If) and ast.unparse(n.test) == "on" for c in calls(ast.Module(n.body, []), "db.copy_hook")]
+    if len(puts) != 2 or len(guarded) != 1 or len(calls(f["porneste"], "db.copy_hook")) != 1:
+        hook.append("copy_hook зовут не только `porneste` и старт с включённой копией")
+
+    uses = [n for n in _walk(f["status"]) if isinstance(n, ast.Name) and n.id in ("_queue", "_bad", "_sent", "_lost", "_walk")]
+    whole = [a for c in _walk(f["status"]) if isinstance(c, ast.Call) and ast.unparse(c.func) in ("list", "set", "len") for a in c.args]
+    screen += [f"status читает живой {n.id}" for n in uses if n not in whole]
+    if not {"_queue", "_bad"} <= {ast.unparse(a) for a in whole}:
+        screen.append("status не берёт снимок очереди и несобранного")
+    if not calls(f["_gen"], "app_keys.intors") or "asyncio.to_thread(_gen)" not in ast.unparse(f["_send"]) \
+            or "app_keys.STALE if str(e) == app_keys.STALE else KEY_FAIL" not in ast.unparse(f["_work"]):
+        screen.append("откат файла ключей экран покажет общей ошибкой")
+
+    fisa, money = fns(_CARDS + "_fisa.py"), fns("app/db/finance.py")
+    if need := sorted({"_fisa", "_cont", "has_money"} - fisa.keys() | {"patient_finance"} - money.keys()):
+        debt.append(f"нет {need} — якорь правила пропал")
+    else:
+        for name, fn in (("_cont", fisa["_cont"]), ("patient_finance", money["patient_finance"])):
+            if "FINANCE_SQL" not in ast.unparse(fn):
+                debt.append(f"{name} считает долг своим запросом")
+        debt += [f"{rel}:{line} второй счёт долга" for rel in sources for line, text in words(by_path[rel])
+                 if re.search(r"(?i)\bsum\(\s*price_mdl", text)]
+        debt += [f"{name} решает сам, есть ли деньги" for name in ("_fisa", "_cont") if not calls(fisa[name], "has_money")]
+        debt += [f"{name}: {x}" for name, fn in fisa.items() if name != "_cont" for _l, x in words(fn) if x in ("datorie", "plati", "pret")]
+    last, end = fns(_COPIE).get("inchide"), fns("app/main.py").get("shutdown")
+    if last is None or end is None or (secs := value(_COPIE, "STOP")) is None:
+        stop.append("inchide, shutdown или STOP не найдены — якорь правила пропал")
+    else:
+        if ast.literal_eval(secs) > 2 or [ast.unparse(c.args[-1]) for c in calls(last, "asyncio.wait_for")] != ["STOP"] \
+                or "timeout=STOP" not in ast.unparse(fns(_COPIE)["_last"]):
+            stop.append("последняя отправка без предела или он больше двух секунд")
+        texts = [ast.unparse(s) for s in end.body]
+        if "await app_copy.inchide()" not in texts or texts.index("await app_copy.inchide()") > next(i for i, t in enumerate(texts) if "cancel()" in t):
+            stop.append("shutdown гасит задачи раньше последней отправки")
+
+    logs = 0
+    for rel in (*sources, _COPIE, _COPIE_DB):
+        for n in _walk(by_path[rel]):
+            if not isinstance(n, ast.Call) or not (name := ast.unparse(n.func)).startswith(("log.", "print")):
+                continue
+            logs += 1
+            if (name in ("print", "log.exception") or n.keywords or not (n.args and isinstance(n.args[0], ast.Constant))
+                    or {ast.unparse(a) for a in n.args[1:]} - _CARD_LOG_OK):
+                said.append(f"{rel}:{n.lineno} {ast.unparse(n)[:80]}")
+    if not logs:
+        said.append("строк лога не нашлось — якорь правила пропал")
+    return out
 
 
 def _conn_problems(by_path: dict) -> dict[str, list[str]]:
@@ -4543,6 +4711,96 @@ def _phones_problems(by_path: dict) -> dict[str, list[str]]:
     return out
 
 
+_PEOPLE, _PEOPLE_DB = "app/core/app_people.py", "app/db/app_people.py"
+_PEOPLE_WRITERS = {"app_people_add", "app_people_keys", "app_people_off", "app_people_keep", "app_people_prune"}
+
+
+_RIGHTS = "app/core/app_keys.py"
+
+
+def _rights_problems(by_path: dict) -> dict[str, list[str]]:
+    """Что откроет телефон: `drepturi` из этого дерева исполняется на подставных правах, а не сверяется с текстом."""
+    debt, own, none, money, asks = ([] for _ in range(5))
+    out = {"права телефона: врачу долгов не дают": debt, "права телефона: врачу — только свой журнал": own,
+           "права телефона: врач без карточки — без журналов": none, "права телефона: касса — только с правом на деньги": money,
+           "права телефона: заявки — только со своим правом": asks}
+    tree = by_path.get(_RIGHTS) or ast.Module([], [])
+    fn = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "drepturi"), None)
+    if fn is None:
+        for bad in out.values():
+            bad.append(f"{_RIGHTS}: drepturi не найдена — якорь правила пропал")
+        return out
+    names = [n for n in tree.body if isinstance(n, ast.Assign) and "CONT" in ast.unparse(n.targets[0])]
+    body = [n for n in fn.body if not isinstance(n, ast.ImportFrom)]     # вход подставной
+    fn = ast.FunctionDef(**{**{f: getattr(fn, f, None) for f in fn._fields}, "body": body, "returns": None})
+    auth = types.SimpleNamespace(PERMS={"x": set()}, PERM_MONEY="money", PERM_CERERI="cereri",
+                                 can=lambda u, perm: perm in u["may"], schedule_scope=lambda u, known: u["scope"])
+    space = {"auth": auth, "eng": types.SimpleNamespace(DOCTORS={"d1": {}, "d2": {}})}
+    try:
+        exec(compile(ast.fix_missing_locations(ast.Module([*names, fn], [])), _RIGHTS, "exec"), space)
+
+        def gives(scope: str | None, *may: str) -> set[str]:
+            return set(space["drepturi"]({"role": "x", "scope": scope, "may": may}))
+        doctor, desk, nobody = gives("d2"), gives(None), gives("")
+        cash, inbox = [(gives(s, "money"), gives(s, "cereri")) for s in (None, "d2")], [gives(s) for s in (None, "d2")]
+    except Exception as e:  # noqa: BLE001 — любая поломка исполнения означает, что правило ослепло
+        for bad in out.values():
+            bad.append(f"drepturi не исполнилась: {e!r}")
+        return out
+    if "cont" in doctor or "cont" not in desk:
+        debt.append(f"врачу {sorted(doctor)}, стойке {sorted(desk)}")
+    if {x for x in doctor if x.startswith("zi:")} != {"zi:d2"} or not {"zi:d1", "zi:d2"} <= desk:
+        own.append(f"врачу d2 {sorted(doctor)}, стойке {sorted(desk)}")
+    if nobody != {"fise"}:
+        none.append(f"врачу без карточки {sorted(nobody)}")
+    if any("bani" not in m or "bani" in c for m, c in cash) or any("bani" in x for x in inbox):
+        money.append(f"с правом и без него: {cash}, {inbox}")
+    if any("cereri" in m or "cereri" not in c for m, c in cash) or any("cereri" in x for x in inbox):
+        asks.append(f"с правом и без него: {cash}, {inbox}")
+    return out
+
+
+def _people_problems(by_path: dict) -> dict[str, list[str]]:
+    """Телефон принадлежит человеку: файл ключей раньше базы, список — полный и под замком подключения."""
+    order, writer, who = ([] for _ in range(3))
+    out = {"люди: отключение — сперва файл ключей, потом база": order,
+           "людей с телефоном пишет db/app_people.py, заводит только finish": writer,
+           "люди: список уходит из одного места, право на телефон спрашивают у phone_people": who}
+    if gone := sorted({_PHONES, _PEOPLE, _PEOPLE_DB, "app/core/auth.py"} - by_path.keys()):
+        for bad in out.values():
+            bad.append(f"{gone} не найдены — якорь правила пропал")
+        return out
+    fns = {n.name: n for n in by_path[_PHONES].body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+
+    def lines(name: str, call: str) -> list[int]:
+        return [c.lineno for c in _walk(fns.get(name) or ast.Pass()) if isinstance(c, ast.Call) and ast.unparse(c.func) == call]
+
+    for home, door in (("_shut", "db.app_phone_off"), ("_person_shut", "db.app_people_off")):
+        first, then = lines(home, "app_people.revoke"), lines(home, door)
+        if not first or not then or max(first) > min(then):
+            order.append(f"{home}: {door} стоит раньше записи в файл ключей или якорь пропал")
+    for rel, tree in by_path.items():
+        for n in _walk(tree):
+            text = n.value if isinstance(n, ast.Constant) and isinstance(n.value, str) else ""
+            if re.search(r"(?i)\b(?:into|update|delete\s+from)\s+app_people\b", text) and rel != _PEOPLE_DB:
+                writer.append(f"{rel}:{n.lineno} пишет людей своим SQL")
+            if isinstance(n, ast.Attribute) and n.attr in _PEOPLE_WRITERS and rel not in (_PHONES, _PEOPLE, "app/db/__init__.py"):
+                writer.append(f"{rel}:{n.lineno} зовёт писателя людей мимо app_phones и app_people")
+            if isinstance(n, ast.Attribute) and n.attr == "rez_people":
+                who.append(f"{rel}:{n.lineno} право на телефон спрашивает у прежнего выбора директора")
+    if _PEOPLE_WRITERS - {n.name for n in by_path[_PEOPLE_DB].body if isinstance(n, ast.AsyncFunctionDef)}:
+        writer.append("писатель переименован — якорь правила пропал")
+    add = [(rel, c) for rel, t in by_path.items() for c in _walk(t) if isinstance(c, ast.Call) and ast.unparse(c.func) == "db.app_people_add"]
+    if len(add) != 1 or lines("finish", "db.app_people_add") != [add[0][1].lineno]:
+        writer.append("человека заводит не одна дверь — finish")
+    sends = [c for t in by_path.values() for c in _walk(t) if isinstance(c, ast.Call) and ast.unparse(c.func).endswith("app_people.trimite")]
+    under = [c for n in _walk(fns.get("_work") or ast.Pass()) if isinstance(n, ast.AsyncWith) and ast.unparse(n.items[0].context_expr) == "_desk"
+             for i in _walk(n) if isinstance(i, ast.If) and ast.unparse(i.test) == "not _asteapta()" for c in _walk(i) if c in sends]
+    if len(sends) != 1 or under != sends:
+        who.append("полный список уходит мимо _desk или во время «Da» — погас бы подключаемый телефон")
+    return out
+
+
 _REZ, _LOOP = "app/core/app_rez.py", "app/core/app_loop.py"
 _REZ_SEALS = {"open_rezervare", "seal_raspuns", "seal_ore"}
 
@@ -4644,7 +4902,7 @@ def _app_key_problems(by_path: dict) -> list[str]:
                   and isinstance(n.value, ast.Call) and ast.unparse(n.value.func) == "MappingProxyType"
                   and isinstance(n.value.args[0], ast.Dict)), None)
     auth = {k.value: v.args[0].value for k, v in zip(kinds.keys, kinds.values, strict=True)} if kinds else {}
-    if auth != {"cerere": False, "rezervare": True, "raspuns": True, "ore": True}:
+    if auth != {"cerere": False, "rezervare": True, "raspuns": True, "ore": True, "chei": True, "porunca": True, "rasp": True}:
         bad.append(f"KINDS: подпись отправителя {auth} — без неё только заявка пациента")
     cipher = fns.get("_cipher")
     news = calls(tree, "HPKE.new")
@@ -4664,14 +4922,15 @@ def _app_key_problems(by_path: dict) -> list[str]:
         if fn and any(isinstance(n, ast.Name) and n.id in ("sender", "kind") and isinstance(n.ctx, ast.Store)
                       for n in _walk(fn)):
             bad.append(f"{fn.name} переписывает вид или ключ отправителя")
-    rez = fns.get("open_rezervare")
-    if rez is None:
-        bad.append("open_rezervare не найдена — якорь правила пропал")
-    else:
+    for name in ("open_rezervare", "open_porunca"):
+        rez = fns.get(name)
+        if rez is None:
+            bad.append(f"{name} не найдена — якорь правила пропал")
+            continue
         need = {a.arg for a, d in zip(rez.args.kwonlyargs, rez.args.kw_defaults, strict=True) if d is None}
         opened = calls(rez, "_open")
         if "phone_pk" not in need or len(opened) != 1 or ast.unparse(opened[0].args[-1]) != "_public(phone_pk)":
-            bad.append(f"{rel}:{rez.lineno}: open_rezervare вскрывает без обязательного ключа телефона")
+            bad.append(f"{rel}:{rez.lineno}: {name} вскрывает без обязательного ключа телефона")
 
     for n in _walk(tree):
         if isinstance(n, (ast.Import, ast.ImportFrom)) and {"logging", "traceback"} & (

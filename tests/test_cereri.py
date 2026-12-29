@@ -446,23 +446,27 @@ async def _s_key(w: World) -> None:
             (w.stand.key["dev"], sum("key_elsewhere" in x for x in w.log.said)), ("alt-pc", 2))
     w.stand.rows[_id(1)]["it"]["kid"] = "k_bbbbbbbbbbbb"
     w.stand.mode = "down"
-    w.check("перевод без связи — отказ словом", await w.loop.take_over("Dir"), "license_request_offline")
+    w.check("перевод без связи — отказ словом, ключ на месте", (await w.loop.take_over("Dir"), w.ak.read()[1].kid), ("license_request_offline", mine["kid"]))
     w.stand.mode = "ok"
-    w.check("перевод по нажатию", (await w.loop.take_over("Dir"), w.stand.key["kid"]), ("app_here", mine["kid"]))
+    w.check("перевод по нажатию", (await w.loop.take_over("Dir"), w.stand.key["dev"]), ("app_here", mine["dev"]))
+    w.check("ключ новый: не прежний здешний и не того компьютера", w.stand.key["kid"] in (mine["kid"], "k_bbbbbbbbbbbb"), False)
+    moved = w.stand.key["kid"]
+    w.put(4)
     w.check("броней с телефонов нет — слова ответа и летописи только о заявках", (await w.loop.take_over("Dir", False),
             await w.db._fetchval("SELECT text FROM activity WHERE kind = 'app' ORDER BY id DESC LIMIT 1")),
             ("cereri_here", "Acest calculator primește acum cererile"))
     w.check("неприкаянные посчитаны, повтор число не удваивает",
             (w.loop.status()["lost"], await w.loop.take_over("Dir"), w.loop.status()["lost"]), (1, "app_here", 1))
+    w.check("приём уже здесь: повтор ключа не меняет, ждущая заявка цела", (w.stand.key["kid"], w.stand.st(_id(4))), (moved, "wait"))
     w.check("в летописи клиники — кто", await w.db._fetchval("SELECT actor FROM activity WHERE kind = 'app' LIMIT 1"), "Dir")
-    w.check("приём идёт", (await w.loop.tick(), w.loop.status()["elsewhere"]), ("ok", False))
+    w.check("приём идёт", (await w.loop.tick(), w.loop.status()["elsewhere"], w.stand.st(_id(4))), ("ok", False, "open"))
 
     saved = json.loads(w.key_file.read_text(encoding="utf-8"))
     w.key_file.write_text(json.dumps({**saved, "sk": "dpapi:AAAA"}), encoding="utf-8")
     w.put(2)
     await w.loop.tick()
     w.check("ключ не расшифровался — новый, непрочитанная названа",
-            (w.stand.key["kid"] != mine["kid"], w.stand.st(_id(2)), w.loop.status()["lost"]), (True, "unread", 2))
+            (w.stand.key["kid"] != moved, w.stand.st(_id(2)), w.loop.status()["lost"]), (True, "unread", 2))
     c = w.put(3)
     await w.loop.tick()
     w.check("новые приходят как обычно", w.stand.st(c), "open")

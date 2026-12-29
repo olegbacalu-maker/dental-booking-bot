@@ -185,7 +185,7 @@ async def _cut(db, eng, base: pathlib.Path) -> dict:
         con = opener()
         ver = con.execute("SELECT value FROM schema_meta WHERE key = 'version'").fetchone()[0]
         cols = {r[1] for r in con.execute("PRAGMA table_info(patients)")}
-        if ver == "19" and not con.execute("SELECT COUNT(*) FROM patients WHERE tel_key IS NOT NULL").fetchone()[0]:
+        if ver == str(db.SCHEMA_VERSION) and not con.execute("SELECT COUNT(*) FROM patients WHERE tel_key IS NOT NULL").fetchone()[0]:
             out["half"] += 1
         con.close()
         out["cuts"] += 1
@@ -198,7 +198,7 @@ async def _cut(db, eng, base: pathlib.Path) -> dict:
         except Exception as e:  # noqa: BLE001 — старт, который не прошёл, и есть находка
             state = [repr(e)]
         await db.close()
-        if state != ["19", 1, True, [], [], True]:
+        if state != [str(db.SCHEMA_VERSION), 1, True, [], [], True]:
             out["bad"].append([sql[:60], ver, "tel_key" in cols, state])
     return out
 
