@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from collections import Counter
+from datetime import datetime, timedelta
 
 from .conn import _execute, _fetch, _iso, _parse_dt, _script, _utcnow_iso
 
@@ -61,8 +62,12 @@ async def app_people_prune() -> int:
 
 async def app_people_patients(start: datetime, end: datetime) -> dict[str, int]:
     """Сколько разных пациентов записано к каждому врачу за эти дни; под пустым ключом — ко всем вместе."""
-    span = (_iso(start), _iso(end))
-    rows = await _fetch("SELECT doctor_id AS k, count(DISTINCT patient_id) AS n FROM appointments "
-                        "WHERE starts_at >= ? AND starts_at < ? AND doctor_id IS NOT NULL GROUP BY doctor_id", *span)
-    every = await _fetch("SELECT count(DISTINCT patient_id) AS n FROM appointments WHERE starts_at >= ? AND starts_at < ?", *span)
-    return {**{r["k"]: r["n"] for r in rows}, "": every[0]["n"]}
+    seen: set[tuple] = set()
+    part = timedelta(days=5)        # весь срок одним обращением держал бы зашифрованную базу 70 мс
+    while start < end:
+        upto = min(start + part, end)
+        rows = await _fetch("SELECT DISTINCT doctor_id, patient_id FROM appointments WHERE starts_at >= ? AND starts_at < ?",
+                            _iso(start), _iso(upto))
+        seen.update((r["doctor_id"], r["patient_id"]) for r in rows if r["patient_id"] is not None)
+        start = upto
+    return {**Counter(doc for doc, _ in seen if doc is not None), "": len({pid for _, pid in seen})}
