@@ -481,6 +481,8 @@ S["права сменились под рукой"] = async () => {
   await rights(c, ["fise", "cont", "zi:ana", "zi:ion"]); const full = () => { const i = [...app().walk()].find((e) => e.tag === "input"); return [i?.value, area()?.value, !!find("Programează · ")]; }; out["права пришли при заполненной форме — набранное цело, врач добавился"] = [...full(), has("Dr. Ion")];
   await says1(c, 0); const shown = [text().includes(W.Z11), !!document.querySelector("form,.frm")?.parentElement && [...app().walk()].some((e) => e.a.hidden !== undefined && [...e.walk()].some((x) => x.tag === "textarea"))]; await says1(c, 1); out["записывать больше нельзя — сказано словами; снова можно — набранное на месте"] = [...shown, ...full(), text().includes(W.Z11)];
   await rights(c, ["fise", "cont", "zi:ion"]); out["врача отняли — кнопки записи нет, имя цело"] = [full()[0], !!find("Programează · ")];
+  await press("Consultație"); await day(MAI); await press("11:00"); const back1 = !!find("Programează · "); await rights(c, ["fise", "cont"]); out["отняли всех врачей — кнопки записи нет, имя цело"] = [back1, full()[0], !!find("Programează · ")];
+  await press(W["Z1/4"]); await says(W.M13); const cont = [text().includes(W.M12)]; await rights(c, ["fise", "cont", "bani"]); cont.push(text().includes(W.M12)); await rights(c, ["fise", "cont"]); out["«Mai mult» открыт: право дало пункт, отняли — пункта нет"] = [...cont, text().includes(W.M12)];
   c = await clin({ rights: ["fise", "cont", "zi:ana"], zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); await openViz(MAI, 5); await press(W.V4); await until(area); area().value = "alergie la latex"; await rights(c, ["fise", "cont", "zi:ana", "zi:ion"]); out["права пришли, пока пишут заметку визита, — текст цел"] = [area()?.value];
   await says1(c, 0); const n = sentN(c); await press(W["V4/2"]); out["право отняли, пока пишут заметку, — сказано, ничего не ушло, текст цел"] = [text().includes(W.Z11), sentN(c) - n, area()?.value];
 };
@@ -545,6 +547,8 @@ _SCREEN_WANT = {
     "права пришли при заполненной форме — набранное цело, врач добавился": ["Pavel Machetă", "de sunat", True, True],
     "записывать больше нельзя — сказано словами; снова можно — набранное на месте": [True, True, "Pavel Machetă", "de sunat", True, False],
     "врача отняли — кнопки записи нет, имя цело": ["Pavel Machetă", False],
+    "отняли всех врачей — кнопки записи нет, имя цело": [True, "Pavel Machetă", False],
+    "«Mai mult» открыт: право дало пункт, отняли — пункта нет": [False, True, False],
     "права пришли, пока пишут заметку визита, — текст цел": ["alergie la latex"],
     "право отняли, пока пишут заметку, — сказано, ничего не ушло, текст цел": [True, 0, "alergie la latex"],
     "с глубины сразу в новую запись и в выбор — выбор открыт, записей столько же, сколько экранов": [2, True, 2],
