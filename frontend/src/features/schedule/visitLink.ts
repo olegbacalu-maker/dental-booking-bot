@@ -2,19 +2,16 @@ import { api, asApiError } from '../../services/api'
 import type { ApiFailure } from '../../types/api'
 import { copyText } from './next'
 
-/* Адрес страницы визита для сообщения и талона. Код рождается этим запросом, поэтому он уходит только по нажатию. */
-
 /** Дольше человек у стойки не ждёт: сообщение уходит без ссылки, талон переспрашивает. */
 export const LINK_WAIT_MS = 3000
 /** Текст уже есть, а буфер молчит: у окна без фокуса запись может не кончиться никогда. */
 const CLIP_WAIT_MS = 1500
 
-/** Почему ссылки нет: слова сервера, `wait` — связи нет или ответ не успел, `no` — визита больше нет или он закрыт. */
+/** `wait` — ответ не успел или связи нет, `no` — визита больше нет или он закрыт. */
 export type LinkWhy = '' | 'off' | 'old' | 'refused' | 'wait' | 'gone' | 'no'
 
 export interface VisitLink {
   why: LinkWhy
-  /** Готовое сообщение; пусто — ответа не было, зовущий берёт прежний текст. */
   text: string
   /** Слово сервера при `no`: приглашать не на что, прежний текст не отдавать. */
   say?: string
@@ -29,8 +26,7 @@ function whyNot(f: ApiFailure): LinkWhy {
   return f.kind === 'unauthenticated' ? 'refused' : 'no'
 }
 
-/** Не отвергается никогда: отвергнутое обещание оставило бы в буфере прежнее содержимое молча. `ticket` — слова
- *  отказа о талоне, а не о сообщении. */
+/** Не отвергается: отказ оставил бы в буфере прежнее молча. Код визита рождается здесь — звать только по нажатию. */
 export function askLink(id: number, ticket = false): Promise<VisitLink> {
   const asked = api.post<{ link: boolean; why: LinkWhy; text: string }>(`/schedule/appointments/${id}/link${ticket ? '?ticket=1' : ''}`).then(
     (r): VisitLink => ({ why: r.data.link ? '' : r.data.why || 'refused', text: r.data.text }),
@@ -39,8 +35,7 @@ export function askLink(id: number, ticket = false): Promise<VisitLink> {
   return Promise.race([asked, after<VisitLink>(LINK_WAIT_MS, { why: 'wait', text: '' })])
 }
 
-/** Скопировать текст, которого ещё нет; `null` — копировать нельзя, буфер остаётся прежним. Звать прямо в обработчике нажатия: `ClipboardItem` берёт обещание сразу,
- *  пока жест жив; без него (второй ПК по адресу сети) копирует `execCommand` после ожидания. */
+/** Звать прямо в обработчике нажатия: `ClipboardItem` берёт обещание, пока жест жив. `null` — буфер не трогать. */
 export async function copyLater(text: Promise<string | null>, host: HTMLElement): Promise<boolean> {
   if (typeof ClipboardItem === 'function' && typeof navigator.clipboard?.write === 'function') {
     try {
