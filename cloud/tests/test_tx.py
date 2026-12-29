@@ -2,6 +2,7 @@
 # test_maib.suite_race держит замок, пока в транзакции есть пауза (письмо); этот сторож — всегда
 import ast
 import copy
+import functools
 import re
 
 from harness import CLOUD, Result
@@ -53,13 +54,16 @@ def check(trees: dict[str, ast.Module]) -> tuple[set, dict, list]:
     зовётся пишущий paid (PAID_WRITERS) или обёртка, нарушения «файл:строка функция»).
     Обёртка — функция, которая зовёт пишущего (или обёртку) ВНЕ своего `with db.connect`, то
     есть на чужом `con`: card_record, _settle_now. Её вызовы требуют того же замка."""
-    funcs = []
-    for fname, tree in trees.items():
+    def of(tree: ast.Module) -> list:
+        out = []
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 found: list = []
                 _calls(node, None, found)
-                funcs.append((fname, node, found))
+                out.append((node, found))
+        return out
+
+    funcs = [(fname, *f) for fname, tree in trees.items() for f in _known("settle", tree, of)]
     wrappers = set(PAID_WRITERS)
     while True:
         more = {fn.name for _, fn, found in funcs
@@ -82,16 +86,43 @@ def check(trees: dict[str, ast.Module]) -> tuple[set, dict, list]:
     return wrappers - PAID_WRITERS, held, bad
 
 
-def _trees() -> dict[str, ast.Module]:
+@functools.cache
+def _sources() -> dict[str, ast.Module]:
     return {f.name: ast.parse(f.read_text(encoding="utf-8")) for f in sorted((CLOUD / "app").glob("*.py"))}
+
+
+def _trees() -> dict[str, ast.Module]:
+    """Деревья исходников, общие на процесс: их не правят, пары ломают копию файла (`_broken`)."""
+    return dict(_sources())
+
+
+def _broken(trees: dict, *files: str) -> dict:
+    """Те же деревья, у `files` — свои копии под правку."""
+    return {**trees, **{f: copy.deepcopy(trees[f]) for f in files}}
+
+
+_FACTS: dict = {}
+
+
+def _known(what: str, tree: ast.Module, of):
+    """`of(tree)`; у нетронутого исходника — один раз на процесс."""
+    # Сломанную копию не помнить: её id после смерти достался бы следующей
+    if not any(tree is t for t in _sources().values()):
+        return of(tree)
+    if (key := (what, id(tree))) not in _FACTS:
+        _FACTS[key] = of(tree)
+    return _FACTS[key]
 
 
 def _strip(trees: dict, func: str) -> dict:
     """Копия деревьев, где у `with db.connect` функции `func` снят immediate — мутация."""
-    out = copy.deepcopy(trees)
-    for tree in out.values():
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == func:
+    def named(tree: ast.Module) -> list:
+        return [n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == func]
+
+    out = _broken(trees, *(f for f, tree in trees.items() if named(tree)))
+    for f, tree in out.items():
+        if tree is not trees[f]:
+            for node in named(tree):
                 for w in ast.walk(node):
                     if isinstance(w, ast.With) and (call := _connect(w)) is not None:
                         call.keywords = [k for k in call.keywords if k.arg != "immediate"]
@@ -179,16 +210,19 @@ def _walk(node: ast.AST, w, out: list, texts: list | None = None) -> None:
 def _funcs(trees: dict[str, ast.Module]) -> tuple[set, list]:
     """(модули, [(файл, модуль, def, [(вызов, with db.connect или None, «модуль.имя»)])])."""
     mods = {f[:-3] for f in trees}
-    funcs = []
-    for fname, tree in trees.items():
-        stem = fname[:-3]
+
+    def of(stem: str, tree: ast.Module) -> list:
+        out = []
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 found: list = []
                 for stmt in node.body:
                     _walk(stmt, None, found)
-                funcs.append((fname, stem, node, [(c, w, _key(c, stem, mods)) for c, w in found]))
-    return mods, funcs
+                out.append((node, [(c, w, _key(c, stem, mods)) for c, w in found]))
+        return out
+
+    return mods, [(fname, fname[:-3], *f) for fname, tree in trees.items()
+                  for f in _known("calls", tree, functools.partial(of, fname[:-3]))]
 
 
 def _closure(funcs: list, base: set) -> set:
@@ -214,13 +248,23 @@ def mail_check(trees: dict[str, ast.Module]) -> tuple[set, dict, list]:
     транзакции — SMTP под замком."""
     mods, funcs = _funcs(trees)
     senders = _closure(funcs, SEND_BASE | {f"{m}.send" for m in mods})
+
+    def boxes(stem: str, tree: ast.Module) -> list:
+        out = []
+        for fn in ast.walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            for node in ast.walk(fn):
+                if isinstance(node, ast.With) and (conn := _connect(node)) is not None:
+                    first = node.items[0].context_expr
+                    if first is not conn and isinstance(first, ast.Call) and _key(first, stem, mods) == "payments.outbox":
+                        out.append((fn.name, node.lineno))
+        return out
+
     boxed: dict = {}
-    for fname, stem, fn, found in funcs:
-        for node in ast.walk(fn):
-            if isinstance(node, ast.With) and (conn := _connect(node)) is not None:
-                first = node.items[0].context_expr
-                if first is not conn and isinstance(first, ast.Call) and _key(first, stem, mods) == "payments.outbox":
-                    boxed.setdefault(fn.name, []).append(node.lineno)
+    for fname, tree in trees.items():
+        for name, line in _known("boxes", tree, functools.partial(boxes, fname[:-3])):
+            boxed.setdefault(name, []).append(line)
     return senders, boxed, _inside(funcs, senders)
 
 
@@ -239,7 +283,7 @@ def _where(trees: dict, func: str) -> str:
 
 def _inject(trees: dict, fname: str, func: str, src: str) -> dict:
     """Копия деревьев: `src` первой строкой в первый `with db.connect` функции — мутация."""
-    out = copy.deepcopy(trees)
+    out = _broken(trees, fname)
     for w in ast.walk(_func(out[fname], func)):
         if isinstance(w, ast.With) and _connect(w) is not None:
             w.body.insert(0, ast.parse(src).body[0])
@@ -249,7 +293,7 @@ def _inject(trees: dict, fname: str, func: str, src: str) -> dict:
 
 def _swap(trees: dict, fname: str, func: str) -> dict:
     """Копия: `with payments.outbox(), db.connect()` функции наоборот — письма ушли бы до commit."""
-    out = copy.deepcopy(trees)
+    out = _broken(trees, fname)
     for w in ast.walk(_func(out[fname], func)):
         if isinstance(w, ast.With) and _connect(w) is not None and len(w.items) == 2:
             w.items.reverse()
@@ -258,7 +302,7 @@ def _swap(trees: dict, fname: str, func: str) -> dict:
 
 def _prepend(trees: dict, fname: str, func: str, src: str) -> dict:
     """Копия: `src` первой строкой тела функции (сборка письма начала отправлять)."""
-    out = copy.deepcopy(trees)
+    out = _broken(trees, fname)
     _func(out[fname], func).body.insert(0, ast.parse(src).body[0])
     return out
 
@@ -549,9 +593,9 @@ def write_check(trees: dict[str, ast.Module]) -> tuple[set, dict, list]:
     Пишущая — функция, у которой запись (SQL-литерал или вызов пишущей) стоит ВНЕ своего
     `with db.connect`, то есть на чужом `con`; дальше — все, кто так зовёт её, по цепочке."""
     mods = {f[:-3] for f in trees}
-    funcs = []
-    for fname, tree in trees.items():
-        stem, names = fname[:-3], _aliases(tree, mods)
+
+    def of(stem: str, tree: ast.Module) -> list:
+        out, names = [], _aliases(tree, mods)
         for node in ast.walk(tree):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 calls: list = []
@@ -560,7 +604,11 @@ def write_check(trees: dict[str, ast.Module]) -> tuple[set, dict, list]:
                     _walk(stmt, None, calls, texts)
                 marks = [(c.lineno, c.col_offset, _wkey(c, stem, names), w) for c, w in calls]
                 marks += [(t.lineno, t.col_offset, SQL, w) for t, w in texts if WRITE_SQL.match(t.value)]
-                funcs.append((fname, stem, node, sorted(marks, key=lambda m: m[:2])))
+                out.append((node, sorted(marks, key=lambda m: m[:2])))
+        return out
+
+    funcs = [(fname, fname[:-3], *f) for fname, tree in trees.items()
+             for f in _known("writes", tree, functools.partial(of, fname[:-3]))]
     writers = {SQL}
     while True:
         more = {f"{stem}.{fn.name}" for _, stem, fn, marks in funcs

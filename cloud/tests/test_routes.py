@@ -310,7 +310,7 @@ def suite_layout(res: Result) -> None:
            sorted(trees))
     res.check("ни один модуль cloud/app не импортирует main", main_importers(trees), [])
     for src in ("from . import main", "from .main import app", "from app import main", "import app.main"):
-        bad = copy.deepcopy(trees)
+        bad = {**trees, "views.py": copy.deepcopy(trees["views.py"])}
         bad["views.py"].body.insert(0, ast.parse(src).body[0])
         res.ok(f"пара: «{src}» в модуле — красный", main_importers(bad) == ["views.py:1"], repr(main_importers(bad)))
 
@@ -356,16 +356,16 @@ def suite_routers(res: Result) -> None:
     res.ok("исходники нашлись: шесть роутеров routes_*.py и web.py", len(routers) >= 6 and "web.py" in trees,
            repr(routers))
     res.check("main.py — только сборка; роутеры подключены и не импортируют друг друга", layout_faults(trees), [])
-    bad = copy.deepcopy(trees)
+    bad = {**trees, "main.py": copy.deepcopy(trees["main.py"])}
     bad["main.py"].body.append(ast.parse("@app.get('/x')\ndef x():\n    pass").body[0])
     res.ok("пара: маршрут в main.py — красный", any("маршрут x" in f for f in layout_faults(bad)),
            repr(layout_faults(bad)))
-    bad = copy.deepcopy(trees)
+    bad = {**trees, "main.py": copy.deepcopy(trees["main.py"])}
     bad["main.py"].body = [n for n in bad["main.py"].body
                            if "routes_pay.router" not in ast.unparse(n)]
     res.ok("пара: роутер не подключён — красный", "routes_pay.py не подключён в main.py" in layout_faults(bad),
            repr(layout_faults(bad)))
-    bad = copy.deepcopy(trees)
+    bad = {**trees, "routes_pay.py": copy.deepcopy(trees["routes_pay.py"])}
     bad["routes_pay.py"].body.insert(0, ast.parse("from . import routes_cont").body[0])
     res.ok("пара: роутер импортирует роутер — красный",
            any(f.startswith("routes_pay.py:1 ") for f in layout_faults(bad)), repr(layout_faults(bad)))
