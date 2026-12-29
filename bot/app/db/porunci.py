@@ -12,7 +12,7 @@ from .patients import patient_gone, phone_key
 from .slots import _slot_lock
 
 # cerut, acum, rasp — слова людей и живут PORUNCI_TEXT; номер остаётся навсегда: по нему повтор узнают.
-# sters: пациент стёрт — 1 сказать серверу, 2 сказано
+# sters: пациент стёрт — 1 сказать серверу, 2 сказано, 3 сказать через PORUNCI_RASPUNS: вместе с шифровкой он сотрёт и ответ
 PORUNCI_DDL = [
     """CREATE TABLE IF NOT EXISTS phone_orders(
   n INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -29,7 +29,9 @@ PORUNCI_DDL = [
     "CREATE INDEX IF NOT EXISTS ix_phone_orders_st ON phone_orders(st, sent)",
 ]
 POR_INTRAT, POR_ASTEAPTA, POR_INCHIS, POR_RENUNTAT = "intrat", "nerezolvat", "inchis", "renuntat"
+DESPRE_VIU, DESPRE_STERS, DESPRE_NESTIUT = "viu", "sters", "nestiut"
 PORUNCI_TEXT = timedelta(days=30)
+PORUNCI_RASPUNS = timedelta(days=1)         # столько отказ о стёртом лежит на сервере, чтобы телефон его забрал
 PORUNCI_ASTEAPTA = timedelta(days=14)       # столько невошедшее ждёт человека
 _POR_COLS = ("id", "tel", "om", "nr", "op", "cod", "st", "viz", "patient_id", "cerut", "acum", "rasp", "in_loc", "at", "apasat",
              "done_at", "sent", "sters")
@@ -90,7 +92,7 @@ async def porunca_pune(id: str, **f) -> int:
 
 async def porunca_iar(id: str) -> None:
     """Сервер прислал снова: прошлый ответ до него не дошёл; о стёртом — и шифровка там опять лежит."""
-    await _execute("UPDATE phone_orders SET sent = 0, sters = MIN(sters, 1) WHERE id = ?", id)
+    await _execute("UPDATE phone_orders SET sent = 0, sters = CASE sters WHEN 2 THEN 1 ELSE sters END WHERE id = ?", id)
 
 
 async def porunca_inchide(id: str, by: str) -> bool:
@@ -179,20 +181,25 @@ def _in(ob, key: str, name: str):
     return got if type(got) in (int, str) else None
 
 
-async def porunca_moarta(ob) -> bool:
-    """Поручение о том, кого уже стёрли: дошло после стирания, и его слова вернули бы человека в базу."""
+async def porunca_despre(ob) -> tuple[str, int | None]:
+    """О ком неисполненное поручение: `DESPRE_VIU`, `DESPRE_STERS` (и его номер) или `DESPRE_NESTIUT` — визита нет, и чей он был, не узнать."""
     por = ob.get("por") if isinstance(ob, dict) else None
     last = await porunca_get(por) if isinstance(por, str) else None
-    if last is not None and last["sters"]:
-        return True
-    aid = _in(ob, "viz", "id") or last and last["viz"]
-    pid = _in(ob, "pac", "id") or last and last["patient_id"]
-    if type(aid) is int and 0 < aid < 2 ** 53:
+    pid, aid = _in(ob, "pac", "id"), _in(ob, "viz", "id")
+    if last is not None:
+        if last["sters"]:
+            return DESPRE_STERS, last["patient_id"]
+        if last["cod"] == "disparut" and last["cerut"] is None and last["patient_id"] is None:
+            return DESPRE_NESTIUT, None
+        pid, aid = pid or last["patient_id"], aid or last["viz"]
+    if pid is None and type(aid) is int and 0 < aid < 2 ** 53:
         r = await viz_semn(aid)
         if r is None:
-            return True
-        pid = pid or r["patient_id"]
-    return type(pid) is int and 0 < pid < 2 ** 53 and await patient_gone(pid)
+            return DESPRE_NESTIUT, None     # визит удаляет и отмена импорта: это ещё не стирание человека
+        pid = r["patient_id"]
+    if type(pid) is int and 0 < pid < 2 ** 53 and await patient_gone(pid):
+        return DESPRE_STERS, pid
+    return DESPRE_VIU, None
 
 
 def _porunci_forget_sql(ids: list[str]) -> list[str]:
@@ -207,9 +214,10 @@ async def porunci_forget(pid: int) -> None:
         await _execute(sql)
 
 
-async def porunci_de_sters() -> list[str]:
-    """Стёртые, о которых сервер ещё не знает."""
-    return [r["id"] for r in await _fetch("SELECT id FROM phone_orders WHERE sters = 1 ORDER BY n")]
+async def porunci_de_sters(now: datetime) -> list[str]:
+    """Стёртые, о которых серверу пора сказать."""
+    return [r["id"] for r in await _fetch("SELECT id FROM phone_orders WHERE sters = 1 OR sters = 3 AND done_at < ? ORDER BY n",
+                                          _iso(now - PORUNCI_RASPUNS))]
 
 
 async def porunci_sterse_dus(ids) -> None:

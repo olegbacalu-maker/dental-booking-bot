@@ -399,14 +399,12 @@ async def _vazut(o: Order, _held) -> Said:
     pac = _dict(o.body.get("ob")).get("pac")
     if not isinstance(pac, list) or len(pac) > VAZUT_MAX:
         raise Shape
-    now, rows = _now(), []
+    now, rows, tel = _now(), [], await db.app_phone_get(o.body["tel"])
     for p in map(_dict, pac):
         pid, c, ora = _num(p.get("id")), _need(p.get("c"), _C), _ora(p.get("ora"))
-        if ora and now - ora > KEEP:
-            continue                        # час сегодняшним не заменить: в журнале доступа он был бы неправдой
         creat = await db.pac_semn(pid)
         if creat is not None and app_cards.created(creat) == c and not await db.patient_gone(pid):
-            rows.append((pid, ora if ora and ora <= now + SKEW else now))
+            rows.append((pid, ora if ora and tel["linked_at"] <= ora <= now else now))
     if rows:
         await db.vazut_pune(rows, o.name)
     return Said(OK)
@@ -505,28 +503,32 @@ async def _write(it: dict, b: app_phones.Booker, body: dict, o: Order | None, co
                 await tx.undo()
                 if said.ore and (ore := await _hours(said.ore)):
                     said.more["ore"] = ore
-        dead = said.cod != OK and await db.porunca_moarta(body.get("ob"))
+        # слова неисполненного вернули бы стёртого в базу; ответ телефону при этом обязан дойти
+        despre, gone = (db.DESPRE_VIU, None) if said.cod == OK else await db.porunca_despre(body.get("ob"))
         rasp = {"v": wire.V, "n": n, "id": it["id"], "cod": said.cod, **said.more}
         if said.cod == OK and said.viz and op != "vazut":
             rasp.update(await _viz_of(said.viz))
-        ask = None if op == "vazut" or dead else {k: v for k, v in body.items() if k not in ("n", "tel", "om")}
+        ask = None if op == "vazut" or despre != db.DESPRE_VIU else {k: v for k, v in body.items() if k not in ("n", "tel", "om")}
         loc = body.get("in_loc") if isinstance(body.get("in_loc"), str) and wire.ID_RE.fullmatch(body["in_loc"]) else None
         nr = body.get("nr") if type(body.get("nr")) is int and 0 < body["nr"] < 2 ** 53 else None
         row = await db.porunca_pune(
             it["id"], tel=b.id, om=b.om, nr=nr, op=op, cod=said.cod,
-            st=db.POR_INCHIS if dead else st or _state(op or "", body, said.cod), viz=said.viz, patient_id=said.pid, cerut=ask, acum=said.more.get("acum"), rasp=rasp,
-            in_loc=loc, at=it["at"], apasat=o.pressed if o else None, sters=int(dead or o is None and cod == DISPARUT))
+            st=db.POR_INCHIS if despre == db.DESPRE_STERS else st or _state(op or "", body, said.cod), viz=said.viz, patient_id=said.pid or gone,
+            cerut=ask, acum=said.more.get("acum"), rasp=rasp,
+            in_loc=loc, at=it["at"], apasat=o.pressed if o else None, sters=3 if despre == db.DESPRE_STERS else int(o is None and cod == DISPARUT))
         if loc and o is not None and (last := await db.porunca_get(loc)) and await _sees(o, last):
             await db.porunca_inchide(loc, o.name)
-    await _after(row, b, o, said)
+    await _after(row, b, o, said, it["id"] if despre == db.DESPRE_STERS else "")
 
 
-async def _after(row: int, b: app_phones.Booker, o: Order | None, said: Said) -> None:
+async def _after(row: int, b: app_phones.Booker, o: Order | None, said: Said, sters: str = "") -> None:
     """Последствия уже сделанной записи: их сбой ответа телефону не отменяет."""
     async def pushed() -> None:
         await asyncio.to_thread(app_keys.porunca_pusa, row)
 
     steps = [pushed(), notices.refresh()]
+    if sters:
+        steps.append(asyncio.to_thread(app_keys.adauga_sterse, [sters]))    # и после возврата базы не исполнится
     if o is not None and said.cod == OK and o.op != "vazut":
         steps.append(app_phones.used(b.id))
     if o is not None and o.ob("cer"):
@@ -566,7 +568,10 @@ async def _prec_missing(it: dict, body: dict) -> bool:
     return False
 
 
-def _user(b: app_phones.Booker, people: dict) -> dict | None:
+def _user(b: app_phones.Booker, people: dict, op: str) -> dict | None:
+    if op == "vazut":                       # фишу уже видели: право, снятое потом, имени из журнала доступа не убирает
+        gone = {"id": b.uid, "role": "", "name": b.name, "doctor_id": ""}      # учётки уже нет — имя из строки телефона
+        return next((u for u in auth.all_users() if u["id"] == b.uid), gone)
     got = people.get(b.uid)
     return got[0] if got else None
 
@@ -603,7 +608,8 @@ async def _take(it: dict, link: app_loop.Link) -> dict | None:
     except app_key.SealError:
         return await _unread(it, b)
     op = _op(body)
-    if app_loop.target() is None:
+    mute = app_loop.target() is None
+    if mute and op != "vazut":              # просмотр и на компьютере пишется в режиме чтения
         # строкой: иначе после возврата базы сервер отдал бы его заново, и отказанное исполнилось бы
         if not await _erased(it, b, op):
             await _write(it, b, body, None, READONLY)
@@ -615,7 +621,7 @@ async def _take(it: dict, link: app_loop.Link) -> dict | None:
         _stop.add(it["tel"])                # учётки или профиль сейчас не читаются: решать рано
         return None
     try:
-        await _one(it, b, body, op, _user(b, people))
+        await _one(it, b, body, op, _user(b, people, op))
         _fails.pop(it["id"], None)
     except db.OrderBusy:
         _hold(it, op)
@@ -627,6 +633,8 @@ async def _take(it: dict, link: app_loop.Link) -> dict | None:
             await _write(it, b, body, None, EROARE)     # не легло и это — следующий проход повторит
             _fails.pop(it["id"])
             _stop.discard(it["tel"])
+    if mute and (row := await db.porunca_get(it["id"])) is not None:
+        return await _reply(row, link)
     return None
 
 
@@ -649,10 +657,10 @@ async def _one(it: dict, b: app_phones.Booker, body: dict, op: str, user: dict |
     ora = None if seen else _ora(body.get("ora"))
     if await _erased(it, b, op):
         return
-    if user is None or b.code or it["oprit"] or await app_people.oprit(b.om, b.id):
+    if user is None or not seen and (b.code or it["oprit"] or await app_people.oprit(b.om, b.id)):
         await _write(it, b, body, None, FARA_DREPT, db.POR_INCHIS if op in ("vazut", "gata", "renunta") else db.POR_ASTEAPTA)
         return
-    if _old(it, ora, now):
+    if not seen and _old(it, ora, now):     # просмотр был, сколько бы пачка ни шла
         await _write(it, b, body, None, EXPIRAT)
         return
     if op not in FREE and await _prec_missing(it, body):
@@ -691,7 +699,7 @@ async def _work(link: app_loop.Link) -> None:
     _link = link                            # ответ, не дошедший до перезапуска, уходит и без нового забора
     if _again["need"]:
         await _back(link)
-    if ids := await db.porunci_de_sters():
+    if ids := await db.porunci_de_sters(_now()):
         await asyncio.to_thread(app_keys.adauga_sterse, ids)
         for part in _pages(ids):
             outcome, _ = await link.call(wire.porunci_sterge, link.key.kid, part)
