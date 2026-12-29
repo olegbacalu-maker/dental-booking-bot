@@ -157,7 +157,7 @@ Object.defineProperty(globalThis, "navigator", { value: { onLine: true, userAgen
 // ящик-двойник: видно, каким ключом закрыто и чьим открывают
 globalThis.SEAL = { ...real, sealRezervare: async (o) => ({ kid: o.to, enc: "e", ct: JSON.stringify(o.body) }), openRaspuns: async (o) => { if (o.ct.from !== o.from || o.ct.id !== o.id) throw 0; return o.ct.body; },
   openOre: async (o) => { if (o.ct.from !== o.from || o.ct.phone !== o.phone) throw 0; return o.ct.body; } };
-const zi = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10), iso = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 19) + "Z";
+const zi = (d) => new Date(Date.parse(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Chisinau" })) + d * 864e5).toISOString().slice(0, 10), iso = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 19) + "Z";
 const DAY = [[96, 216], [120, 132]];
 const ore = (over = {}) => ({ v: 1, seq: 1, at: iso(), zi0: zi(0), clin: "x", tel: "+373 22 00 00 00", med: [["d1", "Dr. Unu"], ["d2", "Dr. Doi"]], z: [Array(14).fill(DAY), Array(14).fill(0)], ale: [], ...over });
 const pin = (id, clinic, k = "K1") => ({ id, clinic, name: "Clinica " + clinic, kid: "kid" + k, pk: k, pair: { pk: "P", sk: 1 } });
