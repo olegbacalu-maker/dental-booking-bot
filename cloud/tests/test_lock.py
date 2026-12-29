@@ -217,7 +217,7 @@ def suite_pages(res: Result) -> None:
                not early and getattr(r, "status", None) == 303 and "saved" in r.location,
                repr(r) if isinstance(r, Exception) else f"{r.status} {r.location} за {took:.2f} с, early={early}")
         res.check("реквизиты из кабинета записаны",
-                  _sql(s, "SELECT name, phone FROM clinics WHERE id=?", cid), [("Clinica Lacat Nou", "022000111")])
+                  _sql(s, "SELECT name, phone FROM clinics WHERE id=?", cid), [("Clinica Lacat Nou", "+37322000111")])
         r, early, took = held(s, lambda: c.post(f"/admin/clinics/{cid}/edit", email="lacat@example.md",
                                                 **dict(fields, name="Clinica Lacat Admin")))
         res.ok("админка, карточка (/admin/clinics/<id>/edit): ждёт соседа и сохраняет",

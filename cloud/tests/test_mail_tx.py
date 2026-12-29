@@ -539,7 +539,7 @@ def suite_trial_admin(res: Result) -> None:
     try:
         with Server(env={**BANK_ENV, **smtp.env, "DP_TRIAL_MODE": "auto", "DP_TRIAL_NOTIFY": "oleg@example.md"}) as s:
             anon = Client(s.url)
-            form = dict(name="Clinica Forma", idno="1003600011118", contact_name="Ana", phone="", consent="1")
+            form = dict(name="Clinica Forma", idno="1003600011118", contact_name="Ana", phone="069000000", consent="1")
 
             # форма /proba
             box = "forma@example.md"
@@ -566,7 +566,7 @@ def suite_trial_admin(res: Result) -> None:
 
             # программа /v1/trial
             def ask(box_, name, idno, device):
-                body = json.dumps(dict(name=name, idno=idno, contact_name="Ion", email=box_, phone="",
+                body = json.dumps(dict(name=name, idno=idno, contact_name="Ion", email=box_, phone="069000000",
                                        consent="1")).encode()
                 r_ = Client(s.url)._do("/v1/trial", body, {"Content-Type": "application/json",
                                                           "User-Agent": "DentPilot/2.10.0", "X-DentPilot-Device": device})

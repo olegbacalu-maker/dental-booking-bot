@@ -597,6 +597,8 @@ def cont_register_submit(request: Request, name: str = Form(""), idno: str = For
         box.add(trial.letter(con, outcome, clinic, acc["email"]))
         if outcome == trial.DUPLICATE:
             vid, link_code = account.request_link(con, acc, clinic, ip)
+    if outcome in trial.ASK_PHONE:
+        return HTMLResponse(views.cont_register_page(acc, outcome, f, lang), status_code=400)
     outcome = trial.mailed(outcome, clinic, box.code, acc["email"])
     if vid and link_code:
         subject, body = mail.link_code(clinic["name"], link_code, int(trial.CODE_TTL.total_seconds() // 60),
@@ -690,12 +692,12 @@ def cont_edit(request: Request, name: str = Form(""), idno: str = Form(""), cont
     вход. IDNO другой живой клиники не присвоить (своего кабинета — можно)."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
-    f, code = account.clean_edit({"name": name, "idno": idno, "contact_name": contact_name, "phone": phone,
-                                  "address": address})
     with db.connect(immediate=True) as con:
         acc, cl = _cont_clinic(request, con, c)
         if cl is None:
             return _cont_deny(acc)
+        f, code = account.clean_edit({"name": name, "idno": idno, "contact_name": contact_name, "phone": phone,
+                                      "address": address}, cl["phone"])
         if code:
             return RedirectResponse(_cont_to(con, acc, cl["id"], code), status_code=303)
         if account.idno_taken(con, f["idno"], cl["id"]):
