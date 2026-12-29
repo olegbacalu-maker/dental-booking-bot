@@ -1,11 +1,12 @@
 // День клиники тремя видами («Listă», «Medic», «Grilă») и карточка визита. Правки — поручениями из `scrie.js`.
 const { h, icon, link, warn, btn, tile, local, hm, plain, short, cap, say, many, addDays, weekday } = await import(document.body.dataset.ui);
 const { withMine } = await import(document.body.dataset.liber);
+const { monday, capat, fereastra, cinstit, antet, foaie } = await import(document.body.dataset.luna);
 
 const LATE_AFTER = 5;                       // то же число, что LATE_AFTER_MIN в flow.ts программы
 const LEAST = 15;                           // просвет короче — не окно
 const FOLD_FROM = 4;                        // меньше визитов сворачивать незачем
-const BACK = 31, AHEAD = 120;               // дни полосы: сколько программа отдаёт назад и на сколько вперёд называет часы
+const BACK = 31;                            // столько дней назад отдаёт программа
 const HOUR = 48, COLORS = 10, SHOWN = 27;   // точек в часе; цветов врачей; минут, которые занимает самый короткий блок сетки
 const LABEL = 25;                           // окно ниже — слово в него не влезает
 const TICK = 15000, SLOWLY = 20, CONTROL = "~control";   // шаг часов экрана; через сколько шагов снова спросить после отказа сервера
@@ -102,8 +103,9 @@ export function mount(root, ctx) {
   let today = ctx.today(), day = was?.day || today, minute = -1, dead = false, bani = null, drawn = false, soon = 0;
   let pick = was?.pick || "", med = was?.med || "", open = new Set(was?.open), x = was?.x || 0, picking = 0, beat = 0;
   let view = VIEWS.some(([k]) => k === ctx.tine("vedere")) ? ctx.tine("vedere") : "lista";
-  const strip = h("div", { class: "wks" }), box = h("div", { class: "ziua", "aria-busy": "true" });
-  root.append(strip, box);
+  const strip = h("div", { class: "wks" }), box = h("div", { class: "ziua", "aria-busy": "true" }), sus = antet(t, "", alta);
+  let weeks1 = null, inchide = null;
+  root.append(sus.el, strip, box);
 
   const clock = () => local(Date.now(), ctx.clinic?.fus).min;
   const keys = () => ctx.me.drept.filter((k) => k.startsWith("zi:")).map((k) => k.slice(3));
@@ -135,7 +137,7 @@ export function mount(root, ctx) {
     await Promise.all(ids.map(async (id) => {
       const n = (asked.get(id) || 0) + 1;
       asked.set(id, n);
-      const got = await ctx.card("zi", at, id).catch(() => null);
+      const got = cinstit(ctx, at, await ctx.card("zi", at, id).catch(() => null));
       if (dead || asked.get(id) !== n) return;
       told.set(id, n);
       if (!got) return void failed.add(id);
@@ -168,24 +170,30 @@ export function mount(root, ctx) {
     failed.clear();
     was = null;
     drawn = false;
+    if (![...strip.querySelectorAll(".d")].some((b) => b.dataset.zi === day)) drawStrip();
     draw();
     read(keys());
+  }
+  /** Здесь открывают и закрытый день: в нём бывают визиты. */
+  function alta() {
+    inchide = foaie(ctx, root, { zi: day, limite: () => [addDays(ctx.today(), -BACK), capat(ctx.today())], inchis: shutOn, oricum: true, ales: (zi) => { if (zi !== day) openDay(zi); markDay(true); } });
   }
 
   // ---------- полоса дней ----------
 
-  const monday = (zi) => addDays(zi, -((new Date(zi).getUTCDay() + 6) % 7)), shutOn = (zi) => keys().length > 0 && keys().every((id) => hours(ctx.clinic?.orar?.[id], zi, today)?.length === 0);
+  const shutOn = (zi) => keys().length > 0 && keys().every((id) => hours(ctx.clinic?.orar?.[id], zi, today)?.length === 0);
   /** Воскресенье в полосе: клиника работает, есть визит или это сегодня. */
   const sundayOn = (zi) => zi === today || zi === day || sunday.get(zi) || keys().some((id) => hours(ctx.clinic?.orar?.[id], zi, today)?.length > 0);
   function week(w) {
     const list = Array.from({ length: 7 }, (_, i) => addDays(w, i)).filter((zi, i) => i < 6 || sundayOn(zi));
     return h("div", { class: "wk n" + list.length, "data-w": w }, list.map((zi) => h("button", { type: "button", "data-zi": zi,
-      class: ["d", zi === today && "azi", shutOn(zi) && "inchis"].filter(Boolean).join(" "), "aria-label": plain(zi), "aria-pressed": String(zi === day),
+      class: ["d", zi === today && "azi", shutOn(zi) && "inchis"].filter(Boolean).join(" "), disabled: zi > capat(today), "aria-label": plain(zi), "aria-pressed": String(zi === day),
       onclick: () => { if (zi !== day) openDay(zi); } }, h("span", {}, cap(weekday(zi).slice(0, 2))), h("b", {}, String(Number(zi.slice(8)))))));
   }
   function drawStrip() {
-    const weeks = [], end = addDays(today, AHEAD);
-    for (let w = monday(addDays(today, -BACK)); w <= end; w = addDays(w, 7)) weeks.push(week(w));
+    const weeks = [];
+    weeks1 = fereastra(today, day, BACK, weeks1);
+    for (let w = weeks1.from; w <= weeks1.to; w = addDays(w, 7)) weeks.push(week(w));
     strip.replaceChildren(...weeks);
     markDay(true);
     askSunday(monday(day));
@@ -206,6 +214,7 @@ export function mount(root, ctx) {
   function onStrip() {
     const el = strip.querySelectorAll(".wk")[Math.round(strip.scrollLeft / (strip.clientWidth || 1))];
     if (el) askSunday(el.dataset.w);
+    sus.pe(strip, day);
   }
   function markDay(scroll = false) {
     for (const b of strip.querySelectorAll(".d")) {
@@ -213,6 +222,7 @@ export function mount(root, ctx) {
       b.setAttribute("aria-pressed", String(on));
       if (on && scroll) strip.scrollLeft = b.parentElement.offsetLeft - strip.offsetLeft;
     }
+    sus.pe(strip, day);
   }
 
   // ---------- куски ----------
@@ -453,6 +463,7 @@ export function mount(root, ctx) {
     },
     close() {
       dead = true;
+      inchide?.();
       clearInterval(timer);
       clearTimeout(soon);
       days.clear();

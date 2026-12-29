@@ -3,10 +3,13 @@ const D = document.body.dataset;
 const { h, icon, link, warn, btn, big, tile, local, hm, plain, cap, say, addDays, weekday, phone } = await import(D.ui);
 const { waits, semn, NOTA_MAX, NUME_MAX } = await import(D.porunci);
 const { starts, withMine, durOk, DURATIONS } = await import(D.liber);
+const { monday, capat, fereastra, cinstit, antet, foaie } = await import(D.luna);
 const { hours } = await import(D.zi);
 const { alege } = await import(D.fisa);
 
-const AHEAD = 120, FEW = 12;                // дни полосы вперёд; часов на экране, пока не попросили весь день
+const FEW = 12;                             // часов на экране, пока не попросили весь день
+const TICK = 15000, SLOWLY = 20;            // как у дня: шаг, с которым спрашиваем не приехавшее; после отказа сервера — реже
+const SOON = ["se_pregateste", "lipsa", "neprimit"];
 const TEL_MIN = 6, TEL_MAX = 15;            // цифр в номере: столько берёт программа
 const TOTAL = 24 * 60, NEAR = 15;           // на сколько минут сдвигаем час, нажатый в дне, до ближайшего свободного
 
@@ -88,27 +91,30 @@ function rand(ctx, { o, s }) {
 
 // ---------- день и час ----------
 
-const monday = (zi) => addDays(zi, -((new Date(zi).getUTCDay() + 6) % 7));
 const wins = (ctx, med, zi) => hours(ctx.clinic?.orar?.[med], zi, ctx.today());
 /** Первый день, в который врач работает, начиная с этого. */
 function primaZi(ctx, med, zi) {
-  for (let i = 0, d = zi; i < 14; i += 1, d = addDays(d, 1)) if (wins(ctx, med, d)?.length) return d;
+  for (let i = 0, d = zi, last = capat(ctx.today()); i < 14 && d <= last; i += 1, d = addDays(d, 1)) if (wins(ctx, med, d)?.length) return d;
   return zi;
 }
 
 /** Полоса недель и свободные часы. `f` — {med, dur, zi, m}, правится здесь; `viz` — переносимый визит; `fara` — своё поручение, вместо которого выбирают. */
 function orar(ctx, f, { viz = null, fara = "", ales }) {
-  const t = ctx.t, strip = h("div", { class: "wks" }), box = h("div", { "aria-live": "polite" }), el = h("div", {}, h("h2", { class: "ur" }, t.Z1), strip, box);
-  let got = null, turn = 0, all = false, dead = false, drawn = "", soft = f.m !== null;
+  const t = ctx.t, strip = h("div", { class: "wks" }), box = h("div", { "aria-live": "polite" }), sus = antet(t, t.Z1, open), el = h("div", {}, sus.el, strip, box);
+  let got = null, turn = 0, all = false, dead = false, drawn = "", soft = f.m !== null, weeks1 = null, inchide = null, beat = 0;
   const acum = () => local(Date.now(), ctx.clinic?.fus);
 
   function drawStrip() {
-    const today = ctx.today(), key = [today, f.med].join(), weeks = [];
+    const today = ctx.today(), last = capat(today), weeks = [];
+    weeks1 = fereastra(today, f.zi, 0, weeks1);
+    const key = [today, f.med, weeks1.from].join();
+    // воскресенья закрытого врача в полосе нет, пока его не выбрали
+    if (![...strip.querySelectorAll(".d")].some((b) => b.dataset.zi === f.zi)) drawn = "";
     if (drawn !== key) {
-      for (let w = monday(today); w <= addDays(today, AHEAD); w = addDays(w, 7)) {
+      for (let w = weeks1.from; w <= weeks1.to; w = addDays(w, 7)) {
         const days = Array.from({ length: 7 }, (_, i) => addDays(w, i)).filter((zi, i) => i < 6 || zi === f.zi || wins(ctx, f.med, zi)?.length > 0);
-        weeks.push(h("div", { class: "wk n" + days.length }, days.map((zi) => h("button", { type: "button", "data-zi": zi, disabled: zi < today, "aria-label": plain(zi),
-          class: ["d", zi === today && "azi", wins(ctx, f.med, zi)?.length === 0 && "inchis"].filter(Boolean).join(" "), onclick: () => { if (zi !== f.zi) { f.zi = zi; f.m = null; soft = false; all = false; read(); } } },
+        weeks.push(h("div", { class: "wk n" + days.length }, days.map((zi) => h("button", { type: "button", "data-zi": zi, disabled: zi < today || zi > last, "aria-label": plain(zi),
+          class: ["d", zi === today && "azi", wins(ctx, f.med, zi)?.length === 0 && "inchis"].filter(Boolean).join(" "), onclick: () => pe(zi) },
         h("span", {}, cap(weekday(zi).slice(0, 2))), h("b", {}, String(Number(zi.slice(8))))))));
       }
       strip.replaceChildren(...weeks);
@@ -119,6 +125,20 @@ function orar(ctx, f, { viz = null, fara = "", ales }) {
       if (on && drawn !== key) strip.scrollLeft = b.parentElement.offsetLeft - strip.offsetLeft;
     }
     drawn = key;
+    sus.pe(strip, f.zi);
+  }
+  function pe(zi) {
+    if (zi === f.zi) return;
+    Object.assign(f, { zi, m: null });
+    soft = all = false;
+    read();
+  }
+  function open() {
+    // не в своём куске: форму прячут, и под спрятанным листом экран остался бы заперт
+    inchide = foaie(ctx, document.querySelector("main.sc"), { zi: f.zi, limite: () => [ctx.today(), capat(ctx.today())], inchis: (zi) => wins(ctx, f.med, zi)?.length === 0, ales: (zi) => {
+      drawn = "";
+      if (zi === f.zi) drawStrip(); else pe(zi);
+    } });
   }
 
   function libere() {
@@ -154,10 +174,15 @@ function orar(ctx, f, { viz = null, fara = "", ales }) {
     if (!quiet) { got = null; draw(); }
     const x = await ctx.card("zi", f.zi, f.med).catch(() => null);
     if (dead || n !== turn) return;
-    got = x || { cod: "neprimit", body: null };
+    got = cinstit(ctx, f.zi, x) || { cod: "neprimit", body: null };
     draw();
   }
-  return { el, read, draw, update: (what) => { if (what.some((x) => x.vid === "clinica" || (x.vid === "zi" && x.pr === f.zi))) read(true); else if (got && what.some((x) => x.vid === "porunci")) draw(); }, close: () => { dead = true; } };
+  const timer = setInterval(() => {
+    const slowly = ++beat % SLOWLY === 0;
+    if (!document.hidden && got && !got.body && got.cod !== "nu_e" && (slowly || SOON.includes(got.cod))) read(true);
+  }, TICK);
+  strip.addEventListener("scroll", () => sus.pe(strip, f.zi), { passive: true });
+  return { el, read, draw, update: (what) => { if (what.some((x) => x.vid === "clinica" || (x.vid === "zi" && x.pr === f.zi))) read(true); else if (got && what.some((x) => x.vid === "porunci")) draw(); }, close: () => { dead = true; clearInterval(timer); inchide?.(); } };
 }
 
 /** Экран, которому нужны часы и услуги клиники: пока их нет или программа поручений не понимает, говорит об этом словом. */

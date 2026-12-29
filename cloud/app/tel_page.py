@@ -20,6 +20,7 @@ JS = {
     "amprenta": "/app/amprenta.js",
     "porunci": "/app/porunci.js",
     "liber": "/app/liber.js",
+    "luna": "/app/luna.js",
     "zi": "/app/zi.js",
     "fisa": "/app/fisa.js",
     "scrie": "/app/scrie.js",

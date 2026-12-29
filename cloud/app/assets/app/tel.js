@@ -1,7 +1,7 @@
 // Приложение сотрудника: вход и замок, шапка с часом копии, нижняя панель, реестр экранов, «Pacienți» и «Mai mult».
 const D = document.body.dataset, T = JSON.parse(D.t);
 const [db, ui, cards, pin, leaga] = await Promise.all([D.store, D.ui, D.cards, D.pin, D.leaga].map((x) => import(x)));
-const { h, icon, btn, link, big, end, warn, screen, tile, api, say, local, hm, long, short, cap, many, back } = ui;
+const { h, icon, btn, link, big, end, warn, screen, tile, api, say, local, hm, long, short, cap, many, addDays, back } = ui;
 const DAY_SCREENS = Object.fromEntries(await Promise.all(["zi", "fisa", "scrie", "cer"].map(async (k) => [k, await import(D[k])])));
 const { coada, netrimise } = await import(D.porunci);
 
@@ -375,7 +375,9 @@ const ctx = (arg) => {
     drop: async (id) => { await s.coada.retrage(id).catch(() => {}); if (ses === s) sendNow(s); },
     close: async (id) => { await s.coada.inchide(id).catch(() => {}); if (ses === s) sendNow(s); },
     sent: s.coada, get last() { return s.ultim; }, set last(v) { s.ultim = v; }, poate: () => poate(s), fapte: (...a) => DAY_SCREENS.scrie.fapte(...a), vorba: (x) => DAY_SCREENS.scrie.vorba(T, x),
-    vazut: (x) => { s.coada.vazut(x).catch(() => {}); }, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head, go, back: () => history.back(), peste: (off) => peste(s, off),
+    vazut: (x) => { s.coada.vazut(x).catch(() => {}); }, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head,
+    /** Без сети: дальше этих дней телефон ничего не держит. */
+    departe: (zi) => !s.copy.state.net && zi > addDays(today(), cards.DAYS_ON), go, back: () => history.back(), peste: (off) => peste(s, off),
     tine: (k, v) => look(s, k, v) };
 };
 

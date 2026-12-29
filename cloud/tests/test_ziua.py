@@ -36,7 +36,7 @@ Date.now = () => at;
 globalThis.setTimeout = (f, ms) => { timers.set(++tn, [f, ms]); return tn; }; globalThis.clearTimeout = (id) => timers.delete(id);
 globalThis.setInterval = (f) => { timers.set(++tn, [f, "tick"]); return tn; }; globalThis.clearInterval = (id) => timers.delete(id);
 Object.defineProperty(globalThis, "navigator", { value: { onLine: true, userAgent: "Android" }, configurable: true });
-dom({ ui: "./tel-ui.mjs", seal: "./real.mjs", inel: "./inel.mjs", porunci: "./porunci.mjs", liber: "./liber.mjs", zi: "./zi.mjs", fisa: "./fisa.mjs", cauta: "./cauta.mjs" });
+dom({ ui: "./tel-ui.mjs", seal: "./real.mjs", inel: "./inel.mjs", porunci: "./porunci.mjs", liber: "./liber.mjs", luna: "./luna.mjs", zi: "./zi.mjs", fisa: "./fisa.mjs", cauta: "./cauta.mjs" });
 const { El } = await import("./dom.mjs");
 Object.assign(El.prototype, { offsetTop: 0, clientHeight: 0, replaceWith(x) { const p = this.parentElement; x.parentElement = p; p.kids[p.kids.indexOf(this)] = x; } });
 const ui = await import("./tel-ui.mjs"), zi = await import("./zi.mjs"), scrie = await import("./scrie.mjs");
@@ -60,7 +60,7 @@ function scene({ drept = RECEPTIE, med = "", clinic = CLIN, days = { [DAY]: mode
     const v = s.days[pr]?.[m]; return v ? { cod: "", body: { h: { n: s.n || 1 }, viz: v } } : { cod: "nu_e", body: null }; });
   s.ctx = { t: T, arg, find, sent, poate: () => poate, vorba: (x) => scrie.vorba(T, x), fapte: (...a) => scrie.fapte(...a), card: async (vid, pr, m = "") => { s.asked.push(`${vid}|${pr}|${m}`); const got = await s.src(vid, pr, m); if (s.closed) throw new Error("Closed"); return got; },
     get me() { return { om: "o1", med, nume: med ? "Dr. Ana Exemplu" : "", drept: s.drept }; }, get clinic() { return s.clinic; }, today: () => ui.local(at, "Europe/Chisinau").zi,
-    word: (cod, vid) => `${cod}!`, head: (x) => { s.heads.push(x); }, go: (...a) => { s.went.push(a); }, back() {}, tine: (k, v) => { if (v !== undefined) s.prefs[k] = v; return s.prefs[k]; } };
+    word: (cod, vid) => `${cod}!`, departe: (zi) => s.offline && zi > ui.addDays(s.ctx.today(), 30), peste: (off) => { s.over = off; return () => { s.over = null; }; }, head: (x) => { s.heads.push(x); }, go: (...a) => { s.went.push(a); }, back() {}, tine: (k, v) => { if (v !== undefined) s.prefs[k] = v; return s.prefs[k]; } };
   s.view = what.mount(s.root, s.ctx);
   s.text = () => clean(s.root.textContent);
   s.all = (sel) => s.root.querySelectorAll(sel);
@@ -162,6 +162,37 @@ out["окна сегодня — не раньше «сейчас»"] = zi.free(
   const c = await open({ days: { "2027-01-17": { ion: [viz(1, 600, 30, { st: "cancelled" })] } } }); out["воскресенье: и отменённый визит виден"] = sundays(c); c.off();
   const l = await open({ src: (vid, pr) => ({ cod: pr === "2027-01-17" ? "lipsa" : "nu_e", body: null }) }); out["воскресенье: день есть, но не доехал — показан"] = sundays(l); l.off();
   at += 3 * 864e5; const today = await open(); out["воскресенье: сегодня"] = [sundays(today), today.head().sub]; today.off(); at -= 3 * 864e5;
+}
+// ---------- «Altă zi»: лист с месяцем ----------
+{
+  const luna = await import("./luna.mjs"), dlg = (s) => s.all("dialog")[0], cel = (s) => dlg(s).querySelectorAll("button").filter((b) => b.a["data-zi"]), by = (s, d) => cel(s).find((b) => b.a["data-zi"] === d), name = (s) => clean(dlg(s).querySelector("b").textContent), zile = (s) => s.all(".d").map((b) => b.a["data-zi"]);
+  const s = await start({ days: { ...{ [DAY]: model() }, "2027-01-17": {} } }), title = () => clean(s.root.querySelector(".ur").querySelector("h2").textContent), open1 = async () => { await s.press("Altă zi"); return dlg(s); };
+  const before = [title(), clean(s.root.querySelector(".alta").textContent), s.root.querySelector(".alta").querySelectorAll("svg").length]; await open1();
+  out["лист: месяц словом, понедельник первым, шесть строк, фокус на выбранном дне"] = [before, name(s), dlg(s).querySelectorAll("th").map((e) => clean(e.textContent)), dlg(s).querySelectorAll("tr").length - 1, dlg(s).querySelectorAll("tr")[1].querySelectorAll("td").map((e) => clean(e.textContent)), document.activeElement.a["data-zi"], cel(s).filter((b) => b.a.tabindex === "0").length];
+  out["лист: день чтецу — имя, месяц, закрыт ли; сегодня и выбранный названы"] = ["2027-01-14", "2027-01-17"].map((d) => [by(s, d).a["aria-label"], by(s, d).a["aria-disabled"] ?? null, by(s, d).a["aria-current"] ?? null, by(s, d).parentElement.a["aria-selected"]]);
+  const go = async (w) => { let n = 0; for (;;) { const b = dlg(s).querySelectorAll("button").find((x) => x.a["aria-label"] === w); if (b.disabled || "disabled" in b.a && b.a.disabled !== false) return n; await b.fire("click"); if (++n > 30) return n; } };
+  const back = await go("Luna precedentă"), first = cel(s)[0].a["data-zi"], focus = document.activeElement.a["data-zi"], ahead = await go("Luna următoare"), last = cel(s).at(-1).a["data-zi"];
+  out["лист: назад 31 день, вперёд — то же число через год, остального не нажать"] = [back, first, focus, ahead, last, clean(dlg(s).querySelectorAll("td").find((e) => clean(e.textContent) === "15").textContent), !!by(s, "2028-01-15")];
+  out["предел: 29 февраля — 28-е"] = ["2028-02-29", "2027-03-01"].map(luna.capat);
+  const key = async (k) => { let stop = false; await document.activeElement.fire("keydown", { key: k, preventDefault() { stop = true; } }); return [document.activeElement.a["data-zi"], stop]; };
+  await dlg(s).querySelectorAll("button").find((b) => b.a["aria-label"] === "Închide").fire("click"); const shut1 = !dlg(s) && !s.over; await open1();
+  const seq = []; for (const k of ["ArrowUp", "Home", "End", "ArrowRight", "PageDown", "PageUp", "ArrowLeft", "Enter"]) seq.push(await key(k)); out["стрелки, края недели, месяцы; чужая клавиша — браузеру"] = [shut1, seq];
+  for (let i = 0; i < 12; i++) await key("PageDown"); const stay = await key("ArrowDown"); await key("End"); out["край недели доводит до предела, стрелка за предел стоит на месте"] = [stay, document.activeElement.a["data-zi"], await key("ArrowRight")];
+  s.over(); out["«Назад» телефона закрывает лист, экран на месте"] = [!!dlg(s), s.over, title(), s.head().sub];
+  await open1(); await dlg(s).fire("close"); const esc = [!!dlg(s), s.over]; await open1(); const d1 = dlg(s); await d1.fire("click", { target: d1.querySelector("table") }); const inside = !!dlg(s); await d1.fire("click", { target: d1 }); out["Esc и нажатие мимо закрывают, нажатие внутри — нет"] = [esc, inside, !!dlg(s)];
+  await open1(); await by(s, "2027-01-17").fire("click"); await flush(); out["«Ziua»: закрытое воскресенье открывается и встаёт в полосу"] = [!!dlg(s), s.head().sub, zile(s).includes("2027-01-17"), s.all(".d").filter((b) => b.a["aria-pressed"] === "true").map((b) => b.a["data-zi"])];
+  const n0 = zile(s).length; await open1(); for (let i = 0; i < 8; i++) await key("PageDown"); await key("ArrowRight"); const far = document.activeElement.a["data-zi"]; await document.activeElement.fire("click"); await flush(); const z = zile(s);
+  out["далёкий день: полоса вокруг него, не весь год"] = [far, s.head().sub, title(), z.includes(far), z.length < 70, n0 < 150, z[0], z.at(-1), s.asked.some((x) => x.startsWith(`zi|${far}|`))];
+  await open1(); for (let i = 0; i < 8; i++) await key("PageUp"); await document.activeElement.fire("click"); await flush(); out["вернулись к близкому — прежняя полоса"] = [zile(s).includes(DAY), zile(s).includes("2026-12-14")];
+  const strip = s.root.querySelector(".wks"); strip.clientWidth = 100; strip.scrollLeft = 1200; await strip.fire("scroll"); out["листают полосу — месяц над ней тот, что на экране"] = title();
+  await open1(); at += 864e5; const old = by(s, "2026-12-14"); if (!old) await go("Luna precedentă"); await by(s, "2026-12-14").fire("click"); await flush(); out["полночь при открытом листе: ушедший за край день не берётся"] = [!!dlg(s), s.head().sub !== "luni 14 dec."]; at -= 864e5;
+  s.off(); out["экран закрыли — листа и слоя нет"] = [!!dlg(s), s.over];
+  const w = await start({ days: {}, clinic: { ...CLIN, orar: { ...CLIN.orar, ion: { s: week, ex: { "2027-01-24": [[540, 780]] } } } } }); await w.press("Altă zi"); out["лист: воскресенье, когда врач работает, закрытым не названо"] = ["2027-01-17", "2027-01-24"].map((d) => by(w, d).a["aria-label"].includes("nu lucrează")); w.off();
+  const noModal = El.prototype.showModal; delete El.prototype.showModal; const p = await start({ days: {} }); out["браузер без листа — кнопки нет"] = p.all(".alta").length; p.off(); El.prototype.showModal = noModal;
+}
+{
+  const far = "2027-03-10", s = scene({ days: {}, arg: { zi: far, med: "ana" } }); s.offline = true; await flush(); const oreLibere = (x) => /\d liber|liber[ea]? /i.test(x.text()), off = [s.text().includes("lipsa!"), oreLibere(s)]; s.off();
+  const near = scene({ days: {}, arg: { zi: "2027-01-20", med: "ana" } }); near.offline = true; await flush(); const n = near.text().includes("lipsa!"); near.off(); const on = scene({ days: {}, arg: { zi: far, med: "ana" } }); await flush(); out["без сети далёкий день — «нет на телефоне», ничего не свободно; с сетью — пустой"] = [off, n, on.text().includes("lipsa!"), oreLibere(on)]; on.off();
 }
 // ---------- перерисовка, возврат и сеть ----------
 {
@@ -267,6 +298,23 @@ _WANT = {
     "нажали на визит — номер, отпечаток, день и врач": [["vizita", {"zi": "2027-01-15", "med": "ion", "id": 9, "c": "c9", "p": 109}]],
     "вернулись из визита — тот же день": ["Vineri 15 ian.", ["ion.9"]],
     "открыли заново или после замка — сегодня": ["Joi 14 ian.", "Joi 14 ian."],
+    "лист: месяц словом, понедельник первым, шесть строк, фокус на выбранном дне": [["ianuarie 2027", "Altă zi", 1], "Ianuarie 2027", ["Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du"], 6, ["", "", "", "", "1", "2", "3"], "2027-01-14", 1],
+    "лист: день чтецу — имя, месяц, закрыт ли; сегодня и выбранный названы": [["joi, 14 ianuarie", None, "date", "true"], ["duminică, 17 ianuarie, nu lucrează", None, None, "false"]],
+    "лист: назад 31 день, вперёд — то же число через год, остального не нажать": [1, "2026-12-14", "2026-12-14", 13, "2028-01-14", "15", False],
+    "предел: 29 февраля — 28-е": ["2029-02-28", "2028-03-01"],
+    "стрелки, края недели, месяцы; чужая клавиша — браузеру": [True, [["2027-01-07", True], ["2027-01-04", True], ["2027-01-10", True], ["2027-01-11", True], ["2027-02-11", True], ["2027-01-11", True], ["2027-01-10", True], ["2027-01-10", False]]],
+    "край недели доводит до предела, стрелка за предел стоит на месте": [["2028-01-10", True], "2028-01-14", ["2028-01-14", True]],
+    "«Назад» телефона закрывает лист, экран на месте": [False, None, "ianuarie 2027", "Joi 14 ian."],
+    "Esc и нажатие мимо закрывают, нажатие внутри — нет": [[False, None], True, False],
+    "«Ziua»: закрытое воскресенье открывается и встаёт в полосу": [False, "Duminică 17 ian.", True, ["2027-01-17"]],
+    "далёкий день: полоса вокруг него, не весь год": ["2027-09-18", "Sâmbătă 18 sept.", "septembrie 2027", True, True, True, "2027-08-16", "2027-10-16", True],
+    "вернулись к близкому — прежняя полоса": [True, True],
+    "листают полосу — месяц над ней тот, что на экране": "martie 2027",
+    "полночь при открытом листе: ушедший за край день не берётся": [True, True],
+    "экран закрыли — листа и слоя нет": [False, None],
+    "лист: воскресенье, когда врач работает, закрытым не названо": [True, False],
+    "браузер без листа — кнопки нет": 0,
+    "без сети далёкий день — «нет на телефоне», ничего не свободно; с сетью — пустой": [[True, False], False, False, True],
     "полоса: 31 день назад и 120 вперёд, недели по шесть дней": [True, True, [], 0, "Lu 14", ["2027-01-14"]],
     "воскресенье: клиника работает": ["2027-01-24"],
     "воскресенье: есть визит": ["2027-01-17"],
@@ -303,7 +351,7 @@ def suite(res: Result) -> None:
     """Экран дня целиком: счёт, права, слова, жизнь экрана и визит."""
     js = tel_page.JS
     files = {"run.mjs": _RUN, "zi.mjs": _src(js["zi"]), "tel-ui.mjs": _src(js["ui"]), "dom.mjs": _DOM, "real.mjs": _src("/app/seal.js"),
-             **{f"{n}.mjs": _src(js[n]) for n in ("inel", "porunci", "liber", "fisa", "cauta", "scrie")},
+             **{f"{n}.mjs": _src(js[n]) for n in ("inel", "porunci", "liber", "luna", "fisa", "cauta", "scrie")},
              "page.json": json.dumps({"t": tel_text.T, "day": _DAY}), "package.json": '{"type": "commonjs"}'}
     _judge(res, _node(res, 'import("./run.mjs").catch((e) => { console.error(e); process.exitCode = 1; });', files), _WANT, "день")
 
