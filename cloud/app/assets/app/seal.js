@@ -16,7 +16,6 @@ export const KINDS = {
   rasp: { auth: true, step: 512, cap: 4096 },
 };
 const COUNTED = ["chei"];        // aad — растущий номер, а не номер посылки
-/** Наборы шифров, которые страница умеет открыть. */
 export const SETS = [1];
 
 const utf8 = (s) => new TextEncoder().encode(s);
@@ -153,10 +152,8 @@ async function openKind(kind, { me, from, clinic, phone, ref, enc, ct, s }) {
 /** Заявка пациента → {kid, enc, ct}. `to` — открытый ключ клиники. */
 export const sealCerere = ({ to, clinic, id, body }) => sealKind("cerere", { to, clinic, id, body });
 
-/** Поручение → {kid, enc, ct}. `me` — пара этого телефона; повтор шлёт прежние байты, а не запечатывает заново. */
 export const sealPorunca = ({ to, me, clinic, phone, id, body }) => sealKind("porunca", { to, from: me, clinic, phone, id, body });
 
-/** Ответ программы на поручение `id`. */
 export const openRasp = ({ me, from, clinic, phone, id, enc, ct, s }) =>
   openKind("rasp", { me, from, clinic, phone, ref: id, enc, ct, s });
 
