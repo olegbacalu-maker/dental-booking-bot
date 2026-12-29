@@ -2981,7 +2981,7 @@ MUTATIONS = [
     ("телефон: прежние ключи сняты до нового указателя",
      "app/assets/app/cards.js", "    if (keys.fise && !await indexDone()) return;\n",
      "",
-     ["test_telpage.suite_cards"], "новое поколение доехало не всё"),
+     ["test_telpage.suite_cards"], "новый указатель доехал не весь"),
     ("телефон: прежние ключи сняты, а фиша дня не доехала",
      "app/assets/app/cards.js", "if (!disk.has(next) && old.some(",
      "if (false && old.some(",

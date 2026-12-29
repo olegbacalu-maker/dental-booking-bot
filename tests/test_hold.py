@@ -621,6 +621,42 @@ def suite_bell(res: Result) -> None:
            and not [n for n, t in demo.items() if "add_hold" in t or "rez_id" in t], str(sorted(demo)))
 
 
+def suite_bell_plan(res: Result) -> None:
+    """Колокольчик спрашивает о бронях постоянно: выборка идёт по номерам броней, а не по всем визитам, и порядок прежний."""
+    from app.db import notices as rows
+    asked, real = [], rows._fetch
+
+    async def fetch(sql: str, *args) -> list:
+        asked.append((sql, args))
+        return []
+    rows._fetch = fetch
+    try:
+        asyncio.run(rows.notice_holds())
+    finally:
+        rows._fetch = real
+    work = pathlib.Path(tempfile.mkdtemp(prefix="dp_hold_plan_"))
+    try:
+        with Server(dir_=work) as s:
+            c, day = Client(s.url).login(), _d(2)
+            add_appt(c, day, "09:00", "Hp Unu", "022815101", "d2")
+            _note(c, day, "16:00", "Pauza")
+            ids = [_put(s, d, t, dk, rez=rez) for d, t, dk, rez in (
+                (day, "12:00", "d3", "a"), (_d(3), "10:00", "d2", "b"), (day, "12:00", "d2", "c"), (_d(1), "15:00", "d2", "d"))]
+            _cmd(c, _put(s, day, "13:00", "d2", rez="e"), "status", {"to": "cancelled", "hold": True}, day)
+        con = sqlite3.connect(str(work / "dental.db"))
+        try:
+            (sql, args), = asked
+            plan = [r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args)]
+            got = [r[0] for r in con.execute(sql, args)]
+        finally:
+            con.close()
+        res.check("визиты целиком не читаются: только брони", [p for p in plan if "appointments" in p],
+                  ["SEARCH appointments USING INDEX ix_appt_rez (rez_id>?)"])
+        res.check("брони по времени, в один час — по номеру; снятой, визита и заметки нет", got, [ids[3], ids[0], ids[2], ids[1]])
+    finally:
+        _rmtree_settled(work)
+
+
 # ---- шаг схемы ----
 
 def suite_step(res: Result) -> None:

@@ -576,13 +576,16 @@ const nina = (c) => { c.put("fise", "idx", "", { baza: 7, n: 1, urm: 1, total: 4
   next(); c.put("fise", "idx", "", { baza: 9, n: 1, urm: 0, total: 3 }); c.put("fise", "idx", "9|0", { rand: c.rand }); c.pulse("fise"); c.lim = true; await t5.sync(); t5.close(); const t4 = tel(c); await t4.load();
   out["ключи сменились в день предела — указатель на месте"] = [t4.whole(), t4.size()];
 }
-{
-  const c = fresh("ascunse"), t = tel(c); await t.load(); await t.sync(); c.keys = { ...c.keys, fise: key("fise", 2) }; c.bundle(); c.r.fise = new Map(); const part = numar(c.keys.fise, "idx", "8|0"), one = numar(c.keys.fise, "fisa", "1");
+const half = async (name, what) => {
+  const c = fresh(name), t = tel(c); await t.load(); await t.sync(); c.keys = { ...c.keys, fise: key("fise", 2) }; c.bundle(); c.r.fise = new Map();
   c.put("fise", "clinica", "", { nume: "Clinica de Probă", prefix: "373", med: [] }); c.put("fise", "idx", "", { baza: 8, n: 1, urm: 0, total: 3 }); c.put("fise", "idx", "8|0", { rand: c.rand }); c.put("fise", "fisa", "1", { id: 1, n: "Proba" }); c.r.fise.delete("fisa|1"); c.pulse("fise");
-  c.hide.add(part); c.hide.add(one); await t.sync(); t.close(); const t1 = tel(c); await t1.load(); const idx = [t1.whole(), t1.size()];
-  c.hide.clear(); c.hide.add(one); c.pulse("fise"); await t1.sync(); const { cod, body } = await t1.card("fisa", 1); c.hide.clear(); c.pulse("fise"); await t1.sync();
-  out["новое поколение доехало не всё — прежнее на месте"] = [...idx, cod, !!body, cards(c).filter((x) => x.g === 1).every((x) => x.t === c.keys["zi:ana"].t)];
-}
+  c.hide.add(numar(c.keys.fise, ...what)); await t.sync(); t.close(); const t1 = tel(c); await t1.load();
+  const seen = [t1.whole(), t1.size(), (await t1.card("fisa", 1)).cod, !!(await t1.card("fisa", 1)).body];
+  c.hide.clear(); c.pulse("fise"); await t1.sync();
+  return [...seen, cards(c).filter((x) => x.g === 1).every((x) => x.t === c.keys["zi:ana"].t)];
+};
+out["новый указатель доехал не весь — прежний на месте"] = await half("ascunse", ["idx", "8|0"]);
+out["новое поколение доехало не всё — прежнее на месте"] = await half("ascunse2", ["fisa", "1"]);
 {
   const c = fresh("intre"), t = tel(c); await t.load(); await t.sync(); c.keys = { ...c.keys, "zi:ana": key("zi:ana", 2) }; c.bundle(); await t.sync();
   out["ключ сменился, а нового пульса ещё нет — о дне не говорим «сервер не отдал»"] = [await got(t, "zi", DAY, "ana")];
@@ -641,6 +644,7 @@ _CARDS_WANT = {
     "ключи и основа сменились, связь оборвалась — ищем по прежней, потом по новой": [True, 3, 3, True],
     "новая основа не дочитана — и после перезапуска ищем по прежней": [True, 3],
     "ключи сменились в день предела — указатель на месте": [True, 3],
+    "новый указатель доехал не весь — прежний на месте": [True, 3, '', True, True],
     "новое поколение доехало не всё — прежнее на месте": [True, 3, '', True, True],
     "ключ сменился, а нового пульса ещё нет — о дне не говорим «сервер не отдал»": [['', True]],
     "«компьютер не отвечает» — только со слов сервера": ['se_aduce', 'ora', 'vechi'],
