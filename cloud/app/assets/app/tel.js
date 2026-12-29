@@ -7,7 +7,7 @@ const { coada, netrimise } = await import(D.porunci);
 
 const POLL = 20000, IDLE = 5 * 60000, AWAY = 60000, WATCH = 5000, LOAD = 30000;
 // код сервера → [заголовок, текст]; «стереть» — только своя клиника; `sters` — стирает сам человек
-const WIPE = { phone_off: ["M6", "M6/2"], opt_off: ["M7", "M7/2"], half_gone: ["P11"], sters: ["Z13"] };
+const WIPE = { phone_off: ["M6", "M6/2"], opt_off: ["M7", "M7/2"], half_gone: ["P11"], sters: ["M2/2"] };
 const SHUT = { phone_lipsa: ["Z16"], opt_neplatit: ["M8", "M8/2"], license_off: ["M8", "M8/2"], prea_multi: ["M9", "M9/2"], ios_off: ["L15"] };
 const RELINK = ["phone_off", "phone_lipsa", "half_gone"];
 const BAND = { key_changed: "M10/2", se_verifica: "Z12", depozit_off: "Z12", slow_down: "Z15", prea_multe_fise: "Z19" };
@@ -102,7 +102,7 @@ async function refused(p, code) {
 
 /** Экран отказа. `gone` — нет: стереть не удалось, и «данные стёрты» он не говорит. */
 function stopped(p, code, gone, others) {
-  const [title, sure] = WIPE[code] || SHUT[code] || ["Z13"], text = gone ? sure : title !== "Z13" && "Z13", kind = gone ? "" : "w";
+  const [title, sure] = WIPE[code] || SHUT[code] || ["Z13"], text = gone ? sure : title !== "M2/2" && "M2/2", kind = gone ? "" : "w";
   const again = RELINK.includes(code) ? link(T.L1, D.link, kind) : WIPE[code] ? btn(others ? T.M11 : T.L1, () => location.replace(others ? D.home : D.link), kind) : btn(T.Z14, () => location.reload());
   // сервер телефона не знает, а данные на нём остались: убрать их можно только отсюда
   const lost = code === "phone_lipsa", box = h("div");

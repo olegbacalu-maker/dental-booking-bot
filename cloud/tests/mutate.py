@@ -2916,7 +2916,7 @@ MUTATIONS = [
      "work.catch(",
      ["test_telpage.suite_wipe"], "база молчит — экран и кнопки"),
     ("телефон: стереть не удалось, а сказано «стёрто»",
-     "app/assets/app/tel.js", 'text = gone ? sure : title !== "Z13" && "Z13",',
+     "app/assets/app/tel.js", 'text = gone ? sure : title !== "M2/2" && "M2/2",',
      "text = sure,",
      ["test_telpage.suite_wipe"], "«стёрто» не сказано"),
     ("телефон: стереть не удалось — кнопки «стереть» нет",

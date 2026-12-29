@@ -988,16 +988,16 @@ indexedDB.open = (name) => {
 const cards = (n) => n.startsWith("dentpilot-zi-"), zi = () => [...idb.disk.keys()].filter(cards).length, broken = (mode, at = () => true) => { how = mode; where = at; N.fast = mode === "молчит" || mode === "не открывается"; };
 const start = async (two = false) => { how = ""; closed = false; mem.clear(); world(); nav.onLine = true; await place("c1", "Clinica Unu", "AAAA1111"); if (two) await place("c2", "Clinica Doi", "BBBB2222"); if (two) await first("BBBB2222", "135790"); await first(); await until(() => phones().every((p) => "tel" in p), "строка телефона"); await idle(20); };
 const hit = async (code) => { N.answer = { "copy/cur": code }; await until(() => { N.every[20000](); return !document.querySelector(".tabs"); }, "экран закрыт"); await until(() => find(W.L1) || find(W.M11) || find(W.Z14), "кнопка на экране отказа"); };
-const lies = () => /s-au șters/.test(text()), seen = (...w) => w.map((x) => text().includes(W[x]) || !!find(W[x]));
+const lies = () => /(?<!nu )s-au șters/.test(text()), seen = (...w) => w.map((x) => text().includes(W[x]) || !!find(W[x]));
 S["стёрлось"] = async () => {
   const got = {}; for (const code of ["phone_off", "opt_off", "half_gone"]) { await start(); await hit(code); got[code] = [phones().length, zi(), mem.size, lies(), !!find(W.M2)]; }
   out["стёрлось — сказано, что стёрто, отметки не осталось"] = got;
 };
 for (const [mode, tag] of [["отказ", "база отказала"], ["молчит", "база молчит"]]) S[tag] = async () => {
-  const got = {}; for (const code of ["phone_off", "opt_off", "half_gone"]) { await start(); broken(mode); await hit(code); got[code] = [phones().length, lies(), ...seen("Z13", "M2", "L1")]; }
+  const got = {}; for (const code of ["phone_off", "opt_off", "half_gone"]) { await start(); broken(mode); await hit(code); got[code] = [phones().length, lies(), ...seen("M2/2", "M2", "L1")]; }
   out[`${tag} — экран и кнопки на месте, «стёрто» не сказано`] = got;
   await press(W.M2); await until(() => find(W.M2), "кнопка снова"); const still = [phones().length, lies(), ...seen("M2")]; broken(""); await press(W.M2); await until(() => !phones().length, "стёрто со второго раза"); await until(() => !find(W.M2), "кнопки больше нет");
-  out[`${tag}, потом ответила — стирает кнопка того же экрана`] = [...still, zi(), mem.size, ...seen("P11", "Z13")];
+  out[`${tag}, потом ответила — стирает кнопка того же экрана`] = [...still, zi(), mem.size, ...seen("P11", "M2/2")];
 };
 S["следующее открытие"] = async () => {
   for (const [tag, net] of [["без сервера", false], ["с сервером", true]]) {
@@ -1005,7 +1005,7 @@ S["следующее открытие"] = async () => {
     open(); await until(() => document.getElementById("cod") || document.querySelector("div.pad") || find(W.Z14), "первый экран"); out[`следующее открытие ${tag} — стёрто раньше любого экрана`] = [...left, phones().length, zi(), mem.size, N.log.length - n, !!document.getElementById("cod")]; }
 };
 S["и при следующем открытии база не отвечает"] = async () => {
-  const got = {}; for (const mode of ["отказ", "молчит", "не открывается"]) { await start(); broken("отказ"); await hit("phone_off"); broken(mode); open(); await says(W.M6); got[mode] = [phones().length, lies(), ...seen("Z13", "M2", "L1")]; broken(""); await press(W.M2); await until(() => !phones().length, "стёрто"); got[mode].push(zi(), mem.size); }
+  const got = {}; for (const mode of ["отказ", "молчит", "не открывается"]) { await start(); broken("отказ"); await hit("phone_off"); broken(mode); open(); await says(W.M6); got[mode] = [phones().length, lies(), ...seen("M2/2", "M2", "L1")]; broken(""); await press(W.M2); await until(() => !phones().length, "стёрто"); got[mode].push(zi(), mem.size); }
   out["база не отвечает и при следующем открытии — тот же экран с кнопкой"] = got;
 };
 S["отметку записать негде"] = async () => {
@@ -1017,7 +1017,7 @@ S["вторая клиника"] = async () => {
   out["одна клиника не стирается — другая открывается, а первую стирает каждое открытие"] = at;
 };
 S["стирают руками"] = async () => {
-  for (const mode of ["отказ", "молчит"]) { await start(); await press(W["Z1/4"]); broken(mode); await press(W.M2); await says(W.M3); await press(W.M2); await says(W.Z13); const at = [phones().length, lies(), ...seen("M2")]; broken(""); const n = location.went.length; await press(W.M2); await until(() => location.went.length > n, "ушли на начало");
+  for (const mode of ["отказ", "молчит"]) { await start(); await press(W["Z1/4"]); broken(mode); await press(W.M2); await says(W.M3); await press(W.M2); await says(W["M2/2"]); const at = [phones().length, lies(), ...seen("M2")]; broken(""); const n = location.went.length; await press(W.M2); await until(() => location.went.length > n, "ушли на начало");
     out[`стирают руками, база: ${mode}`] = [...at, phones().length, zi(), mem.size, location.went.at(-1)]; }
 };
 S["замок и открытие"] = async () => {

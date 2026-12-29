@@ -305,6 +305,7 @@ T = {
     "M12": "Contul clinicii",
     "M12/2": "se deschide în browser și cere intrarea lui",
     "M2": "Șterge datele de pe acest telefon",
+    "M2/2": "Datele încă nu s-au șters de pe acest telefon. Încercați din nou.",
     "M3": "Ștergeți datele clinicii de pe acest telefon? Telefonul se deconectează; ca să intrați din nou, îl legați la "
           "calculatorul clinicii. În program nu se schimbă nimic.",
     "M4": "{n} modificări încă nu s-au trimis și se pierd.",
