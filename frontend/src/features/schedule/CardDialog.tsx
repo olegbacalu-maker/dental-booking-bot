@@ -65,7 +65,7 @@ const T = {
   waFail: 'Nu s-a copiat',
   waBare: 'Copiat fără link',
   waBareHead: 'Mesajul s-a copiat, dar fără link',
-  waBareUse: 'Puteți lipi mesajul așa: ziua, ora și adresa sunt în el.',
+  waBareUse: 'Puteți lipi mesajul așa: ziua și ora sunt în el.',
   ticket: 'Tipărește talonul',
   ticketHint: 'Foaie A4 cu ziua, ora și codul QR al vizitei',
   ticketHead: 'Codul QR nu s-a putut pregăti',
@@ -231,6 +231,8 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
   const [waLeft, setWaLeft] = useState<{ text: string; why: LinkWhy } | null>(null)
   const [tkBusy, setTkBusy] = useState(false)
   const [tkWhy, setTkWhy] = useState<LinkWhy>('')
+  /* визит закрыли, пока окно открыто: ни сообщения, ни талона, только слово сервера */
+  const [linkNo, setLinkNo] = useState('')
   /* черновик держит окно, не экран: нетронутое поле пересевается правкой со второго места, тронутое остаётся;
      чистоту решает сравнение с засевом, а не с карточкой — иначе совпавший слово в слово текст был бы грязным */
 
@@ -397,16 +399,22 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
     let why: LinkWhy = waLeft?.why ?? 'off'
     let ok: boolean
     setWaBare('')
+    setLinkNo('')
     if (waLeft || !waText.page) {
       ok = await copyText(text, host)
     } else {
       setWaBusy(true)
       const asked = askLink(id)
-      ok = await copyLater(asked.then((r) => r.text || plain), host)
+      ok = await copyLater(asked.then((r) => (r.why === 'no' ? null : r.text || plain)), host)
       const r = await asked
       text = r.text || plain
       why = r.why
       setWaBusy(false)
+      if (why === 'no') {
+        setWaSay('fail')
+        setLinkNo(r.say ?? '')
+        return
+      }
     }
     const bare = why !== '' && why !== 'off'
     setWaSay(!ok ? 'fail' : bare ? 'bare' : 'ok')
@@ -417,11 +425,13 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
   async function printTicket() {
     if (tkBusy) return
     setTkWhy('')
+    setLinkNo('')
     setTkBusy(true)
-    const { why } = await askLink(id)
+    const { why, say } = await askLink(id, true)
     setTkBusy(false)
     /* страницы у клиники нет или визит вот-вот начнётся: ждать кода незачем, спрашивать не о чем */
     if (why === '' || why === 'off' || why === 'gone') openTicket(why !== '')
+    else if (why === 'no') setLinkNo(say ?? '')
     else setTkWhy(why)
   }
 
@@ -758,6 +768,12 @@ export function CardDialog({ open, id, card, actions, ladder = NO_STEPS, date = 
             <div className="dp-card-warn dp-card-bare" role="status">
               <Icon name="excl" />
               <span><b>{T.waBareHead}</b><br />{waBare === 'wait' ? `${T.noServer} ` : ''}{T.waBareUse}</span>
+            </div>
+          ) : null}
+          {waAsk && linkNo ? (
+            <div className="dp-card-warn dp-card-linkno" role="alert">
+              <Icon name="excl" />
+              <span>{linkNo}</span>
             </div>
           ) : null}
           {waAsk && tkWhy ? (

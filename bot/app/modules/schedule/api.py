@@ -24,6 +24,7 @@ from . import day as pday
 from . import next_visit as pnext
 from . import offer as poffer
 from . import panel as ppanel
+from . import talon as ptalon
 from . import waitlist as pwait
 from .routes import (MOVE_OK, _AG_CLS, _book_appt, _book_pick, _add_note, _canvas_model, _chair_doctor,
                      _day_model, _move_appt, _notice, _panel_live, _patient_marks, _set_comment, _set_earlier,
@@ -576,24 +577,25 @@ async def api_wa(request: Request, appt_id: int, late: str = Query("")):
 
 
 @router.post("/api/schedule/appointments/{appt_id}/link")
-async def api_visit_link(request: Request, appt_id: int):
+async def api_visit_link(request: Request, appt_id: int, ticket: str = ""):
     """Нажали «Copiază pentru WhatsApp» или «Tipărește talonul» — родить код: {link, why, text, lang}, без ссылки `text` прежний."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:
         return deny
+    closed = ptalon.CLOSED if ticket else ""
     cur = await db.appointment_brief(appt_id)
     if cur is None:
         return msg_json(False, "mv_gone", status=409)
     if wa_message(cur, "") is None:
-        return msg_json(False, "wa_closed", status=409)
+        return msg_json(False, "wa_closed", text=closed, status=409)
     url, why = await plink_loop.visit_url(appt_id)
     # пока ждали сеть, визит могли перенести или отменить
     cur = await db.appointment_brief(appt_id) or cur
     p = await db.get_patient(cur["patient_id"]) if cur["patient_id"] else None
     msg = wa_message(cur, p["lang"] if p else "", url)
     if msg is None:
-        return msg_json(False, "wa_closed", status=409)
+        return msg_json(False, "wa_closed", text=closed, status=409)
     return msg_json(True, data={"link": bool(url), "why": why, "text": msg["text"], "lang": msg["lang"]})
 
 

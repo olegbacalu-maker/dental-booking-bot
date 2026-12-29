@@ -36,13 +36,13 @@ _CSS = """__FONTS__
 body{margin:0;background:#fff;color:#000;font-family:Inter,'Segoe UI',Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .noprint{display:flex;gap:8px;align-items:center;padding:10px 12mm;font-size:10.5pt}
 .noprint button,.noprint a{font:inherit;padding:6px 12px;border:1px solid #999;border-radius:6px;background:#fff;color:#000;text-decoration:none;cursor:pointer}
-.t{display:grid;grid-template-columns:1fr 1fr;width:210mm;max-width:100%;height:74mm;padding:9mm 0 7mm;border-bottom:.35mm dashed #000}
+.t{display:grid;grid-template-columns:1fr 1fr;width:210mm;max-width:100%;min-height:74mm;padding:9mm 0 7mm;border-bottom:.35mm dashed #000}
 .a{padding:0 8mm 0 12mm;display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}
 .c{font-size:13pt;font-weight:700}
 .w{font-size:10pt;margin-top:3.5mm}
 .d{font-size:16pt;font-weight:700;line-height:1.2}
 .h{font-size:27pt;font-weight:800;line-height:1.15;letter-spacing:-.01em}
-.p{margin-top:auto;font-size:10.5pt;line-height:1.4}
+.p{margin-top:auto;padding-top:3mm;font-size:10.5pt;line-height:1.4}
 .q{padding:0 12mm 0 8mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
 .q svg{width:37mm;height:37mm;display:block}
 .q p{margin:1mm 0 0;font-size:9.5pt;line-height:1.35;max-width:64mm}
@@ -53,7 +53,7 @@ body{margin:0;background:#fff;color:#000;font-family:Inter,'Segoe UI',Arial,sans
 .a{display:block;padding:0}
 .w{margin-top:3mm;font-size:10.5pt}
 .d{font-size:14.5pt}
-.p{margin-top:2.5mm}
+.p{margin-top:2.5mm;padding-top:0}
 .q{padding:0;margin-top:3mm}
 .q svg{width:46.25mm;height:46.25mm}
 .q p,.q b{font-size:10pt}

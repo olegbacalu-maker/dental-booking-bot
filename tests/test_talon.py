@@ -126,6 +126,10 @@ def suite_live(res: Result) -> None:
                 stand.link_mode = "ok"
                 boss.post_json(f"/api/schedule/appointments/{c3}/status?screen=panel", {"to": "cancelled"})
                 res.check("отменённый визит", (ts._j(_press(boss, c3))["code"], _sheet(boss, c3).status), ("wa_closed", 409))
+                word = ts._j(boss.post_json(f"/api/schedule/appointments/{c3}/link?ticket=1", {}))["text"]
+                res.check("отказ говорит о том, что нажали: о талоне — словами листа, о сообщении — своими",
+                          (word, _sheet(boss, c3).body.strip() == word, ts._j(_press(boss, c3))["text"].startswith("Mesajul")),
+                          ("Talonul se tipărește doar pentru o programare viitoare, cu pacient", True, True))
 
             # ---- страница выключена ----
             cfg = (d / "clinic.json").read_text(encoding="utf-8")

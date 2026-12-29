@@ -24,6 +24,7 @@ const BACK = '/admin/all?date=2027-01-28'
 const reply = (data: unknown) => ({ data, code: '', text: '', tone: 'ok' })
 const linked = () => Promise.resolve(reply({ link: true, why: '', text: NEW }))
 const bare = (why: string) => Promise.resolve(reply({ link: false, why, text: OLD }))
+const closed = (text: string) => new ApiError({ kind: 'conflict', code: 'wa_closed', text }, text)
 const card = (over: Partial<VisitCardView> = {}) => ({
   time: '15:30', name: 'Ana Popescu', service: 'Consultație', doctor: 'Dr. Elena Rusu', phone: '', age: 34, comment: '',
   status: 'confirmed', pid: 7, rec: false, call: '', callable: true, service_id: 'consult', service_edit: false, dur: 30, ...over,
@@ -113,7 +114,7 @@ describe('«Copiază pentru WhatsApp» со ссылкой', () => {
       expect(clip).toBe(OLD)
       expect(says()).toBe('Copiat fără link')
       expect(q('.dp-card-bare').textContent).toBe('Mesajul s-a copiat, dar fără linkNu există legătură cu serverul DentPilot. '
-        + 'Puteți lipi mesajul așa: ziua, ora și adresa sunt în el.')
+        + 'Puteți lipi mesajul așa: ziua și ora sunt în el.')
     })
 
   it('программа не ответила — обещание буфера не отвергнуто, прежний текст скопирован', async () => {
@@ -122,6 +123,30 @@ describe('«Copiază pentru WhatsApp» со ссылкой', () => {
     await open(true)
     await press(wa())
     expect([clip, says()]).toEqual([OLD, 'Copiat fără link'])
+  })
+
+  it.each([['буфер берёт обещание', modernClipboard], ['второй ПК', lanClipboard]])(
+    '%s: визит закрыли, пока окно открыто, — в буфер не писали, текста для ручной копии нет', async (_n, clipboard) => {
+      clipboard()
+      clip = 'что было'
+      post.mockRejectedValue(closed('Mesajul se copiază doar…'))
+      await open(true)
+      await press(wa())
+      await settle(5000)
+      expect(clip).toBe('что было')
+      expect(q('.dp-card-linkno').textContent).toBe('Mesajul se copiază doar…')
+      expect([q('.dp-card-bare'), q('.dp-card-wa-txt')]).toEqual([null, null])
+    })
+
+  it('на закрытом визите чип говорит «Nu s-a copiat»; удачное нажатие слово отказа снимает', async () => {
+    modernClipboard()
+    post.mockRejectedValueOnce(closed('Mesajul se copiază doar…'))
+    await open(true)
+    await press(wa())
+    expect(says()).toBe('Nu s-a copiat')
+    post.mockImplementation(linked)
+    await press(wa())
+    expect([clip, q('.dp-card-linkno')]).toEqual([NEW, null])
   })
 
   it('сервер ответил отказом — о связи ни слова', async () => {
@@ -210,6 +235,15 @@ describe('«Tipărește talonul»', () => {
     await press(q('.dp-card-tkask button'))
     expect(again).toBeTruthy()
     expect(go).toHaveBeenLastCalledWith(sheet())
+  })
+
+  it('визит закрыли, пока окно открыто, — слово сервера о талоне, без вопроса и без листа', async () => {
+    post.mockRejectedValue(closed('Talonul se tipărește doar…'))
+    await open(true)
+    await press(ticket())
+    expect(post).toHaveBeenCalledWith('/schedule/appointments/5/link?ticket=1')
+    expect(q('.dp-card-linkno').textContent).toBe('Talonul se tipărește doar…')
+    expect([q('.dp-card-tkask'), go.mock.calls]).toEqual([null, []])
   })
 
   it('визит без пациента или закрытый — кнопки нет', async () => {
