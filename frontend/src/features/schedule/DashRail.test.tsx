@@ -322,6 +322,28 @@ describe('поток пациента — вкладки над повестко
     expect(document.querySelectorAll('.fl-row .dk-btn').length).toBe(2)
   })
 
+  it('Întârzie: предупредившие считаются и стоят в списке; после «Am văzut» — нет; один человек — одна строка', () => {
+    const late = { min: 20, at: '20.09, 11:05' }
+    const [a, b] = [appt({ id: 51, time: '12:30', name: 'Said Early', status: 'confirmed', doctor: 'Dr. Ana', doctor_id: 'd1',
+      phone: '', start_ms: T(12, 30), end_ms: T(13, 0) }), appt({ id: 52, time: '11:22', name: 'Said Late', status: 'confirmed',
+      doctor: 'Dr. Ana', doctor_id: 'd1', phone: '', start_ms: T(11, 22), end_ms: T(11, 52) })]
+    const day = (items: DashAgenda['items']) => ({ agenda: { count: items.length, today: true, items } })
+    show(day([{ ...a, late }]))
+    expect(tabs()[1]).toBe('Întârzie 1 blue')
+    open('Întârzie')
+    expect(rows()).toEqual([{ id: '51', name: 'Said Early', chip: '~20 min blue', sub: 'Dr. Ana', note: null, over: false }])
+    expect(document.querySelector('.fl-chip')!.getAttribute('title')).toBe('întârzie ~20 min · pacient')
+    cleanup()
+    show(day([{ ...b, late }, { ...a, late }]))
+    expect(tabs()[1]).toBe('Întârzie 2 amber')
+    open('Întârzie')
+    expect(rows().map((r) => [r.id, r.chip, r.note])).toEqual([['52', '8 min amber', 'întârzie ~20 min · pacient'], ['51', '~20 min blue', null]])
+    cleanup()
+    show(day([b, a]))
+    open('Întârzie')
+    expect([tabs()[1], rows().map((r) => [r.id, r.note])]).toEqual(['Întârzie 1 amber', [['52', null]]])
+  })
+
   it('A venit: «acum» до 5 минут, красное с 15; врач свободен / занят до / сверх плана', () => {
     show({ agenda: FLOW })
     open('A venit')
