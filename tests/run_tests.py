@@ -670,6 +670,7 @@ SUITES = [
     ("Telefoane: шаг схемы 18", test_app_phones.suite_step),
     ("Люди с телефоном: каждому — ровно его ключи, серверу — ничего о человеке", test_app_people.suite_share),
     ("Люди с телефоном: пациенты его дней считаются из журнала", test_app_people.suite_count),
+    ("Люди с телефоном: предел фиш считается редко и частями", test_app_people.suite_limit),
     ("Люди с телефоном: роль сменили — связка без лишнего ключа", test_app_people.suite_role),
     ("Люди с телефоном: «Oprește» и база из старой копии", test_app_people.suite_off),
     ("Люди с телефоном: «Oprește» оборвалось на каждом шаге", test_app_people.suite_cut),

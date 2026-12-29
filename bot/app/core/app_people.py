@@ -16,6 +16,7 @@ from . import app_wire as wire
 log = logging.getLogger("app_people")
 
 LIM_BACK, LIM_AHEAD, LIM_PLUS = 7, 30, 500      # предел фиш в день: дважды пациенты этих дней и ещё столько
+LIM_AGAIN = 600.0               # пациентов заново — не чаще: счёт читает журнал за 38 дней
 AGAIN = 50.0                    # тот же список — не чаще: пока копия досылается, проходы идут по пять в секунду
 CHEI_AGAIN = 86400.0            # связка заново: сервер, вернувший базу из копии, мог её забыть
 CHEI_BYTES = 40 * 1024          # связок в одном запросе; остальные — следующим, список в каждом полный
@@ -25,6 +26,7 @@ GEN_ORICE = 2 ** 53             # раздавать некому: для люб
 NO_KEYS = (app_key.ABSENT, app_key.DAMAGED, app_key.UNREADABLE, "kid")
 
 _date: dict[str, tuple[tuple, float]] = {}      # телефон → (метки ключей в связке, когда принята сервером)
+_num: dict = {"day": None, "at": 0.0, "n": {}}  # сколько пациентов у врача, на какой день и когда посчитано
 _sent: dict = {"list": "", "at": 0.0, "why": ""}
 _srv: dict = {"max": 0, "peste": set(), "peste_la": None, "fise": {}, "gen": -1}
 
@@ -32,6 +34,7 @@ _srv: dict = {"max": 0, "peste": set(), "peste_la": None, "fise": {}, "gen": -1}
 def reset() -> None:
     """Старт программы: что знал о людях прежний запуск, не в счёт."""
     _date.clear()
+    _num.update({"day": None, "at": 0.0, "n": {}})
     _sent.update({"list": "", "at": 0.0, "why": ""})
     _srv.update({"max": 0, "peste": set(), "peste_la": None, "fise": {}, "gen": -1})
 
@@ -131,10 +134,13 @@ async def drepturi(p: dict, now: list[str]) -> bool:
 # ---------- список и связки серверу ----------
 
 
-async def _limite() -> dict[str, int]:
-    """Предел фиш в день по врачам, под пустым ключом — тому, кто видит всех."""
+async def _limite(docs: set[str]) -> dict[str, int]:
+    """Сколько пациентов у врачей в эти дни, под пустым ключом — у всех вместе; врача, которого ещё не считали, считает сразу."""
     day = datetime.now(eng.TZ).replace(hour=0, minute=0, second=0, microsecond=0)
-    return await db.app_people_patients(day - timedelta(days=LIM_BACK), day + timedelta(days=LIM_AHEAD + 1))
+    if _num["day"] != day or time.monotonic() - _num["at"] >= LIM_AGAIN or not docs <= _num["n"].keys():
+        n = await db.app_people_patients(day - timedelta(days=LIM_BACK), day + timedelta(days=LIM_AHEAD + 1))
+        _num.update(day=day, at=time.monotonic(), n={**dict.fromkeys(docs, 0), **n})
+    return _num["n"]
 
 
 def _lim(u: dict, imena: list[str], n: dict[str, int], nou: bool) -> int:
@@ -205,7 +211,7 @@ async def trimite(link: app_loop.Link, rows: list[dict]) -> None:
     pack = await asyncio.to_thread(_pack, mine, phones, live, copie)
     if pack is None:
         return
-    n = await _limite()
+    n = await _limite({k.removeprefix(app_keys.ZI) for p in mine for k in who[p["uid"]][1] if k.startswith(app_keys.ZI)})
     listed = [{**o, "ramane": p["ramane"] or who[p["uid"]][0]["role"] == auth.ROLE_DIRECTOR, "lim": _lim(*who[p["uid"]], n, pack["nou"])}
               for o, p in zip(pack["oameni"], mine, strict=True)]
     vers = dict.fromkeys(sorted({*app_cards.KINDS, "puls"}), app_keys.V)
