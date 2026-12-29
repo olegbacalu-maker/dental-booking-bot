@@ -26,6 +26,7 @@ MOVED_WINDOW = timedelta(days=1)             # «mutată», не ушедшая 
 STATUS_UNTIL = timedelta(hours=30)           # 24 ч попыток оператора плюс запас и сутки сервера
 HORIZON = timedelta(days=plan.SEND_DAY_BACK + 1)   # визиты, у которых окно может быть сегодня
 QUEUE_BATCH = 50                             # строк очереди за проход
+QUEUE_ALL = 10_000
 META_ACCOUNT = "sms_account"                 # schema_meta: последний принятый счёт (JSON)
 FORECAST_DAYS = 30                           # прогноз расхода — по визитам последних 30 дней
 # пробный порог свой: пробных SMS всего 30 — порог платного сработал бы с первой
@@ -56,6 +57,7 @@ WHY = {
     "sms_plan": "abonamentul nu este activ",
     "sms_sender": "numele expeditorului nu este aprobat",
     "sms_retry": "operatorul SMS nu a răspuns",
+    db.SMS_SILENT: "operatorul SMS nu a răspuns, mesajul poate a ajuns",
     "sms_refused": "operatorul SMS a refuzat mesajul",
     "sms_phone": "numărul nu este un mobil din Moldova",
     "sms_text": "textul nu a fost acceptat",
@@ -438,13 +440,15 @@ async def _enqueue_due(now: datetime, s: dict) -> int:
                 continue
             due.append((r, ev, number, starts, key, win))
     linked = [r for r, ev, *_ in due if ev == plan.LINK_EVENT]
-    how, urls = (await plink_loop.links(linked)) if linked and plink_loop.link_on(s) else (plink_loop.PLAIN, {})
+    asks = plink_loop.link_on(s)
+    how, urls = (await plink_loop.links(linked)) if linked and (asks or plink_loop.visit_link_on(s)) else (plink_loop.PLAIN, {})
     added = late = 0
     for r, ev, number, starts, key, win in due:
         link, variant = "", s[ev]["variant"]
         if ev == plan.LINK_EVENT and how != plink_loop.PLAIN:
-            link = urls.get(r["id"], "")
-            if not link:
+            link = urls.get(r["id"])
+            if link is None:
+                link = ""
                 if local_now < win[1] - plan.LINK_LAST_HOUR:
                     continue                # кода нет — строки нет: следующий тик спросит снова
                 # последний час окна: текст «накануне» заперт на Detaliat — он и уходит, без
@@ -453,7 +457,7 @@ async def _enqueue_due(now: datetime, s: dict) -> int:
                 late += 1
         text = plan.text(r["lang"] or "ro", variant, clinic=eng.CLINIC_NAME,
                          phone=eng.CLINIC_PHONE, phone_line=s[plan.PHONE_LINE_KEY],
-                         starts=starts, on_day=local_now.date(), custom=custom, link=link)
+                         starts=starts, on_day=local_now.date(), custom=custom, link=link, ask=asks)
         _, _, segs = rule.parts(text)
         if await db.sms_enqueue(r["id"], r["patient_id"], ev, number, text, segs, key, win[1]):
             known.add(key)
@@ -463,12 +467,19 @@ async def _enqueue_due(now: datetime, s: dict) -> int:
     return added
 
 
+def _asks_in_vain(row: dict) -> bool:
+    """Просьба ответить в очереди, а права на ответ уже нет: «Nu pot veni» никто бы не забрал."""
+    # промолчавшую SMS сервер ищет у оператора по тексту: другой текст ушёл бы второй SMS
+    return (row["kind"] == plan.LINK_EVENT and plan.asks(row["text"]) and row["error"] != db.SMS_SILENT
+            and not plink_loop.allowed())
+
+
 async def _log(row: dict, state: str, code: str = "", *, actor: str | None = "sistem",
                label: str = "") -> None:
     """Строка летописи готовой строкой. `actor=None` — вошедший (кнопка в
     Rechemări: SMS послал человек, не цикл); `label` — слово вида вместо
     `KIND_LABEL` («rechemare Igienizare» — услуга в летописи, не в SMS)."""
-    kind, word = EVENT[state]
+    kind, word = EVENT[state] if code != db.SMS_SILENT else (EVENT[state][0], "SMS neconfirmat")
     visit = row.get("visit_at")
     when = visit.astimezone(eng.TZ).strftime("%d.%m.%Y %H:%M") if visit else ""
     text = f"{word} ({label or KIND_LABEL.get(row['kind'], row['kind'])})" + (f" — vizita {when}" if when else "")
@@ -492,6 +503,12 @@ async def _expire(now: datetime) -> int:
     return n
 
 
+async def _drop_vain() -> None:
+    for r in await db.sms_queue(QUEUE_ALL):
+        if _asks_in_vain(r):
+            await db.sms_delete(r["id"])    # постановка этого же прохода соберёт текст заново
+
+
 async def _send_queued(base: str, token: str, now: datetime) -> int:
     """Проход по очереди. Возвращает число принятых сервером. Отказ уровня
     клиники или тишина сервера прерывают проход: следующий тик попробует снова."""
@@ -503,7 +520,7 @@ async def _send_queued(base: str, token: str, now: datetime) -> int:
             continue
         if r["until_at"] <= now:
             continue                        # истечёт следующим проходом _expire
-        if r["appt_status"] != "confirmed" or r["sms_off"] or r["archived"] or r["cant"] or _stale(r):
+        if r["appt_status"] != "confirmed" or r["sms_off"] or r["archived"] or r["cant"] or _stale(r) or _asks_in_vain(r):
             await db.sms_delete(r["id"])    # отменён, перенесён, пациент отказался от SMS или от визита — тихо
             continue
         outcome, body = await asyncio.to_thread(wire.send, base, token, r["phone"], r["text"],
@@ -526,14 +543,16 @@ async def _send_queued(base: str, token: str, now: datetime) -> int:
                     await _log(r, db.SMS_FAILED, code)
                 log.warning("sms: row=%s failed: %s", r["id"], code)
                 continue
-            await db.sms_set(r["id"], error=code[:80])
+            # отказ на время несёт причину оператора, молчание — нет: такая SMS могла уйти
+            await db.sms_set(r["id"], error=db.SMS_SILENT if code == "sms_retry" and not body.get("error") else code[:80])
             _last["error"] = code
             log.warning("sms: paused: %s", code)
             if code in RECHECK:
                 await refresh_account(force=True)
             break
         for_rest = outcome                  # REFUSED / OFFLINE: ждём, сервера нет
-        await db.sms_set(r["id"], error=for_rest)
+        if r["error"] != db.SMS_SILENT:
+            await db.sms_set(r["id"], error=for_rest)
         _last["error"] = for_rest
         log.warning("sms: paused: %s", for_rest)
         break
@@ -565,7 +584,7 @@ async def _poll_status(base: str, token: str, now: datetime) -> None:
 async def _refresh_forecast(now: datetime, s: dict) -> None:
     visits = await db.sms_visits_month(now - timedelta(days=FORECAST_DAYS), now)
     # «Detaliat» и текст со ссылкой — две части: прогноз считает части, а не визиты
-    link = plink_loop.link_on(s)
+    link = plink_loop.link_on(s) or plink_loop.visit_link_on(s)
     parts = {ev: (plan.parts_of(s, ev, link) if s[ev]["on"] else 0) for ev in plan.EVENTS}
     per_visit = sum(parts.values())
     _forecast.update(visits=visits, month=visits * per_visit,
@@ -611,6 +630,8 @@ async def tick() -> str:
         expired = await _expire(now)
         added = sent = 0
         if enabled():
+            if not plink_loop.allowed():
+                await _drop_vain()
             added = await _enqueue_due(now, s)
             if plan.awake(now.astimezone(eng.TZ)):
                 _last["error"] = ""

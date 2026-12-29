@@ -753,6 +753,57 @@ async def _s_booking(w: World) -> None:
     w.check("серверу booked", [w.stand.st(i) for i in (a, b)], ["booked", "booked"])
 
 
+async def _s_phone(w: World) -> None:
+    """Номер телефона из заявки: ждёт рядом с ней, при записи закрепляется за пациентом, уходит со стиранием."""
+    from app.core import plink_loop
+    A, B = "A" * 22, "B" * 22
+    w.stand.cereri = {"visible": True, "on": True}
+    await w.ready()
+    a, b, c, bad = w.put(1, _body(nr=A)), w.put(2, _body(nume="Copil Probă", nr=A)), w.put(3), w.put(4, _body(nr="короткий"))
+    await w.loop.tick()
+    w.check("заявки приняты, кривой номер отброшен молча", ([r[0] for r in await w.rows()], [(await w.db.cerere_phone(x) or {}).get("nr")
+                                                                                        for x in (a, b, c, bad)]),
+            (["1", "2", "3", "4"], [A, A, None, None]))
+    phones = lambda: w.db._fetch("SELECT patient_id, appt_id, nr FROM visit_phones ORDER BY patient_id, appt_id")  # noqa: E731
+    who = lambda rows: [(r["patient_id"], r["appt_id"], r["nr"]) for r in rows]  # noqa: E731
+    w.check("до записи ни у кого", await phones(), [])
+
+    async def book(id: str, pid: int, aid: int) -> None:
+        async with w.cereri.booking(id, await w.rev(id)) as k:
+            w.check("запись по заявке", await k.booked(pid, aid, "Ana"), "ok_cerere")
+    wrong, x = await _visit(w, "Alt Pacient", "069111222", 14)
+    await book(a, wrong, x)
+    w.check("телефон — у пациента, на все будущие визиты", who(await phones()), [(wrong, 0, A)])
+    await w.cereri.reopen(a, await w.rev(a))
+    pid, y = await _visit(w, NAME, TEL, 9)
+    await book(a, pid, y)
+    w.check("записали другому: у прежнего номер забран", who(await phones()), [(pid, 0, A)])
+    kid, z = await _visit(w, "Copil Probă", TEL, 10)
+    await book(b, kid, z)
+    w.check("один телефон на двоих", who(await phones()), [(pid, 0, A), (kid, 0, A)])
+    d = w.put(5, _body(nr=B))
+    await w.loop.tick()
+    _, q = await _visit(w, NAME, TEL, 16)
+    await book(d, pid, q)
+    w.check("заявка с другого телефона — только этот визит", who(await phones()), [(pid, 0, A), (pid, q, B), (kid, 0, A)])
+    n, o = await _visit(w, "Fara Telefon", "069222333", 11)
+    await book(c, n, o)
+    w.check("заявка без номера ничего не закрепляет", len(await phones()), 3)
+    await w.db.anonymize_patient(pid)
+    left = [r["nr"] for r in await w.db._fetch("SELECT nr FROM cereri_phones")]
+    w.check("стёрт: его номеров нет, номер семьи остался ребёнку, серверу назван только свой",
+            (who(await phones()), left, await w.db.get_meta(w.db.VISIT_DROP_META)), ([(kid, 0, A)], [A], B))
+    await w.db.delete_patient_fully(kid)
+    w.check("стёрт последний — назван и общий", (await phones(), await w.db.get_meta(w.db.VISIT_DROP_META)), ([], f"{B},{A}"))
+    e = w.put(6, _body(nr=B))
+    await w.loop.tick()
+    await w.db._execute("DELETE FROM cereri WHERE id = ?", e)
+    await w.db.cereri_phones_prune()
+    w.check("заявка ушла по сроку — номер с ней", await w.db.cerere_phone(e), None)
+    w.check("номера нет в логе", [t for t in w.log.said if A in t or B in t], [])
+    w.check("модуль визитов под рукой", callable(plink_loop.cerere_booked), True)
+
+
 async def _s_list(w: World) -> None:
     from app.core import notices
     await w.ready()
@@ -886,7 +937,7 @@ async def _s_erase(w: World) -> None:
 
 
 SCENES = {"old": _s_old, "first": _s_first, "order": _s_order, "bad": _s_bad, "key": _s_key, "new_pc": _s_new_pc, "readonly": _s_readonly,
-          "marks": _s_marks, "unblock": _s_unblock, "booking": _s_booking, "list": _s_list, "erase": _s_erase}
+          "marks": _s_marks, "unblock": _s_unblock, "booking": _s_booking, "list": _s_list, "erase": _s_erase, "phone": _s_phone}
 
 
 def _worker(name: str, d: str) -> None:
@@ -928,6 +979,7 @@ def _scene(name: str):
 
 
 suite_old, suite_first, suite_order, suite_bad, suite_key = (_scene(n) for n in ("old", "first", "order", "bad", "key"))
+suite_phone = _scene("phone")
 suite_new_pc, suite_readonly, suite_marks, suite_unblock, suite_booking, suite_list, suite_erase = (
     _scene(n) for n in ("new_pc", "readonly", "marks", "unblock", "booking", "list", "erase"))
 

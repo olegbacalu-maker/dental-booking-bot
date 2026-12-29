@@ -261,8 +261,8 @@ def _clinic(c: Client, **over) -> str:
 def suite_wa(res: Result) -> None:
     """Текст для WhatsApp: оба языка, адрес по языку, без адреса, кому кнопка, права врача."""
     when = datetime(2026, 12, 3, 14, 30, tzinfo=TZ)                    # четверг
-    res.check("словарь: подстановки — клиника, день, дата, час, новый час опоздания, адрес, телефон",
-              wa_text.PLACEHOLDERS, ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon"))
+    res.check("словарь: подстановки — клиника, день, дата, час, новый час опоздания, адрес, телефон, ссылка",
+              wa_text.PLACEHOLDERS, ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon", "link"))
     m = wa_text.message("ro", "Zâmbet Dent", {"ro": "str. Ștefan cel Mare 12", "ru": ""}, "", when)
     res.check("чистая сборка: «Clinica» дописана, телефона клиники нет — строки «Telefon» нет",
               (m["text"], m["no_address"]),
@@ -276,6 +276,9 @@ def suite_wa(res: Result) -> None:
     res.check("незнакомый язык — румынский; скобки в названии второй раз не разбираются; ни адреса, ни телефона",
               (m["text"], m["lang"], m["no_address"]),
               ("Bună ziua! Vă așteptăm la Clinica {ora} joi, 3 decembrie, la ora 14:30.", "ro", True))
+    res.check("ссылка — последней строкой, на языке сообщения",
+              [wa_text.message(x, "X", None, "022", when, "https://v/K7Q2MX")["text"].splitlines()[-1] for x in ("ro", "ru")],
+              ["Vizita dvs.: https://v/K7Q2MX", "Ваш визит: https://v/K7Q2MX"])
     for lang in wa_text.LANGS:
         days = {wa_text.message(lang, "X", None, "", when + timedelta(days=i))["text"] for i in range(7)}
         res.check(f"{lang}: семь дней недели — семь разных текстов", len(days), 7)

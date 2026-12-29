@@ -14,9 +14,8 @@ RESULT = {db.LINK_YES: "ok", db.LINK_NO: "cant"}
 WORD = {db.LINK_YES: "confirmat", db.LINK_NO: "nu poate veni"}
 
 
-async def apply(link: dict, state: str, at: datetime) -> bool:
-    """Поставить отметку по ответу пациента. False — не ставилась: права нет, визит
-    отменён, перенесён (код другого начала), закрыт или звонок новее ответа."""
+async def apply(link: dict, state: str, at: datetime, late: int = 0) -> bool:
+    """Поставить отметку по ответу пациента; False — не ставилась. `late` — минуты «Întârzii»."""
     if not plink_loop.allowed():
         return False
     if state not in RESULT:
@@ -34,7 +33,11 @@ async def apply(link: dict, state: str, at: datetime) -> bool:
             return False
         await db.set_appt_call(aid, RESULT[state], via=VIA, actor=PATIENT["name"], at=at)
         when = a["starts_at"].astimezone(eng.TZ).strftime("%d.%m %H:%M")
-        await db.log_event(a["patient_id"], "call", f"Confirmare prin SMS ({when}): {WORD[state]}",
+        word = "Confirmare prin SMS"
+        if link["kind"] == db.LINK_VISIT:
+            await db.visit_late_set(aid, a["patient_id"], link["starts_key"], late, at)
+            word = "Răspunsul pacientului"  # ответить можно и со значка на телефоне, без SMS
+        await db.log_event(a["patient_id"], "call", f"{word} ({when}): {WORD[state]}" + (f", întârzie {late} min" if late else ""),
                            actor=PATIENT["name"])
         return True
     finally:

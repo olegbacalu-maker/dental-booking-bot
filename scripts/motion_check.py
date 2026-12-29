@@ -376,6 +376,18 @@ def is_new(r: dict) -> bool:
     return r["off"] and r["name"] == "opacity"     # затухание выключенной кнопки
 
 
+# Слово чипа — по надписи, которую видит человек: класс у «fără link» и «Nu s-a copiat» один.
+WA_SAID = ("(w) => { const t = Array.from(w.children).filter((c) => getComputedStyle(c).visibility === 'visible')"
+           ".map((c) => c.textContent.trim()).join('|');"
+           " return {'Copiat — lipiți în WhatsApp': 'ok', 'Copiat fără link': 'bare', 'Nu s-a copiat': 'fail',"
+           " 'Copiază pentru WhatsApp': w.disabled ? 'off' : 'on'}[t] ?? t; }")
+# ответ программы «ссылка есть»: живого сервера ссылок у стенда нет
+WA_LINKED = ("(() => { const real = window.fetch; window.fetch = (u, o) => /\\/appointments\\/\\d+\\/link$/.test(String(u))"
+             " ? Promise.resolve(new Response(JSON.stringify({ok: true, code: 'ok', tone: 'ok', text: '',"
+             " data: {link: true, why: '', text: 'Proba https://exemplu.test/v/1', lang: 'ro'}}),"
+             " {status: 200, headers: {'Content-Type': 'application/json'}})) : real(u, o); return 1; })()")
+
+
 class Run:
     """Одна страница главной на одном сервере; собирает утверждения."""
 
@@ -1442,7 +1454,7 @@ class Run:
                 "«Nu pot veni»: плашка висит и через 9 с")
         word = self.js(f"(() => {{ const w = document.querySelector('.gappt[data-appt=\"{no}\"] .stat');"
                        " return w ? w.className + '|' + w.textContent : ''; })()")
-        self.ok(word == "stat s-cant|nu poate veni", f"«Nu pot veni»: слово на блоке цветом предупреждения ({word!r})")
+        self.ok(word == "stat said s-cant|nu poate veni · pacient", f"«Nu pot veni»: слово на блоке цветом предупреждения ({word!r})")
         self.home()
         self.js("__mc.sample = null; __mc.reset(); 1")
         first = self.js("(() => { const r = document.querySelector('[data-fold=\"desk:confirm_today\"] .dk-row');"
@@ -2189,8 +2201,7 @@ class Run:
         time.sleep(0.6)
 
     def wa(self) -> None:
-        """Чип «Copiază pentru WhatsApp»: с первого кадра окна в ряду, «Copiat» и обратно — ни чип, ни соседи,
-        ни окно не двигаются. Запись своя (`WA_OWN`): кнопка положена только «programată» с пациентом."""
+        """Чип WhatsApp: слово чипа без ссылки и со ссылкой, и от него не двигаются ни чип, ни соседи, ни окно."""
         aid = self.own_appt(WA_OWN, "wa")
         try:
             # буфер headless-Edge без разрешения отказывает, и чип ушёл бы на запасной путь
@@ -2202,7 +2213,7 @@ class Run:
                " const w = d.querySelector('.dp-card-wa');"
                " const row = w ? Array.from(w.parentElement.children).map((c) => [c.offsetLeft, c.offsetTop, c.offsetWidth]) : null;"
                " return [d.offsetTop, d.offsetHeight, JSON.stringify(row),"
-               " w ? (w.classList.contains('strong') ? 'ok' : w.classList.contains('bad') ? 'fail' : w.disabled ? 'off' : 'on') : '',"
+               f" w ? ({WA_SAID})(w) : '',"
                " !!d.querySelector('.dp-card-wa-txt')]; }")
         chip = "document.querySelector('dialog[open] .dp-card-wa')"
         d = self.tap(TILE.format(id=aid), 1.5, smp)
@@ -2218,15 +2229,19 @@ class Run:
                 "WhatsApp: пока текст в пути и когда пришёл — окно и чипы ряда на одном месте"
                 f" ({sorted({(s[0], s[1]) for s in seen})[:3]})")
         base = seen[-1] if seen else None
-        d = self.tap(chip, 3.8, smp, scroll=False)
-        seen = [s for s in d["samples"] if s]
-        said = [s[3] for s in seen]
-        self.ok("ok" in said and "fail" not in said and bool(said) and said[-1] == "on" and not any(s[4] for s in seen),
-                f"WhatsApp: щелчок — «Copiat», через три секунды подпись вернулась ({sorted(set(said))},"
-                f" в конце «{said[-1] if said else ''}»)")
-        self.ok(bool(seen) and base is not None and {(s[0], s[1], s[2]) for s in seen} == {(base[0], base[1], base[2])},
-                "WhatsApp: «Copiază» ↔ «Copiat» — ширина чипа, места чипов ряда, место и высота окна те же"
-                f" (видов {len({(s[0], s[1], s[2]) for s in seen})})")
+        for word, wait, what in (("bare", 6.8, "сервер ссылок не отвечает — «Copiat fără link»"),
+                                 ("ok", 3.8, "ссылка есть — «Copiat»")):
+            if word == "ok":
+                self.js(WA_LINKED)
+            d = self.tap(chip, wait, smp, scroll=False)
+            seen = [s for s in d["samples"] if s]
+            said = [s[3] for s in seen]
+            self.ok(set(said) == {word, "on"} and said[-1] == "on" and not any(s[4] for s in seen),
+                    f"WhatsApp: {what}, через три секунды подпись вернулась ({sorted(set(said))},"
+                    f" в конце «{said[-1] if said else ''}»)")
+            self.ok(bool(seen) and base is not None and {(s[0], s[1], s[2]) for s in seen} == {(base[0], base[1], base[2])},
+                    f"WhatsApp: {what} — ширина чипа, места чипов ряда, место и высота окна те же"
+                    f" (видов {len({(s[0], s[1], s[2]) for s in seen})})")
         self.esc()
         time.sleep(0.6)
 
@@ -3738,6 +3753,10 @@ PAIRS = [
     ("wa", "кнопка по содержимому, скрытые подписи сняты из потока",
      {"css": ".dp-react-root .dlg-form .dp-card-act.dp-card-wa{align-self:flex-start !important;width:auto !important}"
              ".dp-react-root .dp-card-wa > span[aria-hidden=\"true\"]{display:none !important}"}),
+    ("wa", "буфер отказывает", {"js": "if (navigator.clipboard) for (const k of ['write', 'writeText'])"
+                                      " Object.defineProperty(navigator.clipboard, k, {value: () => Promise.reject(new Error('no'))});"
+                                      " Document.prototype.execCommand = () => false;"}),
+    ("wa", "без ссылки сказано «Copiat»", {"js": WA_LINKED}),
     ("wa-noaddr", "строки «без адреса» нет в карточке визита", {"patch": (
         "app/core/visits.py", 'out["wa_warn"] = msg_text("wa_no_address")', 'pass')}),
     ("notices-row", "у ответа проверки нет места под две строки", {"css": ".dp-notice-test{min-height:0 !important}"}),
@@ -3783,10 +3802,12 @@ def run_tree(cdp: CDP, bot: pathlib.Path | None, label: str, names, polls: int, 
     """js — скрипт, который ломает КЛИЕНТ на каждой новой странице этого прогона (пара
     без копии дерева); снимается по выходе — сессия CDP одна на все прогоны."""
     answer = "answer" in names
-    env = {**(dict(KEY_ENV) if answer else {}), **({"DENTART_SHELL_TOKEN": SHELL_TOKEN} if "notices-row" in names else {}),
+    # без лицензии со ссылкой чип копирует сразу, и «сервер ссылок не отвечает» не наступает
+    linked = answer or "wa" in names
+    env = {**(dict(KEY_ENV) if linked else {}), **({"DENTART_SHELL_TOKEN": SHELL_TOKEN} if "notices-row" in names else {}),
            **(BELL_UPD if "bell" in names else {})}
     s1 = Server(keep_dir=True, **({"bot": bot} if bot else {}), **({"env": env} if env else {}))
-    if answer:
+    if linked:
         seed_link(s1)
     hook = None
     try:

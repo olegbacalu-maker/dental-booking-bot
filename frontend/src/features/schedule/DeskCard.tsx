@@ -186,12 +186,15 @@ function ConfirmSection({ id, c, busy, onCall }: { id: string; c: DeskConfirm; b
 
 function ConfirmRow({ it, busy, onCall }: { it: DeskConfirmItem; busy: boolean; onCall: Props['onCall'] }) {
   return (
-    <div className={`dk-row${it.call === 'ok' ? ' done' : ''}${it.call === 'cant' ? ' cant' : ''}`} data-appt={it.id}>
+    <div className={`dk-row${it.call === 'ok' && !it.late ? ' done' : ''}${it.call === 'cant' ? ' cant' : ''}`} data-appt={it.id}>
       <span className="dk-t">{it.time}</span>
       <div className="dk-b">
         <AppLink href={`/admin/patient/${it.pid}`}><b>{it.name}</b></AppLink>
         <small>{it.phone || '—'} · {it.doctor}</small>
-        {it.call && (
+        {it.late && (
+          <small className="dk-late"><Icon name="clock" /> {CALL_WORDS.lateDone.replace('{n}', String(it.late.min))} {it.late.at.slice(-5)}</small>
+        )}
+        {it.call && !(it.late && it.call_via === 'sms') && (
           <small className={it.call === 'ok' ? 'dk-ok' : it.call === 'cant' ? 'dk-no dk-cant' : 'dk-no'}>
             <Icon name={it.call === 'ok' ? 'check' : 'phone-off'} />
             {' '}{markWord(it)} {it.call_at}
@@ -216,7 +219,7 @@ function ConfirmRow({ it, busy, onCall }: { it: DeskConfirmItem; busy: boolean; 
   )
 }
 
-/** Слово отметки строки: ответ ссылкой — с «· SMS», чтобы стойка видела, кто отметил. */
+/** Слово отметки строки: ответ самого пациента — с «· pacient», чтобы стойка видела, кто отметил. */
 function markWord(it: DeskConfirmItem): string {
   if (it.call === 'cant') return T.cantDone
   if (it.call === 'ok') return it.call_via === 'sms' ? T.okSmsDone : T.okDone
