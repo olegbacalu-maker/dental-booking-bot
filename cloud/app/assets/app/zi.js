@@ -544,5 +544,6 @@ export const vizita = { mount(root, ctx) {
   }, TICK);
   again();
   return { update: (what) => { if (what.some((s) => (s.vid === "zi" && s.pr === a.zi) || s.vid === "clinica" || (s.vid === "fisa" && s.pr === String(a.p)))) again(); else if (shown && what.some((s) => s.vid === "porunci")) facts(...shown); },
+    drept: () => { if (shown) facts(...shown); again(); },
     close: () => { dead = true; clearInterval(timer); } };
 } };

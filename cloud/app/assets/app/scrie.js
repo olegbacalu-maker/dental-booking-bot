@@ -130,7 +130,7 @@ function orar(ctx, f, { viz = null, fara = "", ales }) {
   function draw() {
     if (dead) return;
     el.hidden = !f.med || !f.dur;
-    if (el.hidden) return;
+    if (el.hidden) return ales();
     drawStrip();
     box.setAttribute("aria-busy", String(!got));
     if (!got) { box.replaceChildren(); return ales(); }
@@ -163,14 +163,18 @@ function orar(ctx, f, { viz = null, fara = "", ales }) {
 /** Экран, которому нужны часы и услуги клиники: пока их нет или программа поручений не понимает, говорит об этом словом. */
 function gata(root, ctx, build) {
   let view = null;
+  const word = h("div", { role: "status" }), form = h("div");
+  root.append(h("div", {}, word, form));
   const start = () => {
-    root.replaceChildren();
-    if (!ctx.poate()) return void root.append(warn("clock", "", ctx.t.Z11));
-    if (!ctx.clinic) return void root.append(warn("clock", "", ctx.word("se_pregateste", "clinica")));
-    view = build();
+    const off = !ctx.poate() ? ctx.t.Z11 : !ctx.clinic ? ctx.word("se_pregateste", "clinica") : "";
+    word.replaceChildren(...(off ? [warn("clock", "", off)] : []));
+    // набранное переживает и отнятое право: форму прячем, а не строим заново
+    form.hidden = !!off;
+    if (!off && !view) view = build(form);
+    else if (!off) view.drept?.();
   };
   start();
-  return { update: (what) => { if (view) view.update?.(what); else if (what.some((x) => x.vid === "clinica")) start(); }, close: () => view?.close?.() };
+  return { update: (what) => { if (view) view.update?.(what); else if (what.some((x) => x.vid === "clinica")) start(); }, drept: start, close: () => view?.close?.() };
 }
 
 const chips = (list, on, set, dot = false) => h("div", { class: "flt wr" }, list.map((x) => h("button", { type: "button", "aria-pressed": String(x.id === on), onclick: () => set(x.id) }, dot && h("i"), x.nume)));
@@ -192,8 +196,9 @@ export function numar(text, prefix = "") {
 export function mount(root, ctx) {
   const t = ctx.t;
   ctx.head({ title: t.N1, sub: ctx.me.med ? ctx.me.nume : "", back: ctx.back });
-  return gata(root, ctx, () => {
-    const a = ctx.arg || {}, din = a.din && ctx.sent.get(a.din), was = din?.nou || {}, docs = medici(ctx), today = ctx.today();
+  return gata(root, ctx, (form) => {
+    const a = ctx.arg || {}, din = a.din && ctx.sent.get(a.din), was = din?.nou || {}, today = ctx.today();
+    let docs = medici(ctx);
     const wanted = was.med || a.med || ctx.me.med, zi0 = was.la?.slice(0, 10) || a.zi || today;
     const f = { pac: din?.ob.pac?.id ?? a.pac ?? null, nou: !!din?.ob.nou_pac || !!a.nume, med: docs.some((m) => m.id === wanted) ? wanted : docs.length === 1 ? docs[0].id : "",
       serv: was.serv || "", dur: was.dur || 0, zi: zi0 < today ? today : zi0, m: was.la ? null : a.m ?? null };
@@ -243,8 +248,13 @@ export function mount(root, ctx) {
       f.dur = servicii().find((x) => x.id === id)?.dur || 30;
       if (redraw) { drawChoice(); ore.read(true); }
     }
+    let shown = "";
     const ore = orar(ctx, f, { fara: a.din, ales: () => {
-      go.replaceChildren(...(f.serv && f.m !== null ? [h("h2", { class: "ur" }, t.V4), nota, err, btn(say(t.N7, { zi: plain(f.zi), ora: hm(f.m) }), trimite)] : []));
+      // тот же час: кнопку и заметку под рукой не трогаем
+      const now = f.serv && f.m !== null ? laOf(f.zi, f.m) : "";
+      if (now === shown) return;
+      shown = now;
+      go.replaceChildren(...(now ? [h("h2", { class: "ur" }, t.V4), nota, err, btn(say(t.N7, { zi: plain(f.zi), ora: hm(f.m) }), trimite)] : []));
     } });
 
     function lipsa() {
@@ -265,11 +275,17 @@ export function mount(root, ctx) {
       await pleaca(ctx, din, Object.assign(d, { op: "programeaza", ob, nou, vezi }), err);
       busy = false;
     }
-    root.append(who, doctors, service, ore.el, go);
+    form.append(who, doctors, service, ore.el, go);
     drawWho();
     drawChoice();
     ore.read();
-    return { update: (what) => { if (what.some((x) => x.vid === "clinica")) drawChoice(); ore.update(what); }, close: () => { dead = true; ore.close(); } };
+    const drept = () => {
+      docs = medici(ctx);
+      if (!docs.some((m) => m.id === f.med)) Object.assign(f, { med: docs.length === 1 ? docs[0].id : "", m: null });
+      drawChoice();
+      ore.read(true);
+    };
+    return { drept, update: (what) => { if (what.some((x) => x.vid === "clinica")) drawChoice(); ore.update(what); }, close: () => { dead = true; ore.close(); } };
   });
 }
 
@@ -286,13 +302,14 @@ async function pleaca(ctx, din, d, err) {
 export const muta = { mount(root, ctx) {
   const t = ctx.t;
   ctx.head({ title: t.V7, back: ctx.back });
-  return gata(root, ctx, () => {
+  return gata(root, ctx, (form) => {
     const a = ctx.arg, din = a.din && ctx.sent.get(a.din), acum = din?.r?.acum, d = {};
     if (a.din && !din) return void ctx.back();
     const era = din ? (acum?.la ? { la: acum.la, med: acum.med } : din.era) : { la: laOf(a.zi, a.v.m), med: a.med };
     const viz = din ? din.ob.viz || { id: null } : { id: a.v.id, c: a.v.c }, ob = din ? din.ob : { viz }, dur = din ? din.vezi.d : a.v.d;
     const vezi = din ? din.vezi : { n: a.v.p?.n || "", p: a.v.p?.id ?? null, t: a.v.p?.t || "", sn: a.v.sn || "", d: dur, s: a.v.s, la: era.la, med: era.med };
-    const can = ctx.clinic.serv?.find((x) => x.id === vezi.s)?.med, docs = medici(ctx).filter((m) => m.id === era.med || !can || can.includes(m.id));
+    const can = ctx.clinic.serv?.find((x) => x.id === vezi.s)?.med, primesc = () => medici(ctx).filter((m) => m.id === era.med || !can || can.includes(m.id));
+    let docs = primesc();
     const today = ctx.today(), zi0 = (din?.nou.la || era.la).slice(0, 10), f = { med: din?.nou.med || era.med, dur, zi: zi0 < today ? today : zi0, m: null };
     const doctors = h("div"), go = h("div", { class: "jos" }), err = h("p", { class: "err", role: "alert" });
     let busy = false;
@@ -305,11 +322,17 @@ export const muta = { mount(root, ctx) {
       await pleaca(ctx, din, Object.assign(d, { op: "muta", ob, era, nou: { la: laOf(f.zi, f.m), med: f.med }, vezi }), err);
       busy = false;
     }
-    root.append(h("section", { class: "card alr" }, tile(vezi.n), h("div", { class: "m" }, h("b", {}, vezi.n), vezi.sn && h("small", {}, vezi.sn),
+    form.append(h("section", { class: "card alr" }, tile(vezi.n), h("div", { class: "m" }, h("b", {}, vezi.n), vezi.sn && h("small", {}, vezi.sn),
       h("small", {}, say(t["V7/2"], { zi: plain(era.la.slice(0, 10)), ora: era.la.slice(11, 16), med: docName(ctx, era.med) })))), doctors, ore.el, go);
     drawDocs();
     ore.read();
-    return ore;
+    const drept = () => {
+      docs = primesc();
+      if (!docs.some((m) => m.id === f.med)) Object.assign(f, { med: docs[0]?.id || "", m: null });
+      drawDocs();
+      ore.read(true);
+    };
+    return { ...ore, drept };
   });
 } };
 
@@ -378,6 +401,7 @@ export function fapte(ctx, a, paint) {
   /** Одно нажатие — одно поручение: пока прежнее такое же ждёт, второе не рождается. */
   const one = async (key, make) => {
     if (busy) return;
+    if (!ctx.poate()) return void (err.textContent = t.Z11);
     busy = true;
     let d = drafts.get(key);
     if (!d || d.id) drafts.set(key, d = {});
@@ -412,7 +436,7 @@ export function fapte(ctx, a, paint) {
     nota(v, med) {
       const mine = last(semne(v), "nota"), text = mine ? mine.nou.nota : v.nota || "";
       const edit = () => { writes = { was: text }; area.value = text; paint(); area.focus(); };
-      if (!can(v) || text.length > NOTA_MAX) return text && [h("h2", { class: "ur" }, t.V4), h("section", { class: "card nt" }, text)];
+      if (!writes && (!can(v) || text.length > NOTA_MAX)) return text && [h("h2", { class: "ur" }, t.V4), h("section", { class: "card nt" }, text)];
       if (writes) {
         return [h("h2", { class: "ur" }, t.V4), h("section", { class: "card frm" }, area, err, h("div", { class: "two" }, btn(t["Z14/3"], () => { writes = null; err.textContent = ""; paint(); }, "w"), btn(t["V4/2"], async () => {
           const nota = area.value.trim(), was = writes.was;

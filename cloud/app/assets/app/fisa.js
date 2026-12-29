@@ -53,22 +53,16 @@ export function pacienti(root, ctx) {
 export function alege(ctx) {
   const main = document.querySelector("main.sc"), under = [...main.children].filter((x) => !x.hidden), box = h("div", { class: "alege" });
   return new Promise((done) => {
-    let got = null;
-    const over = (e) => {
-      window.removeEventListener("popstate", over, true);
-      if (!box.isConnected) return;                     // экран закрыл замок: «Назад» уже не наш
-      e.stopImmediatePropagation();
+    const over = (got) => {
       box.remove();
       under.forEach((x) => { x.hidden = false; });
       done(got);
     };
-    // «Назад» приложения снял бы весь экран вместе с набранным: наш слушатель стоит раньше
-    window.addEventListener("popstate", over, true);
-    history.pushState(null, "");
+    const off = ctx.peste(() => over(null));
     under.forEach((x) => { x.hidden = true; });
     main.append(box);
     box.append(h("div", { class: "alh" }, back(() => history.back(), ctx.t["Z14/4"]), h("h2", {}, ctx.t["Z1/2"])));
-    const { inp, update } = lista(box, ctx, { mem: {}, extra: false, pick: (id) => { if (got === null) { got = id; history.back(); } } });
+    const { inp, update } = lista(box, ctx, { mem: {}, extra: false, pick: (id) => { if (box.isConnected) { off(); over(id); } } });
     // перемены копии получает экран под выбором, а не сам выбор: указатель, который ещё едет, ждём здесь
     const wait = ctx.whole() === null && setInterval(() => {
       if (box.isConnected && ctx.whole() === null) return;
