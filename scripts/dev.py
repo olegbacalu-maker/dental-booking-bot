@@ -1385,6 +1385,10 @@ def run_cloud_parts(jobs: int, argv: list) -> int:
     return _summary(parts, expected, time.monotonic() - t0)
 
 
+# Часть мутации облака — своя копия дерева и свой сервер, около 300 МБ: десять разом заняли бы всю свободную память.
+CLOUD_JOBS = 4
+
+
 def _cloud_command(name: str, argv: list, python: pathlib.Path | None, script: str, parts, light: bool = False) -> int:
     """Общее `cloud` и `cloud-mutate`: ключи `test`, окружение облака, замок; `-j 1` — одним процессом."""
     nowait, argv = _pop_flag(argv, "--no-wait")
@@ -1398,7 +1402,7 @@ def _cloud_command(name: str, argv: list, python: pathlib.Path | None, script: s
         print(cloud_env_missing())
         return 2
     _CloudPart.python = py
-    jobs = default_jobs() if jobs is None else jobs
+    jobs = min(CLOUD_JOBS, default_jobs()) if jobs is None else jobs
     alone = jobs == 1 or any(a in ("--part", "--list", "--report") for a in argv)
     what = " ".join([name, "-j", str(jobs), *map(str, argv)])
 
@@ -1412,12 +1416,12 @@ def _cloud_command(name: str, argv: list, python: pathlib.Path | None, script: s
 
 
 def cmd_cloud(argv: list, python: pathlib.Path | None = None) -> int:
-    """`cloud [-j N] [фильтр]` — прогон облака частями разом, под замком; `-j 1` — одним процессом, с фильтром без замка."""
+    """`cloud [-j N] [фильтр]` — прогон облака частями разом, под замком (без ключа — до `CLOUD_JOBS`); `-j 1` — одним процессом, с фильтром без замка."""
     return _cloud_command("cloud", argv, python, "run_tests.py", run_cloud_parts, light=True)
 
 
 def cmd_cloud_mutate(argv: list, python: pathlib.Path | None = None) -> int:
-    """`cloud-mutate [-j N] [--keys M1,…]` — пары облака частями разом, под замком; `-j 1` — одним процессом."""
+    """`cloud-mutate [-j N] [--keys M1,…]` — пары облака частями разом, под замком (без ключа — до `CLOUD_JOBS`); `-j 1` — одним процессом."""
     def parts(jobs: int, rest: list) -> int:
         keys, rest = _pop_opt(rest, "--keys")
         if rest:
@@ -2774,7 +2778,7 @@ def cmd_land(argv: list) -> int:
     и прогнать ворота. `--name N` (по умолчанию — хвост первой ветки), `--again` —
     пересвести существующую, `--resume [--from шаг]` — ворота на том, что уже сведено
     (`--name`, если посадок несколько), `--skip a,b`,
-    `-j N` (частей у мутаций и прогонов программы и облака; без ключа — `default_jobs()`),
+    `-j N` (частей у мутаций и прогонов программы и облака; без ключа — `default_jobs()`, у облака до `CLOUD_JOBS`),
     `--stop-before шаг` (пауза: код 5), `--day ЧЧ:ММ` (`now` — настоящий час; по умолчанию `LAND_DAY`),
     `--evening ЧЧ:ММ`, `--no-wait`, `--keep-going` — после красного шага гнать остальные (стенды — если
     сборка зелёная), `--again --affected` — после починки в ветке свести заново и повторить только шаги,

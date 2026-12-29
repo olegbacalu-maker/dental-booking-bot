@@ -954,9 +954,16 @@ def suite_cloud_parts(res: Result) -> None:
             res.ok("пара выпала из всех частей — красное", code == 1 and "ни в одной части: M3" in text, text[-500:])
 
             dev.default_jobs = lambda: 2
-            res.ok("без -j частей столько, сколько у программы", "в 2 частях разом" in go(dev.cmd_cloud)[1])
+            res.ok("без -j частей не больше, чем у программы", "в 2 частях разом" in go(dev.cmd_cloud)[1])
             took: list = []
             dev.heavy_run = lambda what, wait, fn: took.append((what, wait)) or 0
+            dev.default_jobs = lambda: 10
+            for cmd in (dev.cmd_cloud, dev.cmd_cloud_mutate):
+                go(cmd)
+                go(cmd, "-j", "9")
+            res.check("без -j у облака не больше четырёх частей, явный -j потолок не режет", [w for w, _ in took],
+                      ["cloud -j 4", "cloud -j 9", "cloud-mutate -j 4", "cloud-mutate -j 9"])
+            took.clear()
             go(dev.cmd_cloud, "-j", "3", "--no-wait")
             go(dev.cmd_cloud_mutate, "-j", "1")
             res.check("замок тяжёлых прогонов — один на команду, --no-wait доходит", took,
