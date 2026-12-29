@@ -370,11 +370,17 @@ function more(box, c) {
     frameUp();
     mount();
   };
+  // подключение — отдельная страница: эта клиника на его время закрыта, вернуться в неё можно только с PIN
+  const another = () => {
+    if (navigator.onLine !== false) return location.assign(D.link);
+    s.note = T.P12;
+    paint();
+  };
   const fingers = h("li"), sent = item("list", T["M1/2"], () => go("trimise"));
   const count = () => { const n = s.coada.deschise(); sent.querySelector(".nr")?.remove(); if (n) sent.querySelector(".m").append(h("em", { class: "nr" }, String(n))); };
   count();
   box.append(...[h("ul", { class: "menu" },
-    c.me.drept.includes("cereri") && DAY_SCREENS.cer.ready && item("inbox", T.M1, () => go("cer")), sent,
+    c.me.drept.includes("cereri") && DAY_SCREENS.cer.ready && item("inbox", T.M1, () => go("cer")), item("plus", T.M13, another), sent,
     item("key", T["M1/4"], () => turn(pin.change)), fingers,
     item("lock", T["M1/6"], lock)),
   c.me.drept.includes("bani") && h("ul", { class: "menu" }, h("li", {}, h("a", { href: D.cont, target: "_blank", rel: "noopener" }, icon("building", 22), h("span", { class: "m" }, h("b", {}, T.M12), h("small", {}, T["M12/2"])), icon("go", 18)))),

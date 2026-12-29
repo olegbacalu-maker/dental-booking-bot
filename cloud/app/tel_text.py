@@ -317,6 +317,7 @@ T = {
     "M10": "Clinica are alt calculator",
     "M10/2": "Legați telefonul din nou: Setări › Acces de pe telefon.",
     "M11": "Alegeți clinica",
+    "M13": "Leagă și altă clinică",
     # состояние визита и поручения: одно слово на всех экранах
     "st/confirmed": "programată",
     "st/ok": "confirmată",

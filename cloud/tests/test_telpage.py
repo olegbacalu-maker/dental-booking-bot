@@ -143,7 +143,7 @@ export function dom(data, hash = "") {
     createElementNS: (_, t) => new El(t), getElementById: (id) => body.querySelector("#" + id), querySelector: (s) => body.querySelector(s), querySelectorAll: (s) => body.querySelectorAll(s) };
   globalThis.window = globalThis; globalThis.addEventListener = () => {}; globalThis.scrollTo = () => {};
   globalThis.getComputedStyle = () => ({ fontSize: "16px" }); globalThis.matchMedia = () => ({ matches: false });
-  globalThis.location = { hash, pathname: "/app/pagina", went: [], replace(u) { this.went.push(u); }, reload() {} };
+  globalThis.location = { hash, pathname: "/app/pagina", went: [], replace(u) { this.went.push(u); }, assign(u) { this.went.push(u); }, reload() {} };
   globalThis.history = { state: null, length: 1, log: [], pushState(s, _, u) { this.state = s; this.log.push(u ?? null); }, replaceState(s, _, u) { this.log.push(u); location.hash = ""; }, back() {} };
   return doc;
 }
@@ -796,6 +796,17 @@ S["две клиники"] = async () => {
   const r = open(); await says(W.M11); await press("CU Clinica Unu").catch(() => press("Clinica Unu")); await typed("402917"); await r; out["две клиники друг друга не видят, у каждой свой PIN"] = [...seen, (await find1("alta")).includes("Persoana"), (await find1("vera")).includes("Exemplu")];
   await press(W["Z1/4"]); await says(W.M2); await press(W.M2); await says(W.M3); N.answer = { "phone/off": "depozit_off" }; await press(W.M2); await until(() => phones().length === 1); out["стёрли одну при молчащем сервере — вторая цела"] = [phones()[0].clinic, [...idb.disk.keys()].filter((x) => x.includes("zi-")).length, location.went.at(-1)]; delete N.answer;
 };
+S["вторая клиника из «Mai mult»"] = async () => {
+  world(); await place("c1", "Clinica Unu", "AAAA1111"); await place("c2", "Clinica Doi", "BBBB2222"); await first();
+  const row = () => { const { last, ...r } = phones().find((p) => p.clinic === "c1"); return JSON.stringify(r); }, was = row(), field = () => until(() => document.getElementById("cod"), "поле кода");
+  const code = async (v) => { (await field()).value = v; await document.querySelector("form.ask").requestSubmit(); };
+  nav.onLine = false; await press(W["Z1/4"]); const n = location.went.length; await press(W.M13); out["без сети пункт на месте и говорит, что нужен интернет"] = [text().includes(W.P12), location.went.length - n, !!find(W.M13)];
+  nav.onLine = true; await press(W.M13); out["«Leagă și altă clinică» открывает поле кода"] = location.went.slice(n);
+  await open("/app/leaga"); await field(); await press(W["Z14/4"]); out["передумал — назад, первая клиника не тронута"] = [location.went.at(-1), phones().length, row() === was];
+  await open("/app/leaga"); await code("ZZZZ0000"); await says(W.L4); out["чужой код ничего не портит"] = [!!(await field()), phones().length, row() === was];
+  code("BBBB2222"); await press(W["L7/2"]); await press(W["L3/2"]); await says(W.P20); await pin("135790"); await pin("135790"); await working(); await synced(); const two = [phones().length, row() === was];
+  open(); await says(W.M11); await press("CU Clinica Unu").catch(() => press("Clinica Unu")); await typed("402917"); out["вторая клиника подключена из «Mai mult»; PIN и данные первой на месте"] = [...two, (await find1("vera")).includes("Exemplu")];
+};
 S["отказы сервера"] = async () => {
   const codes = {}; world(); await place("c1", "Clinica Unu", "AAAA1111"); await first(); const save = structuredClone([...idb.disk].map(([n, s]) => [n, [...s].map(([k, v]) => [k, v.key, [...v.rows]])]));
   const back = () => { idb.disk.clear(); for (const [n, s] of save) idb.disk.set(n, new Map(s.map(([k, key, rows]) => [k, { key, rows: new Map(structuredClone(rows)) }]))); };
@@ -885,6 +896,11 @@ _APP_WANT = {
     "права пришли после открытия — день показан сам": [True],
     "две клиники друг друга не видят, у каждой свой PIN": [True, False, False, True],
     "стёрли одну при молчащем сервере — вторая цела": ['c2', 1, '/app/zi'],
+    "без сети пункт на месте и говорит, что нужен интернет": [True, 0, True],
+    "«Leagă și altă clinică» открывает поле кода": ["/app/leaga"],
+    "передумал — назад, первая клиника не тронута": ["/app/zi", 1, True],
+    "чужой код ничего не портит": [True, 1, True],
+    "вторая клиника подключена из «Mai mult»; PIN и данные первой на месте": [2, True, True],
     "отказ → слово, стёрто ли, открыт ли экран": {'phone_off': [0, False], 'opt_off': [0, False], 'phone_lipsa': [1, False], 'opt_neplatit': [1, False], 'license_off': [1, False], 'prea_multi': [1, False], 'key_changed': [1, True], 'se_verifica': [1, True], 'depozit_off': [1, True], 'slow_down': [1, True], 'ceva_nou': [1, True]},
     "«подождите» — ждём, сколько сказано": [0],
     "сервер телефона не знает — клинику убирают руками, после вопроса": [1, 0, 0],
