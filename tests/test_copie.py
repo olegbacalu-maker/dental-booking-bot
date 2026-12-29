@@ -26,13 +26,26 @@ TABLES = ("patients", "patient_alerts", "anamneza", "teeth", "bridges", "visit_r
 BANNED = ("2001122334455", "str. Ascunsă 7", "proba@exemplu.test", "CNAM-778", "gender-x")
 
 
+def _keys_file(d: pathlib.Path) -> dict:
+    """Ключи копии живой программы."""
+    end = time.monotonic() + 1
+    while True:
+        try:
+            return json.loads((d / "app-copy.json").read_text(encoding="utf-8"))
+        except PermissionError:
+            # пока программа подменяет файл, Windows отказывает чужому чтению
+            if time.monotonic() > end:
+                raise
+        time.sleep(0.02)
+
+
 def card_body(d: pathlib.Path, clinic: str, card: dict, imya: str, vid: str, predmet: str) -> dict | None:
     """Открыть карточку, как телефон; None — это карточка другого предмета."""
     from Cryptodome.Cipher import AES
 
     from app import dpapi
     from app.core import app_key as ak
-    st = json.loads((d / "app-copy.json").read_text(encoding="utf-8"))
+    st = _keys_file(d)
     g = st["g"].get(imya, st["g0"])
     k = ak.card_key(imya, g, ak.drept(ak.unb64(dpapi.unprotect(st["r"]), 32), clinic, imya, g))
     if ak.card_id(k, vid, predmet) != card["id"]:
