@@ -284,7 +284,7 @@ def earlier_fields(r) -> dict:
     return out
 
 
-def wa_message(r, lang) -> dict | None:
+def wa_message(r, lang, link: str = "") -> dict | None:
     """Сообщение о визите для WhatsApp (`wa_text.message`) на языке фиши `lang`;
     None — визиту кнопка не положена. Кому она положена — то же `callable`, что
     у отметки звонка: «programată», с пациентом, сегодня или позже. Завершённому,
@@ -292,7 +292,7 @@ def wa_message(r, lang) -> dict | None:
     if not call_fields(r)["callable"]:
         return None
     return wa_text.message(lang, eng.CLINIC_NAME, (eng.CONFIG or {}).get("address"),
-                           eng.CLINIC_PHONE, r["starts_at"].astimezone(eng.TZ))
+                           eng.CLINIC_PHONE, r["starts_at"].astimezone(eng.TZ), link)
 
 
 def wa_late(r, lang, late: int) -> dict | None:

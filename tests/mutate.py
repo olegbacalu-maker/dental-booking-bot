@@ -999,12 +999,12 @@ MUTATIONS = [
      ("\nTEXTS = {", "\nTEXTS_ = {")),
     # Список расширили именем пациента — первое правило довольно, второе краснеет.
     ("белый список WhatsApp без врача", "app/core/wa_text.py",
-     ('PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon")',
-      'PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon", "nume")')),
+     ('PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon", "link")',
+      'PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon", "link", "nume")')),
     # Врач дописан строкой мимо словаря: сборке пришлось бы его принять.
     ("сборка текста WhatsApp знает о визите только время", "app/core/wa_text.py",
-     ("def message(lang, clinic: str, address, phone: str, start: datetime) -> dict:",
-      "def message(lang, clinic: str, address, phone: str, start: datetime, doctor: str = \"\") -> dict:")),
+     ("def message(lang, clinic: str, address, phone: str, start: datetime, link: str = \"\") -> dict:",
+      "def message(lang, clinic: str, address, phone: str, start: datetime, link: str = \"\", doctor: str = \"\") -> dict:")),
     # Врач в тексте опоздания — тот же белый список, свой словарь.
     ("подстановки текста WhatsApp — белый список", "app/core/wa_text.py",
      ('"în jurul orei {ora_noua}. Ne cerem scuze!"', '"în jurul orei {ora_noua}. {medic} își cere scuze!"')),
@@ -1018,6 +1018,23 @@ MUTATIONS = [
     # ЯКОРЬ: сборку опоздания переименовали — правило перестало бы её видеть.
     ("сборка текста WhatsApp знает о визите только время", "app/core/wa_text.py",
      ("def late_message(", "def late_message_(")),
+    # Услуга строкой со ссылкой — тот же белый список, словарь ссылки.
+    ("подстановки текста WhatsApp — белый список", "app/core/wa_text.py",
+     ('"ro": "\\nVizita dvs.: {link}"', '"ro": "\\nVizita dvs. ({serviciu}): {link}"')),
+    # Врача дописали талону: в список, в аргументы и в маршрут.
+    ("талон визита знает о визите только время", "app/modules/schedule/talon.py",
+     ('FIELDS = ("clinic", "address", "phone", "start", "link")', 'FIELDS = ("clinic", "address", "phone", "start", "link", "doctor")')),
+    ("талон визита знает о визите только время", "app/modules/schedule/talon.py",
+     ("def render(lang, data: dict, back: str, missed: bool = False) -> str:",
+      "def render(lang, data: dict, back: str, missed: bool = False, name: str = \"\") -> str:")),
+    ("талон визита знает о визите только время", "app/modules/schedule/routes.py",
+     ('"phone": eng.CLINIC_PHONE,\n            "start"', '"phone": eng.CLINIC_PHONE, "doctor": cur["doctor"],\n            "start"')),
+    # Лист сам просит код: он родился бы от обновления страницы, а не от нажатия.
+    ("код визита рождает только нажатие", "app/modules/schedule/routes.py",
+     ('link = "" if fara else await plink_loop.visit_known(appt_id)', 'link = "" if fara else (await plink_loop.visit_url(appt_id))[0]')),
+    # Открытие окна просит код вместе с текстом.
+    ("код визита рождает только нажатие", "app/modules/schedule/api.py",
+     ('"page": plink_loop.page_on()})', '"page": bool((await plink_loop.visit_url(appt_id))[0])})')),
     # подсказка меню решает «мало SMS» сама, своим порогом
     ("«мало SMS» — одно правило", test_structure._LAY_BANNERS,
      ("    lo = sms_loop.low()\n",

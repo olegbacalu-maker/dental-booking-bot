@@ -475,12 +475,14 @@ describe('SmsSettingsScreen — «Vizita pe telefonul pacientului»', () => {
     expect(sent()).toEqual({ confirm: true, notify: true, ...KEYS, way: true })
   })
 
-  it('Basic: карточка страницы живая, пути к ней не обещано, ответ заперт за Premium', async () => {
+  it('Basic: карточка страницы живая, пути к ней — без SMS, ответ заперт за Premium', async () => {
     get.mockResolvedValueOnce(ok({ ...PLUS, enabled: false, active: false, blocked: 'sms_basic', why: 'oprit' }))
     open()
     await screen.findByText('42')
     expect(box(/își vede vizita/).disabled).toBe(false)
-    expect(screen.queryByText(/Se deschide din/)).toBeNull()
+    const way = screen.getByText(/Se deschide din/).textContent
+    expect(way).toMatch(/WhatsApp.*talonul/)
+    expect(way).not.toContain('SMS')
     expect(screen.queryByLabelText(/linkul spre pagina/)).toBeNull()
     expect(box(/Pacientul răspunde prin link/).disabled).toBe(true)
   })

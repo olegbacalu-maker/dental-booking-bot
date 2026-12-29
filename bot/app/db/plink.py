@@ -28,8 +28,7 @@ CREATE TABLE IF NOT EXISTS visit_codes(
   patient_id INTEGER NOT NULL,
   ask TEXT NOT NULL DEFAULT '',
   way INTEGER NOT NULL DEFAULT 0,
-  nr TEXT NOT NULL DEFAULT '',
-  pressed_at TEXT
+  nr TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS ix_visit_codes_appt ON visit_codes(appt_id);
 CREATE TABLE IF NOT EXISTS visit_phones(
@@ -372,7 +371,7 @@ async def visit_undo(codes: list[str]) -> None:
 async def visit_get(code: str) -> dict | None:
     """Код визита с нынешним началом (`now_key`, пусто — визита больше нет) и минутами «Întârzie»."""
     rows = await _fetch(
-        f"""SELECT l.*, v.nr, v.pressed_at, a.starts_at, COALESCE({_STARTS_SQL}, '') AS now_key,
+        f"""SELECT l.*, v.nr, a.starts_at, COALESCE({_STARTS_SQL}, '') AS now_key,
                    COALESCE((SELECT minutes FROM visit_late t WHERE t.appt_id = l.appt_id AND t.starts_key = l.starts_key), 0) AS late
             FROM sms_links l JOIN visit_codes v ON v.code = l.code
                  LEFT JOIN appointments a ON a.id = l.appt_id AND a.patient_id = l.patient_id
@@ -380,17 +379,12 @@ async def visit_get(code: str) -> dict | None:
     return rows[0] if rows else None
 
 
-async def visit_shown(code: str) -> None:
-    """QR этого визита показали у стойки."""
-    await _execute("UPDATE visit_codes SET pressed_at = ? WHERE code = ?", _utcnow_iso(), code)
-
-
 async def visit_pace(now: datetime, near: datetime, young: datetime) -> int:
     """Как часто спрашивать ответы: 0 — кодов визитов нет, 1 — все далёкие, 2 — визит до `near` или код новее `young`."""
     rows = await _fetch(
-        f"""SELECT COUNT(*) AS n, COALESCE(SUM(l.until_at < ? OR l.created_at > ? OR COALESCE(v.pressed_at, '') > ?), 0) AS hot
+        f"""SELECT COUNT(*) AS n, COALESCE(SUM(l.until_at < ? OR l.created_at > ?), 0) AS hot
             FROM visit_codes v CROSS JOIN sms_links l ON l.code = v.code
-            WHERE l.state IN {_LIVE_SQL} AND l.until_at > ?""", _iso(near), _iso(young), _iso(young), _iso(now))
+            WHERE l.state IN {_LIVE_SQL} AND l.until_at > ?""", _iso(near), _iso(young), _iso(now))
     return 0 if not rows[0]["n"] else 2 if rows[0]["hot"] else 1
 
 

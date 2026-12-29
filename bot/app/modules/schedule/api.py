@@ -14,6 +14,7 @@ from ...core.layout import msg_json, msg_view
 from ...core import cereri
 from ...core import lab as clab
 from ...core import license as lic
+from ...core import plink_loop
 from ...core.messages import appt_future_text, busy_doctor_text, hold_busy_text, lab_move_text
 from ...core.visits import (_collect_cards, _parse_date, all_status_actions, hold_interval, mine, my_scope,
                             of_doctor, service_options, wa_late, wa_message)
@@ -554,12 +555,7 @@ async def api_next_place(request: Request, appt_id: int, weeks: str = Query(""))
 
 @router.get("/api/schedule/appointments/{appt_id}/wa")
 async def api_wa(request: Request, appt_id: int, late: str = Query("")):
-    """Текст напоминания для WhatsApp: {text, lang, warn}. Окно визита
-    спрашивает его при открытии, чтобы по щелчку копировать готовую строку:
-    запись в буфер после ожидания сети браузер может не пустить.
-    Что у клиники нет адреса, окно знает раньше, из карточки визита
-    (`call_fields` › `wa_warn`): слово, пришедшее отсюда, двигало бы окно.
-    """
+    """Текст напоминания без ссылки: {text, lang, page}; `page` — просить ли ссылку, когда нажмут. `late` — текст опоздания."""
     if (deny := api_guard(request)) is not None:
         return deny
     lag = int(late) if late.isascii() and late.isdigit() else -1
@@ -576,7 +572,29 @@ async def api_wa(request: Request, appt_id: int, late: str = Query("")):
     msg = wa_late(cur, lang, lag) if late else wa_message(cur, lang)
     if msg is None:
         return msg_json(False, "wa_closed", status=409)
-    return msg_json(True, data={"text": msg["text"], "lang": msg["lang"]})
+    return msg_json(True, data={"text": msg["text"], "lang": msg["lang"], "page": plink_loop.page_on()})
+
+
+@router.post("/api/schedule/appointments/{appt_id}/link")
+async def api_visit_link(request: Request, appt_id: int):
+    """Нажали «Copiază pentru WhatsApp» или «Tipărește talonul» — родить код: {link, why, text, lang}, без ссылки `text` прежний."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    if (deny := await api_own_appt(appt_id)) is not None:
+        return deny
+    cur = await db.appointment_brief(appt_id)
+    if cur is None:
+        return msg_json(False, "mv_gone", status=409)
+    if wa_message(cur, "") is None:
+        return msg_json(False, "wa_closed", status=409)
+    url, why = await plink_loop.visit_url(appt_id)
+    # пока ждали сеть, визит могли перенести или отменить
+    cur = await db.appointment_brief(appt_id) or cur
+    p = await db.get_patient(cur["patient_id"]) if cur["patient_id"] else None
+    msg = wa_message(cur, p["lang"] if p else "", url)
+    if msg is None:
+        return msg_json(False, "wa_closed", status=409)
+    return msg_json(True, data={"link": bool(url), "why": why, "text": msg["text"], "lang": msg["lang"]})
 
 
 @router.get("/api/chair")

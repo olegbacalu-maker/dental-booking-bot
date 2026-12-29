@@ -850,7 +850,7 @@ def suite_polls_plan(res: Result) -> None:
                             (f"PLANA{i + 2}", aid))
             sql, args = sql_of(rows, rows.visit_pace(now, now, now))
             res.check("«пора ли спросить ответы» — от кодов визитов, не от всех SMS",
-                      [r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args)][0], "SCAN v")
+                      [r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args)][0][:6], "SCAN v")
             for label, (sql, args), start, want in (
                     ("колокольчик, «Întârzii» — новое выше", sql_of(bell, bell.notice_lates(now - timedelta(hours=1))), "SCAN t", [two, three, one]),
                     ("канал журнала, «Întârzii» дня", sql_of(rows, rows.visit_late_open([one, two])), "", None),
@@ -994,8 +994,8 @@ async def _v_cancel(w: VWorld) -> None:
 async def _v_phone(w: VWorld) -> None:
     """Чей телефон видит будущие визиты: таблица случаев и живой путь."""
     f, ALL, ONE = w.pl.phone_scope, w.pl.ALL, w.pl.ONE
-    w.check("таблица: телефона ещё нет; тот же; другой; другой сразу после QR у стойки",
-            [f("", NR_A, False), f(NR_A, NR_A, False), f(NR_A, NR_B, False), f(NR_A, NR_B, True)], [ALL, ALL, ONE, ALL])
+    w.check("таблица: телефона ещё нет; тот же; другой",
+            [f("", NR_A), f(NR_A, NR_A), f(NR_A, NR_B)], [ALL, ALL, ONE])
     pid, a, ca = await w.eve()
     _, b = await w.visit("Vizita Unu", "069500111", (2026, 11, 23), 12)
     w.stand.v_keep(ca, NR_A)
@@ -1013,30 +1013,31 @@ async def _v_phone(w: VWorld) -> None:
             [w.stand.vis[await w.code(x)]["nr"] for x in (a, b, c)], [NR_B, NR_A, NR_A])
     w.at(FRI, 12)
     url, why = await w.pl.visit_url(b)
-    w.check("QR визита у стойки — его адрес", (url, why), (f"https://{HOST}/{cb}", ""))
+    w.check("адрес визита для талона и сообщения", (url, why), (f"https://{HOST}/{cb}", ""))
     w.stand.v_keep(cb, NR_C)
     await w.link_tick(2)
-    w.check("телефон сразу после QR — все визиты, и отданный другому тоже",
-            [w.stand.vis[await w.code(x)]["nr"] for x in (a, b, c)], [NR_C] * 3)
+    w.check("телефон сразу после талона — только этот визит: бумагу мог поднять чужой",
+            [w.stand.vis[await w.code(x)]["nr"] for x in (a, b, c)], [NR_B, NR_C, NR_A])
     w.at(FRI, 13)
     w.stand.v_keep(cb, NR_B)
     await w.link_tick(2)
-    w.check("через час после QR — снова только этот визит", [w.stand.vis[await w.code(x)]["nr"] for x in (a, b, c)], [NR_C, NR_B, NR_C])
-    w.stand.v_drop(NR_C)
+    w.stand.v_drop(NR_A)
     _, e = await w.visit("Vizita Unu", "069500111", (2026, 12, 14), 12)
     await w.link_tick(2)
-    rows = await w.db._fetch("SELECT appt_id, nr FROM visit_phones")
+    rows = await w.db._fetch("SELECT appt_id, nr FROM visit_phones ORDER BY appt_id")
     w.check("отказ от хранения: сервер назвал номер стёртым — у нас его нет, новым визитам кода не просим",
-            ([(r["appt_id"], r["nr"]) for r in rows], await w.code(e), await w.db._fetchval("SELECT COUNT(*) FROM visit_codes WHERE nr = ?", NR_C)),
-            ([(b, NR_B)], "", 0))
+            ([(r["appt_id"], r["nr"]) for r in rows], await w.code(e), await w.db._fetchval("SELECT COUNT(*) FROM visit_codes WHERE nr = ?", NR_A)),
+            ([(a, NR_B), (b, NR_B)], "", 0))
     w.stand.v_keep(ca, NR_A)
     await w.link_tick(2)
     w.stand.before_set = lambda: w.stand.v_keep(ca, NR_B)
     await w.move(a, (2026, 11, 25), 13)
     await w.link_tick()
     w.check("телефон выбран, пока ехал новый час визита, — его не вытеснил прежний", (w.stand.before_set, w.stand.vis[ca]["nr"]), (None, NR_B))
-    await w.pl.visit_url(c)
-    w.stand.v_keep(await w.code(c), NR_C)
+    pair = [(await w.visit("Vizita Noua", "069500555", (2026, 12, n), 12))[1] for n in (8, 9)]
+    for x in pair:
+        await w.pl.visit_url(x)
+    w.stand.v_keep(await w.code(pair[0]), NR_C)
     w.stand.before_set = lambda: w.stand.v_drop(NR_C)
     await w.link_tick()
     w.check("отказ от хранения, пока ехала сверка: номера нет и у нас",

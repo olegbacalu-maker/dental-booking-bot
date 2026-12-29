@@ -133,7 +133,7 @@ SNAPSHOT = frozenset((
     "plink_stop", "plink_no_at",
     # визиты на телефоне пациента: принятое сервером, номера телефонов, «Întârzie»
     "_owed_sql", "plink_close_later", "_only", "visit_rows", "visit_fresh", "visit_add", "visit_accept",
-    "_visit_reset", "visit_reset", "visit_gone", "visit_undo", "visit_get", "visit_shown", "visit_pace",
+    "_visit_reset", "visit_reset", "visit_gone", "visit_undo", "visit_get", "visit_pace",
     "visit_phone_of", "_visit_phone_cmd", "visit_phone_one", "visit_phone_all", "visit_nr_seen",
     "visit_phone_gone", "cerere_phone_add", "cerere_phone", "cerere_phone_bound", "visit_phone_release",
     "cereri_phones_prune", "visit_late_set", "visit_late_open", "visit_late_shut", "visit_patient_rows",

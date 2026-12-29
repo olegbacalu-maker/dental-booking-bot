@@ -14,19 +14,21 @@ from ...core.auth import _guard, local_only, request_user
 from ...core import book, forms, pdf
 from ...core import doctor_groups as dgroups
 from ...core import lab as clab
+from ...core import plink_loop
 from ...core import stock as cstock
 from ...core import waitlist as cwait
 from ...core import xlsx
 from ...core.layout import msg_view, react_shell, shell_model
 from ...core.risks import denied_since, merge as merge_risks
 from ...core.visits import (SVC_PALETTE, _collect_cards, _parse_date,
-                            all_status_actions, duration_refusal, earlier_able, is_hold, mine, my_scope,
+                            all_status_actions, call_fields, duration_refusal, earlier_able, is_hold, mine, my_scope,
                             of_doctor, room_fields, service_refusal, status_actions, with_late)
 from . import canvas as pcanvas
 from . import chair as pchair
 from . import day as pday
 from . import desk as pdesk
 from . import panel as ppanel
+from . import talon as ptalon
 from . import waitlist as pwait
 from . import week as pweek
 
@@ -430,6 +432,30 @@ def _chair_doctor(asked: str) -> str:
     if scope is None:
         return pchair.resolve_doctor(asked, request_user(), eng.DOCTORS)
     return scope
+
+
+# «Înapoi» ведёт только в журнал: чужой адрес в `back` был бы открытым редиректом
+_BACK = re.compile(r"^/admin(?:/all|/doctor/[\w-]+)?(?:\?[^\s\"'<>]*)?$")
+
+
+@router.get("/admin/visit/{appt_id}/talon", response_class=HTMLResponse)
+async def admin_visit_ticket(request: Request, appt_id: int, back: str = "", fara: str = ""):
+    """Талон визита. Лист только читает: код рождает нажатие (`/link`), `fara` — просили без кода."""
+    if (deny := _guard(request)) is not None:
+        return deny
+    cur = await db.appointment_brief(appt_id)
+    if cur is None:
+        return HTMLResponse(msg_view("mv_gone")["text"], status_code=404)
+    if not mine(cur, my_scope()):
+        return HTMLResponse(msg_view("other_doctor")["text"], status_code=403)
+    if not call_fields(cur)["callable"]:
+        return HTMLResponse(ptalon.CLOSED, status_code=409)
+    p = await db.get_patient(cur["patient_id"])
+    link = "" if fara else await plink_loop.visit_known(appt_id)
+    data = {"clinic": eng.CLINIC_NAME, "address": (eng.CONFIG or {}).get("address"), "phone": eng.CLINIC_PHONE,
+            "start": cur["starts_at"].astimezone(eng.TZ), "link": link}
+    return HTMLResponse(ptalon.render(p["lang"] if p else "", data, back if _BACK.match(back or "") else "/admin",
+                                      missed=not link and not fara and plink_loop.page_on()))
 
 
 @router.get("/admin/doctor/{dk}", response_class=HTMLResponse)

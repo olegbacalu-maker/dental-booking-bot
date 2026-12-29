@@ -3130,7 +3130,7 @@ def suite(res: Result) -> None:
     # дописали бы строкой мимо словаря.
     bad, allowed, holes, found = [], set(), [], set()
     wa_tree = by_path.get("app/core/wa_text.py")
-    wa_dicts = {"TEXTS", "ADDRESS_LINE", "PHONE_LINE", "LATE_TEXTS"}
+    wa_dicts = {"TEXTS", "ADDRESS_LINE", "PHONE_LINE", "VISIT_LINE", "LATE_TEXTS"}
     for n in _walk(wa_tree) if wa_tree else ():
         if not isinstance(n, ast.Assign):
             continue
@@ -3157,7 +3157,7 @@ def suite(res: Result) -> None:
     hit = sorted(allowed & forbidden)
     res.ok("белый список WhatsApp без врача, услуги и имени", bool(allowed) and not hit,
            "PLACEHOLDERS текста WhatsApp легализует данные о здоровье: " + ", ".join(hit))
-    wa_args = {"message": {"lang", "clinic", "address", "phone", "start"},
+    wa_args = {"message": {"lang", "clinic", "address", "phone", "start", "link"},
                "late_message": {"lang", "clinic", "phone", "start", "late"}}
     build = {n.name: n for n in _walk(wa_tree) if isinstance(n, ast.FunctionDef) and n.name in wa_args} if wa_tree else {}
     extra = sorted(f"{name}({a.arg})" for name, f in build.items() for a in f.args.args + f.args.kwonlyargs
@@ -3165,6 +3165,33 @@ def suite(res: Result) -> None:
     lost = sorted(set(wa_args) - set(build))
     res.ok("сборка текста WhatsApp знает о визите только время", not lost and not extra,
            "wa_text: сборки не найдены " + ", ".join(lost) + "; принимают лишнее о визите: " + ", ".join(extra))
+
+    # ---- талон визита: бумагу теряют, и на ней нет ни имени, ни врача, ни услуги ----
+    talon = by_path.get("app/modules/schedule/talon.py")
+    fields, taken, args = set(), set(), None
+    for n in _walk(talon) if talon else ():
+        if isinstance(n, ast.Assign) and any(isinstance(x, ast.Name) and x.id == "FIELDS" for x in n.targets):
+            fields = _texts_of(n.value)
+        if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == "data":
+            taken |= _texts_of(n.slice)
+        if isinstance(n, ast.FunctionDef) and n.name == "render":
+            args = {a.arg for a in n.args.args + n.args.kwonlyargs}
+    given = [{k.value for k in n.value.keys if isinstance(k, ast.Constant)}
+             for f in _walk(by_path.get("app/modules/schedule/routes.py") or ast.Module([], []))
+             if isinstance(f, ast.AsyncFunctionDef) and f.name == "admin_visit_ticket"
+             for n in _walk(f) if isinstance(n, ast.Assign) and isinstance(n.value, ast.Dict)]
+    res.ok("талон визита знает о визите только время", bool(fields) and fields == {"clinic", "address", "phone", "start", "link"}
+           and taken == fields and args == {"lang", "data", "back", "missed"} and given == [fields],
+           f"FIELDS {sorted(fields)}, берёт {sorted(taken)}, аргументы {sorted(args or ())}, маршрут даёт {given}")
+
+    # ---- код визита рождает только нажатие ----
+    # `visit_url` сообщает о визите серверу: зовёт её один маршрут POST, лист и текст при открытии окна кода не просят.
+    born = [(rel, f.name, [d.func.attr for d in f.decorator_list if isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)])
+            for rel, tree in src for f in _walk(tree) if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and any(isinstance(c, ast.Call) and isinstance(c.func, (ast.Attribute, ast.Name))
+                    and (c.func.attr if isinstance(c.func, ast.Attribute) else c.func.id) == "visit_url" for c in _walk(f))]
+    res.ok("код визита рождает только нажатие", born == [("app/modules/schedule/api.py", "api_visit_link", ["post"])],
+           f"visit_url зовут: {born}")
 
     # ---- «мало SMS» — одно правило по штукам ----
     # Два порога одного состояния расходятся молча: пороги читает только `sms_loop.low_limit`, состояние — `low`.

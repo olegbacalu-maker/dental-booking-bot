@@ -30,7 +30,6 @@ SLOW = timedelta(minutes=5)                 # иначе коды визитов
 FAR = timedelta(days=390)                   # сервер держит визиты до 400 дней вперёд; дальше — отказ всему запросу
 SOON = timedelta(minutes=10)                # прошедший по часам сервера визит — тоже отказ всему запросу
 ASK_AGAIN = timedelta(hours=1)              # сервер страницы визитов не знает или отказал
-QR_WINDOW = timedelta(minutes=30)           # телефон выбран сразу после QR у стойки — пациент сменил телефон
 PULL_ROUNDS = 5                             # `more: true` — забрать ещё в том же тике, не больше раз
 
 # исходы выдачи кодов для цикла SMS
@@ -233,9 +232,9 @@ def visits_on(s: dict | None = None) -> bool:
     return plan.visit_page(s if s is not None else settings()) and not _old()
 
 
-def phone_scope(have: str, new: str, shown: bool) -> str:
-    """Телефон `new` при уже известном `have`: ALL — все будущие визиты, ONE — один; `shown` — QR визита только что показали."""
-    return ALL if not have or have == new or shown else ONE
+def phone_scope(have: str, new: str) -> str:
+    """Телефон `new` при уже известном `have`: ALL — все будущие визиты, ONE — только тот, чью ссылку открыли."""
+    return ALL if not have or have == new else ONE
 
 
 def _refuse(outcome: str, body: dict) -> str:
@@ -326,20 +325,35 @@ async def _issue(t: tuple[str, str], way: bool, soon: datetime, far: datetime, i
     return OK
 
 
+def page_on() -> bool:
+    """Есть ли у клиники страница визита: включена, есть кому её показывать, и лицензия не в режиме чтения."""
+    return target() is not None and plan.visit_page(settings()) and not lic.refuses("/api/schedule/", "POST")
+
+
+async def visit_known(appt_id: int) -> str:
+    """Адрес визита из уже выданного кода, без сети; пусто — кода с нынешним часом нет или страница выключена."""
+    if not page_on() or _old():
+        return ""
+    code = (await db.plink_codes_for([appt_id], db.LINK_VISIT)).get(appt_id, "")
+    return wire.url(await _host() or DEFAULT_HOST, code) if code else ""
+
+
 async def visit_url(appt_id: int) -> tuple[str, str]:
-    """Адрес визита для QR у стойки: (адрес, "") или ("", почему нет) — `off`, `old`, `refused`, `wait`, `gone`."""
+    """Адрес визита талону и сообщению: (адрес, "") или ("", почему нет) — `off`, `old`, `refused`, `wait`, `gone`."""
     t, s = target(), settings()
-    if t is None or not plan.visit_page(s):
+    if t is None or not page_on():
         return "", "off"
+    # код с нынешним часом у сервера уже есть: повторное нажатие годится и без связи
+    if out := await visit_known(appt_id):
+        wake()
+        return out, ""
     async with _guard():
         if _old():
             return "", OLD
         got = await _sync(t, s, [appt_id])
-        code = (await db.plink_codes_for([appt_id], db.LINK_VISIT)).get(appt_id, "")
-        if not code:
-            return "", got if got != OK else "gone"
-        await db.visit_shown(code)
-        out = wire.url(await _host() or DEFAULT_HOST, code)
+        out = await visit_known(appt_id)
+    if not out:
+        return "", got if got != OK else "gone"
     wake()
     return out, ""
 
@@ -353,13 +367,13 @@ async def cerere_booked(cerere_id: str, pid: int, appt_id: int) -> None:
     if was is not None and was != pid:
         await db.visit_phone_release(was, nr)
     if await db.visit_phone_of(pid) != nr:
-        await _give(pid, appt_id, nr, False)
+        await _give(pid, appt_id, nr)
         await db.cerere_phone_bound(cerere_id, pid)
     wake()
 
 
-async def _give(pid: int, appt_id: int, nr: str, shown: bool) -> None:
-    fn = db.visit_phone_all if phone_scope(await db.visit_phone_of(pid), nr, shown) == ALL else db.visit_phone_one
+async def _give(pid: int, appt_id: int, nr: str) -> None:
+    fn = db.visit_phone_all if phone_scope(await db.visit_phone_of(pid), nr) == ALL else db.visit_phone_one
     await fn(pid, appt_id, nr)
 
 
@@ -373,9 +387,8 @@ async def _apply_visit(it: dict, now: datetime) -> bool:
         return False
     if it["nr"] != row["nr"]:
         if it["nr"]:
-            shown = row["pressed_at"] is not None and now - row["pressed_at"] < QR_WINDOW
             await db.visit_nr_seen(row["code"], it["nr"])
-            await _give(row["patient_id"], row["appt_id"], it["nr"], shown)
+            await _give(row["patient_id"], row["appt_id"], it["nr"])
         else:
             await db.visit_phone_gone([row["nr"]])
     at, state = _parse_at(it["at"]), it["state"]

@@ -153,8 +153,11 @@ const T = {
   directorOnly: 'Comanda și testul — doar directorul.',
 } as const
 
-/** Откуда пациент открывает страницу визита: единственное место экрана, где это названо. У Basic SMS нет, пути пока тоже. */
-const PAGE_FROM = { sms: 'Se deschide din linkul din SMS.', basic: '' } as const
+/** Откуда пациент открывает страницу визита: единственное место экрана, где это названо. У Basic нет только SMS. */
+const PAGE_FROM = {
+  sms: 'Se deschide din SMS, din mesajul pentru WhatsApp sau cu codul QR de pe talonul tipărit.',
+  basic: 'Se deschide din mesajul pentru WhatsApp sau cu codul QR de pe talonul tipărit.',
+} as const
 
 const SENDER: Record<string, string> = {
   requested: T.senderRequested, submitted: T.senderSubmitted, active: T.senderActive, rejected: T.senderRejected,
