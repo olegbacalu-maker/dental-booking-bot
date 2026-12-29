@@ -15,6 +15,7 @@ log = logging.getLogger("cloud")
 UTC = timezone.utc
 PATH = "/r"                      # запасной адрес: cloud.dentpilot.md/r/КОД; короткий хост Caddy переписывает сюда
 OG_PATH = "/og/confirm.png"
+OG_VISIT_PATH = "/og/vizita.png"
 MARK = "plink"
 MISS_PER_HOUR = 10
 BOT_MISS_PER_HOUR = 120
@@ -324,8 +325,11 @@ def lang_of(asked: str, row) -> str:
     return row["lang"] if row is not None and row["lang"] in W else "ro"
 
 
-def og_url() -> str:
-    return f"https://{config.LINK_HOST}{OG_PATH}"
+def og_image(path: str) -> str:
+    """Картинка предпросмотра: мессенджер помнит её по адресу, поэтому другой рисунок — другой адрес."""
+    return (f"<meta property='og:image' content='https://{config.LINK_HOST}{path}'>"
+            "<meta property='og:image:width' content='1200'><meta property='og:image:height' content='630'>"
+            "<meta property='og:image:alt' content=''>")
 
 
 def meta(meta_lang: str, kind: str = plink.CONFIRM) -> str:
@@ -336,10 +340,7 @@ def meta(meta_lang: str, kind: str = plink.CONFIRM) -> str:
             "<meta property='og:type' content='website'>"
             f"<meta property='og:title' content='{w['og_title']}'>"
             f"<meta property='og:description' content='{w['og_desc']}'>"
-            f"<meta property='og:image' content='{og_url()}'>"
-            "<meta property='og:image:width' content='1200'><meta property='og:image:height' content='630'>"
-            "<meta property='og:image:alt' content=''>"
-            f"<meta property='og:locale' content='{w['og_locale']}'>"
+            f"{og_image(OG_PATH)}<meta property='og:locale' content='{w['og_locale']}'>"
             "<meta name='twitter:card' content='summary_large_image'>")
 
 

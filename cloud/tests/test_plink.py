@@ -12,9 +12,11 @@ import ast
 import json
 import re
 import sqlite3
+import struct
 import subprocess
 import sys
 import time
+import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
 from harness import CLOUD, ROOT, Client, Result, Server, cid_from, load_by_path
@@ -318,7 +320,7 @@ def suite_get_readonly(res: Result) -> None:
     pub = _defs(CLOUD / "app" / "routes_public.py")
     pl = _defs(CLOUD / "app" / "plink.py")
     page = _defs(CLOUD / "app" / "plink_page.py")
-    names = ("link_page", "_dead", "_page", "link_og")
+    names = ("link_page", "_dead", "_page", "_og", "link_og", "visit_og")
     res.ok("исходники нашлись: обработчики страницы и её помощники",
            all(n in pub for n in names) and {"lookup", "alive", "norm"} <= set(pl) and {"render", "dead"} <= set(page))
     bad = [w for n in names for w in _writes(pub[n])]
@@ -466,10 +468,14 @@ def suite_api(res: Result) -> None:
                gone.status == 404 and nope.status == 404 and gone.body == nope.body and "Zâmbet" not in gone.body
                and "og:" not in gone.body and "Linkul a expirat sau nu este complet" in gone.body)
         res.check("прошедшему коду ответ не принимается", anon.post(f"/r/{codes[2]}", a="yes", t=t_yes).status, 404)
-        og = anon.get("/og/confirm.png")
-        res.ok("картинка превью: PNG, кэш на сутки, без cookie", og.status == 200
-               and og.headers.get("content-type") == "image/png" and "max-age=86400" in og.headers.get("cache-control", "")
-               and "set-cookie" not in og.headers, og.headers)
+        for path, name in ((plink_page.OG_PATH, "og-confirm.png"), (plink_page.OG_VISIT_PATH, "og-vizita.png")):
+            with urllib.request.urlopen(s.url + path, timeout=10) as og:
+                raw, hdr = og.read(), og.headers
+            res.ok(f"картинка превью {path}: PNG, кэш на сутки, без cookie", hdr.get("Content-Type") == "image/png"
+                   and "max-age=86400" in hdr.get("Cache-Control", "") and "Set-Cookie" not in hdr, dict(hdr))
+            res.check(f"картинка превью {path}: свой файл, размер — как в мета-тегах",
+                      (raw == (CLOUD / "app" / "assets" / name).read_bytes(), raw[:8], struct.unpack(">II", raw[16:24])),
+                      (True, b"\x89PNG\r\n\x1a\n", (1200, 630)))
         # право и модуль
         cid3 = cid_from(admin.post("/admin/clinics", name="Clinica Plus", idno="7777777777793",
                                    email="plus@example.md").location)
@@ -929,7 +935,9 @@ def suite_caddy(res: Result) -> None:
     block = m.group(1) if m else ""
     res.ok("короткий хост: код из 6 знаков переписывается на /r/<код> приложения, ?l= не трогается",
            "path_regexp code ^/([A-Za-z0-9]{6})$" in block and f"rewrite * {plink_page.PATH}/{{re.code.1}}" in block, block)
-    res.ok("короткий хост: картинка превью — тем же адресом, что в мета-тегах", f"handle {plink_page.OG_PATH} {{" in block)
+    opened = re.search(r"^\t@og path (.+)\n\thandle @og \{\n\t\treverse_proxy cloud:8090\n\t\}", block, re.M)
+    res.check("короткий хост: картинки превью — ровно адреса из мета-тегов", opened[1].split() if opened else None,
+              [plink_page.OG_PATH, plink_page.OG_VISIT_PATH])
     res.ok("короткий хост: всё прочее — 404 (кабинет, админка и API только на cloud.)",
            re.search(r"^\thandle \{\n\t\trespond 404\n\t\}", block, re.M) is not None, block)
     sites = re.findall(r"^\S+ \{$", caddy, re.M)

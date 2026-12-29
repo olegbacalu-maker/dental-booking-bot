@@ -100,7 +100,7 @@ def descarca(request: Request) -> Response:
 
 # ---------- ответ пациента по ссылке из SMS (Premium): /r/<код> ----------
 
-OG_IMAGE = pathlib.Path(__file__).resolve().parent / "assets" / "og-confirm.png"
+ASSETS = pathlib.Path(__file__).resolve().parent / "assets"
 
 
 def _page(body: str, status: int = 200) -> Response:
@@ -171,8 +171,17 @@ def link_answer(request: Request, code: str, a: str = Form(""), t: str = Form(""
     return _page(plink_page.render(row, lang, now, just=can and row["state"] == a, can=can))
 
 
+def _og(name: str) -> Response:
+    return Response((ASSETS / name).read_bytes(), media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
 @router.get(plink_page.OG_PATH)
 def link_og() -> Response:
-    """Картинка карточки превью: одна на все ссылки и оба языка, вне пути кода, без cookie."""
-    return Response(OG_IMAGE.read_bytes(), media_type="image/png",
-                    headers={"Cache-Control": "public, max-age=86400"})
+    """Картинка карточки превью страницы ответа: оба языка, вне пути кода, без cookie."""
+    return _og("og-confirm.png")
+
+
+@router.get(plink_page.OG_VISIT_PATH)
+def visit_og() -> Response:
+    """Картинка карточки превью страницы визита: календарь, а не галочка — визит ещё никто не подтвердил."""
+    return _og("og-vizita.png")
