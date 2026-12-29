@@ -510,6 +510,23 @@ async def _s_ocupat(w) -> None:
         await w.drain()
         w.check(f"стёрли пациента, чья фиша {how}, — с сервера ушла", (str(gone) in w.fise(), await w.diverg()), (False, []))
 
+    async def lasts(pace: float, n: int) -> float:
+        """Сколько секунд идёт проход после правки `n` фиш."""
+        for pid in pids[:n]:
+            await w.db.set_tooth(pid, 14, "carie", str(pace), "")
+        w.copy.PACE, at = pace, time.monotonic()
+        await w.loop.tick()
+        w.copy.PACE, at = 0.0, time.monotonic() - at
+        return at
+
+    w.copy.wire.CARD_MAX, most = 1, w.copy.wire.CARD_MAX
+    w.check("между пачками — пауза", await lasts(0.7, 2) >= 0.7, True)
+    w.copy.wire.CARD_MAX = most
+    await w.drain()
+    said = dict(w.stand.pulses)
+    w.check("одна правка паузы не ждёт", await lasts(5.0, 1) < 4.0, True)
+    w.check("и телефон о ней узнал тем же проходом", w.stand.pulses != said, True)
+
 
 SCENES = {"rupt": _s_rupt, "copie_veche": _s_copie_veche, "server": _s_server, "vechi": _s_vechi, "verif": _s_verif, "oprire": _s_oprire,
           "puls": _s_puls, "strain": _s_strain, "ocupat": _s_ocupat}
