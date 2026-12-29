@@ -125,6 +125,17 @@ def want_item(now: datetime | None = None) -> dict | None:
     return plink_loop.want_item()
 
 
+def late_item(now: datetime | None = None) -> dict | None:
+    """«Întârzii» у часов — без имени и врача; `id` — по последнему предупреждению, незакрытому и сегодняшнему."""
+    at = _clock(now)
+    came = [t for t, _ in _lates["rows"] if at - t < LATE_WINDOW]
+    if not came or max(came) < _lates["top"]:
+        return None                       # последнее закрыли: о прежних часы уже говорили
+    minutes = next(m for t, m in _lates["rows"] if t == max(came))
+    return {"id": f"intarzie:{_stamp(max(came))}", "title": "Pacientul întârzie", "open": "/admin",
+            "body": f"Un pacient a apăsat „Întârzii”: vine cu ~{minutes} min mai târziu. Îl vedeți în Panoul principal."}
+
+
 def hold_item(now: datetime | None = None) -> dict | None:
     """Час, забронированный с телефона, — без имени, часа и врача; `id` — по последней броне, у которой час не прошёл."""
     at = _clock(now)
@@ -173,6 +184,7 @@ async def _watch(every: float) -> None:
     while True:
         # окно свёрнуто — колокольчик не опрашивает, а бронь с телефона нужна у часов как раз тогда
         await _read_holds()
+        await _read_lates(_clock(None))
         # снять флаг и посчитать набор — без `await` между ними: крючок проверки
         # версии, пришедший позже, останется взведённым до следующего круга
         _wake.clear()
@@ -243,7 +255,7 @@ _QUIET_WHY = {"fullscreen": "fereastra programului este pe tot ecranul",
 _ROWS = {
     ("on", ""): ("check", "ok", "pornite — notificările apar lângă ceas",
                  "Lângă ceas programul anunță: o versiune nouă, licența care expiră, SMS-urile pe "
-                 "terminate, răspunsul „Nu pot veni” al pacientului și cererile de loc.", False),
+                 "terminate, răspunsurile „Nu pot veni” și „Întârzii” ale pacienților și cererile de loc.", False),
     ("off", "app"): ("excl", "warn", "oprite pentru DentPilot în setările Windows",
                      f"{_NOTHING} Porniți-le în {_WIN_PATH} › DentPilot.", True),
     ("off", "system"): ("excl", "warn", "oprite în Windows pentru toate programele",
@@ -432,9 +444,9 @@ TELL = "Spuneți directorului"
 # весь экран «Stare sistem». Маршрут в `auth.LOCAL_ONLY`: с другого устройства кнопки нет.
 RUN = {"label": "Actualizează acum", "action": "/admin/update/run"}
 RUN_HERE = "Doar pe calculatorul programului"
-FOOT_CLOCK = ("Lângă ceas apar doar versiunea, licența, SMS-urile pe terminate, „Nu pot veni” și cererile "
-              "de loc — fără nume de pacienți.")
-FOOT_CLOCK_HOLD = FOOT_CLOCK.replace("„Nu pot veni” și cererile de loc", "„Nu pot veni”, cererile de loc și rezervările fără pacient")
+FOOT_CLOCK = ("Lângă ceas apar doar versiunea, licența, SMS-urile pe terminate, „Nu pot veni”, „Întârzii” "
+              "și cererile de loc — fără nume de pacienți.")
+FOOT_CLOCK_HOLD = FOOT_CLOCK.replace(" și cererile de loc", ", cererile de loc și rezervările fără pacient")
 FOOT_READ = "«Citit» este al fiecărui om: colegii își văd lista lor."
 
 
@@ -477,6 +489,8 @@ class Event:
 _seen: dict = {}                          # id состояния -> когда программа его впервые увидела
 _events: dict = {}                        # ключ события -> строки последнего `refresh`
 _holds: dict = {"rows": [], "top": None}  # живые брони без пациента и время самой поздней из виденных
+_lates: dict = {"rows": [], "top": None}  # незакрытые «Întârzii» — (когда, минуты), без имён — и последнее из виденных
+LATE_WINDOW = timedelta(hours=12)         # после перезапуска часы говорят только о недавнем
 _gcal: dict = {"view": None}              # крючок вкладки Google (`attach`): core модулей не знает
 _gcal_state: dict = {"state": "", "at": None}
 
@@ -580,7 +594,14 @@ def _cant_words(r: dict) -> tuple[str, str]:
     at = r["starts_at"].astimezone(eng.TZ)
     who = f" · {r['doctor']}" if r.get("doctor") else ""
     return (f"{r.get('name') or 'Pacientul'} nu poate veni",
-            f"Vizita de {_WD[at.weekday()]} {at:%d.%m}, {at:%H:%M}{who} — a răspuns prin SMS.")
+            f"Vizita de {_WD[at.weekday()]} {at:%d.%m}, {at:%H:%M}{who} — a răspuns pacientul.")
+
+
+def _late_words(r: dict) -> tuple[str, str]:
+    at = r["starts_at"].astimezone(eng.TZ)
+    who = f" · {r['doctor']}" if r.get("doctor") else ""
+    return (f"{r.get('name') or 'Pacientul'} întârzie ~{r['minutes']} min",
+            f"Vizita de {_WD[at.weekday()]} {at:%d.%m}, {at:%H:%M}{who} — a anunțat pacientul.")
 
 
 def _hold_end(r: dict) -> datetime:
@@ -617,6 +638,7 @@ CAUSES = (
     Cause("sms", "chat", WARN, PERM_SMS, "SMS-urile pe terminate", _sms_bell, "sms_item"),
     Cause("plink", "phone-off", WARN, None, "", None, "cant_item"),
     Cause("plink_want", "chat", BRAND, None, "", None, "want_item"),
+    Cause("plink_late", "clock", BRAND, None, "", None, "late_item"),
     Cause("hold", "mobile", BRAND, None, "", None, "hold_item"),
     Cause("test", "check", "", None, "", None, "test_item"),
     Cause("backup", "save", WARN, PERM_SETTINGS, "copiile de rezervă", _backup_bell),
@@ -627,6 +649,8 @@ CAUSES = (
 EVENTS = (
     Event("cant", "phone-off", WARN, None, "răspunsurile pacienților", db.notice_cant_answers,
           _cant_words, _cant_open, "Deschide vizita", scoped=True),
+    Event("late", "clock", BRAND, None, "întârzierile anunțate", db.notice_lates,
+          _late_words, _cant_open, "Deschide vizita", scoped=True),
     Event("place", "alarm", BRAND, None, "locurile eliberate", db.notice_places,
           cwait.place_words, cwait.place_open, "Deschide locurile", scoped=True),
     Event("want", "chat", BRAND, None, "cererile de loc", db.notice_wants,
@@ -645,6 +669,16 @@ class _Here:
     связь, а не кнопки."""
     client = type("Peer", (), {"host": "127.0.0.1"})()
     headers: dict = {}
+
+
+async def _read_lates(now: datetime) -> None:
+    if db._CONN is None:
+        return
+    try:
+        _lates["rows"] = [(r["at"], int(r["minutes"])) for r in await db.notice_lates(now - LATE_WINDOW)]
+        _lates["top"] = max((t for t in (_lates["top"], *(t for t, _ in _lates["rows"])) if t), default=None)
+    except Exception as e:  # noqa: BLE001
+        log.warning("колокольчик: опоздания не прочитаны: %s", type(e).__name__)
 
 
 async def _read_holds() -> None:
@@ -668,6 +702,7 @@ async def refresh(now: datetime | None = None) -> None:
         except Exception as e:  # noqa: BLE001 — колокольчик программу не роняет
             log.warning("колокольчик: %s не прочитан: %r", ev.key, e)
     await _read_holds()
+    await _read_lates(at)
     try:
         await cereri.refresh()
     except Exception as e:  # noqa: BLE001

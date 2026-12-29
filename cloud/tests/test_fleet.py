@@ -131,7 +131,7 @@ def suite_activation(res: Result) -> None:
     with Server(env={"DP_TRIAL_MODE": "auto", "DP_TRIAL_NOTIFY": "oleg@example.md"}) as s:
         anon = Client(s.url)
         body = json.dumps({"name": "Clinica Nouă", "idno": "", "contact_name": "X", "email": "nou@example.md",
-                           "phone": "", "consent": "1"}).encode()
+                           "phone": "069000000", "consent": "1"}).encode()
         r = anon._do("/v1/trial", body, {"Content-Type": "application/json", **_hdr(version="1.36.0")})
         res.ok("заявка из программы с заголовками: клиника заведена, компьютер привязан к ней",
                r.status == 200 and len(_devices(s)) == 1 and _devices(s)[0][2] == "1.36.0"
@@ -161,7 +161,7 @@ def suite_device_taken(res: Result) -> None:
 
         def trial(email_: str, name: str = "Clinica Nouă", idno: str = "") -> tuple[int, dict]:
             body = json.dumps({"name": name, "idno": idno, "contact_name": "X", "email": email_,
-                               "phone": "", "consent": "1"}).encode()
+                               "phone": "069000000", "consent": "1"}).encode()
             r = anon._do("/v1/trial", body, {"Content-Type": "application/json", **_hdr()})
             return r.status, json.loads(r.body or "{}")
 
@@ -186,7 +186,7 @@ def suite_device_taken(res: Result) -> None:
         res.ok("свою клинику тот же компьютер находит как раньше: 409 с verify_id (код на её e-mail)",
                st == 409 and d.get("code") == "duplicate" and d.get("verify_id"), f"{st} {d}")
         outcome, data = rn.request_trial(s.url + "/v1/trial", {"name": "Clinica Alta", "idno": "", "contact_name": "X",
-                                                               "email": "alta2@example.md", "phone": "", "consent": "1"},
+                                                               "email": "alta2@example.md", "phone": "069000000", "consent": "1"},
                                          extra={k: v for k, v in _hdr().items() if k != "User-Agent"},
                                          agent="DentPilot/2.7.0")
         res.ok("провод программы читает отказ как REJECTED со словами сервера и без verify_id (REQUEST_REFUSED)",
@@ -221,7 +221,7 @@ def suite_device_kept(res: Result) -> None:
 
         def trial(email_: str, name: str) -> dict:
             out, data = rn.request_trial(s.url + "/v1/trial", {"name": name, "idno": "", "contact_name": "X",
-                                                               "email": email_, "phone": "", "consent": "1"},
+                                                               "email": email_, "phone": "069000000", "consent": "1"},
                                          extra=extra, agent="DentPilot/2.7.0")
             return data
 
@@ -231,7 +231,7 @@ def suite_device_kept(res: Result) -> None:
         trial("a@example.md", "Clinica A")
         a = _sql(s, "SELECT id FROM clinics WHERE email='a@example.md'")[0][0]
         res.ok("компьютер у пробной клиники A", _devices(s)[0][:2] == (DEV1, a), _devices(s))
-        r = anon.post("/proba", name="Clinica B", idno="", contact_name="X", email="b@example.md", phone="",
+        r = anon.post("/proba", name="Clinica B", idno="", contact_name="X", email="b@example.md", phone="069000000",
                       consent="1")
         b = _sql(s, "SELECT id FROM clinics WHERE email='b@example.md'")
         res.ok("сайт: новый пробный B на новый ящик (без компьютера)", r.status == 200 and len(b) == 1, r.status)

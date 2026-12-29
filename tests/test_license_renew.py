@@ -581,6 +581,11 @@ def suite_request(res: Result) -> None:
                    "action='/admin/license/request'" in page and "name='email'" in page
                    and "privacy.html" in page and "Aveți deja fișierul de licență" not in page
                    and 'name="file"' not in page and "fișier" not in page, page[-2500:])
+            phone = re.search(r"<label for='r-phone'>Telefon \*</label><input id='r-phone'[^>]*>"
+                              r"<p id='h-phone'>Numărul ne trebuie ca să vă ajutăm la instalarea programului\. Model: \+373 00 000 000\.</p>", page)
+            res.ok("телефон отмечен и объяснён, но форма без него уходит: знакомой клинике сервер шлёт код и так",
+                   phone and " required" not in phone.group(0) and " value='+373 ' " in phone.group(0) and "telefonul nu este obligatoriu" in page,
+                   phone and phone.group(0))
             r = c.post("/admin/license/request", **form)
             res.ok("без галочки: license_terms, на сервер ничего не ушло",
                    r.status == 303 and r.location == "/admin/license?msg=license_terms" and not stand.posts,
@@ -588,7 +593,7 @@ def suite_request(res: Result) -> None:
 
             stand.answer(400, {"ok": False, "code": "bad_email",
                                "text": "Indicați o adresă de e-mail valabilă."})
-            r = c.post("/admin/license/request", **dict(form, email="nu-e"), terms="1")
+            r = c.post("/admin/license/request", **dict(form, email="nu-e", phone="+373 "), terms="1")
             res.check("отказ сервера: license_request_refused", r.location,
                       "/admin/license?msg=license_request_refused")
             sent = stand.posts[-1] if stand.posts else {}
@@ -598,7 +603,8 @@ def suite_request(res: Result) -> None:
                    and (sent.get("json") or {}).get("name") == "Clinica Cerere", repr(sent))
             page = c.get("/admin/license?msg=license_request_refused").body
             res.ok("страница: слова сервера и вписанные поля на месте",
-                   "Indicați o adresă de e-mail valabilă." in page and "value='Clinica Cerere'" in page)
+                   "Indicați o adresă de e-mail valabilă." in page and "value='Clinica Cerere'" in page
+                   and "name='phone' type='tel' value='+373 '" in page)
             res.ok("после отказа ожидания нет", not (d / "license.pending").exists())
 
             stand.answer(500)

@@ -1,9 +1,14 @@
 """Ответ пациента ссылкой из SMS: провод, коды, забор ответов, отметка в журнале; сервер лицензий — стенд."""
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import json
+import logging
+import os
 import pathlib
+import sqlite3
+import subprocess
 import sys
 import tempfile
 import time
@@ -12,8 +17,8 @@ from datetime import datetime, timedelta, timezone
 
 import test_license_renew as lr
 import test_sms as ts
-from harness import (BOT, Client, Clock, Result, Server, _rmtree_settled, add_appt, appt_id, day_model,
-                     panel_live, pid_by_phone)
+from harness import (BOT, PYTHON, Client, Clock, Result, Server, _rmtree_settled, add_appt, appt_id, day_model,
+                     panel_live, pid_by_phone, said_late)
 
 WIRE = BOT / "app" / "core" / "plink.py"
 SHELL_TOKEN = "t" * 40
@@ -45,11 +50,18 @@ def _license(d: pathlib.Path, renew: dict, features: dict) -> None:
 
 
 class LinkStand(ts.Stand):
-    """Стенд SMS + ссылки. `link_mode`: ok | down | plan; `inbox_mode`: ok | down.
-    `answer(code, state, at)` — пациент нажал кнопку: новая перемена с номером `seq`."""
+    """Стенд SMS + ссылки; `visits=False` — сервер до «Vizitele mele»: вид `visit` — link_bad, `set` — 404."""
 
-    def __init__(self):
+    def __init__(self, visits: bool = False):
         super().__init__()
+        self.visits = visits
+        self.now = lambda: datetime.now(timezone.utc)
+        self.vis: dict[str, dict] = {}      # коды визитов, как их помнит сервер
+        self.phones: set[str] = set()
+        self.asked: list[tuple[str, dict]] = []   # запросы двери визитов: new, set, close
+        self.lost: set[str] = set()         # запрос исполнен, а ответ потерялся
+        self.refuse_visits = ""
+        self.before_set = None              # что пациент успел сделать, пока `set` ехал
         self.link_mode = "ok"
         self.inbox_mode = "ok"
         self.issued: list[dict] = []        # запросы /v1/link/new
@@ -76,6 +88,8 @@ class LinkStand(ts.Stand):
                     more = bool(stand.inbox_page) and len(items) > stand.inbox_page
                     if stand.inbox_page:
                         items = items[:stand.inbox_page]
+                    if stand.visits:
+                        items = sorted(items + stand.v_inbox(after), key=lambda e: e["seq"])
                     self._reply(200, {"ok": True, "seq": max([after] + [e["seq"] for e in items]),
                                       "more": more, "items": items})
                     return
@@ -87,6 +101,12 @@ class LinkStand(ts.Stand):
                     return
                 raw = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 body = json.loads(raw.decode("utf-8"))
+                op = self.path.rsplit("/", 1)[1]
+                if body.get("kind") == "visit" or op == "set" or op == "close" and stand.visits:
+                    stand.asked.append((op, body))
+                    status, data = stand.v_op(op, body)
+                    self._reply(*((500, None) if op in stand.lost else (status, data)))
+                    return
                 if self.path == "/v1/link/new":
                     stand.issued.append(body)
                     if stand.link_mode == "down":
@@ -109,7 +129,103 @@ class LinkStand(ts.Stand):
                 else:
                     self._reply(404, {"ok": False})
 
+            def _send(self, body):
+                if stand.send_mode in ("ok", "retry_once", "silent"):
+                    stand.v_sms(str(body.get("text") or ""))
+                if stand.send_mode in ("silent", "busy"):   # sms.md промолчал — SMS могла уйти; отказал на время — не ушла
+                    self._reply(503, {"ok": False, "code": "sms_retry", "id": 7, "text": "nu",
+                                      **({"error": "rate_limit"} if stand.send_mode == "busy" else {})})
+                    return
+                super()._send(body)
+
         self.srv.RequestHandlerClass = H
+
+    # ---- «Vizitele mele»: правила сервера ----
+
+    def _z(self) -> str:
+        return self.now().astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def _seq(self) -> int:
+        return max([9100] + [e["seq"] for e in self.events] + [v["seq"] for v in self.vis.values()]) + 1
+
+    def v_inbox(self, after: int) -> list[dict]:
+        return [{"code": c, "seq": v["seq"], "state": v["state"], "at": v["at"], "until": v["until"], "late": v["late"],
+                 "nr": v["nr"]} for c, v in self.vis.items() if v["seq"] > after and v["state"] in ("open", "yes", "no")]
+
+    def v_op(self, op: str, body: dict) -> tuple[int, dict | None]:
+        if op == "close":
+            self.closed.extend(body.get("codes") or [])
+            for c in body.get("codes") or []:
+                if c in self.vis:
+                    self.vis[c]["state"] = "closed"
+            for nr in body.get("nr") or []:
+                self.v_drop(nr)
+            return 200, {"ok": True}
+        if not self.visits:
+            return (404, {"detail": "Not Found"}) if op == "set" else (400, {"ok": False, "code": "link_bad", "text": "nu"})
+        if self.link_mode == "down":
+            return 503, None
+        gone_nr = sorted({x["nr"] for x in body["items"] if x["nr"]} - self.phones)
+        if op == "new":
+            if self.refuse_visits:
+                return 429, {"ok": False, "code": self.refuse_visits, "text": "nu"}
+            if any(x["until"] <= self._z() for x in body["items"]):
+                return 400, {"ok": False, "code": "link_bad", "text": "nu"}
+            codes = []
+            for x in body["items"]:
+                self._n += 1
+                code = "V" + "".join(ALPHA[(self._n * 7 + i * 11) % 32] for i in range(5))
+                nr = x["nr"] if x["nr"] in self.phones else ""
+                self.vis[code] = {"until": x["until"], "ask": x["ask_at"], "way": x["way"], "nr": nr, "lang": x["lang"],
+                                  "state": "open", "late": 0, "at": None, "seq": self._seq() if nr else 0}
+                codes.append(code)
+            return 200, {"ok": True, "host": HOST, "codes": codes, "nr_gone": gone_nr}
+        if self.before_set is not None:
+            fn, self.before_set = self.before_set, None
+            fn()
+            gone_nr = sorted({x["nr"] for x in body["items"] if x["nr"]} - self.phones)
+        gone = []
+        for x in body["items"]:
+            v = self.vis.get(x["code"])
+            if v is None:
+                gone.append(x["code"])
+                continue
+            if x["until"] != v["until"]:
+                v.update(until=x["until"], ask=x["ask_at"], state="open", late=0, at=None)
+            else:
+                v["ask"] = v["ask"] or x["ask_at"]
+                if v["state"] == "closed" and x["until"] > self._z():
+                    v.update(state="open", late=0, at=None)
+            v.update(way=x["way"], nr=x["nr"] if x["nr"] in self.phones else v["nr"])
+        return 200, {"ok": True, "done": len(body["items"]) - len(gone), "gone": gone, "nr_gone": gone_nr}
+
+    def v_sms(self, text: str) -> None:
+        for code, v in self.vis.items():
+            if f"https://{HOST}/{code}" in text and not v["ask"]:
+                v["ask"] = self._z()
+
+    def v_page(self, code: str) -> tuple[str, str, bool]:
+        """Что видит пациент: (состояние, начало, есть ли кнопки)."""
+        v = self.vis[code]
+        can = v["state"] != "closed" and v["until"] > self._z() and "" < v["ask"] <= self._z()
+        return v["state"], v["until"], can
+
+    def v_press(self, code: str, state: str, late: int = 0) -> None:
+        self.vis[code].update(state=state, late=late, at=self._z(), seq=self._seq())
+
+    def v_keep(self, code: str, nr: str) -> None:
+        self.phones.add(nr)
+        if self.vis[code]["nr"] != nr:
+            self.vis[code].update(nr=nr, seq=self._seq())
+
+    def v_drop(self, nr: str) -> None:
+        self.phones.discard(nr)
+        for v in self.vis.values():
+            if v["nr"] == nr:
+                v["nr"] = ""
+
+    def ops(self) -> list[str]:
+        return [op for op, _ in self.asked]
 
     def answer(self, code: str, state: str, at: datetime) -> None:
         seq = (self.events[-1]["seq"] if self.events else 9100) + 1
@@ -597,3 +713,624 @@ def suite_rights(res: Result) -> None:
         stand.close()
         _rmtree_settled(d)
 
+
+
+# ---------- «Vizitele mele»: сверка визитов с сервером ----------
+
+FRI, MON = (2026, 11, 6), (2026, 11, 9)
+NR_A, NR_B, NR_C = "A" * 22, "B" * 22, "C" * 22
+
+
+class VWorld:
+    """Программа без HTTP: база, лицензия и два цикла под поддельными часами; проходы зовёт сцена."""
+
+    def __init__(self, d: pathlib.Path):
+        self.d, self.out, self.n = d, [], 0
+        self.stand = LinkStand(visits=True)
+        self.clock = Clock(ts._at(*FRI, 9, 0))
+        self.clock.file = pathlib.Path(os.environ["FAKECLOCK_FILE"])
+        self.clock.set(self.clock._at)
+        self.stand.now = lambda: self.clock.now(timezone.utc)
+        self.said: list[str] = []
+        world = self
+
+        class H(logging.Handler):
+            def emit(self, rec):
+                world.said.append(self.format(rec))
+        logging.getLogger().addHandler(H())
+        logging.getLogger().setLevel(logging.INFO)
+        self.right({"sms_link": 400})
+
+    def right(self, features: dict) -> None:
+        _license(self.d, {"url": self.stand.url, "token": ts.TOKEN}, features)
+
+    def check(self, label, got, want) -> None:
+        self.out.append([label, got == want, f"получено {got!r}, ожидалось {want!r}"])
+
+    async def up(self) -> None:
+        from app import db
+        from app import engine as eng
+        from app.core import license as lic
+        from app.core import plink_loop, sms_loop
+        from app.modules.schedule import plink as writer
+        self.db, self.eng, self.lic, self.pl, self.sl = db, eng, lic, plink_loop, sms_loop
+        plink_loop._srv.update(old=None, deny=None, full=True)
+        plink_loop._pulled["at"] = None
+        await db.init([])
+        await lic.startup()
+        plink_loop.attach(apply=writer.apply, offer=None)
+        await plink_loop.startup()
+        await sms_loop.startup()
+
+    async def plan(self, features: dict) -> None:
+        self.right(features)
+        await self.lic.refresh()
+
+    def link(self, **kw) -> None:
+        self.eng.CONFIG["sms"]["link"].update(kw)
+
+    def at(self, day: tuple, h: int, m: int = 0) -> None:
+        self.clock.set(ts._at(*day, h, m))
+
+    async def visit(self, name: str, phone: str, day: tuple, hour: int, doctor: str = "d1", lang: str = "ro") -> tuple[int, int]:
+        aid = await self.db.create_appointment(f"tel:{phone}:{name}", name, phone, lang, "Consultație", "Dr. " + doctor,
+                                               ts._at(*day, hour), doctor_id=doctor)
+        assert isinstance(aid, int), aid
+        return await self.db._fetchval("SELECT patient_id FROM appointments WHERE id = ?", aid), aid
+
+    async def move(self, aid: int, day: tuple, hour: int) -> None:
+        got = await self.db.move_appointment(aid, "d1", "Dr. d1", ts._at(*day, hour))
+        assert got == "", got
+
+    async def link_tick(self, n: int = 1) -> None:
+        for _ in range(n):
+            await self.pl.tick()
+
+    async def sms_tick(self) -> None:
+        await self.sl.tick()
+
+    async def code(self, aid: int) -> str:
+        return await self.db._fetchval("SELECT code FROM visit_codes WHERE appt_id = ?", aid) or ""
+
+    async def mark(self, aid: int) -> tuple:
+        c = (await self.db.appt_calls([aid])).get(aid)
+        return (c["result"], c["via"]) if c else ()
+
+    async def eve(self, name: str = "Vizita Unu", phone: str = "069500111", hour: int = 12) -> tuple[int, int, str]:
+        """Пятница 10:00: SMS накануне ушла со ссылкой на визит понедельника."""
+        self.at(FRI, 9)
+        pid, aid = await self.visit(name, phone, MON, hour)
+        self.at(FRI, 10, 1)
+        await self.sms_tick()
+        return pid, aid, await self.code(aid)
+
+    def texts(self, aid: int, kind: str = "day_before") -> list[str]:
+        return _sent_for(self.stand, aid, kind)
+
+
+def _utc(day: tuple, hour: int) -> str:
+    return ts._at(*day, hour).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def suite_polls_plan(res: Result) -> None:
+    """Опрос колокольчика, канал журнала и проход цикла идут от своих строк и не читают все визиты клиники."""
+    from app.db import notices as bell
+    from app.db import plink as rows
+    now, far = ts._at(*FRI, 9), ts._at(*FRI, 9) + timedelta(days=390)
+    asked: list = []
+
+    async def fetch(sql: str, *args) -> list:
+        asked.append((sql, args))
+        return [{"n": 0, "hot": 0}] if "AS hot" in sql else []
+
+    def sql_of(mod, call) -> tuple:
+        real, mod._fetch = mod._fetch, fetch
+        try:
+            asyncio.run(call)
+        finally:
+            mod._fetch = real
+        return asked.pop()
+
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_polls_"))
+    try:
+        with Clock(now), Server(dir_=d) as s:
+            c, day = Client(s.url).login(), "2026-11-09"
+            for t, name, phone in (("12:00", "Pl Unu", "069170501"), ("10:00", "Pl Doi", "069170502"), ("15:00", "Pl Trei", "069170503")):
+                add_appt(c, day, t, name, phone)
+            one, two, three = (appt_id(c, day, n) for n in ("Pl Unu", "Pl Doi", "Pl Trei"))
+            for aid, minutes, back in ((one, 10, 3), (two, 20, 1), (three, 30, 2)):
+                said_late(s, aid, minutes, now - timedelta(minutes=back))
+        con = sqlite3.connect(str(d / "dental.db"))
+        try:
+            for i, aid in enumerate((one, two, three)):
+                con.execute("""INSERT INTO sms_links(code, kind, appt_id, patient_id, starts_key, until_at, created_at)
+                               SELECT ?, 'visit', id, patient_id, strftime('%Y-%m-%dT%H:%M:%SZ', starts_at), starts_at, created_at
+                                 FROM appointments WHERE id = ?""", (f"PLANA{i + 2}", aid))
+                con.execute("INSERT INTO visit_codes(code, appt_id, patient_id) SELECT ?, id, patient_id FROM appointments WHERE id = ?",
+                            (f"PLANA{i + 2}", aid))
+            sql, args = sql_of(rows, rows.visit_pace(now, now, now))
+            res.check("«пора ли спросить ответы» — от кодов визитов, не от всех SMS",
+                      [r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args)][0][:6], "SCAN v")
+            for label, (sql, args), start, want in (
+                    ("колокольчик, «Întârzii» — новое выше", sql_of(bell, bell.notice_lates(now - timedelta(hours=1))), "SCAN t", [two, three, one]),
+                    ("канал журнала, «Întârzii» дня", sql_of(rows, rows.visit_late_open([one, two])), "", None),
+                    ("сверка с сервером — по времени визита", sql_of(rows, rows.visit_rows(now, far)), "SCAN v", ["PLANA3", "PLANA2", "PLANA4"]),
+                    ("сверка одного визита", sql_of(rows, rows.visit_rows(now, far, [one])),
+                     "SEARCH v USING INDEX ix_visit_codes_appt (appt_id=?)", ["PLANA2"])):
+                plan = [r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args)]
+                res.check(f"{label}: визит — только по номеру", [p for p in plan if p.split()[1] == "a"],
+                          ["SEARCH a USING INTEGER PRIMARY KEY (rowid=?)"])
+                if want:
+                    res.check(f"{label}: начинает со своих строк", plan[0], start)
+                    res.check(f"{label}: строки и порядок", [r[0] for r in con.execute(sql, args)], want)
+        finally:
+            con.close()
+    finally:
+        _rmtree_settled(d)
+
+
+async def _v_eve(w: VWorld) -> None:
+    """SMS накануне: код до очереди, состав запроса, вопрос от SMS, ответы и «Întârzii»; без причины к серверу не ходим."""
+    pid, aid = await w.visit("Vizita Unu", "069500111", MON, 12)
+    await w.link_tick(3)
+    w.check("ни SMS, ни номера телефона — сервер о визите не знает и ответов не спрашивают", (w.stand.asked, w.stand.inbox_calls), ([], []))
+    w.at(FRI, 10, 1)
+    await w.sms_tick()
+    code = await w.code(aid)
+    w.check("запрос выдачи: только час, язык, «Cum ajung», номер телефона, подпись и телефон клиники", w.stand.asked,
+            [("new", {"kind": "visit", "label": "Clinica Test", "phone": "+373 60 000 000",
+                      "items": [{"until": _utc(MON, 12), "lang": "ro", "ask_at": "", "way": False, "nr": ""}]})])
+    w.check("SMS одна, со ссылкой на визит", (len(w.texts(aid)), _code_of(w.texts(aid)[0]), code != ""), (1, code, True))
+    w.check("SMS принята — у пациента вопрос", w.stand.v_page(code), ("open", _utc(MON, 12), True))
+    await w.sms_tick()
+    await w.link_tick(3)
+    w.check("повтор прохода: ни второй SMS, ни второго кода", (len(w.stand.sends), w.stand.ops().count("new")), (1, 1))
+    w.stand.v_press(code, "yes")
+    await w.link_tick()
+    w.check("«Vin» — отметка pacient", await w.mark(aid), ("ok", "sms"))
+    n = len(w.stand.asked)
+    await w.link_tick(3)
+    w.check("дальше сверять нечего", w.stand.asked[n:], [])
+    w.at(MON, 9)
+    w.stand.v_press(code, "yes", 20)
+    await w.link_tick()
+    got = (await w.db.visit_late_open([aid])).get(aid)
+    w.check("«Întârzii 20 de minute» — и отметка, и минуты", (await w.mark(aid), got and got["minutes"]), (("ok", "sms"), 20))
+    w.stand.v_keep(code, NR_A)
+    await w.link_tick()
+    ev = [r["text"] for r in await w.db._fetch("SELECT text FROM activity WHERE kind = 'call' ORDER BY id")]
+    w.check("летопись: два ответа; выбор хранить визиты на телефоне — не ответ", ev,
+            ["Răspunsul pacientului (09.11 12:00): confirmat", "Răspunsul pacientului (09.11 12:00): confirmat, întârzie 20 min"])
+    w.check("крестик стойки", (await w.db.visit_late_shut(aid, 10), await w.db.visit_late_shut(aid, 20), await w.db.visit_late_open([aid]),
+                               await w.db.visit_late_shut(aid, 20)), (False, True, {}, False))
+    w.stand.v_press(code, "yes", 0)
+    await w.link_tick()
+    w.check("«Ajung la timp» — минут нет", await w.db._fetchval("SELECT COUNT(*) FROM visit_late"), 0)
+    w.stand.v_press(code, "no")
+    await w.link_tick()
+    w.check("«Nu pot veni»", (await w.mark(aid), await w.db.plink_no_at(aid) is not None), (("cant", "sms"), True))
+    await w.sms_tick()
+    w.check("и напоминание в день визита не идёт", w.texts(aid, "same_day"), [])
+
+
+async def _v_move(w: VWorld) -> None:
+    """Перенос: код прежний, час и вопрос — по SMS о нынешнем часе."""
+    pid, aid, code = await w.eve()
+    w.stand.v_press(code, "yes")
+    await w.link_tick()
+    await w.move(aid, MON, 16)
+    await w.link_tick()
+    w.check("перенос после SMS: код тот же, час новый, вопроса и ответа нет", w.stand.v_page(code), ("open", _utc(MON, 16), False))
+    w.check("код не закрывался", (w.stand.closed, await w.code(aid)), ([], code))
+    w.stand.vis[code].update(state="yes", at=w.stand._z(), until=_utc(MON, 12), seq=w.stand._seq())
+    await w.db._execute("DELETE FROM appt_calls")
+    await w.link_tick()
+    w.check("ответ на прежний час отметки не ставит", await w.mark(aid), ())
+    w.stand.vis[code].update(state="open", at=None, until=_utc(MON, 16))
+    await w.sms_tick()
+    w.check("окно открыто: новая SMS с тем же кодом — вопрос снова есть",
+            ([_code_of(t) for t in w.texts(aid)], "ora 16:00" in w.texts(aid)[-1], w.stand.v_page(code)[2]), ([code, code], True, True))
+    w.at(FRI, 22)
+    await w.move(aid, MON, 10)
+    await w.link_tick()
+    await w.sms_tick()
+    w.check("перенос ночью: новый час, кнопок нет, SMS накануне не будет", (w.stand.v_page(code), len(w.texts(aid))),
+            (("open", _utc(MON, 10), False), 2))
+    await w.move(aid, MON, 16)
+    await w.link_tick()
+    w.check("туда и обратно: тот же код, вопрос снова есть — SMS об этом часе у пациента", w.stand.v_page(code), ("open", _utc(MON, 16), True))
+    w.stand.v_press(code, "yes")
+    w.at(FRI, 22, 10)
+    await w.link_tick()
+    w.check("и ответ принимается", await w.mark(aid), ("ok", "sms"))
+    w.at(MON, 9)
+    await w.move(aid, MON, 17)
+    await w.link_tick()
+    w.check("перенос утром в день визита: новый час, кнопок нет", w.stand.v_page(code), ("open", _utc(MON, 17), False))
+    _, b = await w.visit("Vizita Doi", "069500222", MON, 14, "d2")
+    await w.link_tick()
+    await w.sms_tick()
+    w.check("запись в день визита: SMS без ссылки, кода нет", (await w.code(b), any("https://" in t for t in w.texts(b, "same_day"))), ("", False))
+
+
+async def _v_cancel(w: VWorld) -> None:
+    """Отмена, восстановление, архив, отказ от SMS, стирание."""
+    pid, aid, code = await w.eve()
+    w.stand.v_press(code, "yes")
+    await w.link_tick()
+    await w.db.set_status(aid, "cancelled")
+    await w.link_tick()
+    w.check("отмена закрывает код", w.stand.v_page(code)[0], "closed")
+    await w.db.set_status(aid, "confirmed")
+    await w.link_tick()
+    w.check("восстановлен: открыт тот же код, вопрос есть", (await w.code(aid), w.stand.v_page(code)), (code, ("open", _utc(MON, 12), True)))
+    w.stand.v_press(code, "no")
+    await w.link_tick()
+    w.check("ответ после восстановления доходит", await w.mark(aid), ("cant", "sms"))
+    await w.db.set_status(aid, "cancelled")
+    await w.db.set_status(aid, "confirmed")
+    n = len(w.stand.asked)
+    await w.link_tick()
+    w.check("отменили и вернули между проходами — серверу ни слова", w.stand.asked[n:], [])
+    await w.db.set_sms_off(pid, True)
+    await w.link_tick()
+    w.check("отказ от SMS после SMS код не закрывает", w.stand.v_page(code), ("no", _utc(MON, 12), True))
+    await w.db.set_archived(pid, True)
+    await w.link_tick()
+    w.check("архив закрывает", w.stand.v_page(code)[0], "closed")
+    await w.db.set_archived(pid, False)
+    await w.link_tick()
+    w.check("из архива — тот же код", w.stand.v_page(code)[0], "open")
+    w.stand.v_keep(code, NR_A)
+    await w.link_tick()
+    await w.db.delete_patient_fully(pid)
+    await w.link_tick()
+    left = [await w.db._fetchval(f"SELECT COUNT(*) FROM {t}") for t in ("sms_links", "visit_codes", "visit_phones", "visit_late")]
+    w.check("стёрт: код закрыт, номер у сервера стёрт, у нас ни строки, долга нет",
+            (w.stand.v_page(code)[0], w.stand.phones, left, await w.db.get_meta(w.db.VISIT_DROP_META), await w.db.get_meta(w.db.PLINK_CLOSE_META)),
+            ("closed", set(), [0, 0, 0, 0], "", ""))
+
+
+async def _v_phone(w: VWorld) -> None:
+    """Чей телефон видит будущие визиты: таблица случаев и живой путь."""
+    f, ALL, ONE = w.pl.phone_scope, w.pl.ALL, w.pl.ONE
+    w.check("таблица: телефона ещё нет; тот же; другой",
+            [f("", NR_A), f(NR_A, NR_A), f(NR_A, NR_B)], [ALL, ALL, ONE])
+    pid, a, ca = await w.eve()
+    _, b = await w.visit("Vizita Unu", "069500111", (2026, 11, 23), 12)
+    w.stand.v_keep(ca, NR_A)
+    await w.link_tick()
+    cb = await w.code(b)
+    w.check("первый телефон: будущий визит выдан серверу с его номером", (w.stand.vis[cb]["nr"], w.stand.v_page(cb)[2]), (NR_A, False))
+    w.link(way=True)
+    await w.link_tick()
+    w.check("«Cum ajung» включили: сервер узнал о каждом визите", [w.stand.vis[x]["way"] for x in (ca, cb)], [True, True])
+    w.stand.v_keep(ca, NR_B)
+    await w.link_tick(2)
+    _, c = await w.visit("Vizita Unu", "069500111", (2026, 12, 7), 12)
+    await w.link_tick()
+    w.check("другой телефон — только визит, чью ссылку открыли; сверка его не вытесняет",
+            [w.stand.vis[await w.code(x)]["nr"] for x in (a, b, c)], [NR_B, NR_A, NR_A])
+    w.at(FRI, 12)
+    url, why = await w.pl.visit_url(b)
+    w.check("адрес визита для талона и сообщения", (url, why), (f"https://{HOST}/{cb}", ""))
+    w.stand.v_keep(cb, NR_C)
+    await w.link_tick(2)
+    w.check("телефон сразу после талона — только этот визит: бумагу мог поднять чужой",
+            [w.stand.vis[await w.code(x)]["nr"] for x in (a, b, c)], [NR_B, NR_C, NR_A])
+    w.at(FRI, 13)
+    w.stand.v_keep(cb, NR_B)
+    await w.link_tick(2)
+    w.stand.v_drop(NR_A)
+    _, e = await w.visit("Vizita Unu", "069500111", (2026, 12, 14), 12)
+    await w.link_tick(2)
+    rows = await w.db._fetch("SELECT appt_id, nr FROM visit_phones ORDER BY appt_id")
+    w.check("отказ от хранения: сервер назвал номер стёртым — у нас его нет, новым визитам кода не просим",
+            ([(r["appt_id"], r["nr"]) for r in rows], await w.code(e), await w.db._fetchval("SELECT COUNT(*) FROM visit_codes WHERE nr = ?", NR_A)),
+            ([(a, NR_B), (b, NR_B)], "", 0))
+    w.stand.v_keep(ca, NR_A)
+    await w.link_tick(2)
+    w.stand.before_set = lambda: w.stand.v_keep(ca, NR_B)
+    await w.move(a, (2026, 11, 25), 13)
+    await w.link_tick()
+    w.check("телефон выбран, пока ехал новый час визита, — его не вытеснил прежний", (w.stand.before_set, w.stand.vis[ca]["nr"]), (None, NR_B))
+    pair = [(await w.visit("Vizita Noua", "069500555", (2026, 12, n), 12))[1] for n in (8, 9)]
+    for x in pair:
+        await w.pl.visit_url(x)
+    w.stand.v_keep(await w.code(pair[0]), NR_C)
+    w.stand.before_set = lambda: w.stand.v_drop(NR_C)
+    await w.link_tick()
+    w.check("отказ от хранения, пока ехала сверка: номера нет и у нас",
+            (w.stand.before_set, await w.db._fetchval("SELECT COUNT(*) FROM visit_phones WHERE nr = ?", NR_C)), (None, 0))
+    w.stand.v_keep(ca, NR_A)
+    await w.link_tick(2)
+    p2, d = await w.visit("Copil Unu", "069500111", (2026, 11, 24), 12)
+    url, _ = await w.pl.visit_url(d)
+    w.stand.v_keep(url[-6:], NR_A)
+    await w.link_tick()
+    await w.db.delete_patient_fully(p2)
+    await w.link_tick()
+    w.check("семья на одном телефоне: стёрли одного — номер другого жив", (NR_A in w.stand.phones, w.stand.vis[ca]["nr"]), (True, NR_A))
+    p3, f3 = await w.visit("Copil Doi", "069500111", (2026, 11, 26), 12)
+    for who, visit in ((pid, a), (p3, f3)):
+        await w.db.visit_phone_all(who, visit, NR_C)
+    await w.db.delete_patient_fully(p3)
+    w.check("то же, когда у другого номер есть, а кода с ним ещё нет", NR_C in (await w.db.get_meta(w.db.VISIT_DROP_META) or ""), False)
+
+
+async def _v_queue(w: VWorld) -> None:
+    """Код выдан, а SMS ещё нет: молчание, отказ и остаток вопроса не включают; Premium кончился — строка собирается заново."""
+    w.stand.send_mode = "balance"
+    pid, aid, code = await w.eve()
+    await w.link_tick()
+    w.check("SMS не ушла (остаток) — кнопок нет", (bool(code), w.stand.v_page(code)[2]), (True, False))
+    queued = lambda: w.db._fetchval("SELECT text FROM sms_log WHERE appt_id = ? AND state = 'queued'", aid)  # noqa: E731
+    w.check("строка ждёт с просьбой ответить", code in (await queued() or ""), True)
+    await w.plan({})
+    await w.sms_tick()
+    text = await queued() or ""
+    w.check("ушли с Premium: строка собрана заново, без просьбы", (bool(text), "Confirmare/anulare" in text, HOST in text), (True, False, False))
+    w.link(plus=True)
+    await w.db._execute("DELETE FROM sms_log")
+    w.stand.send_mode = "ok"
+    await w.sms_tick()
+    got = w.texts(aid)[-1]
+    w.check("ссылка на Plus: визит без вопроса, две части",
+            (got.endswith(f"Multumim!\nVizita dvs.: https://{HOST}/{code}"), "Confirmare/anulare" in got, ts.rule.parts(got)[2]), (True, False, 2))
+    await w.db._execute("DELETE FROM sms_log")
+    w.stand.send_mode = "balance"
+    await w.plan({"sms_link": 400})
+    await w.sms_tick()
+    w.check("Premium вернулся — снова просьба", "Confirmare/anulare" in (await queued() or ""), True)
+    n, w.stand.send_mode = len(w.texts(aid)), "ok"
+    await w.plan({})
+    await w.sl._send_queued(*w.sl.target(), w.clock.now(timezone.utc))
+    w.check("право кончилось посреди прохода: просьба не ушла, строка снята", (len(w.texts(aid)) - n, await queued()), (0, None))
+
+
+async def _v_old(w: VWorld) -> None:
+    """Сервер до «Vizitele mele»: `confirm` в тот же проход, визиты молчат час; обновился — код визита."""
+    w.stand.visits = False
+    pid, aid, code = await w.eve()
+    old = _code_of(w.texts(aid)[0])
+    w.check("SMS ушла тем же проходом с прежним кодом", (code, old[:1], w.stand.ops()), ("", "K", ["new"]))
+    w.stand.answer(old, "yes", w.clock.now(timezone.utc))
+    await w.link_tick(3)
+    w.check("ответ по нему — отметка", await w.mark(aid), ("ok", "sms"))
+    ev = [r["text"] for r in await w.db._fetch("SELECT text FROM activity WHERE kind = 'call'")]
+    w.check("летопись прежними словами", ev, ["Confirmare prin SMS (09.11 12:00): confirmat"])
+    _, b = await w.visit("Vizita Doi", "069500222", MON, 13)
+    await w.sms_tick()
+    w.check("час его о визитах не спрашивают", (len(w.texts(b)), w.stand.ops()), (1, ["new"]))
+    w.stand.visits = True
+    w.at(FRI, 11, 30)
+    _, c = await w.visit("Vizita Trei", "069500333", MON, 14)
+    await w.sms_tick()
+    w.check("сервер обновился — код визита", (_code_of(w.texts(c)[0]), w.stand.v_page(await w.code(c))[2]), (await w.code(c), True))
+    await w.move(aid, MON, 15)
+    await w.link_tick()
+    w.check("прежний код при переносе закрыт", old in w.stand.closed, True)
+
+
+async def _v_lost(w: VWorld) -> None:
+    """Обрывы связи: потерянный ответ выдачи, сверки и закрытия; сервер молчит; сервер поднят из копии."""
+    w.stand.lost = {"new"}
+    pid, aid, code = await w.eve()
+    w.check("ответ на выдачу потерян — SMS не ушла", (code, w.stand.sends, len(w.stand.vis)), ("", [], 1))
+    w.stand.lost = set()
+    await w.sms_tick()
+    code = await w.code(aid)
+    w.check("следующий проход — свой код и SMS", (_code_of(w.texts(aid)[0]), len(w.stand.vis)), (code, 2))
+    w.stand.v_keep(code, NR_A)
+    await w.link_tick()
+    _, b = await w.visit("Vizita Unu", "069500111", (2026, 11, 23), 12)
+    w.stand.lost = {"new"}
+    await w.link_tick()
+    orphan = next(c for c, v in w.stand.vis.items() if v["until"] == _utc((2026, 11, 23), 12))
+    w.stand.lost = set()
+    await w.link_tick(2)
+    seen = [c for c, v in w.stand.vis.items() if v["nr"] == NR_A and v["state"] != "closed" and v["until"] == _utc((2026, 11, 23), 12)]
+    w.check("потерянный код с номером телефона закрыт: у пациента визит один", (w.stand.vis[orphan]["state"], seen), ("closed", [await w.code(b)]))
+    w.stand.lost = {"set"}
+    await w.move(aid, MON, 16)
+    await w.link_tick()
+    w.stand.vis[code]["ask"] = w.stand._z()
+    w.stand.v_press(code, "yes")
+    w.stand.lost = set()
+    await w.link_tick()
+    w.check("ответ на сверку потерян, пациент ответил на новый час — принят и не стёрт", (await w.mark(aid), w.stand.v_page(code)[0]), (("ok", "sms"), "yes"))
+    w.stand.lost = {"close"}
+    await w.db.set_status(aid, "cancelled")
+    await w.link_tick()
+    w.stand.lost = set()
+    await w.db.set_status(aid, "confirmed")
+    await w.link_tick()
+    w.check("ответ на закрытие потерян, визит вернули — код открыт", w.stand.v_page(code)[0], "open")
+    w.stand.inbox_mode = "down"
+    await w.move(aid, MON, 11)
+    n = len(w.stand.asked)
+    await w.link_tick()
+    w.check("ответы не забрать — новый час не шлём: он стёр бы ответ", w.stand.asked[n:], [])
+    w.stand.inbox_mode = "ok"
+    await w.link_tick()
+    w.check("забрали — послали", w.stand.v_page(code)[1], _utc(MON, 11))
+    del w.stand.vis[code]
+    await w.db.close()
+    await w.up()
+    await w.link_tick()
+    new = await w.code(aid)
+    w.check("сервер поднят из копии и кода не знает: после пуска — новый", (new not in ("", code), w.stand.v_page(new)[1]), (True, _utc(MON, 11)))
+
+
+async def _v_silent(w: VWorld) -> None:
+    """Сервер ссылок молчит: SMS ждёт; последний час — без ссылки; выданный раньше код с верным часом годится."""
+    _, b = await w.visit("Vizita Doi", "069500222", MON, 13)
+    url, _ = await w.pl.visit_url(b)
+    w.stand.link_mode = "down"
+    pid, aid, code = await w.eve()
+    w.check("без кода SMS ждёт; код из QR — в SMS и при молчащем сервере", (w.texts(aid), url in w.texts(b)[0]), ([], True))
+    w.at(FRI, 20, 1)
+    await w.sms_tick()
+    w.check("последний час — SMS без ссылки", (len(w.texts(aid)), "https://" in w.texts(aid)[0]), (1, False))
+    w.stand.link_mode = "ok"
+    await w.link_tick()
+    w.check("вопроса нет — кода никто не просил", await w.code(aid), "")
+    w.stand.refuse_visits = "link_limit"
+    w.at(MON, 9)
+    await w.visit("Vizita Trei", "069500333", (2026, 11, 10), 12)
+    _, c = await w.visit("Vizita Patru", "069500444", (2026, 11, 10), 13)
+    w.at(MON, 10, 1)
+    n = w.stand.ops().count("new")
+    await w.sms_tick()
+    w.check("потолок сервера: SMS уходит сразу, без ссылки", (len(w.texts(c)), "https://" in w.texts(c)[0], w.stand.ops().count("new") - n), (1, False, 1))
+
+
+async def _v_page_off(w: VWorld) -> None:
+    """Страница выключена: SMS с прежним кодом; выданный код живёт до переноса."""
+    pid, aid, code = await w.eve()
+    w.link(page=False)
+    _, b = await w.visit("Vizita Doi", "069500222", MON, 13)
+    await w.sms_tick()
+    w.check("выключена: код прежнего вида", (await w.code(b), _code_of(w.texts(b)[0])[:1]), ("", "K"))
+    w.check("QR — словом", await w.pl.visit_url(b), ("", "off"))
+    w.stand.v_press(code, "yes")
+    await w.link_tick()
+    w.check("ответ по ушедшей SMS принят", await w.mark(aid), ("ok", "sms"))
+    await w.move(aid, MON, 16)
+    await w.link_tick()
+    w.check("перенесли — код закрыт: нового часа серверу не говорим", w.stand.v_page(code)[0], "closed")
+    w.link(page=True, way=True)
+    await w.link_tick()
+    w.check("включили — тот же код открыт с новым часом и «Cum ajung»", (w.stand.v_page(code)[:2], w.stand.vis[code]["way"]),
+            (("open", _utc(MON, 16)), True))
+
+
+async def _v_far(w: VWorld) -> None:
+    """Границы сервера: слишком далёкий и уже начинающийся визит не губят весь запрос."""
+    pid, aid, code = await w.eve()
+    w.stand.v_keep(code, NR_A)
+    await w.link_tick()
+    _, far = await w.visit("Vizita Unu", "069500111", (2027, 12, 20), 12)
+    _, near = await w.visit("Vizita Unu", "069500111", (2027, 3, 15), 12)
+    await w.db._execute("UPDATE appointments SET starts_at = ? WHERE id = ?", w.db._iso(w.clock.now(timezone.utc) + timedelta(minutes=3)), aid)
+    await w.link_tick(2)
+    w.check("далёкому кода нет, обычному есть", (await w.code(far), bool(await w.code(near))), ("", True))
+    await w.move(near, (2027, 12, 21), 12)
+    n = await w.code(near)
+    await w.link_tick()
+    w.check("перенесён дальше границы — закрыт", w.stand.v_page(n)[0], "closed")
+    n0 = len(w.stand.inbox_calls)
+    w.at(MON, 20)
+    await w.link_tick(4)
+    w.check("все визиты далёкие — ответы раз в пять минут, не каждый проход", len(w.stand.inbox_calls) - n0 <= 1, True)
+
+
+async def _v_quiet(w: VWorld) -> None:
+    """Ни кода, ни номера телефона, ни имени — в логе и летописи; в выгрузке — без самого номера."""
+    pid, aid, code = await w.eve("Ascuns Nume", "069599999")
+    w.stand.v_keep(code, NR_A)
+    w.stand.v_press(code, "yes", 10)
+    await w.link_tick(2)
+    w.stand.link_mode = "down"
+    await w.move(aid, MON, 15)
+    await w.link_tick()
+    text = "\n".join(w.said) + "\n".join(r["text"] for r in await w.db._fetch("SELECT text FROM activity"))
+    w.check("якорь: лог писался", any("plink:" in x for x in w.said), True)
+    w.check("в логе и летописи — ни кода, ни номера", [x for x in (code, NR_A, HOST, "599999") if x in text], [])
+    body = json.dumps(w.stand.asked, ensure_ascii=False)
+    w.check("серверу — ни имени, ни телефона, ни врача, ни услуги", [x for x in ("Ascuns", "599999", "Dr. ", "Consulta") if x in body], [])
+    from app.modules.patients import export
+    data = await export.collect(pid)
+    page = export.render_html(data)
+    w.check("копия данных: телефон, код и опоздание есть, номера нет",
+            ([len(data["vizite_pe_telefon"][k]) for k in ("telefoane", "coduri", "intarzieri")], NR_A in json.dumps(data, default=str), NR_A in page,
+             [x in page for x in ("Vizitele pe telefonul pacientului (3)", "Telefon care vede vizitele", "min — ")]),
+            ([1, 1, 1], False, False, [True] * 3))
+
+
+async def _v_silence(w: VWorld) -> None:
+    """sms.md промолчал до конца окна: SMS могла уйти — летопись не говорит «не ушла», вопрос у пациента есть."""
+    w.stand.send_mode = "silent"
+    pid, aid, code = await w.eve()
+    w.check("молчание sms.md: вопрос включён", w.stand.v_page(code)[2], True)
+    w.stand.send_mode = "down"
+    w.at(FRI, 20, 30)
+    await w.plan({})
+    await w.sms_tick()
+    w.check("Premium кончился: промолчавшую строку не переписываем — ушла бы вторая SMS", {t == w.texts(aid)[0] for t in w.texts(aid)}, {True})
+    await w.plan({"sms_link": 400})
+    w.at(FRI, 21, 1)
+    await w.sms_tick()
+    said = lambda: w.db._fetchval("SELECT text FROM activity WHERE kind = 'sms_fail' ORDER BY id DESC LIMIT 1")  # noqa: E731
+    w.check("летопись: промолчал — не «netrimis»", await said(),
+            "SMS neconfirmat (cu o zi înainte) — vizita 09.11.2026 12:00: operatorul SMS nu a răspuns, mesajul poate a ajuns")
+    await w.move(aid, MON, 15)
+    await w.move(aid, MON, 12)
+    await w.link_tick()
+    w.check("вопрос цел", w.stand.v_page(code)[2], True)
+    w.stand.send_mode = "silent"
+    w.at(MON, 8, 30)
+    await w.db.set_status(aid, "cancelled")
+    await w.visit("Vizita Doi", "069500222", (2026, 11, 10), 13)
+    w.at(MON, 10, 1)
+    await w.sms_tick()
+    w.stand.send_mode = "busy"
+    await w.sms_tick()
+    w.at(MON, 21, 1)
+    await w.sms_tick()
+    w.check("промолчал, а на повтор отказал: SMS не ушла", await said(),
+            "SMS netrimis (cu o zi înainte) — vizita 10.11.2026 13:00: operatorul SMS nu a răspuns")
+
+
+V_SCENES = {"silence": _v_silence, "eve": _v_eve, "move": _v_move, "cancel": _v_cancel, "phone": _v_phone, "queue": _v_queue, "old": _v_old, "lost": _v_lost,
+            "silent": _v_silent, "page_off": _v_page_off, "far": _v_far, "quiet": _v_quiet}
+
+
+def _v_worker(name: str, d: str) -> None:
+    base = pathlib.Path(d)
+    ts._clinic_weekdays(base, {"day_before": {"on": True, "hour": 10, "variant": "standard"},
+                               "same_day": {"on": True, "hours": 2, "variant": "standard"}, "phone_line": False, "link": {"confirm": True}})
+    os.environ.update({"CLINIC_CONFIG": str(base / "clinic.json"), "DATABASE_URL": f"sqlite:///{base / 'dental.db'}",
+                       "ADMIN_KEY": "", "DENTART_NO_RESTART": "1", "DENTART_UPDATE_CHECK": "off", **ts.KEY_ENV})
+    sys.path.insert(0, str(BOT))
+    w = VWorld(base)
+
+    async def go() -> None:
+        await w.up()
+        try:
+            await V_SCENES[name](w)
+        finally:
+            await w.db.close()
+    try:
+        asyncio.run(go())
+    finally:
+        w.stand.close()
+        print("RESULT " + json.dumps(w.out, ensure_ascii=False, default=str))
+        sys.stdout.flush()
+
+
+def _v_scene(name: str):
+    def suite(res: Result) -> None:
+        d = pathlib.Path(tempfile.mkdtemp(prefix="dp_vizite_"))
+        try:
+            with Clock(ts._at(*FRI, 9, 0)) as clock:
+                p = subprocess.run([str(PYTHON), str(pathlib.Path(__file__).resolve()), "worker", name, str(d)], capture_output=True,
+                                   text=True, encoding="utf-8", errors="replace", timeout=180,
+                                   env={**os.environ, "PYTHONIOENCODING": "utf-8", **clock.env(os.environ.get("PYTHONPATH", ""))})
+            line = next((x for x in p.stdout.splitlines() if x.startswith("RESULT ")), "RESULT []")
+            out = json.loads(line[7:])
+            for label, ok, detail in out:
+                res.ok(label, ok, detail)
+            res.ok(f"сцена дошла до конца ({len(out)})", p.returncode == 0 and bool(out), p.stderr[-2500:])
+        finally:
+            _rmtree_settled(d)
+    suite.__doc__ = V_SCENES[name].__doc__
+    return suite
+
+
+(suite_v_silence, suite_v_eve, suite_v_move, suite_v_cancel, suite_v_phone, suite_v_queue, suite_v_old, suite_v_lost, suite_v_silent, suite_v_page_off,
+ suite_v_far, suite_v_quiet) = (_v_scene(n) for n in V_SCENES)
+
+
+if __name__ == "__main__" and len(sys.argv) == 4 and sys.argv[1] == "worker":
+    _v_worker(sys.argv[2], sys.argv[3])
