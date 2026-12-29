@@ -34,3 +34,4 @@ select:focus-visible,textarea:focus-visible{outline:3px solid var(--focus);outli
 .asl{display:flex;flex-direction:column;gap:7px}.asr{display:flex;align-items:center;gap:10px;border:1.5px dashed #C77708;border-radius:13px;background:var(--warn-bg);color:var(--warn);padding:7px 12px;line-height:1.35}
 .asr .m{flex:1;min-width:0}.asr :is(b,small){display:block}.asr b{font-size:.92rem}.asr small{font-size:.84rem}.lk{min-height:44px;border:0;background:none;color:inherit;font-weight:700;text-decoration:underline;padding:0 2px;flex:none}
 button.nt{display:block;width:100%;text-align:left;min-height:50px;font-size:1rem}.nt.gol0{display:flex;align-items:center;justify-content:center;color:var(--brand)}.viz>.two,.viz>.fine,.viz>.ask2{margin-top:14px}
+.wa div>.btn{margin-top:10px}

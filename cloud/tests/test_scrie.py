@@ -462,6 +462,11 @@ S["не дошло"] = async () => {
   Object.assign(r, { st: "tarziu", luat: false }); await beat(); await says(W.S18); const day1 = [was, !!document.querySelector(".ref"), buttons().filter((x) => x === W["M1/2"]).length]; await press(W["M1/2"]); await until(() => document.querySelector(".ref"));
   out["не дошло за 14 дней — строкой на экране дня, оттуда в список, где сказано почему"] = [...day1, text().includes(W["S18/t"])]; await press(W["Z14/3"]); await press(W.Z1); await idle(10); out["вопрос закрыт — строки больше нет"] = [text().includes(W.S18)];
 };
+S["не дошло: раз на экран"] = async () => {
+  const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); await openViz(MAI, 5); await press(W["V3/3"]); await until(() => document.querySelector(".os")); await press("11:00"); await press("Mută · "); await arrived(c, 1);
+  const r = [...c.n.rows.values()][0], n = () => text().split(W.S18).length - 1; Object.assign(r, { st: "tarziu", luat: false }); await beat(); await says(W.S18); const wait = n(); await press(W.Z1); await says(W.S18); const zi = [n(), text().includes(W["por/nu_a_intrat"])];
+  await press(W["M1/2"]); await until(() => document.querySelector(".ref")); out["не дошло — по разу на экран: ожидание, день без «Nu a intrat», список"] = [wait, ...zi, n()];
+};
 S["просмотр"] = async () => {
   const c = await clin(); await find1("stefan"); await press("Ștefan"); await says(W.F13); await press(W["Z1/2"]); ahead += 5 * P60 + 5000; N.every[20000](); await until(() => c.n?.trimise("v").length, "просмотр у сервера"); const v = (await c.n.ia()).find((x) => x.op === "vazut"); out["открытая фиша ушла просмотром"] = [v.ob.pac.map(({ id, c: k }) => [id, k])];
 };
@@ -510,6 +515,7 @@ _SCREEN_WANT = {
     "программа обновилась — кнопки на том же экране с первым ответом": [True, False, 1],
     "не дошло за 14 дней — строкой на экране дня, оттуда в список, где сказано почему": [False, False, 1, True],
     "вопрос закрыт — строки больше нет": [False],
+    "не дошло — по разу на экран: ожидание, день без «Nu a intrat», список": [1, 1, False, 1],
     "открытая фиша ушла просмотром": [[[1, "9f3a11c0"]]],
     "ни на одном экране нет false, undefined, null и пустых скобок": [],
 }

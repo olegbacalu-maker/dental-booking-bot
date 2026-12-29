@@ -75,7 +75,7 @@ export function refuz(ctx, o, s) {
     x.la.slice(0, 10) !== o.nou.la.slice(0, 10) && h("small", {}, plain(x.la.slice(0, 10))), h("b", {}, x.la.slice(11, 16)), x.med !== o.nou.med && h("small", {}, doc(ctx, x.med)?.scurt || "")))));
   const buttons = acts.filter((a) => a !== "ore").map((a) => make[a]()).filter(Boolean);
   if (buttons.length) out.push(h("div", { class: buttons.length === 2 ? "two" : "un" }, buttons));
-  return h("section", { class: "card ref", "data-id": o.id }, h("div", { class: "r" }, h("h2", {}, o.vezi.n || ""), pill(t, s)), h("b", {}, t[name]),
+  return h("section", { class: "card ref", "data-id": o.id }, h("div", { class: "r" }, h("h2", {}, o.vezi.n || ""), vorba(t, s) !== t[name] && pill(t, s)), h("b", {}, t[name]),
     text && h("p", {}, say(t[text], vals)), ...out);
 }
 
