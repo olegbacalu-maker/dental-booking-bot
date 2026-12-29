@@ -368,7 +368,7 @@ const run = open(); await typed("402917"); await run; await until(() => document
 document.querySelectorAll(".gv").find((e) => e.a["data-v"] === "ion.6").fire("click"); await says(W["V3/2"]); out["визит: имя целиком, «Ziua» горит"] = [text().includes("Vera Exemplu"), lit()];
 out["визит в адрес и в историю не попал"] = history.log.filter((x) => x !== null && !["/app/zi", "/app/leaga"].includes(x));
 await press(W["Z14/4"]); await until(() => document.querySelector(".grila"), "снова сетка"); out["«Назад» — тот же день тем же видом"] = lit();
-out["ни false, ни undefined"] = [...dirty];
+out["ни false, ни undefined"] = [...dirty]; out["отказов, которых никто не ждал, нет"] = lost;
 console.log(JSON.stringify(out)); process.exit(0);
 """
 _LIVE_WANT = {
@@ -380,6 +380,7 @@ _LIVE_WANT = {
     "визит в адрес и в историю не попал": [],
     "«Назад» — тот же день тем же видом": ["Ziua"],
     "ни false, ни undefined": [],
+    "отказов, которых никто не ждал, нет": [],
 }
 
 
