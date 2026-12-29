@@ -3802,6 +3802,15 @@ def suite(res: Result) -> None:
             bad.append(f"db/erasure.{name} не зовёт {want}")
     res.ok("стирание называет серверу номера телефонов", not bad, "; ".join(bad))
 
+    # Поручение или визит, вошедшие между чтением списков и стиранием, пережили бы пациента.
+    bad = []
+    for name, inside in (("delete_patient_fully", {"porunci_ale", "visit_forget_sql", "executescript"}), ("anonymize_patient", {"_anonymize"})):
+        fn = next((n for n in _walk(etree) if isinstance(n, ast.AsyncFunctionDef) and n.name == name), None) if etree else None
+        held = set().union(*(_calls(w) for w in _walk(fn) if isinstance(w, ast.AsyncWith) and any("_slot_lock" in _calls(i.context_expr) for i in w.items))) \
+            if fn is not None else set()
+        bad += [f"db/erasure.{name}: {x} вне _slot_lock" for x in sorted(inside - held)]
+    res.ok("пациента стирают под замком часов", not bad, "; ".join(bad))
+
     # Адрес ответа в SMS — со схемой (`https://v.dentpilot.md/K7Q2MX`): без неё подсветка
     # ссылки зависит от настроек телефона, и пациент может её не нажать. Строит адрес
     # `plink.url`, образец экрана — `plink_loop.preview_url`, пропускает `sms_plan._LINK_RE`.

@@ -1278,6 +1278,9 @@ MUTATIONS = [
     # стёртого пациента по-прежнему открывает номер в его телефоне
     ("стирание называет серверу номера телефонов", "app/db/erasure.py", ("    phones = await visit_forget_sql(", "    phones = await _nothing(")),
     ("стирание называет серверу номера телефонов", "app/db/erasure.py", ("    await visit_forget(pid,", "    await _nothing(pid,")),
+    # поручение, вошедшее посреди стирания, пережило бы пациента
+    ("пациента стирают под замком часов", "app/db/erasure.py", ("    async with _slot_lock():\n        # События", "    if True:\n        # События")),
+    ("пациента стирают под замком часов", "app/db/erasure.py", ("    async with _slot_lock():\n        await _anonymize(", "    if True:\n        await _anonymize(")),
     # Текст ссылки на Plus с услугой, и словарь под другим именем.
     ("подстановки SMS — белый список", "app/core/sms_plan.py",
      ('"Daca nu puteti veni, anuntati-ne din timp. Multumim!"),\n    "ru"', '"Daca nu puteti veni, {serviciu}. Multumim!"),\n    "ru"')),

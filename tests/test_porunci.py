@@ -1055,8 +1055,32 @@ async def _s_new_pc(w: World) -> None:
     w.check("кривое поле известного не стирает", (await w.loop.tick(), w.ap.shown()), ("key_elsewhere", True))
 
 
+async def _s_race(w: World) -> None:
+    """Поручение, вошедшее, пока пациента удаляют: слова не остаются, визита нет, телефону — «больше нет»."""
+    _, rec, _ = await w.crew()
+    from app.db import erasure
+    p = await w.pac("Pac Cursa", "069700009")
+    real, got = erasure.visit_forget_sql, {}
+
+    async def meanwhile(*a):
+        got["id"] = rec.send("programeaza", p, _nou(w.at(3, 9), nota="secret"))
+        got["tick"] = asyncio.create_task(w.loop.tick())
+        await asyncio.wait({got["tick"]}, timeout=3)      # под замком проход ждёт конца удаления
+        return await real(*a)
+    erasure.visit_forget_sql = meanwhile
+    try:
+        await w.db.delete_patient_fully(p["pac"]["id"])
+    finally:
+        erasure.visit_forget_sql = real
+    await got["tick"]
+    await w.loop.tick()
+    r = (await w.orders(got["id"]))[0]
+    w.check("слов нет, сервер узнает, визита нет", (r["cerut"], r["acum"], r["sters"] > 0, await w.count("appointments")), (None, None, True, 0))
+    w.check("телефону — «больше нет»", rec.cod(got["id"]), "disparut")
+
+
 SCENES = {"new_pc": _s_new_pc, "deeds": _s_deeds, "refuse": _s_refuse, "chain": _s_chain, "time": _s_time, "cereri": _s_cereri, "once": _s_once, "tx": _s_tx,
-          "copy": _s_copy, "erase": _s_erase, "card": _s_card, "sms": _s_sms, "quiet": _s_quiet}
+          "copy": _s_copy, "erase": _s_erase, "card": _s_card, "sms": _s_sms, "quiet": _s_quiet, "race": _s_race}
 
 
 def _encrypt(base: pathlib.Path) -> None:
@@ -1112,7 +1136,7 @@ suite_shape = _shape
 suite_deeds, suite_refuse, suite_chain, suite_time = (_scene(n) for n in ("deeds", "refuse", "chain", "time"))
 suite_cereri, suite_once, suite_tx, suite_copy = (_scene(n) for n in ("cereri", "once", "tx", "copy"))
 suite_erase, suite_card, suite_sms, suite_quiet = (_scene(n) for n in ("erase", "card", "sms", "quiet"))
-suite_new_pc = _scene("new_pc")
+suite_new_pc, suite_race = _scene("new_pc"), _scene("race")
 suite_once_crypt, suite_tx_crypt = _scene("once", True), _scene("tx", True)
 
 

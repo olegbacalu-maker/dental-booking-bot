@@ -801,7 +801,15 @@ async def _s_phone(w: World) -> None:
     await w.db._execute("DELETE FROM cereri WHERE id = ?", e)
     await w.db.cereri_phones_prune()
     w.check("заявка ушла по сроку — номер с ней", await w.db.cerere_phone(e), None)
-    w.check("номера нет в логе", [t for t in w.log.said if A in t or B in t], [])
+    # пациент стёрт раньше, чем по его заявке записали: номер известен только ей
+    C = "C" * 22
+    lone, _ = await _visit(w, "Zoe Singură", "069777888", 12)
+    w.put(7, _body(nume="Zoe Singură", tel="069777888", nr=C))
+    await w.loop.tick()
+    await w.db.anonymize_patient(lone)
+    w.check("номер незаписанной заявки назван серверу", (C in (await w.db.get_meta(w.db.VISIT_DROP_META) or ""),
+                                                        await w.db._fetch("SELECT id FROM cereri_phones WHERE nr = ?", C)), (True, []))
+    w.check("номера нет в логе", [t for t in w.log.said if A in t or B in t or C in t], [])
     w.check("модуль визитов под рукой", callable(plink_loop.cerere_booked), True)
 
 

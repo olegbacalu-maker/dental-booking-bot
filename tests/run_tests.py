@@ -740,6 +740,7 @@ SUITES = [
     ("Porunci: транзакция и стойка рядом, зашифрованная картотека", test_porunci.suite_tx_crypt),
     ("Porunci: база вернулась из копии", test_porunci.suite_copy),
     ("Porunci: стирание пациента и тридцать дней", test_porunci.suite_erase),
+    ("Porunci: поручение посреди удаления пациента", test_porunci.suite_race),
     ("Porunci: визит в карточке дня", test_porunci.suite_card),
     ("Porunci: SMS — только после записи в журнал", test_porunci.suite_sms),
     ("Porunci: без телефонов стойка прежняя", test_porunci.suite_quiet),
