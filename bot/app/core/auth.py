@@ -19,6 +19,7 @@ from fastapi.responses import RedirectResponse
 from starlette.routing import Match
 
 from .. import db, privileged, relocate
+from .. import engine as eng
 from .storage import _data_dir
 
 # --- защита журнала ---
@@ -563,6 +564,15 @@ def rez_people() -> list[dict] | None:
         return None
     extra = REZ_ROLES[_rez_mode(rec)]
     return [u for u in (_as_user(x) for x in _users(rec)) if PERM_REZ in PERMS.get(u["role"], ()) or u["role"] in extra]
+
+
+def phone_people() -> list[dict] | None:
+    """Кому можно телефон: директор, регистратура, врач со своей карточкой врача; None — файла нет или он сейчас не читается."""
+    rec = _pin_rec()
+    if not isinstance(rec, dict):
+        return None
+    return [u for u in map(_as_user, _users(rec)) if u["role"] in (ROLE_DIRECTOR, ROLE_RECEPTIE)
+            or u["role"] == ROLE_MEDIC and schedule_scope(u, eng.DOCTORS)]
 
 
 def login_people() -> list[dict]:

@@ -1,4 +1,4 @@
-"""Телефоны для броней: подключение со сверкой шести цифр, список и потеря права; чей это телефон — `booker`."""
+"""Телефоны сотрудников: подключение со сверкой шести цифр, список, отключение и потеря права; чей это телефон — `booker`."""
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 
 from .. import db
 from .. import engine as eng
-from . import app_key, app_loop, auth, clinic_log
+from . import app_key, app_loop, app_people, auth, clinic_log
 from . import app_wire as wire
 from . import license as lic
 from .labels import dmy
@@ -43,9 +43,13 @@ CODE, SENT, COMPARE, REFUSED, EXPIRED = "code", "sent", "compare", "refused", "e
 LIVE = (CODE, SENT, COMPARE)
 
 LINKED, OUT, NO, GONE = "phone_linked", "phone_out", "phone_refused", "phone_gone"
-LIMIT, STAFF = "phone_limit", "phone_staff"
+LIMIT, STAFF, PREA_MULTE = "phone_limit", "phone_staff", "phone_prea_multe"
+KEY_FAIL = "app_key_fail"
+TEL_URL = "https://zi.dentpilot.md"     # QR боевого сервера ведёт только сюда: чужой адрес получил бы карточки клиники
 OFFLINE = lic.REQUEST_OFFLINE
 SRV_ON, SRV_OVER, SRV_OFF, SRV_REFUSED = "on", "over", "off", "refused"
+VECHI, PROGRAM = "vechi", "program"      # чем отключил сервер: месяц не открывали, телефон подключили заново
+REFUZ = {"rez_off": STAFF, "rez_limit": LIMIT, "prea_multi": LIMIT, "prea_multe_telefoane": PREA_MULTE}
 
 
 # ---------- обязательство и шесть цифр ----------
@@ -70,8 +74,8 @@ def digits(lid: str, clinic_pk: str, phone_pk: str, nc: bytes, nt: bytes) -> str
 # ---------- провод ----------
 
 
-def _new(base: str, token: str, kid: str, role: str, **net):
-    return wire.call(base, "link/new", token, {"kid": kid, "role": role}, **net)
+def _new(base: str, token: str, kid: str, role: str, om: str, **net):
+    return wire.call(base, "link/new", token, {"kid": kid, "role": role, "om": om}, **net)
 
 
 def _look(base: str, token: str, lid: str, **net):
@@ -99,6 +103,7 @@ class _Pair:
     """Одно открытое окно. Живёт только в памяти: перезапуск программы подключение отменяет."""
     id: str
     uid: str
+    om: str
     role: str
     name: str
     lid: str
@@ -133,8 +138,8 @@ def _now() -> datetime:
 
 
 def _person(uid: str) -> dict | None:
-    """Учётка, которой сейчас можно бронировать."""
-    return next((u for u in auth.rez_people() or () if u["id"] == uid), None)
+    """Учётка, которой сейчас можно телефон."""
+    return next((u for u in auth.phone_people() or () if u["id"] == uid), None)
 
 
 def _qr(url: str) -> str:
@@ -145,20 +150,26 @@ def _qr(url: str) -> str:
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
-def _opened(got: dict, link: app_loop.Link, who: dict) -> _Pair | None:
+def _acasa(base: str) -> tuple[str, str]:
+    """Адрес, на который обязан вести QR; у стенда сервер и страница телефона — один адрес."""
+    home = urllib.parse.urlsplit(TEL_URL if base == wire.base_of(lic.SERVER_URL) else base)
+    return home.scheme, home.netloc
+
+
+def _opened(got: dict, link: app_loop.Link, who: dict, om: str) -> _Pair | None:
     """Ответ `link/new` окном; None — ответ не той формы или ведёт на чужой адрес."""
     lid, code, url = got.get("lid"), got.get("code"), got.get("url")
     if not (isinstance(lid, str) and PID_RE.fullmatch(lid) and isinstance(code, str) and CODE_RE.fullmatch(code)
             and isinstance(url, str) and len(url) <= 300):
         return None
-    home, to = urllib.parse.urlsplit(link.base), urllib.parse.urlsplit(url)
-    if (to.scheme, to.netloc) != (home.scheme, home.netloc) or to.fragment != code:
+    to = urllib.parse.urlsplit(url)
+    if (to.scheme, to.netloc) != _acasa(link.base) or to.fragment != code:
         return None
     until, left = wire.when(got.get("until")), TTL
     if until is not None and 0 < (until - _now()).total_seconds() < TTL:
         left = (until - _now()).total_seconds()     # часы компьютера могут врать: иначе срок считаем сами
     t = time.monotonic()
-    return _Pair(id=secrets.token_urlsafe(12), uid=who["id"], role=who["role"], name=who["name"], lid=lid, code=code,
+    return _Pair(id=secrets.token_urlsafe(12), uid=who["id"], om=om, role=who["role"], name=who["name"], lid=lid, code=code,
                  qr=_qr(url), ios=got.get("ios") is True, clinic_pk=link.key.pk, kid=link.key.kid, ends=t + left, asked_at=t)
 
 
@@ -188,10 +199,11 @@ async def start(uid: str) -> str:
         if _pair is not None and _pair.state in LIVE:
             _drop(_pair, REFUSED, "again")
         _pair = None
-        outcome, got = await link.call(_new, link.key.kid, who["role"])
+        om = await app_people.om_al(uid)
+        outcome, got = await link.call(_new, link.key.kid, who["role"], om)
         if outcome == wire.DENIED:
-            return {"rez_off": STAFF, "rez_limit": LIMIT}.get(got["code"], OFFLINE)
-        p = _opened(got, link, who) if outcome == wire.OK else None
+            return REFUZ.get(got["code"], OFFLINE)
+        p = _opened(got, link, who, om) if outcome == wire.OK else None
         if p is None:
             return OFFLINE
         _pair = p
@@ -320,11 +332,14 @@ async def finish(id: str, yes: bool, by: str) -> str:
         if p is not _pair:
             return GONE
         pid = got.get("phone")
-        if (outcome == wire.DENIED or not (isinstance(pid, str) and PID_RE.fullmatch(pid))
-                or not await db.app_phone_add(pid, uid=p.uid, role=p.role, name=p.name, pk=p.pk, kid=p.kid,
-                                              label=p.label, by=by)):
+        if outcome == wire.DENIED or not (isinstance(pid, str) and PID_RE.fullmatch(pid)):
             _drop(p, REFUSED, "end")
-            return LIMIT if got.get("code") == "rez_limit" else GONE
+            return code if (code := REFUZ.get(got.get("code"))) in (LIMIT, PREA_MULTE) else GONE
+        # сперва человек: телефон без него ближайшая уборка сочла бы ничьим
+        await db.app_people_add(p.om, p.uid)
+        if not await db.app_phone_add(pid, uid=p.uid, role=p.role, name=p.name, pk=p.pk, kid=p.kid, label=p.label, by=by, om=p.om):
+            _drop(p, REFUSED, "end")
+            return GONE
         _pair = None
         await _count()
     await db.log_clinic_event(clinic_log.ACCESS, f"Telefon legat: {p.label} — {p.name}", actor=by)
@@ -359,15 +374,39 @@ async def _count() -> None:
     _run["active"] = sum(r["off_at"] is None for r in await db.app_phone_rows())
 
 
-async def _shut(r: dict, by: str, *, sent: bool = False) -> bool:
+async def _shut(r: dict, by: str, *, chei: bool = True, sent: bool = False) -> bool:
+    """Отключить телефон: сперва файл ключей (`chei` — и смена ключей человека), потом база. False — уже отключён или файл занят."""
+    # файл мог успеть, а база нет: второй смены ключей это не стоит
+    if not await app_people.oprit(r["om"], r["id"]) and not await app_people.revoke(
+            r["om"], r["id"], await app_people.chei_lui(r["om"]) if chei else []):
+        return False
     if not await db.app_phone_off(r["id"], sent=sent):
         return False
-    await db.log_clinic_event(clinic_log.ACCESS, f"Telefon scos: {r['label']} — {r['name']}", actor=by)
+    await db.log_clinic_event(clinic_log.ACCESS, f"Telefon oprit: {r['label']} — {r['name']}", actor=by)
     return True
+
+
+async def _person_shut(om: str, rows: list[dict], by: str) -> bool:
+    """Отключить человека со всеми телефонами `rows`; False — файл занят, и ничего не сделано."""
+    if not await app_people.oprit(om, "") and not await app_people.revoke(om, "", await app_people.chei_lui(om)):
+        return False
+    # строка человека — последней: оборвалось раньше — уборка застанет его живым и доведёт
+    for r in rows:
+        if r["om"] == om and r["off_at"] is None:
+            await _shut(r, by)
+    await db.app_people_off(om)
+    return True
+
+
+def _relinked(r: dict, rows: list[dict]) -> bool:
+    """Телефон подключили заново тому же человеку: последним после него подключён его же телефон."""
+    later = [x for x in rows if x["linked_at"] > r["linked_at"] and x["kid"] == r["kid"]]
+    return bool(later) and max(later, key=lambda x: x["linked_at"])["om"] == r["om"]
 
 
 async def _sync(link: app_loop.Link) -> None:
     """Свести список сервера со своей таблицей: он может телефон только отнять."""
+    said_off = {p["id"]: p.get("why", "") for p in link.body.get("phones", ()) if p["state"] == SRV_OFF}
     listed = {p["id"]: p["state"] for p in link.body.get("phones", ())}
     rows = await db.app_phone_rows()
     for r in rows:
@@ -375,17 +414,19 @@ async def _sync(link: app_loop.Link) -> None:
             continue
         said = listed.get(r["id"])
         if said == SRV_OFF:
-            await _shut(r, "telefon", sent=True)
+            why = said_off[r["id"]]
+            await _shut(r, "telefon", chei=not (why == VECHI or why == PROGRAM and _relinked(r, rows)), sent=True)
         elif said in (SRV_ON, SRV_OVER):
             if r["ok_at"] is None:
                 await db.app_phone_ok(r["id"])
         elif said is None and r["ok_at"] is None and _now() - r["linked_at"] > timedelta(seconds=2 * TTL):
-            await _shut(r, "telefon")       # на самом телефоне цифры так и не подтвердили
+            # на самом телефоне цифры так и не подтвердили, и связки у него не было
+            await _shut(r, "telefon", chei=False)
     rows = {r["id"]: r for r in await db.app_phone_rows()}
     drop = [i for i, r in rows.items() if r["off_at"] is not None
             and (not r["off_sent"] or listed.get(i, SRV_OFF) != SRV_OFF)]
     # телефон, которого у нас нет: ответ на «Da» потерялся или строку подложили; пока «Da» могут повторить — ждём
-    if not (_pair is not None and _pair.yes and _pair.state in LIVE):
+    if not _asteapta():
         drop += [i for i, said in listed.items() if i not in rows and said != SRV_OFF]
     for id in drop:
         outcome, got = await link.call(_off, id)
@@ -397,20 +438,69 @@ async def _sync(link: app_loop.Link) -> None:
     await _count()
 
 
+def _asteapta() -> bool:
+    """«Da» ушло, а ответа не было: телефон на сервере уже есть, в таблице — ещё нет."""
+    return _pair is not None and _pair.yes and _pair.state in LIVE
+
+
 async def sweep() -> None:
-    """Убрать телефоны тех, кого больше нет, у кого сменилась роль или кому закрыли брони; файл не читается — не трогать."""
+    """Свести телефоны с учётками и файлом ключей: ушёл человек — отключить, меньше стало прав — сменить ключи."""
     async with _desk:
-        people = auth.rez_people()
-        if people is None:
-            return
-        role = {u["id"]: u["role"] for u in people}
-        for r in await db.app_phone_rows():
-            if r["off_at"] is None and role.get(r["uid"]) != r["role"]:
-                await _shut(r, db._actor_now())
-        p = _pair
-        if p is not None and p.state in LIVE and role.get(p.uid) != p.role:
-            _drop(p, REFUSED, "person")
+        await _sweep(db._actor_now())
+
+
+async def _sweep(by: str) -> None:
+    people, rows = await app_people.vii(), await db.app_phone_rows()
+    live = [r for r in rows if r["off_at"] is None]
+    if await app_people.oprire_inceputa():
+        await _all_shut(people, live, by)
+        return
+    if await app_people.pierdute(people):
+        # вместе с файлом пропал список отключённых: кто из этих телефонов жив, уже не узнать. Телефоны прежнего ключа
+        # клиники не трогаем: копии у них нет и так, а половина PIN на сервере ещё открывает им неотправленное
+        key = (await asyncio.to_thread(app_key.read))[1]
+        for r in live:
+            if key is not None and r["kid"] == key.kid:
+                await _shut(r, by, chei=False)
+        for om in people:
+            await db.app_people_keys(om, [])
         await _count()
+        return
+    who = app_people.oameni()
+    if who is None:
+        return
+    for om, p in people.items():
+        if p["uid"] not in who or await app_people.oprit(om, ""):
+            await _person_shut(om, live, by)
+            continue
+        mine = [r for r in live if r["om"] == om]
+        for r in mine:
+            if await app_people.oprit("", r["id"]):
+                await _shut(r, by)
+        if mine:
+            await app_people.drepturi(p, who[p["uid"]][1])
+    for r in live:
+        if r["om"] not in people:
+            await _shut(r, by)
+    p = _pair
+    if p is not None and p.state in LIVE and (p.uid not in who or who[p.uid][0]["role"] != p.role):
+        _drop(p, REFUSED, "person")
+    await _count()
+
+
+async def _all_shut(people: dict[str, dict], live: list[dict], by: str) -> bool:
+    """Отключить всех и сменить корень ключей; не вышло — доведёт ближайший проход."""
+    for om in people:
+        if not await _person_shut(om, live, by):
+            return False
+    for r in live:
+        if r["om"] not in people:
+            await _shut(r, by)
+    await _count()
+    if not await app_people.oprire_gata():
+        return False
+    await db.log_clinic_event(clinic_log.ACCESS, "Toate telefoanele au fost oprite", actor=by)
+    return True
 
 
 async def swept() -> None:
@@ -422,15 +512,46 @@ async def swept() -> None:
     app_loop.wake()
 
 
-async def remove(id: str, by: str) -> str:
-    """«Scoate telefonul»."""
+async def remove(id: str, by: str, lost: bool = False) -> str:
+    """«Scoate telefonul»; `lost` — «Pierdut sau furat»: ключи сменятся и у телефона, который уже отключён без смены."""
     async with _desk:
         r = await db.app_phone_get(id)
-        if r is None or not await _shut(r, by):
+        if r is None or r["off_at"] is not None and not lost:
             return GONE
+        if r["off_at"] is not None:
+            if not await app_people.revoke(r["om"], id, await app_people.chei_lui(r["om"])):
+                return KEY_FAIL
+            await db.log_clinic_event(clinic_log.ACCESS, "Cheile copiei au fost schimbate", actor=by)
+        elif not await _shut(r, by):
+            return KEY_FAIL
         await _count()
     app_loop.wake()
     return OUT
+
+
+async def person_off(om: str, by: str) -> str:
+    """«Oprește accesul»: человек со всеми телефонами."""
+    async with _desk:
+        if om not in await app_people.vii():
+            return GONE
+        if _pair is not None and _pair.om == om and _pair.state in LIVE:
+            _drop(_pair, REFUSED, "person")
+        if not await _person_shut(om, await db.app_phone_rows(), by):
+            return KEY_FAIL
+        await _count()
+    app_loop.wake()
+    return OUT
+
+
+async def all_off(by: str) -> str:
+    """«Oprește toate telefoanele»: каждый человек и новый корень ключей."""
+    async with _desk:
+        if _pair is not None and _pair.state in LIVE:
+            _drop(_pair, REFUSED, "person")
+        await app_people.oprire_incepe()
+        done = await _all_shut(await app_people.vii(), [r for r in await db.app_phone_rows() if r["off_at"] is None], by)
+    app_loop.wake()
+    return OUT if done else KEY_FAIL
 
 
 async def _work(link: app_loop.Link) -> None:
@@ -438,6 +559,10 @@ async def _work(link: app_loop.Link) -> None:
         await _ends(link)
         await _advance(link)
         await _sync(link)
+        await app_people.fise(link.body.get("copie"))
+        # полный список гасит всё, чего в нём нет: ещё не записанный телефон погас бы первым
+        if not _asteapta():
+            await app_people.trimite(link, await db.app_phone_rows())
 
 
 async def _seen(body: dict) -> None:
@@ -453,6 +578,7 @@ async def _tidy() -> None:
     if _run["tidy"] is None or now - _run["tidy"] >= TIDY_EVERY:
         _run["tidy"] = now
         await db.app_phones_prune(now - KEEP)
+        await db.app_people_prune()
 
 
 def attach() -> None:
@@ -460,6 +586,7 @@ def attach() -> None:
 
 
 async def startup() -> None:
+    app_people.reset()
     try:
         was = json.loads(await db.get_meta(META_REZ) or "")
     except ValueError:
@@ -493,10 +620,12 @@ async def booker(id: str, kid: str) -> Booker | None:
     r = await db.app_phone_get(id)
     if r is None or r["kid"] != kid:
         return None
-    people = auth.rez_people()
-    who = next((u for u in people or () if u["id"] == r["uid"] and u["role"] == r["role"]), None)
-    code = "no_right" if r["off_at"] is not None else "later" if people is None else "" if who else "no_right"
-    return Booker(r["id"], r["pk"], r["uid"], who["name"] if who else r["name"], r["role"], code)
+    people = auth.phone_people()
+    who = next((u for u in people or () if u["id"] == r["uid"]), None)
+    # врачу часы не едут: снимок показывает занятое у всех врачей
+    may = who is not None and who["role"] != auth.ROLE_MEDIC
+    code = "no_right" if r["off_at"] is not None else "later" if people is None else "" if may else "no_right"
+    return Booker(r["id"], r["pk"], r["uid"], who["name"] if who else r["name"], who["role"] if who else r["role"], code)
 
 
 async def used(id: str) -> None:
@@ -529,13 +658,13 @@ def limit() -> int:
     return _rez["max"]
 
 
-def _state(r: dict, kid: str) -> str:
+def _state(r: dict, role: str, kid: str) -> str:
     if r["off_at"] is not None:
         return "off" if r["off_sent"] else "off_wait"
     listed = _run["listed"]
     if (kid and r["kid"] != kid) or (listed is not None and r["ok_at"] is not None and r["id"] not in listed):
         return "relink"
-    if _rez["on"] and r["role"] not in _rez["roles"]:
+    if _rez["on"] and role not in _rez["roles"]:
         return "staff"
     return "over" if (listed or {}).get(r["id"]) == SRV_OVER else "on"
 
@@ -550,11 +679,12 @@ async def data() -> dict:
         _, key = await asyncio.to_thread(app_key.read)
     except OSError:
         key = None
-    st = app_loop.status()
+    st, people = app_loop.status(), auth.phone_people() or ()
+    roles = {u["id"]: u["role"] for u in people}        # в строке телефона — роль дня подключения
     return {"on": _rez["on"], "max": _rez["max"], "elsewhere": st["elsewhere"],
             "staff": auth.ROLE_RECEPTIE in _rez["roles"],
             "people": [{"id": u["id"], "name": u["name"], "role": u["role"], "role_label": auth.ROLE_LABEL.get(u["role"], u["role"]),
-                        "open": u["role"] in _rez["roles"]} for u in auth.rez_people() or ()],
-            "phones": [{"id": r["id"], "label": r["label"], "name": r["name"], "role": r["role"],
-                        "state": _state(r, key.kid if key else ""), "linked": _day(r["linked_at"]),
+                        "open": u["role"] in _rez["roles"]} for u in people],
+            "phones": [{"id": r["id"], "om": r["om"], "label": r["label"], "name": r["name"], "role": (role := roles.get(r["uid"], r["role"])),
+                        "state": _state(r, role, key.kid if key else ""), "linked": _day(r["linked_at"]),
                         "used": _day(r["used_at"]), "off": _day(r["off_at"])} for r in await db.app_phone_rows()]}

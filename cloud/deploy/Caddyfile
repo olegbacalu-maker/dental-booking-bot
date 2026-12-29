@@ -6,7 +6,7 @@
 	# Referer несёт адрес страницы, X-Link-Key — секрет подключения телефона. Адреса — те же, что в app/logmask.py, и короткий v.dentpilot.md/<код>
 	log default {
 		format filter {
-			request>uri regexp "^(/r/|/c/|/app/cerere/|/app/api/cerere/|/app/api/link/|/v1/app/link/|/app/vizita/|/v1/smsmd/dlr/)[^/?]+|^(/)[A-Za-z0-9]{6}([?]|$)" "${1}${2}<cod>${3}"
+			request>uri regexp "^(/r/|/c/|/app/cerere/|/app/api/cerere/|/app/api/link/|/v1/app/link/|/app/vizita/|/v1/smsmd/dlr/)[^/?]+|^(/)[A-Za-z0-9]{6}([?]|$)|^(/app/api/[^?]+[?]).+" "${1}${2}${4}<cod>${3}"
 			request>headers>Referer delete
 			request>headers>X-Link-Key delete
 		}
@@ -34,12 +34,46 @@ cloud.dentpilot.md {
 		}
 		reverse_proxy cloud:8090
 	}
+	# пачка шифровок от программы клиники: предел тот же, что у приложения (copii.PUT_BODY)
+	@copie path /v1/app/copy/put
+	handle @copie {
+		request_body {
+			max_size 2MiB
+		}
+		reverse_proxy cloud:8090
+	}
 	# формы админки и /proba — килобайты; поток гигабайт в публичную форму — нет
 	handle {
 		request_body {
 			max_size 256KB
 		}
 		reverse_proxy cloud:8090
+	}
+}
+
+# Приложение сотрудника на телефоне: свой адрес — своё хранилище и кэш браузера, скрипт кабинета до него не достаёт.
+# DNS A — тот же сервер, «DNS only». Какие страницы и файлы отвечают на нём, решает app/adresa.py; кабинета, админки
+# и адресов программы здесь нет.
+zi.dentpilot.md {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		# не no-referrer: тот же прайор, что у cloud.dentpilot.md выше
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	request_body {
+		max_size 256KB
+	}
+	@app path / /app/* /aplicatie/icon-*
+	handle @app {
+		reverse_proxy cloud:8090
+	}
+	# без пути: `handle /*` Caddy поставил бы раньше @app, и адрес не отвечал бы вовсе
+	handle {
+		respond "" 404
 	}
 }
 

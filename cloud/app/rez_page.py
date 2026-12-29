@@ -1,4 +1,4 @@
-"""Страницы телефона брони: `/app/leaga` (подключение кодом) и `/app/rezervare` («День врача»); только румынский."""
+"""Прежний экран брони `/app/rezervare` («День врача»); только румынский. Подключение телефона — в `tel_page.py`."""
 # Разметку строит скрипт: день, час и врач бывают только внутри шифровки, серверу их вписать нечем. Слова — здесь.
 from __future__ import annotations
 
@@ -8,15 +8,14 @@ from . import catalog_page, phones, pwa, views
 
 LEAGA, REZERVARE = "/app/leaga", "/app/rezervare"
 CSS_PATH = "/app/rezervare.css"
-STORE_JS, UI_JS, LEAGA_JS, REZ_JS = "/app/store.js", "/app/rez-ui.js", "/app/leaga.js", "/app/rezervare.js"
+STORE_JS, UI_JS, REZ_JS = "/app/store.js", "/app/rez-ui.js", "/app/rezervare.js"
 MEDIA = {CSS_PATH: "text/css; charset=utf-8",
-         **dict.fromkeys((STORE_JS, UI_JS, LEAGA_JS, REZ_JS), "text/javascript; charset=utf-8")}
+         **dict.fromkeys((STORE_JS, UI_JS, REZ_JS), "text/javascript; charset=utf-8")}
 HEADERS = catalog_page.HEADERS
 
 # ключ — номер строки в списке текстов; `/` в номере — вторая половина той же строки
 T = {
     "T1": "Rezervă o oră",
-    "T2": "Mai întâi legați telefonul de programul clinicii.",
     "T4": "Rezervările mele",
     "T5": "Azi",
     "T6": "Durata",
@@ -124,28 +123,8 @@ T = {
     "T95": "Recepția a scris pacientul. Numele se vede doar în program.",
     "T96": "Ora a fost eliberată din program. Pentru detalii, sunați la recepție.",
     "T97": "Recepția a mutat rezervarea. Ora nouă: {zi}, {interval}, {medic}.",
-    "L2": "Pe calculatorul clinicii, în DentPilot, deschideți Setări › Telefoane pentru rezervări și apăsați „Adaugă un telefon”. "
-          "Scanați codul QR sau scrieți codul aici.",
-    "L3": "Codul de pe calculator",
-    "L3/": "Continuă",
-    "L4": "Codul este greșit, a expirat sau a fost deja folosit. Faceți un cod nou pe calculator.",
-    "L5": "Comparați cele șase cifre",
-    "L6": "Pe calculatorul clinicii trebuie să apară aceleași cifre.",
-    "L7": "Cifrele diferă",
-    "L7/": "Da, sunt aceleași",
-    "L8": "Cifrele nu se trimit și nu se spun nimănui — doar se compară.",
     "L9": "Renunță",
-    "L10": "Confirmați și pe calculator.",
-    "L10/": "Telefonul se leagă după ce directorul confirmă aceleași cifre în DentPilot.",
-    "L11": "Telefonul este legat.",
-    "L11/": "De acum puteți rezerva ore de pe el.",
-    "L12": "Telefonul nu a fost legat.",
-    "L12/": "Dacă cifrele au fost diferite, spuneți directorului și începeți din nou cu un cod nou.",
-    "L13": "Timpul a expirat.",
-    "L13/": "Telefonul nu a fost legat. Faceți un cod nou pe calculator.",
     "L14": "Acest browser nu poate păstra legătura cu clinica. Deschideți pagina în Chrome sau Safari, nu din mesagerie.",
-    "L25a": "Pe iPhone: puneți întâi DentPilot pe ecranul principal, deschideți-l de acolo și scrieți codul în aplicație.",
-    "A7": "Telefon pentru rezervări. De pe el rezervați ore în jurnalul clinicii. Nu aveți nevoie de cont sau parolă.",
     "A8": "Programul este în regim de citire. Ora nu s-a rezervat, iar rezervările vechi rămân în jurnal. Anunțați directorul.",
     "A9": "De pe acest telefon nu se mai pot rezerva ore: abonamentul clinicii s-a schimbat. Rezervările făcute rămân în jurnal. "
           "Întrebați-l pe director.",
@@ -179,10 +158,6 @@ def _page(title: str, script: str, data: dict[str, str]) -> str:
             f"<script type='module' src='{url(script)}'></script></head>"
             f"<body{''.join(f' data-{k}={chr(39)}{esc(v)}{chr(39)}' for k, v in data.items())}>{_SPRITE}<div id='app'>"
             f"<main class='pg late'><p>{esc(T['L14'])}</p></main></div></body></html>")
-
-
-def leaga() -> str:
-    return _page(T["T74"], LEAGA_JS, {})
 
 
 def rezervare(cont: bool) -> str:

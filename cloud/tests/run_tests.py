@@ -13,15 +13,19 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import test_account  # noqa: E402
+import test_adresa  # noqa: E402
 import test_ads  # noqa: E402
 import test_branches  # noqa: E402
 import test_admin  # noqa: E402
 import test_archive  # noqa: E402
 import test_catalog  # noqa: E402
 import test_cereri  # noqa: E402
+import test_copii  # noqa: E402
+import test_depozit  # noqa: E402
 import test_phones  # noqa: E402
 import test_rezervari  # noqa: E402
 import test_rezpage  # noqa: E402
+import test_telpage  # noqa: E402
 import test_clinics  # noqa: E402
 import test_contlink  # noqa: E402
 import test_contract  # noqa: E402
@@ -34,6 +38,7 @@ import test_contstats  # noqa: E402
 import test_deploy  # noqa: E402
 import test_email  # noqa: E402
 import test_fleet  # noqa: E402
+import test_inel  # noqa: E402
 import test_issue  # noqa: E402
 import test_jobs  # noqa: E402
 import test_lock  # noqa: E402
@@ -44,6 +49,7 @@ import test_vizite_page  # noqa: E402
 import test_modele  # noqa: E402
 import test_payments  # noqa: E402
 import test_plink  # noqa: E402
+import test_oameni  # noqa: E402
 import test_vizite  # noqa: E402
 import test_patient  # noqa: E402
 import test_paylink  # noqa: E402
@@ -337,6 +343,12 @@ SUITES = [
     *test_phones.SUITES,
     *test_rezervari.SUITES,
     *test_rezpage.SUITES,
+    *test_telpage.SUITES,
+    *test_depozit.SUITES,
+    *test_copii.SUITES,
+    *test_adresa.SUITES,
+    *test_inel.SUITES,
+    *test_oameni.SUITES,
     *test_mea.SUITES,
     *test_vizite_page.SUITES,
     ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),

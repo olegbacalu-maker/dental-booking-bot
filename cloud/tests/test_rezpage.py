@@ -6,13 +6,13 @@ import sys
 from harness import CLOUD, ROOT, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
-from app import auth, catalog_page, rez_page, views  # noqa: E402
+from app import catalog_page, config, rez_page, views  # noqa: E402
 from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
 from test_patient import _node  # noqa: E402
 from test_phones import KINDS, K1, _post, _prog, link_http, on, switched  # noqa: E402
 
-PAGES = (rez_page.LEAGA, rez_page.REZERVARE)
-SCRIPTS = (rez_page.STORE_JS, rez_page.UI_JS, rez_page.LEAGA_JS, rez_page.REZ_JS)
+PAGES = (rez_page.REZERVARE,)
+SCRIPTS = (rez_page.STORE_JS, rez_page.UI_JS, rez_page.REZ_JS)
 LINK = json.loads((ROOT / "tests" / "fixtures" / "app_wire.json").read_text(encoding="utf-8"))
 
 
@@ -39,13 +39,11 @@ def suite_pages(res: Result) -> None:
                   ("data-cont=''" in anon.get(rez_page.REZERVARE).body, "data-cont='/cont'" in _enter(s, DIRECTOR).get(rez_page.REZERVARE).body), (True, True))
     js = {p: _src(p) for p in SCRIPTS}
     res.check("ни одной разметки из строк", [p for p, t in js.items() if re.search(r"innerHTML|outerHTML|insertAdjacent|document\.write|eval\(|new Function", t)], [])
-    res.check("поле ввода одно — код с компьютера", [(p, m) for p, t in js.items() for m in re.findall(r"h\(\"(?:input|textarea)\"[^,]*, \{ id: \"(\w+)\"", t)],
-              [(rez_page.LEAGA_JS, "cod")])
-    res.check("полей ввода без id нет", sum(len(re.findall(r'"(?:input|textarea)"', t)) for t in js.values()), 1)
+    res.check("полей ввода нет", sum(len(re.findall(r'"(?:input|textarea)"', t)) for t in js.values()), 0)
     asked = {u for t in js.values() for u in re.findall(r"/app/api/[^\"`]*", t)}
     res.check("в адресах запросов — только номер телефона и номер часов", {u for u in asked if "${" in u}, {"/app/api/rez?tel=${encodeURIComponent(id)}&have=${have}"})
     res.check("адрес страницы скрипт меняет только на чистый", {m for t in js.values() for m in re.findall(r"(?:push|replace)State\(([^;]*)\);", t)},
-              {'null, "", location.pathname', 'next, ""'})
+              {'next, ""', 'null, "", location.pathname'})
     res.ok("в журнал браузера не пишет", not any("console." in t for t in js.values()))
 
 
@@ -58,46 +56,40 @@ def suite_home(res: Result) -> None:
         _sql(s, "UPDATE clinics SET renew_token='tok-c1'")
         anon, tel = Client(s.url), Client(s.url)
         _post(anon, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
-        res.ok("плитка без телефона: подключить, со строкой «сперва»", f"href='{rez_page.LEAGA}'" in (p := c.get("/cont").body) and rez_page.T["T2"] in p)
-        pid = link_http(anon, tel)
+        tile = lambda page: re.findall(r"<a class='rez-tile[^']*' href='([^']*)'", page)      # noqa: E731
+        res.check("плитка ведёт на адрес телефона", tile(c.get("/cont").body), [config.TEL_URL])
+        link_http(anon, tel)
         go = lambda cl: ((r := cl.get("/app")).status, r.location)      # noqa: E731
-        res.check("/app: чужой — экран пациента, телефон брони — день врача, кабинет — кабинет",
-                  (go(anon), go(tel), go(c)), ((200, ""), (303, rez_page.REZERVARE), (303, "/cont")))
-        res.ok("/app без кук о коде молчит и при открытых бронях", anon.get("/app").body == catalog_page.welcome() and rez_page.LEAGA not in catalog_page.welcome())
-        for lang, word in (("", "Leagă-l cu codul din program"), ("?lang=ru", "Подключите его кодом из программы")):
+        res.check("/app: чужой и телефон сотрудника — экран пациента, кабинет — кабинет", (go(anon), go(tel), go(c)), ((200, ""), (200, ""), (303, "/cont")))
+        res.ok("/app без кук о телефоне сотрудника молчит", anon.get("/app").body == catalog_page.welcome() and config.TEL_URL not in catalog_page.welcome())
+        for lang, word in (("", "Leagă telefonul cu codul din program"), ("?lang=ru", "Подключите телефон кодом из программы")):
             login = anon.get("/cont/login" + lang).body
             line = re.search(r"<p class='rez-in[^>]*>.*?</p>", login)
-            res.check(f"вход кабинета{lang}: код — одной строкой, ниже обоих входов", (login.count(rez_page.LEAGA), line is not None and word in line.group(0),
+            res.check(f"вход кабинета{lang}: код — одной строкой, ниже обоих входов", (login.count(config.TEL_URL), line is not None and word in line.group(0),
                       max(login.find("/auth/google"), login.find("/cont/login/email")) < (line.start() if line else 0)), (1, True, True))
-        tel.jar.set_cookie(next(k for k in c.jar if k.name == auth.ACCOUNT_COOKIE))
-        res.check("кабинет и телефон брони вместе — кабинет", go(tel), (303, "/cont"))
-        page = tel.get("/cont").body
-        res.ok("плитка подключённого ведёт в день своей клиники", f"href='{rez_page.REZERVARE}#{pid}'" in page and rez_page.T["T2"] not in page)
+        page = c.get("/cont").body
         res.ok("плитка стоит над вкладками", 0 < page.find("class='rez-tile") < page.find("class='ctabs'"))
-        _sql(s, "UPDATE phones SET off_at='2026-12-01T00:00:00Z'")
-        tel.jar.clear(domain="127.0.0.1", path="/", name=auth.ACCOUNT_COOKIE)
-        res.check("отключённый телефон снова видит экран пациента", go(tel), (200, ""))
     with on():
         res.ok("iPhone закрыт — строка кода на нём скрыта", "no-ios" in views._rez_entry("ro") and "html.pwa-ios .rez-in.no-ios{display:none}" in views._REZ_CSS)
-        res.ok("iPhone закрыт — плитка на нём скрыта", "no-ios" in views._rez_tile([]) and "html.pwa-ios .rez-tile.no-ios," in views._REZ_CSS)
+        res.ok("iPhone закрыт — плитка на нём скрыта", "no-ios" in views._rez_tile() and "html.pwa-ios .rez-tile.no-ios," in views._REZ_CSS)
     with on(ios=True):
-        res.ok("iPhone открыт — плитка и строка кода видны", "no-ios" not in views._rez_tile([]) + views._rez_entry("ro"))
+        res.ok("iPhone открыт — плитка и строка кода видны", "no-ios" not in views._rez_tile() + views._rez_entry("ro"))
 
 
 def suite_off(res: Result) -> None:
     """Брони выключены: новых страниц нет, вход и кабинет о них не знают."""
     from test_catalog import _switched
-    res.check("плитки нет", views._rez_tile([{"key": "x", "rez": True, "own": True}]), "")
+    res.check("плитки нет", views._rez_tile(), "")
     with _switched(True) as env, Server(env=env) as s:
         anon = Client(s.url)
         nowhere = anon.get("/nu-exista").body
         res.check("страниц и файлов нет", {p for p in (*PAGES, *rez_page.MEDIA) if ((r := anon.get(p)).status, r.body) != (404, nowhere)}, set())
-        res.ok("/app — прежний экран", anon.get("/app").body == catalog_page.welcome() and rez_page.LEAGA not in catalog_page.welcome())
-        res.check("вход кабинета о коде не знает", [w for w in ("rez-in", rez_page.LEAGA, "codul din program") if w in anon.get("/cont/login").body], [])
+        res.ok("/app — прежний экран", anon.get("/app").body == catalog_page.welcome() and config.TEL_URL not in catalog_page.welcome())
+        res.check("вход кабинета о коде не знает", [w for w in ("rez-in", config.TEL_URL, "codul din program") if w in anon.get("/cont/login").body], [])
         c = _enter(s, DIRECTOR)
         _register(s, c)
         body = c.get("/cont").body
-        res.check("в кабинете ни плитки, ни её стилей", [w for w in ("rez-tile", rez_page.LEAGA, rez_page.REZERVARE) if w in body], [])
+        res.check("в кабинете ни плитки, ни её стилей", [w for w in ("rez-tile", config.TEL_URL, rez_page.REZERVARE) if w in body], [])
 
 
 _DOM = r"""
@@ -157,7 +149,7 @@ Object.defineProperty(globalThis, "navigator", { value: { onLine: true, userAgen
 // ящик-двойник: видно, каким ключом закрыто и чьим открывают
 globalThis.SEAL = { ...real, sealRezervare: async (o) => ({ kid: o.to, enc: "e", ct: JSON.stringify(o.body) }), openRaspuns: async (o) => { if (o.ct.from !== o.from || o.ct.id !== o.id) throw 0; return o.ct.body; },
   openOre: async (o) => { if (o.ct.from !== o.from || o.ct.phone !== o.phone) throw 0; return o.ct.body; } };
-const zi = (d) => new Date(Date.now() + d * 864e5).toISOString().slice(0, 10), iso = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 19) + "Z";
+const zi = (d) => new Date(Date.parse(new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Chisinau" })) + d * 864e5).toISOString().slice(0, 10), iso = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 19) + "Z";
 const DAY = [[96, 216], [120, 132]];
 const ore = (over = {}) => ({ v: 1, seq: 1, at: iso(), zi0: zi(0), clin: "x", tel: "+373 22 00 00 00", med: [["d1", "Dr. Unu"], ["d2", "Dr. Doi"]], z: [Array(14).fill(DAY), Array(14).fill(0)], ale: [], ...over });
 const pin = (id, clinic, k = "K1") => ({ id, clinic, name: "Clinica " + clinic, kid: "kid" + k, pk: k, pair: { pk: "P", sk: 1 } });
@@ -347,7 +339,7 @@ def _files(run: str) -> dict:
     with on():
         page = _page_data(rez_page.rezervare(False))
     return {"run.mjs": run, "run.js": 'import("./run.mjs").catch((e) => { console.error(e); process.exit(1); });', "dom.mjs": _DOM, "page.json": json.dumps(page, ensure_ascii=False),
-            "seal.mjs": _src("/app/seal.js"), "ui.mjs": _src(rez_page.UI_JS), "rezervare.mjs": _src(rez_page.REZ_JS), "leaga.mjs": _src(rez_page.LEAGA_JS),
+            "seal.mjs": _src("/app/seal.js"), "ui.mjs": _src(rez_page.UI_JS), "rezervare.mjs": _src(rez_page.REZ_JS),
             "store.mjs": "const S = globalThis.STORE; export const { KEEP_SNAP, all, get, put, del, works, sweep, forget, link } = S;",
             "fake.mjs": "export const { sealRezervare, openRaspuns, openOre, newPair, newId, kidOf, b64, unb64 } = globalThis.SEAL;"}
 
@@ -364,106 +356,9 @@ def suite_day(res: Result) -> None:
     res.check("проверка знает каждый ответ скрипта", set(out), set(_WANT))
 
 
-_LINK_RUN = r"""
-import { dom, mem, idle } from "./dom.mjs";
-import * as real from "./seal.mjs";
-import { readFileSync } from "node:fs";
-const page = JSON.parse(readFileSync("page.json", "utf8")), wire = JSON.parse(readFileSync("wire.json", "utf8")), W = JSON.parse(page.t), out = {}, timers = new Map();
-let tn = 0, n = 0, S;
-globalThis.setTimeout = (f) => { timers.set(++tn, f); return tn; }; globalThis.clearTimeout = (id) => timers.delete(id);
-const agent = (ua, touch = 5, standalone = false) => Object.defineProperty(globalThis, "navigator", { value: { onLine: true, userAgent: ua, maxTouchPoints: touch, standalone }, configurable: true });
-agent("Android"); globalThis.SEAL = real;
-const PK = wire.keys.clinic.pk, KID = await real.kidOf(PK), NC = wire.link.nc;
-const text = () => document.querySelector("#app").textContent.replace(/\u2060/g, "").replace(/\s+/g, " ").trim();
-const reply = (status, body) => ({ status, json: async () => body });
-globalThis.fetch = async (url, o) => {
-  const p = url.replace("/app/api/", ""), b = o.body ? JSON.parse(o.body) : null;
-  S.calls.push([p, b, o.headers["X-Link-Key"] || ""]);
-  if (p === "link/start") return S.start ? reply(400, { ok: false, code: S.start }) : reply(200, { ok: true, lid: wire.link.lid, key: "KEY", clinic: "c1", name: "Clinica X", kid: S.kid, pk: S.pk, until: new Date(Date.now() + 6e5).toISOString() });
-  if (p === "link/open") S.step = "compare";
-  if (p === "link/" + wire.link.lid) return S.step === "gone" ? reply(404, { ok: false, code: "gone" }) : reply(200, { ok: true, step: S.step, nc: S.nc, yes: S.yes, phone: "t7", clinic: "c1" });
-  return reply(200, { ok: true });
-};
-async function open(over = {}, hash = "", store = mem()) {
-  S = { calls: [], kid: KID, pk: PK, step: "sent", nc: "", yes: false, ...over }; globalThis.STORE = store; timers.clear();
-  dom({ ...page, store: `./store.mjs?${++n}`, seal: "./fake.mjs", ui: "./ui.mjs", ios: over.ios || "0" }, hash);
-  const m = await import(`./leaga.mjs?${n}`); await idle(); return m;
-}
-const tick = async () => { const [id, f] = [...timers].at(-1); timers.delete(id); await f(); await idle(); };
-const press = async (w) => { const b = [...document.querySelector("#app").walk()].filter((e) => e.tag === "button" && e.textContent.trim() === w).pop(); await b.fire("click"); await idle(); };
-const did = () => S.calls.map((c) => c[0].replace(wire.link.lid, "<lid>"));
-const m = await open(), l = { lid: wire.link.lid, pk: PK, pair: { pk: wire.keys.phone.pk }, nc: wire.link.nc, nt: wire.link.nt };
-out["обязательство и цифры — как у программы"] = [await m.promise(l) === wire.link.com, await m.digits(l)];
-out["без кода — поле"] = [text().includes(W.A7), did()];
-let went = 0; history.back = () => { went++; }; const step = async (from) => { document.referrer = from; await document.getElementById("inapoi").fire("click"); return [went, location.went]; };
-location.origin = "https://x"; out["назад: своя страница — к ней, чужая или никакой — на общий вход"] = [structuredClone(await step("https://x/cont/login")), structuredClone(await step("https://x.evil/")), structuredClone(await step(""))];
-let st = mem(); await open({}, "#ABCD1234", st);
-out["код из адреса: взят, стёрт, отправлен"] = [S.calls[0][1].code, history.log, did(), location.hash];
-S.step = "nonce"; S.nc = NC; await tick(); await tick();
-const shown = document.querySelector(".code").textContent.replace(" ", ""), k = Object.values(st.dump.links)[0];
-out["цифры — от своих ключей и чисел"] = [shown === await m.digits({ ...k, nc: NC }), did().includes("link/open"), S.calls.find((c) => c[0] === "link/key")[1].com === await m.promise(k)];
-out["до «да» телефона в памяти нет"] = [Object.keys(st.dump.phones || {}).length];
-await press(W["L7/"]); const wait = text().includes(W.L10); S.step = "done"; await tick();
-const row = st.dump.phones.t7; out["подключён: ключ закреплён"] = [wait, text().includes(W.L11), row.pk === PK, row.kid === KID, row.pair.sk.extractable, document.querySelector(".end a").a.href === page.rez + "#t7"];
-await open({ pk: wire.keys.clinic2.pk }, "#ABCD1234"); out["подменённый ключ — отказ"] = [text().includes(W.L12), did(), Object.keys(STORE.dump.links || {}).length];
-await open({}, "#ABCD1234"); S.step = "nonce"; S.nc = NC; await tick(); await tick(); S.nc = wire.link.nt; await tick(); out["число программы сменилось — отказ"] = [text().includes(W.L12)];
-await open({}, "#ABCD1234"); const hid = !document.getElementById("inapoi"); S.step = "gone"; await tick(); out["назад: во время попытки нет, после — есть"] = [hid, !!document.getElementById("inapoi")];
-st = mem(); await open({}, "#ABCD1234", st); S.step = "done"; await tick(); const early = [Object.keys(st.dump.phones || {}).length, text().includes(W.L12)];
-st = mem(); await open({}, "#ABCD1234", st); S.step = "nonce"; S.nc = NC; S.yes = true; await tick(); await tick(); early.push(!!document.querySelector(".code"), text().includes(W.L10)); S.step = "done"; await tick();
-out["«готово» и «да» от сервера без сверки цифр — ключ не закреплён"] = [...early, Object.keys(st.dump.phones || {}).length, text().includes(W.L12)];
-st = mem(); await open({}, "#ABCD1234", st); S.step = "nonce"; S.nc = NC; await tick(); await tick(); await press(W["L7/"]); await open({ step: "compare", nc: NC, yes: true }, "", st); const kept = text().includes(W.L10); S.step = "done"; await tick();
-out["«да» переживает перезагрузку"] = [kept, Object.keys(st.dump.phones || {}).length];
-await open({}, "#ABCD1234"); S.step = "nonce"; S.nc = NC; await tick(); await tick(); await press(W.L7); out["цифры разные — отказ обоим"] = [text().includes(W.L12), S.calls.at(-1)[1].yes];
-await open({ start: "bad_code" }, "#ABCD1234"); out["неверный код"] = [text().includes(W.L4), document.getElementById("cod").value];
-await open({}, "#ABCD1234"); S.step = "gone"; await tick(); out["срок вышел"] = [text().includes(W.L13)];
-st = mem(); st.link = async () => { throw new Error("quota"); }; await open({}, "#ABCD1234", st); S.step = "nonce"; S.nc = NC; await tick(); await tick(); await press(W["L7/"]); S.step = "done"; await tick();
-out["память не записалась — телефон снят"] = [text().includes(W.L14), did().at(-1)];
-agent("iPhone"); await open({}, "#ABCD1234"); out["iPhone закрыт: код не тратится"] = [text().includes(W.T61e), did()];
-await open({ ios: "1" }, "#ABCD1234"); out["iPhone вне значка: код внутри значка"] = [text().includes(W.L25a), did()];
-agent("iPhone", 5, true); await open({ ios: "1" }); out["iPhone в значке: поле кода"] = [!!document.getElementById("cod")];
-agent("Android"); st = mem(); st.works = async () => false; await open({}, "#ABCD1234", st); out["ключ не держится — сказано до кода"] = [text().includes(W.L14), did()];
-console.log(JSON.stringify(out));
-"""
-
-_LINK_WANT = {
-    "обязательство и цифры — как у программы": [True, LINK["link"]["cod"]],
-    "без кода — поле": [True, []],
-    "назад: своя страница — к ней, чужая или никакой — на общий вход": [[1, []], [1, ["/app"]], [1, ["/app", "/app"]]],
-    "назад: во время попытки нет, после — есть": [True, True],
-    "код из адреса: взят, стёрт, отправлен": ["ABCD1234", ["/app/pagina"], ["link/start", "link/key", "link/<lid>"], ""],
-    "цифры — от своих ключей и чисел": [True, True, True],
-    "до «да» телефона в памяти нет": [0],
-    "подключён: ключ закреплён": [True, True, True, True, False, True],
-    "подменённый ключ — отказ": [True, ["link/start"], 0],
-    "число программы сменилось — отказ": [True],
-    "«готово» и «да» от сервера без сверки цифр — ключ не закреплён": [0, True, True, False, 0, True],
-    "«да» переживает перезагрузку": [True, 1],
-    "цифры разные — отказ обоим": [True, False],
-    "неверный код": [True, "ABCD1234"],
-    "срок вышел": [True],
-    "память не записалась — телефон снят": [True, "phone/off"],
-    "iPhone закрыт: код не тратится": [True, []],
-    "iPhone вне значка: код внутри значка": [True, []],
-    "iPhone в значке: поле кода": [True],
-    "ключ не держится — сказано до кода": [True, []],
-}
-
-
-def suite_link(res: Result) -> None:
-    """Подключение исполнено: цифры сходятся с программой, подменённый ключ не принят, iPhone закрыт до кода."""
-    files = {**_files(_LINK_RUN), "wire.json": json.dumps(LINK)}
-    out = _node(res, files.pop("run.js"), files)
-    if out is None:
-        return
-    for name, want in _LINK_WANT.items():
-        res.check(f"подключение: {name}", out.get(name), want)
-    res.check("проверка знает каждый ответ скрипта", set(out), set(_LINK_WANT))
-
-
 SUITES = [
     ("Телефон брони, страницы: политика, кеш, ни имени, ни часа в адресе", suite_pages),
     ("Телефон брони, страницы: вход /app по кукам, плитка кабинета", suite_home),
     ("Телефон брони, страницы: выключено — их нет", suite_off),
     ("Телефон брони, страницы: «День врача» в node", suite_day),
-    ("Телефон брони, страницы: подключение в node", suite_link),
 ]

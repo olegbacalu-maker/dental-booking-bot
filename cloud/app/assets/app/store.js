@@ -1,34 +1,45 @@
-// Память телефона брони: ключ, закреплённые клиники, часы и свои брони. Закрытый ключ лежит как CryptoKey и наружу не выдаётся.
+// Память телефона: общий список клиник и своя база у каждой — карточки лежат шифровками, как пришли, прочее под ключом телефона.
 const NAME = "dentpilot-rez", STORES = { phones: "id", snaps: "phone", rez: "id", links: "lid", meta: "k" };
 export const KEEP_SNAP = 3 * 86400000, KEEP_REZ = 30 * 86400000;
 
 const done = (req) => new Promise((ok, no) => { req.onsuccess = () => ok(req.result); req.onerror = () => no(req.error); });
 
-let base = null;
-function open() {
-  base ||= new Promise((ok, no) => {
-    const req = indexedDB.open(NAME, 1);
-    req.onupgradeneeded = () => { for (const [s, keyPath] of Object.entries(STORES)) req.result.createObjectStore(s, { keyPath }); };
-    req.onsuccess = () => { req.result.onversionchange = () => { req.result.close(); base = null; }; ok(req.result); };
-    req.onerror = req.onblocked = () => { base = null; no(req.error || new Error("blocked")); };
-  });
-  return base;
+// `porunci` и `vazut` заведены сразу: новое хранилище потребовало бы смены версии базы у каждой клиники
+const COPY = "dentpilot-zi-", COPY_STORES = { cards: "id", rows: "k", meta: "k", porunci: "id", vazut: "id" };
+
+const bases = new Map();
+function open(name, stores) {
+  if (!bases.has(name)) bases.set(name, new Promise((ok, no) => {
+    const req = indexedDB.open(name, 1);
+    req.onupgradeneeded = () => { for (const [s, keyPath] of Object.entries(stores)) req.result.createObjectStore(s, { keyPath }); };
+    req.onsuccess = () => { req.result.onversionchange = () => { req.result.close(); bases.delete(name); }; ok(req.result); };
+    req.onerror = req.onblocked = () => { bases.delete(name); no(req.error || new Error("blocked")); };
+  }));
+  return bases.get(name);
 }
 
 /** Одна транзакция; запись считается сделанной, когда закончена вся транзакция. */
-async function run(stores, mode, act) {
-  const tx = (await open()).transaction(stores, mode);
+async function runIn(db, stores, mode, act) {
+  const tx = (await db).transaction(stores, mode);
   const end = new Promise((ok, no) => { tx.oncomplete = ok; tx.onabort = tx.onerror = () => no(tx.error || new Error("abort")); });
   end.catch(() => {});
   const out = await act(...[].concat(stores).map((s) => tx.objectStore(s)));
   await end;
   return out;
 }
+const run = (stores, mode, act) => runIn(open(NAME, STORES), stores, mode, act);
 
 export const all = (s) => run(s, "readonly", (o) => done(o.getAll()));
 export const get = (s, id) => run(s, "readonly", (o) => done(o.get(id)));
 export const put = (s, row) => run(s, "readwrite", (o) => done(o.put(row)));
 export const del = (s, id) => run(s, "readwrite", (o) => done(o.delete(id)));
+
+/** Поменять у клиники названные поля: строку целиком мог уже переписать соседний экран. → строка или пусто, если клиники нет. */
+export const patch = (id, part) => run("phones", "readwrite", async (o) => {
+  const row = await done(o.get(id));
+  if (row) await done(o.put({ ...row, ...part }));
+  return row && { ...row, ...part };
+});
 
 /** Держит ли телефон ключ: пара записана, прочитана обратно и не выдаёт закрытую часть. */
 export async function works(newPair) {
@@ -43,10 +54,12 @@ export async function works(newPair) {
 /** Телефон подключён: новая строка вместо прежней этой же клиники, вместе с её часами и бронями. */
 export function link(row, lid) {
   return run(["phones", "snaps", "rez", "links"], "readwrite", async (phones, snaps, rez, links) => {
-    for (const p of await done(phones.getAll())) if (p.clinic === row.clinic && p.id !== row.id) await wipe(p.id, phones, snaps, rez);
+    const old = (await done(phones.getAll())).filter((p) => p.clinic === row.clinic && p.id !== row.id).map((p) => p.id);
+    for (const id of old) await wipe(id, phones, snaps, rez);
     await done(phones.put(row));
     await done(links.delete(lid));
-  });
+    return old;
+  }).then(async (old) => { for (const id of old) await drop(id); });
 }
 
 async function wipe(id, phones, snaps, rez) {
@@ -55,7 +68,37 @@ async function wipe(id, phones, snaps, rez) {
   await done(phones.delete(id));
 }
 
-export const forget = (id) => run(["phones", "snaps", "rez"], "readwrite", (...s) => wipe(id, ...s));
+/** Стереть клинику с телефона: сперва её карточки, потом строку, без которой их уже никто не нашёл бы. */
+export async function forget(id) {
+  await drop(id);
+  await run(["phones", "snaps", "rez"], "readwrite", (...s) => wipe(id, ...s));
+}
+
+/** База клиники снимается целиком. Держит другая вкладка — её хранилища пустеют сейчас, а сама база уйдёт следом. */
+async function drop(id) {
+  const name = COPY + id;
+  await runIn(open(name, COPY_STORES), Object.keys(COPY_STORES), "readwrite", async (...s) => { for (const o of s) await done(o.clear()); });
+  (await open(name, COPY_STORES)).close();
+  bases.delete(name);
+  await new Promise((ok) => { const req = indexedDB.deleteDatabase(name); req.onsuccess = req.onerror = req.onblocked = () => ok(); });
+}
+
+/** База одной клиники на телефоне. `save` — одна порция одной транзакцией. */
+export function copy(id) {
+  const at = (stores, mode, act) => runIn(open(COPY + id, COPY_STORES), stores, mode, act);
+  return {
+    all: (s) => at(s, "readonly", (o) => done(o.getAll())),
+    get: (s, k) => at(s, "readonly", (o) => done(o.get(k))),
+    put: (s, row) => at(s, "readwrite", (o) => done(o.put(row))),
+    del: (s, k) => at(s, "readwrite", (o) => done(o.delete(k))),
+    save: ({ cards = [], gone = [], rows = [], meta = [] }) => at(["cards", "rows", "meta"], "readwrite", async (c, r, m) => {
+      for (const x of cards) c.put(x);
+      for (const k of gone) c.delete(k);
+      for (const x of rows) r.put(x);
+      for (const x of meta) m.put(x);
+    }),
+  };
+}
 
 /** Стереть то, чей срок вышел: часы старше трёх дней, брони старше месяца, брошенные подключения. */
 export function sweep(now) {

@@ -30,7 +30,12 @@ SNAPSHOT = frozenset((
     "_APPT_SIG", "_APPT_CHILDREN", "import_appt_mark", "import_appts", "import_appt_ids", "import_appt_drop",
     "import_set_notes", "import_visit_exists",
     "phone_key", "CREATED_EVENT",
+    # копия для телефонов сотрудников: db/copie.py
+    "COPIE_DDL", "_COPY_DAY", "COPY_MARKS", "COPY_OPS", "COPY_ALL", "COPY_MAX", "COPY_HERE", "_COPY_HAS", "copy_triggers",
+    "_copy_drops", "copy_unhook", "copy_hook", "copy_forget", "copy_seq", "copy_get", "copy_set", "copy_rows", "copy_put", "copy_release", "reader", "copy_marks",
     # заявки пациентов из приложения: db/cereri.py
+    "APP_PEOPLE_DDL", "_APP_PEOPLE_COLS", "_app_person", "app_people_rows", "app_people_add", "app_people_keys", "app_people_off",
+    "app_people_keep", "app_people_prune", "app_people_patients",
     "APP_PHONES_DDL", "_APP_PHONE_COLS", "app_phone_add", "app_phone_get", "app_phone_rows", "app_phone_off", "app_phone_told",
     "app_phone_ok", "app_phone_used", "app_phone_snap", "app_phone_snapped", "app_phones_prune",
     "CERERI_DDL", "CERERE_NOUA", "CERERE_SUNAT", "CERERE_NU_RASPUNDE", "CERERE_PROGRAMAT",
@@ -99,7 +104,7 @@ SNAPSHOT = frozenset((
     "log_event", "manual_key", "MKT_EVENT", "MKT_SOURCES", "manual_patient_sms_off", "_migrate", "MIGRATIONS",
     "move_appointment", "appt_changed", "DAY_STATUSES", "_CHANGED", "_OF_ERASED", "_NOT_ERASED", "patient_gone", "ocluzie", "OCLUZIE_DDL", "OCLUZIE_FIELDS", "_OLD_ACT_SQL",
     "_parse_dt", "past_by_status", "patient_activity", "patient_alerts", "patient_appointments",
-    "_patient_busy_at", "_PATIENT_CHILD_TABLES", "PATIENT_FIELDS", "patient_finance",
+    "_patient_busy_at", "_PATIENT_CHILD_TABLES", "PATIENT_FIELDS", "FINANCE_SQL", "patient_finance",
     "_PATIENT_GRAND_CHILDREN", "patient_id_by_key", "_patient_ids_by_digits",
     "patient_name_by_phone", "patient_visit_records", "patients_archived",
     "patients_count", "patients_counts", "patients_debt", "patients_doctors",

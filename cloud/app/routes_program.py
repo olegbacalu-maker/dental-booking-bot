@@ -10,8 +10,8 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
-from . import (account, catalog, cereri, config, contlink, db, emailconf, fleet, license, maib, mail, payments, paylink,
-               phones, plicuri, plink, revoke, rezervari, sms, smsmd, terms, trial, updates, views, vizite,
+from . import (account, catalog, cereri, config, contlink, copii, db, emailconf, fleet, license, maib, mail, payments,
+               paylink, phones, plicuri, plink, revoke, rezervari, sms, smsmd, terms, trial, updates, views, vizite,
                web)
 from . import login as elogin  # не `login`: так зовётся маршрут входа админки (routes_admin)
 
@@ -409,7 +409,7 @@ async def app_snap(request: Request) -> Response:
 
 @router.post("/v1/app/link/new")
 async def app_link_new(request: Request) -> Response:
-    """{kid, role} → {lid, code, url, until, ios}: код подключения одного телефона."""
+    """{kid, role, om} → {lid, code, url, until, ios}: код подключения одного телефона этого человека."""
     return await _app(request, lambda con, c, _device, body, now: phones.link_new(con, c, body, now), rez=True)
 
 
@@ -442,6 +442,12 @@ def app_link_look(request: Request, lid: str) -> Response:
 async def app_phone_off(request: Request) -> Response:
     """{id}: программа отключает телефон; повтор — тот же успех."""
     return await _app(request, lambda con, c, _device, body, now: phones.phone_off(con, c, body, now), rez=True)
+
+
+@router.post("/v1/app/people")
+async def app_people(request: Request) -> Response:
+    """{kid, gen, v, oameni, chei} → {max, peste, peste_la}: полный список людей с телефоном и часть связок ключей."""
+    return await _app(request, lambda con, c, _device, body, now: copii.oameni_noi(con, c, body, now), rez=True)
 
 
 def _link_set(cid: str, items: list[dict], now: datetime) -> dict:

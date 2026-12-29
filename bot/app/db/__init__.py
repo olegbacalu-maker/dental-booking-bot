@@ -84,6 +84,10 @@ from .cereri import (
     cerere_set, cerere_reopen, cerere_bind, cereri_owed, cereri_settled, cereri_dropped, cereri_to_block, cerere_blocking, cerere_blocked,
     cereri_prune, cereri_of, cerere_visit, _cereri_forget_sql, cereri_forget,
 )
+from .app_people import (
+    APP_PEOPLE_DDL, _APP_PEOPLE_COLS, _app_person, app_people_rows, app_people_add, app_people_keys, app_people_off, app_people_keep,
+    app_people_prune, app_people_patients,
+)
 from .app_phones import (
     APP_PHONES_DDL, _APP_PHONE_COLS, app_phone_add, app_phone_get, app_phone_rows, app_phone_off, app_phone_told, app_phone_ok,
     app_phone_used, app_phone_snap, app_phone_snapped, app_phones_prune,
@@ -124,7 +128,7 @@ from .docs import (
 )
 from .finance import (
     payments_day, PAY_METHODS, payments, add_payment, get_payment, delete_payment,
-    patient_finance, payments_range,
+    FINANCE_SQL, patient_finance, payments_range,
 )
 from .gcal import (
     GCAL_NEW, GCAL_MOVED, GCAL_SKIPPED, GCAL_UNPARSED, GCAL_ERASED, GCAL_STATES, _GCAL_COLS,
@@ -169,6 +173,10 @@ from .stock import (
     STOCK_TC_MODES, _TC_LIVE, stock_tc_rows, stock_tc_services, stock_tc_put, stock_tc_replace,
     stock_plan_item, stock_plan_finalized, stock_moves_plan, stock_plan_marked, stock_plan_mark,
     stock_plan_unmark, stock_plan_consume,
+)
+from .copie import (
+    COPIE_DDL, _COPY_DAY, COPY_MARKS, COPY_OPS, COPY_ALL, COPY_MAX, COPY_HERE, _COPY_HAS, copy_triggers, _copy_drops,
+    copy_unhook, copy_hook, copy_forget, copy_seq, copy_get, copy_set, copy_rows, copy_put, copy_release, reader, copy_marks,
 )
 from .schema import (
     SCHEMA_VERSION, OCLUZIE_DDL, RECALL_DDL, RECALL_IDX_DDL, SAN_DDL, SAN_PEOPLE_DDL, GCAL_DDL, LAB_DDL,
