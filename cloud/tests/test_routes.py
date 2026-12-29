@@ -201,6 +201,7 @@ SNAPSHOT = [
     ("GET", "/app/store.js", "tel_file"),
     ("GET", "/app/porunci.js", "tel_file"),
     ("GET", "/app/liber.js", "tel_file"),
+    ("GET", "/app/luna.js", "tel_file"),
     ("GET", "/app/tel.css", "tel_file"),
     ("GET", "/app/zi.css", "tel_file"),
     ("GET", "/app/fisa.css", "tel_file"),

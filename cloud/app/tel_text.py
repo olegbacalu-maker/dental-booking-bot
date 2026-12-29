@@ -216,6 +216,10 @@ T = {
     "N13": "S-a scris, dar cabinetul are deja o programare la această oră.",
     "N14": "Lipsește numele pacientului",
     "N14/2": "Numărul de telefon pare incomplet",
+    "N15": "Altă zi",
+    "N15/2": "Luna precedentă",
+    "N15/3": "Luna următoare",
+    "N15/4": "ianuarie februarie martie aprilie mai iunie iulie august septembrie octombrie noiembrie decembrie",
     # заявки
     "C1": "Programare din cerere",
     "C2": "A cerut: {zi}, {parte}",

@@ -17,7 +17,7 @@ LOCAL = ("127.0.0.1", "localhost")      # стенд и наборы: видно
 PAGES = frozenset({
     HOME, "/app/leaga", "/app/zi.webmanifest", "/app/sw-zi.js",
     *(f"/app/{n}.js" for n in ("tel", "tel-ui", "pin", "amprenta", "inel", "cards", "cauta", "store", "leaga", "zi", "fisa", "scrie",
-                               "porunci", "liber", "cer")),
+                               "porunci", "liber", "luna", "cer")),
     *(f"/app/{n}.css" for n in ("tel", "zi", "fisa", "scrie", "cer"))})
 _API = re.compile(r"/app/api/(link|phone|half|chei|copy|porunci)(/.*)?", re.S)
 _BOTH = re.compile(r"/app/seal\.js|/aplicatie/icon-[a-z0-9-]+\.png")

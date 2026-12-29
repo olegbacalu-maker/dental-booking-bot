@@ -707,7 +707,7 @@ async function open(path = "/app/zi", hash = "", more = {}) {
   El.prototype.replaceWith = function (x) { const p = this.parentElement; p.kids[p.kids.indexOf(this)] = x; x.parentElement = p; }; Object.defineProperty(El.prototype, "hidden", { set(v) { v ? this.a.hidden = "" : delete this.a.hidden; }, get() { return "hidden" in this.a; }, configurable: true });
   // у страницы, открытой заново, модули начинают с нуля
   const v = ++m, fresh = (x) => `./${x}.mjs?${v}`; Object.assign(doc.body.dataset, { store: "./store.mjs", ui: "./tel-ui.mjs?" + v, seal: "./real.mjs", inel: "./inel.mjs", cards: fresh("cards"), cauta: "./cauta.mjs", leaga: fresh("leaga"), pin: fresh("pin"),
-    amprenta: more.amprenta === "" ? "" : fresh("amprenta"), zi: fresh("zi"), fisa: fresh("fisa"), scrie: fresh("scrie"), cer: fresh("cer"), porunci: fresh("porunci"), liber: "./liber.mjs" });
+    amprenta: more.amprenta === "" ? "" : fresh("amprenta"), zi: fresh("zi"), fisa: fresh("fisa"), scrie: fresh("scrie"), cer: fresh("cer"), porunci: fresh("porunci"), liber: "./liber.mjs", luna: fresh("luna") });
   await import(`./tel.mjs?${v}`).catch((e) => { throw e; });
 }
 const find = (w, tag = "button") => [...app().walk()].filter((e) => (e.tag === tag || e.tag === "a") && (e.textContent.replace(/\u2060/g, "").replace(/\s+/g, " ").trim().startsWith(w) || e.a["aria-label"] === w)).pop();

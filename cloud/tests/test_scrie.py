@@ -487,6 +487,28 @@ S["права сменились под рукой"] = async () => {
   c = await clin({ rights: ["fise", "cont", "zi:ana"], zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); await openViz(MAI, 5); await press(W.V4); await until(area); area().value = "alergie la latex"; await rights(c, ["fise", "cont", "zi:ana", "zi:ion"]); out["права пришли, пока пишут заметку визита, — текст цел"] = [area()?.value];
   await says1(c, 0); const n = sentN(c); await press(W["V4/2"]); out["право отняли, пока пишут заметку, — сказано, ничего не ушло, текст цел"] = [text().includes(W.Z11), sentN(c) - n, area()?.value];
 };
+const foaia = () => document.querySelector("dialog"), inFoaie = (f) => [...foaia().walk()].find(f), luna1 = async (zi) => { for (let i = 0; i < 13 && !inFoaie((e) => e.a["data-zi"] === zi); i++) await inFoaie((e) => e.a["aria-label"] === W["N15/3"]).fire("click"); return inFoaie((e) => e.a["data-zi"] === zi); };
+S["любая дата"] = async () => {
+  const c = await clin(), D = zile(200), LAST = (() => { const a = AZI.slice(5) === "02-29" ? "02-28" : AZI.slice(5); return `${+AZI.slice(0, 4) + 1}-${a}`; })(), after = new Date(Date.parse(LAST) + 864e5).toISOString().slice(0, 10), IERI = zile(-1);
+  await press(W["Z1/3"]); await press(W.F6); typeIn(W["N2/8"], "Proba Departe"); typeIn(W["N2/4"], "060000078"); await press("Dr. Ana"); await press("Consultație"); const deep = N.depth; await press(W.N15); await until(foaia, "лист"); const mid = N.depth;
+  history.back(); await idle(10); out["лист: «Назад» закрывает его, а не форму"] = [mid - deep, N.depth - deep, !!foaia(), where(), input(W["N2/8"]).value];
+  await press(W.N15); const past = IERI.slice(0, 7) === AZI.slice(0, 7) ? !!inFoaie((e) => e.a["data-zi"] === IERI) : false; await (await luna1(D)).fire("click"); await until(() => document.querySelector(".os"), "часы далёкого дня"); await idle(10); const strip = [...app().walk()].filter((e) => (e.a.class || "").split(" ")[0] === "d");
+  out["запись: далёкий день выбран, полоса у него, лист закрыт, прошлого дня в листе нет"] = [past, !!foaia(), N.depth - deep, strip.length < 70, strip.filter((e) => e.a["aria-pressed"] === "true").map((e) => e.a["data-zi"] === D)];
+  await press("10:00"); await press("Programează · "); const b = await one(c, 1); out["запись на далёкий день уходит с этим днём и часом"] = b.nou.la === D + "T10:00";
+  await press(W.Z1); await press(W["Z1/3"]); await press(W.F6); await press("Dr. Ana"); await press("Consultație"); await press(W.N15); const l = await luna1(LAST), no = await luna1(after); out["запись: последний день — через год, дальше кнопки нет"] = [!!l, !!no]; await l.fire("click"); await until(() => document.querySelector(".os")); out["последний день: после него в полосе не нажать"] = [...app().walk()].filter((e) => (e.a.class || "").split(" ")[0] === "d" && e.a["data-zi"] > LAST).every((e) => "disabled" in e.a);
+};
+S["закрытый день в листе"] = async () => {
+  const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }), D = zile(3), SUN = (() => { let n = 8; while (new Date(zile(n)).getUTCDay() !== 0) n += 1; return zile(n); })(), shut = Array(7).fill([[540, 780], [840, 1080]]); shut[6] = [];
+  c.put("fise", "clinica", "", { nume: "Clinica Unu", tel: "+37322000000", prefix: "373", fus: "Europe/Chisinau", cab: [{ id: "c1", nume: "Cabinet 1" }], med: [["ana", "Dr. Ana Exemplu", "A. Exemplu"], ["ion", "Dr. Ion Model", "I. Model"]].map(([id, nume, scurt]) => ({ id, nume, scurt, activ: true, cab: ["c1"] })), serv: [{ id: "consult", nume: "Consultație", dur: 30 }], orar: { ana: { s: shut, ex: { [D]: [] } }, ion: { s: WEEK } } }); c.pulses(); await beat(); await beat();
+  await openViz(MAI, 5); await press(W["V3/3"]); await until(() => document.querySelector(".os")); await press(W.N15); const d = await luna1(D), s = await luna1(SUN); const st = [d.a["aria-disabled"], d.a["aria-label"].endsWith(W.D5), s.a["aria-disabled"]]; await d.fire("click"); await s.fire("click"); out["перенос: нерабочий день и закрытое воскресенье видны, но не берутся"] = [...st, !!foaia()];
+  const F = (() => { let n = 160; while (new Date(zile(n)).getUTCDay() !== 3) n += 1; return zile(n); })(); await (await luna1(F)).fire("click"); await until(() => document.querySelector(".os")); await press("09:00"); await press("Mută · "); const b = await one(c, 1); out["перенос на далёкий день"] = [b.op, b.nou.la === F + "T09:00"];
+  await press(W.Z1); await press(W["Z1/3"]); await press(W.F6); await press("Dr. Ion"); await press("Consultație"); await press(W.N15); out["у другого врача те же дни открыты"] = [(await luna1(D)).a["aria-disabled"] ?? null, (await luna1(SUN)).a["aria-disabled"] ?? null];
+  await idleFor(300001); await says(W.P8); await idle(10); out["замок при открытом листе — ни листа, ни записи в истории"] = [!!foaia(), N.depth];
+};
+S["далёкий день без сети"] = async () => {
+  const c = await clin(), D = zile(60); await press(W["Z1/3"]); await press(W.F6); await press("Dr. Ana"); await press("Consultație"); await day(MAI); nav.onLine = false; N.down = true; await beat(); await press(W.N15); await (await luna1(D)).fire("click"); await says(W.D18); await idle(10);
+  out["без сети далёкий день: сказано, что его нет на телефоне, часов не предлагаем"] = [!!document.querySelector(".os"), !!document.querySelector(".gol"), has("Programează · ")]; nav.onLine = true; N.down = false; await beat(); N.every[15000]?.(); await until(() => document.querySelector(".os"), "часы после сети"); out["сеть вернулась — часы появились сами"] = text().includes(W.D18);
+};
 S["быстрый переход"] = async () => {
   const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }), tap = (w) => find(w).fire("click"); await openViz(MAI, 5); await press(W["V3/3"]); await until(() => document.querySelector(".os")); const deep = N.depth;
   tap(W["Z1/3"]); tap(W.F1); await idle(20); const open = !!document.getElementById("cauta"); out["с глубины сразу в новую запись и в выбор — выбор открыт, записей столько же, сколько экранов"] = [deep, open, N.depth];
@@ -553,6 +575,17 @@ _SCREEN_WANT = {
     "«Mai mult» открыт: право дало пункт, отняли — пункта нет": [False, True, False],
     "права пришли, пока пишут заметку визита, — текст цел": ["alergie la latex"],
     "право отняли, пока пишут заметку, — сказано, ничего не ушло, текст цел": [True, 0, "alergie la latex"],
+    "лист: «Назад» закрывает его, а не форму": [1, 0, False, "Programare nouă", "Proba Departe"],
+    "запись: далёкий день выбран, полоса у него, лист закрыт, прошлого дня в листе нет": [False, False, 0, True, [True]],
+    "запись на далёкий день уходит с этим днём и часом": True,
+    "запись: последний день — через год, дальше кнопки нет": [True, False],
+    "последний день: после него в полосе не нажать": True,
+    "перенос: нерабочий день и закрытое воскресенье видны, но не берутся": ["true", True, "true", True],
+    "перенос на далёкий день": ["muta", True],
+    "у другого врача те же дни открыты": [None, None],
+    "замок при открытом листе — ни листа, ни записи в истории": [False, 0],
+    "без сети далёкий день: сказано, что его нет на телефоне, часов не предлагаем": [False, False, False],
+    "сеть вернулась — часы появились сами": False,
     "с глубины сразу в новую запись и в выбор — выбор открыт, записей столько же, сколько экранов": [2, True, 2],
     "«Назад» закрывает сперва выбор, потом форму": [False, "Programare nouă", 1, True, 0],
     "ушли вкладкой при открытом выборе — лишней записи нет": [0, 1, False],
