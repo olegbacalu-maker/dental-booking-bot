@@ -1198,13 +1198,13 @@ def suite_copie_plata(res: Result) -> None:
     """Оплата копии в приложении: дни — константы сервера, у пробного и оплаченного они разные."""
     papers = ROOT / "docs" / "dentpilot-2" / "contract"
     act, deal = _flat(papers / "acord-copie-server.html"), _flat(papers / "contract.html")
-    at = {n: _part(act, f'<b class="n">{n}.</b>', "</p>") for n in ("10.3", "10.6", "10.7", "10.8", "10.9", "13.3")}
+    at = {n: _part(act, f'<b class="n">{n}.</b>', "</p>") for n in ("10.3", "10.5", "10.6", "10.7", "10.8", "10.9", "13.3")}
 
     def num(text: str, pattern: str):
         m = re.search(pattern, text)
         return int(m.group(1)) if m else None
 
-    if not res.check("копия, оплата: пункты 10.3, 10.6–10.9 и 13.3 на месте", [n for n, t in at.items() if not t], []):
+    if not res.check("копия, оплата: пункты 10.3, 10.5–10.9 и 13.3 на месте", [n for n, t in at.items() if not t], []):
         return
     res.check("копия, оплата: после пробного телефоны открывают копию TRIAL_GRACE_DAYS",
               num(at["10.9"], r"telefoanele mai deschid copia (\d+) zile"), license.TRIAL_GRACE_DAYS)
@@ -1231,6 +1231,14 @@ def suite_copie_plata(res: Result) -> None:
     res.ok("копия, оплата: п. 10.6–10.9 действуют и при выключенной опции",
            "Clauzele 10.6–10.9 se aplică și în afara acestui timp" in act
            and "până la sfârșitul perioadei plătite și până la stingerea obligațiilor" in act)
+    res.check("копия, оплата: «variantă» всегда названа — опции или абонемента",
+              (len(re.findall(r"\bvariant", act, re.I)) > 3,
+               re.findall(r"\bvariant\w*(?! (?:a )?(?:opțiunii|abonamentului)\b)\b[^.;]{0,40}", act, re.I)), (True, []))
+    res.ok("копия, оплата: больше людей среди срока — разница за остаток, места сразу",
+           "la o variantă a opțiunii cu mai multe persoane, clinica plătește numai diferența de preț pentru timpul "
+           "rămas, iar locurile în plus le primește imediat după plată" in at["10.6"])
+    res.check("копия, оплата: число людей названо только у пробного",
+              re.findall(r"(\d+) (?:de )?persoan", act), re.findall(r"cel mult (\d+) persoane", at["10.9"]) or ["—"])
     res.check("копия, оплата: цены в приложении нет", re.findall(r"\d+\s*(?:de )?(?:lei|MDL)\b", act, re.I), [])
 
 
