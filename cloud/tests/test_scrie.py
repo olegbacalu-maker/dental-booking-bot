@@ -361,7 +361,8 @@ async function clin({ rights = ["fise", "cont", "zi:ana", "zi:ion"], zi = {}, ra
 /** «Назад» и снятые узлы — как в браузере: выбор пациента ловит «Назад» раньше приложения. */
 function browser() {
   globalThis.addEventListener = (t, f, early) => { (on[t] ||= [])[early ? "unshift" : "push"](f); }; globalThis.removeEventListener = (t, f) => { on[t] = (on[t] || []).filter((x) => x !== f); };
-  history.go = (n) => { if (N.depth + n < 0) return; N.depth += n; setImmediate(() => { let stop = false; for (const f of [...(on.popstate || [])]) if (!stop) f({ stopImmediatePropagation() { stop = true; } }); }); };
+  // место назначения известно сразу, а приходит туда браузер позже: запись, добавленная между ними, пропадает
+  history.go = (n) => { const to = N.depth + n; if (to < 0) return; setImmediate(() => { N.depth = to; let stop = false; for (const f of [...(on.popstate || [])]) if (!stop) f({ stopImmediatePropagation() { stop = true; } }); }); };
   Object.defineProperty(El.prototype, "isConnected", { get() { for (let e = this; e; e = e.parentElement) { if (e === document.body) return true; if (!e.parentElement?.kids.includes(e)) return false; } return false; }, configurable: true });
   Object.defineProperty(El.prototype, "checked", { get() { return this.on1 ?? "checked" in this.a; }, set(v) { this.on1 = v; }, configurable: true });
 }
@@ -467,6 +468,29 @@ S["не дошло: раз на экран"] = async () => {
   const r = [...c.n.rows.values()][0], n = () => text().split(W.S18).length - 1; Object.assign(r, { st: "tarziu", luat: false }); await beat(); await says(W.S18); const wait = n(); await press(W.Z1); await says(W.S18); const zi = [n(), text().includes(W["por/nu_a_intrat"])];
   await press(W["M1/2"]); await until(() => document.querySelector(".ref")); out["не дошло — по разу на экран: ожидание, день без «Nu a intrat», список"] = [wait, ...zi, n()];
 };
+/** Права сменились: программа прислала другие ключи. */
+const rights = async (c, list) => { const n = N.log.length, had = (d) => N.log.slice(n).some(([x]) => x.startsWith(d)); c.grant(list); c.pulses(); await until(() => { N.every[20000](); return had("chei") && had("copy/get"); }, "права приехали"); await new Promise((r) => real.set(r, 40)); await idle(20); };
+const says1 = async (c, n) => { c.told = { v: n ? { porunci: n } : { zi: 1 } }; await until(() => { N.every[20000](); return phones()[0].porunci === n; }, "слово программы"); await idle(20); };
+const picker = async (q) => { await press(W.F1); const i = await until(() => document.getElementById("cauta")); i.value = q; i.fire("input"); await idle(5); }, where = () => clean(document.querySelector("h1"));
+S["права сменились под рукой"] = async () => {
+  let c = await clin({ rights: ["fise", "cont", "zi:ana"] }); await press(W["Z1/3"]); await says(W.F6); await picker("stefan"); await rights(c, ["fise", "cont", "zi:ana", "zi:ion"]); const open = !!document.getElementById("cauta"); await press("Ștefan"); await idle(20);
+  out["права пришли при открытом выборе — пациент выбран, экран тот же"] = [open, where(), text().includes("Ștefan Probă"), has("Dr. Ion"), N.depth];
+  history.back(); await idle(10); out["после выбора «Назад» закрывает форму с первого раза"] = [where() !== W.N1, N.depth];
+  c = await clin({ rights: ["fise", "cont", "zi:ana"] }); await press(W["Z1/3"]); await press(W.F6); typeIn(W["N2/8"], "Pavel Machetă"); typeIn(W["N2/4"], "0600 00 077"); await press("Consultație"); await day(MAI); await press("11:00"); const area = () => [...app().walk()].find((e) => e.tag === "textarea"); area().value = "de sunat"; const same = area(), send = find("Programează · ");
+  c.zi("ana", MAI, [VIZ(9, 900)]); await rights(c, ["fise", "cont", "zi:ana"]); out["день обновился — поле заметки и кнопка под рукой те же"] = [area() === same, find("Programează · ") === send];
+  await rights(c, ["fise", "cont", "zi:ana", "zi:ion"]); const full = () => { const i = [...app().walk()].find((e) => e.tag === "input"); return [i?.value, area()?.value, !!find("Programează · ")]; }; out["права пришли при заполненной форме — набранное цело, врач добавился"] = [...full(), has("Dr. Ion")];
+  await says1(c, 0); const shown = [text().includes(W.Z11), !!document.querySelector("form,.frm")?.parentElement && [...app().walk()].some((e) => e.a.hidden !== undefined && [...e.walk()].some((x) => x.tag === "textarea"))]; await says1(c, 1); out["записывать больше нельзя — сказано словами; снова можно — набранное на месте"] = [...shown, ...full(), text().includes(W.Z11)];
+  await rights(c, ["fise", "cont", "zi:ion"]); out["врача отняли — кнопки записи нет, имя цело"] = [full()[0], !!find("Programează · ")];
+  c = await clin({ rights: ["fise", "cont", "zi:ana"], zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); await openViz(MAI, 5); await press(W.V4); await until(area); area().value = "alergie la latex"; await rights(c, ["fise", "cont", "zi:ana", "zi:ion"]); out["права пришли, пока пишут заметку визита, — текст цел"] = [area()?.value];
+  await says1(c, 0); const n = sentN(c); await press(W["V4/2"]); out["право отняли, пока пишут заметку, — сказано, ничего не ушло, текст цел"] = [text().includes(W.Z11), sentN(c) - n, area()?.value];
+};
+S["быстрый переход"] = async () => {
+  const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }), tap = (w) => find(w).fire("click"); await openViz(MAI, 5); await press(W["V3/3"]); await until(() => document.querySelector(".os")); const deep = N.depth;
+  tap(W["Z1/3"]); tap(W.F1); await idle(20); const open = !!document.getElementById("cauta"); out["с глубины сразу в новую запись и в выбор — выбор открыт, записей столько же, сколько экранов"] = [deep, open, N.depth];
+  history.back(); await idle(10); const one1 = [!!document.getElementById("cauta"), where(), N.depth]; history.back(); await idle(10); out["«Назад» закрывает сперва выбор, потом форму"] = [...one1, where() !== W.N1, N.depth];
+  await press(W["Z1/3"]); await picker("stefan"); await press(W.Z1); await idle(20); const left1 = N.depth; await press(W["Z1/3"]); await picker("stefan"); tap(W["Z1/3"]); await idle(20); out["ушли вкладкой при открытом выборе — лишней записи нет"] = [left1, N.depth, !!document.getElementById("cauta")];
+  await picker("stefan"); await idleFor(300001); await says(W.P8); await idle(10); const locked = N.depth; await typed("402917"); await idle(20); out["замок при открытом выборе — в истории ничего не осталось"] = [locked, N.depth, !!document.getElementById("cauta")];
+};
 S["просмотр"] = async () => {
   const c = await clin(); await find1("stefan"); await press("Ștefan"); await says(W.F13); await press(W["Z1/2"]); ahead += 5 * P60 + 5000; N.every[20000](); await until(() => c.n?.trimise("v").length, "просмотр у сервера"); const v = (await c.n.ia()).find((x) => x.op === "vazut"); out["открытая фиша ушла просмотром"] = [v.ob.pac.map(({ id, c: k }) => [id, k])];
 };
@@ -515,6 +539,18 @@ _SCREEN_WANT = {
     "программа обновилась — кнопки на том же экране с первым ответом": [True, False, 1],
     "не дошло за 14 дней — строкой на экране дня, оттуда в список, где сказано почему": [False, False, 1, True],
     "вопрос закрыт — строки больше нет": [False],
+    "права пришли при открытом выборе — пациент выбран, экран тот же": [True, "Programare nouă", True, True, 1],
+    "после выбора «Назад» закрывает форму с первого раза": [True, 0],
+    "день обновился — поле заметки и кнопка под рукой те же": [True, True],
+    "права пришли при заполненной форме — набранное цело, врач добавился": ["Pavel Machetă", "de sunat", True, True],
+    "записывать больше нельзя — сказано словами; снова можно — набранное на месте": [True, True, "Pavel Machetă", "de sunat", True, False],
+    "врача отняли — кнопки записи нет, имя цело": ["Pavel Machetă", False],
+    "права пришли, пока пишут заметку визита, — текст цел": ["alergie la latex"],
+    "право отняли, пока пишут заметку, — сказано, ничего не ушло, текст цел": [True, 0, "alergie la latex"],
+    "с глубины сразу в новую запись и в выбор — выбор открыт, записей столько же, сколько экранов": [2, True, 2],
+    "«Назад» закрывает сперва выбор, потом форму": [False, "Programare nouă", 1, True, 0],
+    "ушли вкладкой при открытом выборе — лишней записи нет": [0, 1, False],
+    "замок при открытом выборе — в истории ничего не осталось": [0, 0, False],
     "не дошло — по разу на экран: ожидание, день без «Nu a intrat», список": [1, 1, False, 1],
     "открытая фиша ушла просмотром": [[[1, "9f3a11c0"]]],
     "ни на одном экране нет false, undefined, null и пустых скобок": [],

@@ -12,15 +12,14 @@ _TAIL = "for (const [name, f] of Object.entries(S))" + tp._APP_RUN.partition("fo
 
 _UNIT_RUN = r"""
 import { dom, idle, El } from "./dom.mjs"; import { readFileSync } from "node:fs";
-const page = JSON.parse(readFileSync("page.json", "utf8")), W = JSON.parse(page.t), out = {}, listeners = [];
+const page = JSON.parse(readFileSync("page.json", "utf8")), W = JSON.parse(page.t), out = {};
 Object.defineProperty(globalThis, "navigator", { value: { onLine: true, userAgent: "Android", maxTouchPoints: 5 }, configurable: true });
 dom({ ...page, ui: "./tel-ui.mjs", cauta: "./cauta.mjs" });
 Object.defineProperty(El.prototype, "children", { get() { return this.kids.filter((k) => k instanceof El); } });
 Object.defineProperty(El.prototype, "hidden", { set(v) { v ? this.a.hidden = "" : delete this.a.hidden; }, get() { return "hidden" in this.a; } });
 Object.defineProperty(El.prototype, "isConnected", { get() { for (let e = this; e; e = e.parentElement) { if (e === document.body) return true; if (!e.parentElement?.kids.includes(e)) return false; } return false; } });
-globalThis.addEventListener = (t, f) => { listeners.push([t, f]); }; globalThis.removeEventListener = (t, f) => { const i = listeners.findIndex((x) => x[1] === f); if (i >= 0) listeners.splice(i, 1); };
-const pop = () => { let stopped = false; for (const [t, f] of [...listeners]) if (t === "popstate" && !stopped) f({ stopImmediatePropagation() { stopped = true; } }); return stopped; };
-history.back = () => { history.backs = (history.backs || 0) + 1; history.popped = pop(); };
+// слой поверх экрана держит приложение: «Назад» зовёт его, ответ снимает
+let layer = null, off = 0; const peste = (f) => { layer = f; return () => { off += 1; layer = null; }; }, pop = () => { const f = layer; layer = null; f?.(); }; history.back = pop;
 const F = await import("./fisa.mjs"), { index } = await import("./cauta.mjs");
 const NOW = Date.parse("2027-01-15T10:00:00Z"), DAY = 86400000; Date.now = () => NOW;
 const clean = (e) => e.textContent.replace(/\u2060/g, "").replace(/[\s\u00a0]+/g, " ").trim();
@@ -36,7 +35,7 @@ function world(cards, drept = ["fise", "cont"], over = {}) {
   w.idx.add([[7, "c7", "Ion Schiță", "+37360000012", 1985, "128", false], [8, "c8", "Vera Probă", null, null, null, false], [9, "c9", "Ana Schiță", "+37360000013", "1990-02-03", "129", true]]);
   w.cards = cards;
   w.ctx = { t: W, arg: 7, clinic: CLINIC, me: { drept }, today: () => "2027-01-15", card: async (vid, pr) => { w.asked.push(`${vid}|${pr}`); const c = w.cards[vid]; if (c instanceof Error) throw c; return typeof c === "string" ? { cod: c, body: null } : c?.body ? c : c ? { cod: "", body: c } : { cod: "nu_e", body: null }; },
-    word: (cod, vid) => `<${cod}:${vid || ""}>`, head: (x) => w.heads.push([x.title, (x.sub || "").replace(/\u00a0/g, " ")]), go: (...a) => w.went.push(a), back() {}, vazut: (x) => w.seen.push(x), find: w.idx.find, patient: w.idx.get, recent: () => w.recent.map(w.idx.get).filter(Boolean), whole: () => (w.whole ? w.idx.size() : null), line: () => ({ cod: "proaspat", at: NOW }), ...over };
+    word: (cod, vid) => `<${cod}:${vid || ""}>`, head: (x) => w.heads.push([x.title, (x.sub || "").replace(/\u00a0/g, " ")]), go: (...a) => w.went.push(a), back() {}, peste, vazut: (x) => w.seen.push(x), find: w.idx.find, patient: w.idx.get, recent: () => w.recent.map(w.idx.get).filter(Boolean), whole: () => (w.whole ? w.idx.size() : null), line: () => ({ cod: "proaspat", at: NOW }), ...over };
   MAIN.replaceChildren(); w.root = new El("div"); MAIN.append(w.root); w.text = () => clean(w.root);
   return w;
 }
@@ -90,12 +89,11 @@ const names = (r) => r.querySelectorAll(".pr").map((x) => clean(x.querySelector(
   out["порядок: ближе по имени, потом недавние, потом алфавит; архив последним"] = [ids(), ids([2, 4, 5]), ids([2], 1)]; }
 const pick = async (act) => { const w = world({}); const form = new El("form"); form.value = "scris"; w.root.append(form); const aside = new El("p"); aside.hidden = true; MAIN.append(aside);
   let got = "încă"; F.alege(w.ctx).then((x) => { got = x; }); await idle(3); const during = [w.root.hidden, got, MAIN.querySelectorAll(".btn").length, MAIN.querySelectorAll("a").length];
-  await act(MAIN.children.at(-1), w); await idle(5); return [during, got, w.root.hidden, aside.hidden, MAIN.children.length, form.value, listeners.length, history.popped]; };
+  await act(MAIN.children.at(-1), w); await idle(5); return [during, got, w.root.hidden, aside.hidden, MAIN.children.length, form.value, layer ? 1 : 0]; };
 out["выбор: вернул номер, экран под ним цел"] = await pick(async (b) => { await type(b, "schita"); b.querySelectorAll(".pr")[0].querySelector("button").fire("click"); });
-out["выбор: «Назад» телефона закрывает только его"] = await pick(async () => { history.popped = pop(); });
-{ history.backs = 0; const got = await pick(async (b) => { await type(b, "schita"); const x = b.querySelectorAll(".pr")[0].querySelector("button"); x.fire("click"); x.fire("click"); }); out["выбор: двойное нажатие — «Назад» один раз"] = [got[1], history.backs]; }
+out["выбор: «Назад» телефона закрывает только его"] = await pick(async () => pop());
+{ off = 0; const got = await pick(async (b) => { await type(b, "schita"); const x = b.querySelectorAll(".pr")[0].querySelector("button"); x.fire("click"); x.fire("click"); }); out["выбор: двойное нажатие — «Назад» один раз"] = [got[1], off]; }
 { const w = world({}); w.whole = false; w.recent = [7]; F.alege(w.ctx); await idle(3); const box = MAIN.children.at(-1), was = clean(box).includes("<se_pregateste:>"); w.whole = true; await new Promise((r) => setTimeout(r, 700)); out["выбор: указатель доехал — список появился сам"] = [was, clean(box).includes("Ion Schiță")]; pop(); }
-{ const w = world({}); let got = "încă"; F.alege(w.ctx).then((x) => { got = x; }); await idle(3); MAIN.replaceChildren(); const stopped = pop(); await idle(3); out["экран закрыл замок — «Назад» уже не перехвачен"] = [stopped, listeners.length, got]; }
 process.stdout.write(JSON.stringify(out)); process.exit(0);
 """
 
@@ -135,11 +133,10 @@ _UNIT_WANT = {
     "нажатие открывает фишу, «Pacient nou» несёт набранное": [[["fisa", 7], ["scrie", {"nume": "zzz"}]], [True, True]],
     "указатель ещё едет — «не найдено» не говорим": [[False], True],
     "порядок: ближе по имени, потом недавние, потом алфавит; архив последним": [[3, 1, 2, 4, 5], [2, 3, 1, 4, 5], [2]],
-    "выбор: вернул номер, экран под ним цел": [[True, "încă", 0, 0], 7, False, True, 2, "scris", 0, True],
-    "выбор: «Назад» телефона закрывает только его": [[True, "încă", 0, 0], None, False, True, 2, "scris", 0, True],
+    "выбор: вернул номер, экран под ним цел": [[True, "încă", 0, 0], 7, False, True, 2, "scris", 0],
+    "выбор: «Назад» телефона закрывает только его": [[True, "încă", 0, 0], None, False, True, 2, "scris", 0],
     "выбор: двойное нажатие — «Назад» один раз": [7, 1],
     "выбор: указатель доехал — список появился сам": [True, True],
-    "экран закрыл замок — «Назад» уже не перехвачен": [False, 0, "încă"],
 }
 
 _LIVE_RUN = _HEAD + r"""

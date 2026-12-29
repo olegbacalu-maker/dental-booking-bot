@@ -95,7 +95,7 @@ async function refused(p, code) {
 // ---------- работа ----------
 
 async function open(p, box, held, note = "") {
-  const s = { p: { ...p, last: Date.now() }, held, stack: [], view: null, timers: [], touched: pin.mark(), note, band: "", until: 0, ready: false, turning: false, skip: false };
+  const s = { p: { ...p, last: Date.now() }, held, stack: [], view: null, timers: [], touched: pin.mark(), note, band: "", until: 0, ready: false, turning: false, skip: false, deep: 0, peste: null };
   s.copy = cards.copy({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body)), today, changed: (what) => ses === s && s.ready && fresh(what) });
   s.coada = coada({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body), false), changed: () => ses === s && s.ready && moved() });
   ses = s;
@@ -195,9 +195,9 @@ function shut() {
 
 /** Закрыть экран: ключи, карточки и указатель уходят из памяти, половина остаётся. */
 function lock() {
-  const { p, stack } = ses;
+  const { p, deep } = ses;
   shut();
-  if (stack.length > 1) history.go(1 - stack.length);
+  if (deep > 0) history.go(-deep);
   enter(p);
 }
 
@@ -280,9 +280,12 @@ function fresh(what) {
   paint();
   if (s.turning) return;
   // права пришли или сменились, программа обновилась: экран рисовал себя без них; поиску хватит обновления, в нём печатают
-  if (may !== s.may && s.stack.at(-1).name !== "pacienti") return mount();
-  if (may !== s.may) head(el.what);
-  s.may = may;
+  if (may !== s.may) {
+    s.may = may;
+    head(el.what);
+    if (s.view?.drept) s.view.drept();
+    else if (s.stack.at(-1).name !== "pacienti") return mount();
+  }
   s.view?.update?.(what);
 }
 
@@ -292,15 +295,30 @@ const SCREENS = { ...DAY_SCREENS, pacienti: { mount: (box, c) => { head({ title:
 
 /** Экран: `export function mount(root, ctx)` → ничего или {update(предметы), close()}. В адрес и в историю браузера номер пациента не попадает. */
 function go(name, arg = null, replace = false) {
-  const s = ses, was = s.stack.length, tab = NAV.some(([n]) => n === name);
+  const s = ses, tab = NAV.some(([n]) => n === name);
   if (tab) s.stack = name === "zi" ? [] : [{ name: "zi", arg: null }];
   else if (replace || s.stack.at(-1)?.name === name) s.stack.pop();
   s.stack.push({ name, arg });
-  // записей в истории столько же, сколько экранов: лишние сделали бы «Назад» пустым нажатием
-  const more = s.stack.length - (was || 1);
-  if (more > 0) history.pushState(null, "");
-  else if (more < 0) { s.skip = true; history.go(more); }
+  s.peste = null;
   mount();
+  settle(s);
+}
+/** Записей в истории столько же, сколько экранов: лишние сделали бы «Назад» пустым нажатием. */
+function settle(s) {
+  // браузер возвращается не сразу, и запись, добавленная до его прихода, пропала бы
+  if (s.skip) return;
+  const want = s.stack.length - 1 + (s.peste ? 1 : 0);
+  for (; s.deep < want; s.deep += 1) history.pushState(null, "");
+  if (s.deep === want) return;
+  s.skip = true;
+  history.go(want - s.deep);
+  s.deep = want;
+}
+/** Слой поверх экрана: «Назад» зовёт `off` и закрывает только его. Ответ — снять слой самому. */
+function peste(s, off) {
+  s.peste = off;
+  settle(s);
+  return () => { if (ses === s && s.peste === off) { s.peste = null; settle(s); } };
 }
 function mount() {
   const { name, arg } = ses.stack.at(-1), s = ses;
@@ -315,10 +333,14 @@ function mount() {
 }
 function goBack() {
   if (!ses?.ready) return;
-  if (ses.skip) { ses.skip = false; return; }
-  if (ses.turning) { history.pushState(null, ""); return pin.quit?.(); }
-  if (ses.stack.length < 2) return;
-  ses.stack.pop();
+  const s = ses, off = s.peste;
+  if (s.skip) { s.skip = false; return settle(s); }
+  s.deep = Math.max(0, s.deep - 1);
+  if (s.turning) { settle(s); return pin.quit?.(); }
+  s.peste = null;
+  if (off) return off();
+  if (s.stack.length < 2) return;
+  s.stack.pop();
   mount();
 }
 
@@ -353,7 +375,7 @@ const ctx = (arg) => {
     drop: async (id) => { await s.coada.retrage(id).catch(() => {}); if (ses === s) sendNow(s); },
     close: async (id) => { await s.coada.inchide(id).catch(() => {}); if (ses === s) sendNow(s); },
     sent: s.coada, get last() { return s.ultim; }, set last(v) { s.ultim = v; }, poate: () => poate(s), fapte: (...a) => DAY_SCREENS.scrie.fapte(...a), vorba: (x) => DAY_SCREENS.scrie.vorba(T, x),
-    vazut: (x) => { s.coada.vazut(x).catch(() => {}); }, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head, go, back: () => history.back(),
+    vazut: (x) => { s.coada.vazut(x).catch(() => {}); }, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head, go, back: () => history.back(), peste: (off) => peste(s, off),
     tine: (k, v) => look(s, k, v) };
 };
 
