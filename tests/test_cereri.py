@@ -150,7 +150,8 @@ def suite_wire(res: Result) -> None:
     res.check("номера и ключ — по образцам фикстуры",
               (wire.ID_RE.pattern, wire.KID_RE.pattern), (FIX["patterns"]["id"].strip("^$"), FIX["patterns"]["kid"].strip("^$")))
     res.check("предел шифровки и ключа — из фикстуры", (wire.CT_CAP, wire.ENC_LEN),
-              ({k: FIX["kinds"][k]["cap"] for k in wire.KINDS}, FIX["enc_len"]))
+              ({k: FIX["kinds"][k]["cap"] for k in wire.CT_CAP}, FIX["enc_len"]))
+    res.check("у каждого вида забора предел есть", set(wire.KINDS) - set(wire.CT_CAP), {wire.PORUNCA})
     res.check("ключи формы — из фикстуры", (list(wire.PARTI), list(wire.MOTIVE), list(wire.SURSE)),
               (FIX["cerere"]["parte"], FIX["cerere"]["motiv"], FIX["cerere"]["src"]))
     res.check("адрес — тот же сервер, что у лицензии",

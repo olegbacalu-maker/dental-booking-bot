@@ -209,6 +209,8 @@ async def trimite(link: app_loop.Link, rows: list[dict]) -> None:
     listed = [{**o, "ramane": p["ramane"] or who[p["uid"]][0]["role"] == auth.ROLE_DIRECTOR, "lim": _lim(*who[p["uid"]], n, pack["nou"])}
               for o, p in zip(pack["oameni"], mine, strict=True)]
     vers = dict.fromkeys(sorted({*app_cards.KINDS, "puls"}), app_keys.V)
+    if wire.PORUNCA in app_loop.kinds():
+        vers["porunci"] = wire.V            # без ключа телефон прячет кнопки записи
     seen = json.dumps([pack["gen"], vers, listed])
     if not pack["chei"] and seen == _sent["list"] and time.monotonic() - _sent["at"] < AGAIN:
         return

@@ -128,10 +128,12 @@ def _clinica_plan(_con, k: str, _v: str) -> list[Item]:
 ZI_TABLES = ("appointments", "patients", "appt_calls", "patient_alerts", "anamneza")
 
 _VIZ = ("id", "created_at", "starts_at", "duration_min", "service_id", "service", "status", "result", "via", "called_at", "waiting_at",
-        "arrived_at", "room_id", "comment", "source", "rez_id", "doctor_id", "doctor", "pid", "pcreated", "name", "phone", "birth_date",
-        "birth_year")
+        "arrived_at", "cancel_by", "x", "room_id", "comment", "source", "rez_id", "doctor_id", "doctor", "pid", "pcreated", "name",
+        "phone", "birth_date", "birth_year")
 _VIZ_SQL = ("SELECT a.id, a.created_at, a.starts_at, a.duration_min, a.service_id, a.service, a.status, c.result, c.via, c.at, "
-            "a.waiting_at, a.arrived_at, a.room_id, a.comment, a.source, a.rez_id, a.doctor_id, a.doctor, p.id, p.created_at, "
+            "a.waiting_at, a.arrived_at, a.cancel_by, "
+            "(SELECT o.id FROM phone_orders o WHERE o.viz = a.id AND o.op = 'programeaza' ORDER BY o.n DESC LIMIT 1), "
+            "a.room_id, a.comment, a.source, a.rez_id, a.doctor_id, a.doctor, p.id, p.created_at, "
             "p.name, p.phone, p.birth_date, p.birth_year FROM appointments a LEFT JOIN patients p ON p.id = a.patient_id "
             "LEFT JOIN appt_calls c ON c.appointment_id = a.id WHERE a.starts_at >= ? AND a.starts_at < ? ORDER BY a.starts_at, a.id")
 _ANAM = ("flags", "boli", "medicamente", "alergii", "anestezie")
@@ -183,7 +185,9 @@ def _visit(con, r: dict) -> dict:
     came = full({"waiting": ms(r["waiting_at"]), "arrived": ms(r["arrived_at"])})
     call = full({"r": r["result"], "v": r["via"], "at": ms(r["called_at"])})
     return full({"id": r["id"], "c": created(r["created_at"]), "m": at.hour * 60 + at.minute, "d": int(r["duration_min"] or 60),
-                  "s": r["service_id"], "sn": r["service"], "st": r["status"], "ap": call if r["result"] else None, "in": came,
+                  "s": r["service_id"], "sn": r["service"], "st": r["status"],
+                  "cine": r["cancel_by"] if r["status"] == "cancelled" else None, "x": r["x"],
+                  "ap": call if r["result"] else None, "in": came,
                   "cab": visits.room_fields(r)["room_id"], "nota": r["comment"],
                   "tip": "rez" if visits.is_hold(r) else "nota" if note else None, "p": who})
 

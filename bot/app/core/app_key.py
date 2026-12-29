@@ -35,15 +35,13 @@ class KeyProblem(RuntimeError):
 @dataclass(frozen=True)
 class Kind:
     auth: bool      # посылка подтверждает отправителя (RFC 9180 § 5.1.3)
-    step: int       # содержимое дополняется пробелами: по длине отмену отличили бы от брони
+    step: int       # содержимое дополняется пробелами: по длине отмену отличили бы от записи
     cap: int        # потолок шифровки с меткой, байт
 
 
-KINDS = MappingProxyType({"cerere": Kind(False, 512, 1536), "rezervare": Kind(True, 256, 1024),
-                          "raspuns": Kind(True, 256, 1024), "ore": Kind(True, 1024, 64 * 1024),
-                          "chei": Kind(True, 256, 16 * 1024), "porunca": Kind(True, 512, 4096),
-                          "rasp": Kind(True, 512, 4096)})
-COUNTED = ("ore", "chei")   # `aad` — растущий номер, а не номер посылки
+KINDS = MappingProxyType({"cerere": Kind(False, 512, 1536), "chei": Kind(True, 256, 16 * 1024),
+                          "porunca": Kind(True, 512, 4096), "rasp": Kind(True, 512, 4096)})
+COUNTED = ("chei",)   # `aad` — растущий номер, а не номер посылки
 SETS = (1,)                 # наборы шифров, которые программа умеет открыть
 SEQ_MAX = 2 ** 53 - 1       # дальше телефон считает неточно
 
@@ -107,7 +105,7 @@ def _public(pk: str):
 
 
 def bind(kind: str, clinic: str, kid: str, ref: str | int, phone: str = "", s: int = 1) -> tuple[bytes, bytes]:
-    """`info` и `aad` посылки: по ним ответ не сойдёт за бронь, а посылка одной клиники — за посылку другой."""
+    """`info` и `aad` посылки: по ним ответ не сойдёт за поручение, а посылка одной клиники — за посылку другой."""
     parts = [clinic, kid] + ([phone] if KINDS[kind].auth else [])
     if not (all(isinstance(p, str) and _NAME.fullmatch(p) for p in parts) and _KID.fullmatch(kid)):
         raise SealError("bind")
@@ -175,21 +173,6 @@ def _seal(kind: str, key: ClinicKey, bound: tuple[bytes, bytes], body: dict, pho
 def open_cerere(key: ClinicKey, clinic: str, id: str, enc: str, ct: str) -> dict:
     """Заявка пациента: отправитель клинике незнаком, подписи у неё нет."""
     return _open("cerere", key, bind("cerere", clinic, key.kid, id), enc, ct)
-
-
-def open_rezervare(key: ClinicKey, clinic: str, id: str, enc: str, ct: str, *, phone: str, phone_pk: str) -> dict:
-    """Бронь или отмена: вскрывается только ключом подключённого телефона `phone_pk`."""
-    return _open("rezervare", key, bind("rezervare", clinic, key.kid, id, phone), enc, ct, _public(phone_pk))
-
-
-def seal_raspuns(key: ClinicKey, clinic: str, id: str, body: dict, *, phone: str, phone_pk: str) -> tuple[str, str]:
-    """Ответ на бронь `id` → (enc, ct)."""
-    return _seal("raspuns", key, bind("raspuns", clinic, key.kid, id, phone), body, phone_pk)
-
-
-def seal_ore(key: ClinicKey, clinic: str, seq: int, body: dict, *, phone: str, phone_pk: str) -> tuple[str, str]:
-    """Снимок занятых часов номер `seq` → (enc, ct)."""
-    return _seal("ore", key, bind("ore", clinic, key.kid, seq, phone), body, phone_pk)
 
 
 def open_porunca(key: ClinicKey, clinic: str, id: str, enc: str, ct: str, *, phone: str, phone_pk: str, s: int = 1) -> dict:
@@ -410,7 +393,7 @@ def self_check() -> str:
     """Шифрование внутри собранного движка на векторах RFC: "ok" или имя упавшего шага. Ключа клиники не касается."""
     step = "import"
     try:
-        for step, kind in (("base", "cerere"), ("auth", "rezervare")):
+        for step, kind in (("base", "cerere"), ("auth", "porunca")):
             v = {k: bytes.fromhex(x) for k, x in RFC[step].items()}
             me = _from_secret(b64(v["skRm"]))
             sender = _public(b64(v["pkSm"])) if "pkSm" in v else None
@@ -418,8 +401,8 @@ def self_check() -> str:
                 return step
         step = "seal"       # запечатывание берёт случайный ключ — часть библиотеки, которой вскрытие не касается
         phone, ref = _from_secret(b64(v["skSm"])), "A" * 22
-        enc, ct = seal_raspuns(me, "c_1", ref, {"cod": "ok"}, phone="t_1", phone_pk=phone.pk)
-        back = _open("raspuns", phone, bind("raspuns", "c_1", me.kid, ref, "t_1"), enc, ct, _public(me.pk))
+        enc, ct = seal_rasp(me, "c_1", ref, {"cod": "ok"}, phone="t_1", phone_pk=phone.pk)
+        back = _open("rasp", phone, bind("rasp", "c_1", me.kid, ref, "t_1"), enc, ct, _public(me.pk))
         return "ok" if back == {"cod": "ok"} else step
     except Exception:  # noqa: BLE001 — недостающая часть сборки называется шагом, а не роняет проверку
         return step

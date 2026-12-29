@@ -176,7 +176,7 @@ class PhoneStand(tc.AppStand):
         return 200, {"ok": True, "max": self.places, "peste": [], "peste_la": None}
 
     def op_take(self, b: dict, dev: str):
-        self.phones = [{"id": i, "state": s, "want": False, **({"why": self.why[i]} if s == "off" and i in self.why else {})}
+        self.phones = [{"id": i, "state": s, **({"why": self.why[i]} if s == "off" and i in self.why else {})}
                        for i, s in self.told.items()] if b["kid"] else []
         st, body = super().op_take(b, dev)
         copie = {"on": True, "stare": "oprita", "acord": True, "max": self.places, "oameni": len(set(self.oameni())), "cur": 0, "gen": self.gen, "epoca": "",
@@ -648,8 +648,9 @@ async def _s_plan(w: World) -> None:
     w.check("число телефонов вышло", (await w.ap.start("u1"), w.ap.limit()), (w.ap.LIMIT, 1))
     await w.down()
     await w.up()
-    w.check("после перезапуска тариф помнит до первого ответа сервера", (w.ap._rez["on"], w.ap._rez["roles"], w.ap.limit()),
-            (True, ["director"], 1))
+    w.check("после перезапуска тарифа не помним, раздел держат телефоны", (w.ap._rez["on"], w.ap.shown()), (False, True))
+    await w.loop.tick()
+    w.check("первый же ответ сервера его вернул", (w.ap._rez["on"], w.ap._rez["roles"], w.ap.limit()), (True, ["director"], 1))
     w.stand.rez = {"on": False, "roles": [], "max": 0}
     await w.loop.tick()
     w.check("брони выключили: телефоны ещё есть — раздел виден", w.ap.shown(), True)
@@ -677,7 +678,7 @@ async def _s_old(w: World) -> None:
         w.auth.save_user("u1", name="Dir Popa", role="director", pin="246810")
         await w.loop.tick()
         w.check(f"{mode}: плитки нет, ключа нет, следа в базе нет",
-                (w.ap.shown(), w.key_file.exists(), await w.db.get_meta(w.ap.META_REZ), await w.phones()), (False, False, None, []))
+                (w.ap.shown(), w.key_file.exists(), await w.db.get_meta("app_rez"), await w.phones()), (False, False, None, []))
         w.check(f"{mode}: такт прежний, вопрос серверу один", (w.loop._run["wait"], w.stand.ops()), (3600.0 if mode == "old" else 60.0, ["take"]))
         w.check(f"{mode}: в логе ни строки", [x for x in w.log.said if "phones" in x], [])
         w.stand.calls.clear()

@@ -604,7 +604,7 @@ def suite_server(res: Result) -> None:
             health = tel.get("/health").body
             res.ok("на /health ничего о телефонах", not any(x in health for x in ("phone", "rez", "tel", "porunc")), health)
             data = _post(prog, "/v1/app/take", {"kid": K1["kid"], "kinds": KINDS}, h)[1]
-            res.check("программа: поручение и телефон", (ids(data), data["items"][0]["tel"], data["phones"]), (nr(1), pid, [{"id": pid, "state": "on", "want": False}]))
+            res.check("программа: поручение и телефон", (ids(data), data["items"][0]["tel"], data["phones"]), (nr(1), pid, [{"id": pid, "state": "on"}]))
             nu = lambda n: _post(prog, "/v1/app/answer", {"items": [{"id": _id(n), "st": "nu_a_intrat", "enc": ENC, "ct": REPLY}]}, h)      # noqa: E731
             nu(1)
             _wait(lambda: stand.seen)

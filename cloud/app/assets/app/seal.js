@@ -8,15 +8,14 @@ export class SealError extends Error {
   constructor(code) { super(code); this.name = "SealError"; this.code = code; }
 }
 
-// auth — посылка подтверждает отправителя; step — дополнение пробелами: по длине отмену отличили бы от брони;
+// auth — посылка подтверждает отправителя; step — дополнение пробелами: по длине отмену отличили бы от записи;
 // cap — потолок шифровки с меткой, байт
 export const KINDS = {
-  cerere: { auth: false, step: 512, cap: 1536 }, rezervare: { auth: true, step: 256, cap: 1024 },
-  raspuns: { auth: true, step: 256, cap: 1024 }, ore: { auth: true, step: 1024, cap: 64 * 1024 },
+  cerere: { auth: false, step: 512, cap: 1536 },
   chei: { auth: true, step: 256, cap: 16 * 1024 }, porunca: { auth: true, step: 512, cap: 4096 },
   rasp: { auth: true, step: 512, cap: 4096 },
 };
-const COUNTED = ["ore", "chei"];        // aad — растущий номер, а не номер посылки
+const COUNTED = ["chei"];        // aad — растущий номер, а не номер посылки
 /** Наборы шифров, которые страница умеет открыть. */
 export const SETS = [1];
 
@@ -69,7 +68,7 @@ export async function newPair(wrap = false) {
 
 const NAME = /^[A-Za-z0-9_-]{1,64}$/, KID = /^k_[0-9a-f]{12}$/, ID = /^[A-Za-z0-9_-]{22}$/;
 
-/** `info` и `aad` посылки: по ним ответ не сойдёт за бронь, а посылка одной клиники — за посылку другой. */
+/** `info` и `aad` посылки: по ним ответ не сойдёт за поручение, а посылка одной клиники — за посылку другой. */
 export function bind(kind, { clinic, kid, ref, phone, s = 1 }) {
   const parts = KINDS[kind].auth ? [clinic, kid, phone] : [clinic, kid];
   const good = COUNTED.includes(kind) ? Number.isSafeInteger(ref) && ref >= 0 : typeof ref === "string" && ID.test(ref);
@@ -129,7 +128,7 @@ export async function hpkeOpen({ me, from, info, aad, enc, ct }) {
 // ---------- посылки ----------
 
 async function sealKind(kind, { to, from, clinic, phone, id, body }) {
-  // забытая пара отправителя дала бы режим base молча, а клиника такую бронь не вскроет
+  // забытая пара отправителя дала бы режим base молча, а клиника такое поручение не вскроет
   if (KINDS[kind].auth !== !!from) throw new SealError("sender");
   const { step, cap } = KINDS[kind], kid = await kidOf(to);
   if (!isObject(body)) throw new SealError("json");
@@ -153,18 +152,6 @@ async function openKind(kind, { me, from, clinic, phone, ref, enc, ct, s }) {
 
 /** Заявка пациента → {kid, enc, ct}. `to` — открытый ключ клиники. */
 export const sealCerere = ({ to, clinic, id, body }) => sealKind("cerere", { to, clinic, id, body });
-
-/** Бронь или отмена → {kid, enc, ct}. `me` — пара этого телефона. */
-export const sealRezervare = ({ to, me, clinic, phone, id, body }) =>
-  sealKind("rezervare", { to, from: me, clinic, phone, id, body });
-
-/** Ответ клиники на посылку `id`. `from` — ключ клиники, закреплённый при подключении. */
-export const openRaspuns = ({ me, from, clinic, phone, id, enc, ct }) =>
-  openKind("raspuns", { me, from, clinic, phone, ref: id, enc, ct });
-
-/** Снимок занятых часов номер `seq`. */
-export const openOre = ({ me, from, clinic, phone, seq, enc, ct }) =>
-  openKind("ore", { me, from, clinic, phone, ref: seq, enc, ct });
 
 /** Поручение → {kid, enc, ct}. `me` — пара этого телефона; повтор шлёт прежние байты, а не запечатывает заново. */
 export const sealPorunca = ({ to, me, clinic, phone, id, body }) => sealKind("porunca", { to, from: me, clinic, phone, id, body });

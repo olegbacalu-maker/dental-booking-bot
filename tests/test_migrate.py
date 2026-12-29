@@ -81,6 +81,9 @@ def _base_db(path: pathlib.Path) -> sqlite3.Connection:
     # журнал копии для телефонов — тоже только шагом; его состояние читает каждый старт
     for sql in appdb.COPIE_DDL:
         con.execute(sql)
+    # поручения с телефонов — тоже только шагом; их читают стирание пациента и карточка дня
+    for sql in appdb.PORUNCI_DDL:
+        con.execute(sql)
     return con
 
 

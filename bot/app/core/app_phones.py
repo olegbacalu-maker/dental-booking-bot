@@ -6,7 +6,6 @@ import base64
 import hashlib
 import hmac
 import io
-import json
 import logging
 import re
 import secrets
@@ -30,7 +29,6 @@ LEASE = 90.0                    # окно не спрашивало столь�
 TTL = 600.0                     # срок кода, как на сервере
 KEEP = timedelta(days=30)       # убранный телефон виден в списке столько
 TIDY_EVERY = timedelta(hours=1)
-META_REZ = "app_rez"            # последнее, что сервер сказал о бронях клиники
 NONCE = 16
 LABEL_MAX = 40
 
@@ -216,7 +214,7 @@ def _fits(link: app_loop.Link, pk) -> bool:
     if not isinstance(pk, str) or pk == link.key.pk:
         return False
     try:
-        app_key.seal_ore(link.key, link.clinic, 0, {}, phone="p", phone_pk=pk)
+        app_key.seal_rasp(link.key, link.clinic, "A" * 22, {}, phone="p", phone_pk=pk)
         return True
     except app_key.SealError:
         return False
@@ -566,10 +564,7 @@ async def _work(link: app_loop.Link) -> None:
 
 
 async def _seen(body: dict) -> None:
-    now = dict(body["rez"])
-    if now != _rez:
-        _rez.update(now)
-        await db.set_meta(META_REZ, json.dumps(now))
+    _rez.update(body["rez"])
 
 
 async def _tidy() -> None:
@@ -588,26 +583,19 @@ def attach() -> None:
 async def startup() -> None:
     app_people.reset()
     try:
-        was = json.loads(await db.get_meta(META_REZ) or "")
-    except ValueError:
-        was = None
-    if isinstance(was, dict):
-        roles = was.get("roles")
-        _rez.update(on=was.get("on") is True, roles=[r for r in roles if isinstance(r, str)] if isinstance(roles, list) else [],
-                    max=was["max"] if type(was.get("max")) is int else 0)
-    try:
         await _count()
     except db._SQ.Error as e:       # без телефонов журнал работает, без старта — нет
         log.warning("phones: table not read: %s", type(e).__name__)
 
 
-# ---------- кому можно бронировать ----------
+# ---------- чей телефон ----------
 
 
 @dataclass(frozen=True)
 class Booker:
     """Телефон посылки: `code` — пусто (можно), `no_right` или `later` (учётки сейчас не читаются — не отвечать)."""
     id: str
+    om: str
     pk: str
     uid: str
     name: str
@@ -616,37 +604,26 @@ class Booker:
 
 
 async def booker(id: str, kid: str) -> Booker | None:
-    """Чей это телефон и можно ли ему бронировать сейчас; None — такого под ключом клиники `kid` не подключали."""
+    """Чей это телефон и можно ли ему сейчас; None — такого под ключом клиники `kid` не подключали."""
     r = await db.app_phone_get(id)
     if r is None or r["kid"] != kid:
         return None
     people = auth.phone_people()
     who = next((u for u in people or () if u["id"] == r["uid"]), None)
-    # врачу часы не едут: снимок показывает занятое у всех врачей
-    may = who is not None and who["role"] != auth.ROLE_MEDIC
-    code = "no_right" if r["off_at"] is not None else "later" if people is None else "" if may else "no_right"
-    return Booker(r["id"], r["pk"], r["uid"], who["name"] if who else r["name"], who["role"] if who else r["role"], code)
+    code = "no_right" if r["off_at"] is not None else "later" if people is None else "" if who else "no_right"
+    return Booker(r["id"], r["om"], r["pk"], r["uid"], who["name"] if who else r["name"], who["role"] if who else r["role"], code)
 
 
 async def used(id: str) -> None:
-    """С телефона поставлена бронь."""
+    """С телефона вошло поручение."""
     await db.app_phone_used(id)
-
-
-async def snap(id: str) -> dict:
-    """Последний снимок часов, который сервер принял для телефона: {seq, fp}."""
-    return await db.app_phone_snap(id)
-
-
-async def snapped(id: str, seq: int, fp: str) -> None:
-    await db.app_phone_snapped(id, seq, fp)
 
 
 # ---------- экрану ----------
 
 
 def shown() -> bool:
-    """Есть ли раздел: сервер открыл брони или остались телефоны, которые надо дать убрать."""
+    """Есть ли раздел: сервер открыл телефоны или остались телефоны, которые надо дать убрать."""
     return _rez["on"] or _run["active"] > 0
 
 

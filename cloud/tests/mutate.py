@@ -3563,7 +3563,7 @@ MUTATIONS = [
      "            con.execute(\"UPDATE phones SET fails=fails+1\")\n            return copii.cur(con, secret, tel, _now())",
      ["test_porunci.suite_server"], "ни один GET телефона не пишет"),
     ("поручения: старая программа — отказ телефону",
-     "app/copii.py", '"rez_limit": "prea_multi", "old_program": ""}', '"rez_limit": "prea_multi"}',
+     "app/copii.py", '"rez_limit": "prea_multi", "old_program": ""}', '"rez_limit": "prea_multi", "old_program": "opt_off"}',
      ["test_porunci.suite_ordine"], "программа старая: поручения приняты и ждут"),
     ("поручения: телефон пишет без ожидания замка",
      "app/routes_telefon.py", 'with db.connect(immediate=True) as con:', 'with db.connect() as con:',

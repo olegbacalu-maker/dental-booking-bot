@@ -9,6 +9,7 @@ import pathlib
 import re
 import sqlite3
 import sys
+from datetime import datetime, timezone
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -126,13 +127,13 @@ def seed(c: Client, day: str) -> dict:
 
 def open_sections(dir_: pathlib.Path) -> None:
     """Разделы, закрытые до слова сервера («Cereri», «Telefoane»), открыты; звать между запусками программы."""
-    from app.core import app_loop, app_phones
-    said = {app_loop.META_SEEN: {"visible": True, "on": True},
-            app_phones.META_REZ: {"on": True, "roles": sorted(auth.ROLE_LABEL), "max": 10}}
+    from app.core import app_loop
     con = sqlite3.connect(dir_ / "dental.db")
     try:
-        con.executemany("INSERT OR REPLACE INTO schema_meta(key, value) VALUES(?, ?)",
-                        [(k, json.dumps(v)) for k, v in said.items()])
+        con.execute("INSERT OR REPLACE INTO schema_meta(key, value) VALUES(?, ?)",
+                    (app_loop.META_SEEN, json.dumps({"visible": True, "on": True})))
+        con.execute("INSERT OR IGNORE INTO app_phones(id, uid, role, name, pk, kid, linked_at) VALUES('t_mount', '', 'director', 'Proba', '', '', ?)",
+                    (datetime.now(timezone.utc).isoformat(),))
         con.commit()
     finally:
         con.close()
