@@ -371,9 +371,9 @@ export function mount(root, ctx) {
 
   // ---------- экран ----------
 
-  /** Полоса над днём: сколько ещё ждёт компьютера и сколько не вошло, за любой день. */
+  /** Полоса над днём: сколько ещё ждёт компьютера и сколько не вошло, за любой день; о недошедших говорит строка приложения. */
   function strips() {
-    const n = ctx.sent.lista().filter((x) => x.astept).length, bad = ctx.sent.deschise(), go = () => { keep(); ctx.go("trimise"); };
+    const all = ctx.sent.lista(), n = all.filter((x) => x.astept).length, bad = all.filter((x) => x.deschis && x.s.k !== "tarziu").length, go = () => { keep(); ctx.go("trimise"); };
     return [bad > 0 && h("button", { type: "button", class: "r", "data-k": "por-r", onclick: go }, icon("warn", 20), h("span", {}, `${t["por/nu_a_intrat"]} · ${bad}`), icon("go", 18)),
       n > 0 && h("button", { type: "button", "data-k": "por-w", onclick: go }, icon("clock", 20), h("span", {}, `${t.D9} · ${n}`), icon("go", 18))];
   }

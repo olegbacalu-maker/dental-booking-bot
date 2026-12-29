@@ -261,7 +261,9 @@ function paint() {
   if (ses.note) list.push(closable(ses.note, () => { ses.note = ""; }));
   if (ses.band) list.push(warn("clock", "", ses.band));
   if (old && ses.p.z7 !== today()) list.push(closable(T.Z7, () => { ses.p.z7 = today(); db.patch(ses.p.id, { z7: ses.p.z7 }).catch(() => {}); }));
-  const top = ses.stack.at(-1)?.name, lost = ses.coada.lista().filter((x) => x.deschis && x.s.k === "tarziu");
+  const { name: top, arg } = ses.stack.at(-1) || {};
+  // о поручении на своём экране ожидания уже сказано
+  const lost = ses.coada.lista().filter((x) => x.deschis && x.s.k === "tarziu" && !(top === "asteapta" && x.o.id === arg.id));
   if (lost.length && top !== "trimise") list.push(h("div", { class: "wa", role: "status" }, icon("warn", 23), h("div", {}, h("b", {}, T[lost.some((x) => x.s.luat) ? "S22" : "S18"]),
     btn(T["M1/2"], () => go("trimise"), "w"))));
   el.band.replaceChildren(...list);

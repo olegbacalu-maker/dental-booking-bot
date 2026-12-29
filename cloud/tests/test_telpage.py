@@ -797,14 +797,14 @@ S["две клиники"] = async () => {
   await press(W["Z1/4"]); await says(W.M2); await press(W.M2); await says(W.M3); N.answer = { "phone/off": "depozit_off" }; await press(W.M2); await until(() => phones().length === 1); out["стёрли одну при молчащем сервере — вторая цела"] = [phones()[0].clinic, [...idb.disk.keys()].filter((x) => x.includes("zi-")).length, location.went.at(-1)]; delete N.answer;
 };
 S["вторая клиника из «Mai mult»"] = async () => {
-  world(); await place("c1", "Clinica Unu", "AAAA1111"); await place("c2", "Clinica Doi", "BBBB2222"); await first();
-  const row = () => { const { last, ...r } = phones().find((p) => p.clinic === "c1"); return JSON.stringify(r); }, was = row(), field = () => until(() => document.getElementById("cod"), "поле кода");
+  world(); await place("c1", "Clinica Unu", "AAAA1111"); await place("c2", "Clinica Doi", "BBBB2222"); await first(); await until(() => "tel" in phones()[0], "строка телефона");
+  const row = () => { const { last, ...r } = phones().find((p) => p.clinic === "c1"); return JSON.stringify(r); }, was = row(), same = () => { const now = JSON.parse(row()), old = JSON.parse(was), bad = [...new Set([...Object.keys(old), ...Object.keys(now)])].filter((k) => JSON.stringify(old[k]) !== JSON.stringify(now[k])); return bad.length ? bad : true; }, field = () => until(() => document.getElementById("cod"), "поле кода");
   const code = async (v) => { (await field()).value = v; await document.querySelector("form.ask").requestSubmit(); };
   nav.onLine = false; await press(W["Z1/4"]); const n = location.went.length; await press(W.M13); out["без сети пункт на месте и говорит, что нужен интернет"] = [text().includes(W.P12), location.went.length - n, !!find(W.M13)];
   nav.onLine = true; await press(W.M13); out["«Leagă și altă clinică» открывает поле кода"] = location.went.slice(n);
-  await open("/app/leaga"); await field(); await press(W["Z14/4"]); out["передумал — назад, первая клиника не тронута"] = [location.went.at(-1), phones().length, row() === was];
-  await open("/app/leaga"); await code("ZZZZ0000"); await says(W.L4); out["чужой код ничего не портит"] = [!!(await field()), phones().length, row() === was];
-  code("BBBB2222"); await press(W["L7/2"]); await press(W["L3/2"]); await says(W.P20); await pin("135790"); await pin("135790"); await working(); await synced(); const two = [phones().length, row() === was];
+  await open("/app/leaga"); await field(); await press(W["Z14/4"]); out["передумал — назад, первая клиника не тронута"] = [location.went.at(-1), phones().length, same()];
+  await open("/app/leaga"); await code("ZZZZ0000"); await says(W.L4); out["чужой код ничего не портит"] = [!!(await field()), phones().length, same()];
+  code("BBBB2222"); await press(W["L7/2"]); await press(W["L3/2"]); await says(W.P20); await pin("135790"); await pin("135790"); await working(); await synced(); const two = [phones().length, same()];
   open(); await says(W.M11); await press("CU Clinica Unu").catch(() => press("Clinica Unu")); await typed("402917"); out["вторая клиника подключена из «Mai mult»; PIN и данные первой на месте"] = [...two, (await find1("vera")).includes("Exemplu")];
 };
 S["отказы сервера"] = async () => {
