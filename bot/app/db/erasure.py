@@ -9,6 +9,7 @@ from .cereri import _cereri_forget_sql, cereri_forget, cereri_of
 from .conn import _execute, _fetch, _fetchval, _iso, _utcnow_iso, log
 from .gcal import _gcal_erase_sql, gcal_erase, gcal_ids_with_phone, gcal_menu_refresh
 from .patients import ERASED_KEY
+from .pimport import import_untouched
 from .plink import _plink_forget_sql, plink_codes_of, plink_forget, visit_forget, visit_forget_sql
 from .porunci import _porunci_forget_sql, porunci_ale, porunci_forget
 from .schedule import CANCEL_CLINIC
@@ -79,42 +80,69 @@ async def _patient_phone(pid: int) -> str:
     return await _fetchval("SELECT phone FROM patients WHERE id = ?", pid) or ""
 
 
+async def erase_patient(pid: int, files) -> str:
+    """Право на стирание: 'delete' или 'anon' — что сделано; `files(pid)` снимает файлы удаляемой фиши."""
+    # вид читается под замком стирания: визит, состоявшийся после вопроса, уже лечение
+    async with _slot_lock():
+        kind = await erasure_kind(pid)
+        if kind == "delete":
+            # файлы раньше строк: оборвись программа между ними, остались бы файлы, о которых не знает никто
+            await files(pid)
+            await _delete(pid)
+        else:
+            await _anonymize(pid)
+    return kind
+
+
+async def delete_untouched(pid: int) -> bool:
+    """Снять фишу, которую завела отменяемая пачка; False — с ней уже работали, она остаётся как есть."""
+    async with _slot_lock():
+        if await erasure_kind(pid) != "delete" or not await import_untouched(pid):
+            return False
+        await _delete(pid)
+    return True
+
+
 async def delete_patient_fully(pid: int) -> None:
-    """Физическое удаление пациента и всего, что на него ссылается, атомарно; файлы на диске — вызывающий."""
+    """Физическое удаление без вопроса о виде; двери программы — `erase_patient` и `delete_untouched`."""
+    async with _slot_lock():
+        await _delete(pid)
+
+
+async def _delete(pid: int) -> None:
+    """Пациент и всё, что на него ссылается, атомарно. Под _slot_lock: вошедшее после чтения списков пережило бы стирание."""
     # executescript параметров не берёт: pid уходит в текст, int() это закрепляет
     pid = int(pid)
-    # под замком: визит или поручение, вошедшие между чтением списков и скриптом, пережили бы стирание
-    async with _slot_lock():
-        # События календаря — раньше записей (перенесённое ссылается на запись);
-        # номер читается до скрипта, пока он ещё в фише.
-        loose = await gcal_ids_with_phone(await _patient_phone(pid))
-        # коды — на закрытие тем же скриптом: страница пациента не должна пережить стирание
-        forget = _plink_forget_sql(await plink_codes_of(pid))
-        asked = await cereri_of(pid)
-        cereri = _cereri_forget_sql(asked) + _porunci_forget_sql(await porunci_ale(pid))
-        phones = await visit_forget_sql(pid, [r["id"] for r in asked])
-        gcal = [_gcal_erase_sql("appt_id IN (SELECT id FROM appointments "
-                                f"WHERE patient_id = {pid})") + ";"]
-        if loose:
-            gcal.append(_gcal_erase_sql("id IN (" + ",".join(str(i) for i in loose) + ")") + ";")
-        script = "BEGIN IMMEDIATE;\n" + "\n".join(
-            gcal
-            + ([forget] if forget else [])
-            + phones
-            + [f"{sql};" for sql in cereri]
-            + [f"DELETE FROM {t} WHERE {key} IN "
-               f"(SELECT id FROM {parent} WHERE patient_id = {pid});"
-               for t, key, parent in _PATIENT_GRAND_CHILDREN]
-            + [f"DELETE FROM {t} WHERE patient_id = {pid};"
-               for t in _PATIENT_CHILD_TABLES]
-        ) + f"\nDELETE FROM patients WHERE id = {pid};\nCOMMIT;"
-        try:
-            await db._CONN.executescript(script)
-        except Exception:
-            # обрыв оставляет транзакцию открытой — вернуть базу в исходное. Окно, где чужой commit
-            # зафиксировал бы полу-удаление, принято: скрипт падает только на уже битой базе
-            await db._CONN.rollback()
-            raise
+    # События календаря — раньше записей (перенесённое ссылается на запись);
+    # номер читается до скрипта, пока он ещё в фише.
+    loose = await gcal_ids_with_phone(await _patient_phone(pid))
+    # коды — на закрытие тем же скриптом: страница пациента не должна пережить стирание
+    forget = _plink_forget_sql(await plink_codes_of(pid))
+    asked = await cereri_of(pid)
+    cereri = _cereri_forget_sql(asked) + _porunci_forget_sql(await porunci_ale(pid))
+    phones = await visit_forget_sql(pid, [r["id"] for r in asked])
+    gcal = [_gcal_erase_sql("appt_id IN (SELECT id FROM appointments "
+                            f"WHERE patient_id = {pid})") + ";"]
+    if loose:
+        gcal.append(_gcal_erase_sql("id IN (" + ",".join(str(i) for i in loose) + ")") + ";")
+    script = "BEGIN IMMEDIATE;\n" + "\n".join(
+        gcal
+        + ([forget] if forget else [])
+        + phones
+        + [f"{sql};" for sql in cereri]
+        + [f"DELETE FROM {t} WHERE {key} IN "
+           f"(SELECT id FROM {parent} WHERE patient_id = {pid});"
+           for t, key, parent in _PATIENT_GRAND_CHILDREN]
+        + [f"DELETE FROM {t} WHERE patient_id = {pid};"
+           for t in _PATIENT_CHILD_TABLES]
+    ) + f"\nDELETE FROM patients WHERE id = {pid};\nCOMMIT;"
+    try:
+        await db._CONN.executescript(script)
+    except Exception:
+        # обрыв оставляет транзакцию открытой — вернуть базу в исходное. Окно, где чужой commit
+        # зафиксировал бы полу-удаление, принято: скрипт падает только на уже битой базе
+        await db._CONN.rollback()
+        raise
     await gcal_menu_refresh()
     log.warning("patient %s deleted (erasure request, no medical records)", pid)
 

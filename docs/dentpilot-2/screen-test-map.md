@@ -229,7 +229,7 @@
 | `GET /api/pimport/model.xlsx` | FILE | 10 | pimport | 257 | — |
 | `POST /api/pimport/report` | FILE | 23 | pimport | 257 | — |
 | `POST /api/pimport/run` | JSON | 77 | pimport | 257 | — |
-| `POST /api/pimport/undo` | JSON | 50 | pimport | 257 | — |
+| `POST /api/pimport/undo` | JSON | 48 | pimport | 257 | — |
 | `GET /api/scan/status` | JSON | 6 | scan | 25 | — |
 | `GET /api/visits/{aid}` | JSON | 10 | chair, day_forms, hold, patient_card, plan_acord, privacy, schedule_api, stock_tc, visit, visit_api, visit_tpl | 1174 | — |
 | `POST /api/visits/{aid}` | JSON | 27 | chair, day_forms, hold, patient_card, plan_acord, privacy, schedule_api, stock_tc, visit, visit_api, visit_tpl | 1174 | — |
@@ -461,8 +461,8 @@
 |---|---|---|
 | 77 | `POST /api/pimport/run` | 1 |
 | 58 | `GET /admin/settings/crypt/sheet` | 5 |
-| 50 | `POST /api/pimport/undo` | 1 |
 | 49 | `POST /admin/update/run` | 3 |
+| 48 | `POST /api/pimport/undo` | 1 |
 | 45 | `GET /admin/patients.xlsx` | 5 |
 | 45 | `GET /admin/export.xlsx` | 5 |
 | 43 | `GET /admin/migration` | 3 |

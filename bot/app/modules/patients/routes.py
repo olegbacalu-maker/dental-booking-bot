@@ -942,6 +942,13 @@ async def _open_doc(request: Request, doc_id: int) -> str:
     return ""
 
 
+async def _drop_files(pid: int) -> None:
+    for d in await db.documents_with_paths(pid):
+        pathlib.Path(d["stored_path"]).unlink(missing_ok=True)
+        _thumb_path(d["stored_path"]).unlink(missing_ok=True)
+    shutil.rmtree(_files_dir(pid), ignore_errors=True)
+
+
 async def _erase(pid: int, confirm: str) -> str:
     """Право на стирание. Ветку выбирает НЕ рецепция, а состояние фиши
     (db.erasure_kind): физическое удаление доступно только контакту без
@@ -954,20 +961,10 @@ async def _erase(pid: int, confirm: str) -> str:
     """
     if confirm.strip().upper() != "STERG":
         return "bad_erase"
-    kind = await db.erasure_kind(pid)
-    if kind == "delete":
-        # файлы удаляются ДО строк: наоборот, упади программа между шагами,
-        # остались бы файлы-сироты без единой записи о том, чьи они
-        docs = await db.documents_with_paths(pid)
-        for d in docs:
-            pathlib.Path(d["stored_path"]).unlink(missing_ok=True)
-            _thumb_path(d["stored_path"]).unlink(missing_ok=True)
-        shutil.rmtree(_files_dir(pid), ignore_errors=True)
-        await db.delete_patient_fully(pid)
-        pscan.cancel(pid)
-        return "ok_del"
-    await db.anonymize_patient(pid)
+    done = await db.erase_patient(pid, _drop_files)
     pscan.cancel(pid)
+    if done == "delete":
+        return "ok_del"
     # событие — в летопись, которая у обезличенного остаётся: проверяющему
     # видно, что стирание состоялось и когда
     await db.log_event(pid, "erase", "Date personale șterse (anonimizare)")

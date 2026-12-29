@@ -157,7 +157,7 @@ from .gpush import (
 )
 from .erasure import (
     erasure_kind, _PATIENT_CHILD_TABLES, _PATIENT_GRAND_CHILDREN, _patient_phone, delete_patient_fully,
-    anonymize_patient, _anonymize,
+    anonymize_patient, _anonymize, erase_patient, delete_untouched, _delete,
 )
 from .registre import (
     SAN_TABLES, SAN_KINDS, san_items, san_item, san_item_save, san_insert, san_close,

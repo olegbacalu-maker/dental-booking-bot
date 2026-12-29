@@ -340,9 +340,7 @@ async def api_pimport_undo(request: Request):
     pids = await db.import_pids(iid, after, pi.BATCH)
     removed = 0
     for pid in pids:
-        if await db.erasure_kind(pid) == "delete" and await db.import_untouched(pid):
-            await db.delete_patient_fully(pid)
-            removed += 1
+        removed += await db.delete_untouched(pid)
     done = len(pids) < pi.BATCH
     await db.import_undone(iid, removed, done)
     run = await db.import_get(iid)

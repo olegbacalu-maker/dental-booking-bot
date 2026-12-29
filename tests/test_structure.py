@@ -3545,7 +3545,7 @@ def suite(res: Result) -> None:
     res.ok("автоперенос спрашивает гейт и режим чтения", not bad, "; ".join(bad))
 
     # Отмена снимает только нетронутые: отпечаток записи и дети — в одном скрипте с удалением;
-    # пустая новая фиша — только после erasure_kind и import_untouched; другого удаления записи нет.
+    # пустая новая фиша — только через delete_untouched; другого удаления записи нет.
     bad = []
     un = next((n for n in (dbg.body if dbg else [])
                if isinstance(n, ast.AsyncFunctionDef) and n.name == "gcal_unmove"), None)
@@ -3568,8 +3568,8 @@ def suite(res: Result) -> None:
     undo = funcs.get(f"{_GAUTO}:undo")
     if undo is None:
         bad.append(f"{_GAUTO}: нет undo — якорь правила пропал")
-    elif "delete_patient_fully" in _calls(undo) and not {"erasure_kind", "import_untouched"} <= _calls(undo):
-        bad.append("undo удаляет фишу, не спросив erasure_kind и import_untouched")
+    elif "delete_untouched" not in _calls(undo):
+        bad.append("undo снимает фишу не через delete_untouched")
     for rel, tree in ((_GCAL, gcal_t), (_GAUTO, gauto)):
         for n in _walk(tree) if tree is not None else ():
             if (isinstance(n, ast.Constant) and isinstance(n.value, str)
@@ -3794,7 +3794,7 @@ def suite(res: Result) -> None:
 
     # Номер телефона пациента открывает список его визитов: стирание называет его серверу обеими дорогами.
     bad = []
-    for name, want in (("delete_patient_fully", "visit_forget_sql"), ("_anonymize", "visit_forget")):
+    for name, want in (("_delete", "visit_forget_sql"), ("_anonymize", "visit_forget")):
         fn = next((n for n in _walk(etree) if isinstance(n, ast.AsyncFunctionDef) and n.name == name), None) if etree else None
         if fn is None:
             bad.append(f"db/erasure.py: нет {name} — якорь правила пропал")
@@ -3802,13 +3802,20 @@ def suite(res: Result) -> None:
             bad.append(f"db/erasure.{name} не зовёт {want}")
     res.ok("стирание называет серверу номера телефонов", not bad, "; ".join(bad))
 
-    # Поручение или визит, вошедшие между чтением списков и стиранием, пережили бы пациента.
+    # Вошедшее между вопросом о виде, чтением списков и стиранием пережило бы пациента или ушло бы вместе с лечением:
+    # всё это — одна секция замка часов, и другой дороги к стиранию у модулей нет.
     bad = []
-    for name, inside in (("delete_patient_fully", {"porunci_ale", "visit_forget_sql", "executescript"}), ("anonymize_patient", {"_anonymize"})):
+    for name, inside in (("erase_patient", {"erasure_kind", "files", "_delete", "_anonymize"}), ("delete_patient_fully", {"_delete"}),
+                         ("delete_untouched", {"erasure_kind", "import_untouched", "_delete"}), ("anonymize_patient", {"_anonymize"})):
         fn = next((n for n in _walk(etree) if isinstance(n, ast.AsyncFunctionDef) and n.name == name), None) if etree else None
-        held = set().union(*(_calls(w) for w in _walk(fn) if isinstance(w, ast.AsyncWith) and any("_slot_lock" in _calls(i.context_expr) for i in w.items))) \
-            if fn is not None else set()
-        bad += [f"db/erasure.{name}: {x} вне _slot_lock" for x in sorted(inside - held)]
+        held = [_calls(w) for w in _walk(fn) if isinstance(w, ast.AsyncWith)
+                and any("_slot_lock" in _calls(i.context_expr) for i in w.items)] if fn is not None else []
+        if len(held) != 1 or not inside <= held[0]:
+            bad.append(f"db/erasure.{name}: не одной секцией _slot_lock: {sorted(inside - set().union(*held))}")
+    bad += [f"{rel} зовёт {x}" for rel, tree in src if not rel.startswith("app/db/")
+            for x in sorted(_calls(tree) & {"delete_patient_fully", "anonymize_patient"}
+                            | {f"db.{n.attr}" for n in _walk(tree) if isinstance(n, ast.Attribute) and n.attr in ("_delete", "_anonymize")
+                               and isinstance(n.value, ast.Name) and n.value.id in ("db", "erasure")})]
     res.ok("пациента стирают под замком часов", not bad, "; ".join(bad))
 
     # Адрес ответа в SMS — со схемой (`https://v.dentpilot.md/K7Q2MX`): без неё подсветка

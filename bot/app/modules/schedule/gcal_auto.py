@@ -424,9 +424,7 @@ async def undo(key: str) -> tuple[str, dict | None]:
                     pids.add(int(r["move_pid"]))
         cards = 0
         for pid in sorted(pids):
-            if await db.erasure_kind(pid) == "delete" and await db.import_untouched(pid):
-                await db.delete_patient_fully(pid)
-                cards += 1
+            cards += await db.delete_untouched(pid)
         # событие, чья дата прошла, в список не попадает — его запись остаётся
         kept = max(0, max(len(rows), int(rec.get("n") or 0)) - removed - unlinked)
         if not removed and not unlinked:
