@@ -3098,7 +3098,7 @@ MUTATIONS = [
     ("телефон: отказ хранить роняет экран",
      "app/assets/app/tel.js", "await navigator.storage.persist(); } catch {",
      "await navigator.storage.persist(); } finally {",
-     ["test_telpage.suite_app"], "отказов, которых никто не ждал"),
+     ["test_telpage.suite_app"], "отказов, которых никто не ждал, нет"),
     ("телефон: час картотеки двигается, а указатель не доехал",
      "app/assets/app/cards.js", '(done || name !== "fise")',
      "true",
