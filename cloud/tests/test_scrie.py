@@ -341,13 +341,13 @@ const zile = (n) => { const d = new Intl.DateTimeFormat("en-CA", { timeZone: "Eu
 const AZI = zile(0), MAI = zile(1), WEEK = Array(7).fill([[540, 780], [840, 1080]]), fill1 = (w, v) => W[w].replace(/\{(\w+)\}/g, (_, k) => v[k]);
 const VIZ = (id, m, more = {}) => ({ id, c: "77aa01f" + id, m, d: 30, s: "consult", sn: "Consultație", st: "confirmed", cab: "c1", p: { id: 1, c: "9f3a11c0", n: "Ștefan Probă", t: "+37360000001" }, ...more });
 /** Клиника с настоящими поручениями: два врача, приём каждый день, завтра в 10:00 визит у Анны. */
-async function clin({ rights = ["fise", "cont", "zi:ana", "zi:ion"], zi = {} } = {}) {
+async function clin({ rights = ["fise", "cont", "zi:ana", "zi:ion"], zi = {}, rau = "" } = {}) {
   // прошлая сцена досылает своё: без сети она закончит раньше, чем сотрут её диск
   if (N) { timers.forEach((t) => real.clearI(t)); N.down = true; await new Promise((r) => real.set(r, 30)); await idle(60); }
   world(); const c = await place("c1", "Clinica Unu", "AAAA1111", (c) => {
     c.told = { v: { porunci: 1 } }; c.grant(rights);
     c.put("fise", "clinica", "", { nume: "Clinica Unu", tel: "+37322000000", prefix: "373", fus: "Europe/Chisinau", cab: [{ id: "c1", nume: "Cabinet 1" }],
-      med: [["ana", "Dr. Ana Exemplu", "A. Exemplu"], ["ion", "Dr. Ion Model", "I. Model"]].map(([id, nume, scurt]) => ({ id, nume, scurt, activ: true, cab: ["c1"] })),
+      med: [["ana", "Dr. Ana Exemplu" + rau, "A. Exemplu" + rau], ["ion", "Dr. Ion Model", "I. Model"]].map(([id, nume, scurt]) => ({ id, nume, scurt, activ: true, cab: ["c1"] })),
       serv: [{ id: "consult", nume: "Consultație", dur: 30 }, { id: "canal", nume: "Tratament canal", dur: 90, med: ["ion"] }], orar: { ana: { s: WEEK }, ion: { s: WEEK } } });
     c.put("fise", "idx", "7|0", { rand: [[1, "9f3a11c0", "Ștefan Probă", "+37360000001", 1990, "100", 0], [2, "9f3a11c1", "Vera Exemplu", "+37360000002", 1985, "101", 0]] });
     c.put("fise", "fisa", "1", { id: 1, c: "9f3a11c0", n: "Ștefan Probă", t: "+37360000001", viz: [] }); c.r.fise.delete("fisa|1");
@@ -442,6 +442,13 @@ S["отмена без сети"] = async () => {
   const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); await openViz(MAI, 5); nav.onLine = false; N.down = true; await press(W["V3/4"]); await says(W.V9); await press(W.V10); await idle(20); await openViz(MAI, 5); const t = text();
   out["отмена без сети: визит стоит и ждёт, отменённым не назван"] = [t.includes("Vizita"), t.includes(W["st/cancelled"]), has(W["V3/4"]), has(W["Z14/3"]), sentN(c)]; nav.onLine = true; N.down = false; await beat(); const b = await one(c, 1); out["сеть вернулась — отмена ушла сама"] = b.op;
 };
+S["имя с разметкой"] = async () => {
+  const RAU = "<img src=x onerror=alert(1)>", p = { id: 1, c: "9f3a11c0", n: "Vera " + RAU, t: "+37360000001" }, seen = [], look = () => { const t = text(); seen.push([t.includes("Vera " + RAU), t.includes("Exemplu" + RAU), document.querySelectorAll("img").length]); };
+  const c = await clin({ rau: RAU, zi: { ana: { [MAI]: [VIZ(5, 600, { p, sn: "Proba " + RAU, nota: "Nota " + RAU })] } } }); await openViz(MAI, 5, W["V3/2"]); look(); const nota = text().includes("Nota " + RAU); await press(W["Z14/4"]);
+  for (const v of ["D2", "D2/2", "D2/3"]) { await press(W[v]); await idle(10); look(); }
+  await openViz(MAI, 5, W["V3/2"]); await press(W["V3/3"]); await until(() => document.querySelector(".os")); await press("11:00"); await press("Mută · "); const { id } = await one(c, 1); await sentList(); look();
+  await answer(c, id, { cod: "ocupat", ore: [{ la: MAI + "T12:00", med: "ana" }] }); await until(() => document.querySelector(".ref h2")); look(); out["имя с разметкой — текст: визит, день тремя видами, список ждущих и отказов"] = [seen, nota];
+};
 S["старая программа"] = async () => {
   const c = await clin({ zi: { ana: { [MAI]: [VIZ(5, 600)] } } }); c.told = { v: { zi: 1 } }; await beat(); await openViz(MAI, 5, W["V3/2"]); const acts = [has(W["V3/3"]), has(W["V3/4"]), has(W.V4)]; await press(W["Z1/3"]); out["программа поручений не понимает — кнопок нет, сказано обновить"] = [...acts, text().includes(W.Z11), has(W.F6)];
 };
@@ -478,6 +485,8 @@ _SCREEN_WANT = {
     "перенесли и в клинике — показаны оба часа": [True, True, True],
     "«Cere iar» несёт новое «было» и называет прежнее": [{"la": "MÂINET12:00", "med": "ana"}, {"la": "MÂINET10:30", "med": "ana"}, True],
     "отмену переспрашивают: кто отменил": [0, True, True],
+    # в сетке имя пациента сокращено, целиком там только врач
+    "имя с разметкой — текст: визит, день тремя видами, список ждущих и отказов": [[[True, True, 0]] * 3 + [[False, True, 0]] + [[True, True, 0]] * 2, True],
     "отмена без сети: визит стоит и ждёт, отменённым не назван": [True, False, False, True, 0],
     "сеть вернулась — отмена ушла сама": "anuleaza",
     "отмена: тело — образец": [True, {"cine": "pacient"}, {"la": "MÂINET10:00", "med": "ana"}],

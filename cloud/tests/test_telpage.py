@@ -121,6 +121,9 @@ export class El {
   replaceChildren(...k) { this.kids = []; this.append(...k); }
   remove() { const p = this.parentElement; if (p) p.kids = p.kids.filter((x) => x !== this); }
   get textContent() { return this.kids.map((k) => k.textContent).join(" "); } set textContent(v) { this.kids = [new Node(v)]; }
+  // разметка из строки — как в браузере: метка становится узлом, а не текстом
+  set innerHTML(v) { this.kids = []; this.insertAdjacentHTML("beforeend", v); }
+  insertAdjacentHTML(_, v) { for (const x of String(v).match(/<[^>]*>|[^<]+/g) || []) x[0] !== "<" ? this.append(x) : /^<\w/.test(x) && this.append(new El(/^<(\w+)/.exec(x)[1])); }
   getBoundingClientRect() { return { top: 0, left: 0, width: 0, height: 0 }; }
   focus() { document.activeElement = this; } scrollIntoView() {} showModal() { this.a.open = ""; } close() { this.fire("close"); }
   fire(t, e = {}) { return Promise.all((this.on[t] || []).map((f) => f({ target: this, preventDefault() {}, ...e }))); }
