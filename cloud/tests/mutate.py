@@ -3988,6 +3988,9 @@ MUTATIONS = [
     ("каркас: порт сервера берётся и из динамических Linux",
      "tests/harness.py", "    return min(47000, low) if low > PORT_LO else 47000\n", "    return 47000\n",
      ["test_harness.suite_ports"], "диапазон кончается под ними"),
+    ("стенд телефона: страница прошлой сцены живёт дальше",
+     "tests/test_telpage.py", "(idb.disk.delete(n), idb.closed.add(n))", "idb.disk.delete(n)",
+     ["test_telpage.suite_app"], "её догон ничего не роняет"),
 ]
 
 RUNNER = ("import importlib, sys\n"

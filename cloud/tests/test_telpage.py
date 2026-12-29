@@ -122,11 +122,13 @@ def suite_off(res: Result) -> None:
 _IDB = r"""
 // IndexedDB в памяти: ровно то, что зовёт store.js. `dump` — весь диск телефона, `writes` — журнал записей.
 export const disk = new Map(), writes = [];
+/** Базы закрытых страниц: ответов им больше нет. */
+export const closed = new Set();
 export const rules = { fail: "" };
 const later = (req, make) => { queueMicrotask(() => { try { req.result = make(); req.onsuccess?.(); } catch (e) { req.error = e; req.onerror?.(); } }); return req; };
 class Store {
   constructor(tx, db, name, s) { Object.assign(this, { tx, db, name, s }); }
-  run(make) { this.tx.open += 1; const req = later({}, make), t = this.tx; queueMicrotask(() => setImmediate(() => { t.open -= 1; t.check(); })); return req; }
+  run(make) { this.tx.open += 1; if (closed.has(this.db)) return {}; const req = later({}, make), t = this.tx; queueMicrotask(() => setImmediate(() => { t.open -= 1; t.check(); })); return req; }
   getAll() { return this.run(() => structuredClone([...this.s.rows.values()])); }
   get(k) { return this.run(() => structuredClone(this.s.rows.get(k))); }
   put(row) { const copy = structuredClone(row);
@@ -137,7 +139,7 @@ class Store {
 let txs = 0;
 class Tx {
   constructor(db, stores) { this.db = db; this.open = 0; this.n = ++txs; this.over = false; this.list = [].concat(stores); setImmediate(() => this.check()); }
-  objectStore(name) { return new Store(this, this.db, name, disk.get(this.db).get(name)); }
+  objectStore(name) { return new Store(this, this.db, name, closed.has(this.db) ? null : disk.get(this.db).get(name)); }
   check() { if (this.over || this.open) return; setImmediate(() => { if (this.over || this.open) return; this.over = true; this.oncomplete?.(); }); }
 }
 globalThis.indexedDB = {
@@ -565,6 +567,7 @@ const page = JSON.parse(readFileSync("page.json", "utf8")), W = JSON.parse(page.
 const say = (code, status = 400, more = {}) => ({ status, json: async () => ({ ok: false, code, ...more }) }), ok = (d = {}) => ({ status: 200, json: async () => ({ ok: true, ...d }) });
 const real = { set: globalThis.setTimeout, clear: globalThis.clearTimeout, setI: globalThis.setInterval, clearI: globalThis.clearInterval, now: Date.now };
 let ahead = 0, mono = 0, boot = 0; Date.now = () => real.now() + ahead; Object.defineProperty(globalThis, "performance", { value: { now: () => real.now() - 1.7e12 + mono }, configurable: true });
+const lost = []; process.on("unhandledRejection", (e) => { lost.push(String(e?.stack || e).slice(0, 600)); });   // отказ, который никто не ждал, назван проверкой, а не обрывает набор
 let N;                                                   // облако и клиника этого сценария
 const nav = { onLine: true, userAgent: "Android", maxTouchPoints: 5, asked: [], storage: { persisted: async () => false, persist: async () => { nav.asked.push("persist"); throw new Error("no"); } } };
 Object.defineProperty(globalThis, "navigator", { value: nav, configurable: true });
@@ -581,7 +584,7 @@ globalThis.fetch = async (url, o) => {
   if (door === "link/yes") { l.tel = "t_" + l.c.id + (++boot); l.c.phone = l.tel; N.phones[l.tel] = { c: l.c, pk: l.phone, halves: {} }; l.step = "done"; return ok(); }
   if (door.startsWith("link/")) return ok({ step: l.step, nc: l.nc, yes: false, phone: l.tel, clinic: l.c.id });
   if (door === "phone/off") { delete N.phones[body.phone]; return ok(); }
-  const p = N.phones[tel]; if (!p) return say("phone_off", 410);
+  const p = N.phones[tel]; if (!p) return idb.closed.has("dentpilot-zi-" + tel) ? new Promise(() => {}) : say("phone_off", 410);
   if (door === "half/set") { const h = p.halves[body.ce]; if (h?.a === body.dovada) return ok({ s: h.s }); if (h && h.a !== body.vechi) return say("pin_gresit", 403, { ramase: 9 }); const n = { a: body.dovada, s: b64(32), left: 10 }; if (h) h.next = n; else p.halves[body.ce] = n; if (N.cut) { N.down = true; throw new TypeError("net"); } return ok({ s: n.s }); }
   if (door === "half/open") { let h = p.halves[body.ce]; if (!h) return say("phone_lipsa", 401); if (h.next?.a === body.dovada) h = p.halves[body.ce] = h.next; if (h.a !== body.dovada) return --h.left ? say("pin_gresit", 403, { ramase: h.left }) : (delete p.halves[body.ce], say("half_gone", 410)); h.left = 10; delete h.next; return ok({ s: h.s }); }
   if (door === "half/drop") { delete p.halves[body.ce]; return ok(); }
@@ -590,7 +593,7 @@ globalThis.fetch = async (url, o) => {
   const r = await p.c.ask(path, body); return r.ok ? ok(r.data) : say(r.code);
 };
 async function place(id, name, code, tweak) { const c = clinic(id, ""); c.now = real.now(); c.name = name; c.pair = await seal.newPair(); c.kid = await seal.kidOf(c.pair.pk); c.grant(["fise", "zi:ana"]); fill(c, 3, new Date(c.now).toISOString().slice(0, 10)); tweak?.(c); N.by[code] = c; return c; }
-const world = () => { N = { by: {}, phones: {}, log: [], link: null }; ahead = mono = 0; nav.onLine = true; for (const [n, s] of idb.disk) n === "dentpilot-rez" ? s.forEach((x) => x.rows.clear()) : idb.disk.delete(n); };
+const world = () => { N = { by: {}, phones: {}, log: [], link: null }; ahead = mono = 0; nav.onLine = true; for (const [n, s] of idb.disk) n === "dentpilot-rez" ? s.forEach((x) => x.rows.clear()) : (idb.disk.delete(n), idb.closed.add(n)); };
 
 // ---------- открыть приложение ----------
 const on = {}; let timers = [], doc, m = 0;
@@ -758,8 +761,13 @@ S["поиск открыт раньше карточки клиники"] = asyn
   out["строка поиска ломается только перед точкой-разделителем"] = [...app().walk()].filter((e) => e.tag === "span" && e.textContent.includes("dosar")).map((e) => e.textContent.split(" ").map((x) => x.replace(/\u00a0/g, "_")));
   out["карточка клиники приехала — телефоны в открытом поиске по-местному"] = [was.includes("+373"), text().includes("+373")];
 };
+S["смена сцены посреди догона"] = async () => {
+  world(); await place("c1", "Clinica Unu", "AAAA1111"); await first(); const was = lost.length, wire = globalThis.fetch, seen = []; let free; const gate = new Promise((r) => { free = r; });
+  globalThis.fetch = async (url, o) => { seen.push(url); await gate; return wire(url, o); }; N.by.AAAA1111.pulses(); await until(() => { N.every[20000](); return seen.length; }, "догон в пути");
+  world(); globalThis.fetch = wire; free(); await new Promise((r) => real.set(r, 100)); out["страница прошлой сцены закрыта: её догон ничего не роняет"] = [lost.length - was];
+};
 for (const [name, f] of Object.entries(S)) { try { await f(); } catch (e) { patience = 60; out["СЦЕНАРИЙ " + name] = [String(e.stack).slice(0, 1500)]; } }
-out["ни на одном экране нет false, undefined, null и пустых скобок"] = [...dirty];
+out["ни на одном экране нет false, undefined, null и пустых скобок"] = [...dirty]; out["отказов, которых никто не ждал, нет"] = lost;
 process.stdout.write(JSON.stringify(out)); process.exit(0);
 """
 
@@ -808,7 +816,9 @@ _APP_WANT = {
     "строка не записалась — телефон снят и у клиники": [1, 0, 0],
     "строка поиска ломается только перед точкой-разделителем": [['0600_00_002', '·_n._1990', '·_dosar_101']],
     "карточка клиники приехала — телефоны в открытом поиске по-местному": [True, False],
+    "страница прошлой сцены закрыта: её догон ничего не роняет": [0],
     "ни на одном экране нет false, undefined, null и пустых скобок": [],
+    "отказов, которых никто не ждал, нет": [],
 }
 
 
