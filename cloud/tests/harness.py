@@ -42,9 +42,25 @@ from app.auth import make_hash  # noqa: E402
 ADMIN_HASH = make_hash(ADMIN_PASS, iters=1000)
 
 
-# Части прогона идут разом, поэтому номер бронируется, как в `tests/harness.py` движка: диапазон ниже
-# динамических портов Windows и мьютекс с тем же именем — прогон движка рядом того же номера не возьмёт.
-PORT_LO, PORT_HI = 20000, 47000
+# Части прогона идут разом, поэтому номер бронируется, как в `tests/harness.py` движка: мьютекс с тем же
+# именем — прогон движка рядом того же номера не возьмёт.
+PORT_LO = 20000
+
+
+def port_hi(dynamic: str) -> int:
+    """Верх диапазона: динамический порт исходящее соединение займёт и между пробой и стартом. `dynamic` — `ip_local_port_range` Linux, пусто — Windows."""
+    low = int(dynamic.split()[0]) if dynamic.strip() else 49152
+    return min(47000, low) if low > PORT_LO else 47000
+
+
+def dynamic_ports() -> str:
+    try:
+        return pathlib.Path("/proc/sys/net/ipv4/ip_local_port_range").read_text(encoding="ascii")
+    except OSError:
+        return ""
+
+
+PORT_HI = port_hi(dynamic_ports())
 _LEASES: dict[int, object] = {}
 _port_next = secrets.randbelow(PORT_HI - PORT_LO)
 

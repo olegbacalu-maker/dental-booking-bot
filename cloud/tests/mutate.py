@@ -3985,6 +3985,9 @@ MUTATIONS = [
      "app/account.py", "    f[\"idno\"] = f[\"idno\"].replace(\" \", \"\")\n    if not 2 <=",
      "    f[\"idno\"] = f[\"idno\"].replace(\" \", \"\")\n    if not f[\"phone\"]:\n        return f, trial.NO_PHONE\n    if not 2 <=",
      ["test_trial_phone.suite_offer"], "реквизиты сохраняются и без телефона"),
+    ("каркас: порт сервера берётся и из динамических Linux",
+     "tests/harness.py", "    return min(47000, low) if low > PORT_LO else 47000\n", "    return 47000\n",
+     ["test_harness.suite_ports"], "диапазон кончается под ними"),
 ]
 
 RUNNER = ("import importlib, sys\n"
