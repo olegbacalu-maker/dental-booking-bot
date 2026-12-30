@@ -55,19 +55,19 @@ def suite_files(res: Result) -> None:
         drawn[key] = round(float(tall) * SIGN.get(key, h) / h)
     res.check("на экране все знаки одной высоты, MIA — не ниже 24 px", drawn, dict.fromkeys(payways.MARKS, 24))
     res.ok("ряд — не кнопки и не ссылки", not re.search(r"<(a|button|input)\b|onclick|tabindex", row))
-    res.ok("карта включена — ряд под кнопками, выключена — ряда нет",
-           views._buttons(True, "Transfer bancar").count(ROW) == 1 and views._buttons(True).index(CARD) < views._buttons(True).index(ROW)
-           and ROW not in views._buttons(False, "Transfer bancar"))
-    res.check("под рядом — строка, которая называет каждый его знак", [n for n in NAMES if n not in mail.CARD_LINE], [])
-    res.ok("строка стоит сразу под рядом", f"</p><p class='muted' style='margin:0'>{mail.CARD_LINE}</p>" in views._buttons(True))
+    res.ok("карта включена — ряд один, выключена — ряда нет",
+           views._buttons(True, "Transfer bancar").count(ROW) == 1 and ROW not in views._buttons(False, "Transfer bancar"))
+    parts = [views._buttons(True, "Transfer bancar").find(x) for x in (ROW, CARD, "value='transfer'", mail.CARD_LINE)]
+    res.ok("порядок: знаки, кнопка карты, перевод, строка о странице банка", -1 not in parts and parts == sorted(parts), repr(parts))
+    res.check("строка о странице банка называет каждый знак ряда", [n for n in NAMES if n not in mail.CARD_LINE], [])
     src = {p.name: p.read_text(encoding="utf-8") for p in (CLOUD / "app").glob("*.py")}
     res.ok("якорь: кнопка оплаты картой в исходниках нашлась", '"Plătește cu cardul"' in src["views.py"] and "<button class=" in src["views.py"])
     res.check("кнопки оплаты картой рисует только views._buttons", _strays(src), [])
 
 
 def _forms(page: str) -> list:
-    """[(адрес формы, рядов в ней)] у форм с оплатой картой."""
-    return [(re.search(r"action='([^']*)'", f).group(1), f.count(ROW)) for f in re.findall(r"<form\b.*?</form>", page, re.S) if CARD in f]
+    """[(адрес формы, рядов в ней до кнопки карты)] у форм с оплатой картой."""
+    return [(re.search(r"action='([^']*)'", f).group(1), f.split(CARD)[0].count(ROW)) for f in re.findall(r"<form\b.*?</form>", page, re.S) if CARD in f]
 
 
 def _doors(s, cab, anon) -> dict:
@@ -103,7 +103,7 @@ def suite_pages(res: Result) -> None:
             ways = {a for v in forms.values() for a, _ in v}
             res.ok("якорь: оплата картой есть на каждой странице — абонемент, опция, SMS, общая нота, /plata",
                    all(forms.values()) and {"/cont/nota", "/cont/telefon/nota", "/cont/sms/nota", "/cont/nota-comuna"} <= ways, repr(forms))
-            res.check("у каждой оплаты картой — ровно один ряд знаков", [(k, f) for k, v in forms.items() for f in v if f[1] != 1], [])
+            res.check("у каждой оплаты картой — ровно один ряд знаков, над кнопкой", [(k, f) for k, v in forms.items() for f in v if f[1] != 1], [])
             res.check("рядов на странице столько же, сколько оплат картой", {k: v.count(ROW) for k, v in pages.items()},
                       {k: len(v) for k, v in forms.items()})
             got = {src: anon.get(src) for src in re.findall(rf"src='({payways.PATH}/[^']+)'", payways.row())}

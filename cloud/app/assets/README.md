@@ -36,7 +36,7 @@ HTML-листы «Modele pentru clinică» вкладки «Documente» каби
 
 # Знаки способов оплаты (`pay/`)
 
-Ряд под кнопкой «Plătește cu cardul» (`app/payways.py`, `/pay/semne/{key}`). Файлы владельцев знаков, без правки:
+Ряд над кнопкой «Plătește cu cardul» (`app/payways.py`, `/pay/semne/{key}`). Файлы владельцев знаков, без правки:
 maib, Visa, Mastercard, Google Pay, Apple Pay — те же, что в подвале dentpilot.md. `mia.svg` — контуры и цвета
 со с. 8 гида НБМ «MIA identity Guideline for business» (июль 2024,
 https://mia.bnm.md/sites/default/files/2024-07/MIA%20-identity_Guideline%20-%20for%20-business.pdf), сдвинуто только

@@ -25,11 +25,14 @@ SKIP = shutil.ignore_patterns(".venv", "__pycache__", "*.pyc", ".pytest_cache")
 # «было» — точный текст, ровно один раз: сдвинутое место — поправить строку пары, а не удалять её
 MUTATIONS = [
     # --- знаки способов оплаты (payways, views._buttons) ---
-    ("знаки оплаты: под кнопкой карты ряда нет",
-     "app/views.py", 'return f"{payways.row()}<p class=\'muted\'', 'return f"<p class=\'muted\'',
+    ("знаки оплаты: над кнопкой карты ряда нет",
+     "app/views.py", "{payways.row() if online else ''}<p class='btns'>", "<p class='btns'>",
      ["test_payways.suite_pages"], "у каждой оплаты картой — ровно один ряд"),
+    ("знаки оплаты: ряд после кнопок",
+     "app/views.py", "{payways.row() if online else ''}<p class='btns'>{out}</p>", "<p class='btns'>{out}</p>{payways.row() if online else ''}",
+     ["test_payways.suite_files"], "порядок: знаки, кнопка карты"),
     ("знаки оплаты: ряд и без карты",
-     "app/views.py", "{_card_hint() if online else ''}", "{_card_hint()}",
+     "app/views.py", "{payways.row() if online else ''}<p class='btns'>", "{payways.row()}<p class='btns'>",
      ["test_payways.suite_pages"], "карта выключена — ни кнопки, ни ряда"),
     ("знаки оплаты: кнопка карты мимо _buttons",
      "app/views.py", '{_terms_box()}{_buttons(card_on, NAME_TRANSFER)}</form>")',
@@ -40,7 +43,7 @@ MUTATIONS = [
      ["test_payways.suite_files"], "все знаки одной высоты"),
     ("знаки оплаты: MIA в ряду есть, в строке нет",
      "app/mail.py", "Google Pay, Apple Pay sau MIA", "Google Pay sau Apple Pay",
-     ["test_payways.suite_files"], "строка, которая называет каждый его знак"),
+     ["test_payways.suite_files"], "называет каждый знак ряда"),
     ("знаки оплаты: MIA мельче, чем разрешает гид",
      "app/payways.py", "HEIGHT = 24", "HEIGHT = 20",
      ["test_payways.suite_files"], "все знаки одной высоты"),

@@ -700,12 +700,11 @@ UTF-16 в заголовке, перенос, экранирование ско�
   (`need_terms`): требование maib. Карта у ожидающей ноты — тоже кнопкой за
   галочкой; прямой ссылки maib на странице нет. Вид — вариант A кадров
   `design/plata-tiers` (две карточки, месяц/год, сумма; выбор Олега 23.10);
-  форма одна — `views.tier_form`, кнопки онлайн-оплаты — `views._online`:
-  туда же ляжет MIA QR второй кнопкой (договор maib — «API plăți prin QR
-  MIA»). Карта, Google Pay и Apple Pay — одна кнопка: кошелёк выбирают на
-  странице банка; под кнопками — `views._card_hint`: ряд знаков maib, Visa,
-  Mastercard, Google Pay, Apple Pay, MIA (`payways.py`, файлы `assets/pay/`) и
-  строка `mail.CARD_LINE`: где проходит оплата и чем (`mail.CARD_WAYS` — та же в
+  форма одна — `views.tier_form`, кнопки онлайн-оплаты — `views._online`.
+  Карта, Google Pay, Apple Pay и MIA — одна кнопка: способ выбирают на
+  странице банка; над кнопками — ряд знаков maib, Visa,
+  Mastercard, Google Pay, Apple Pay, MIA (`payways.py`, файлы `assets/pay/`),
+  под ними — строка `mail.CARD_LINE`: где проходит оплата и чем (`mail.CARD_WAYS` — та же в
   письме с нотой и в программе; условия § 4.3 называют карту и кошельки, MIA — это
   их «altă metodă afișată pe pagina băncii»). Знаки — не кнопки; в письмах — только словами.
 - **Карта по клику** (23.10; ссылка maib живёт минуты — `maib.PAY_TTL`). Письма с нотой

@@ -2437,7 +2437,7 @@ label.tier input{position:absolute;top:16px;right:16px;width:18px;height:18px;ma
 .total .t{font-size:14px;color:var(--muted)}.total .t b{color:var(--ink)}.total .s{font-size:22px;font-weight:800;letter-spacing:-.02em}
 .note{font-size:13px;color:var(--muted);line-height:1.5;margin:10px 0 0}.terms{border-top:1px solid var(--line);margin-top:18px;padding-top:6px}
 .btns{margin:14px 0 0;display:flex;gap:10px;flex-wrap:wrap}
-.pay-ways{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin:16px 0 12px}.pay-ways img{display:block;flex:none}
+.pay-ways{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;margin:14px 0 0}.pay-ways img{display:block;flex:none}
 .lbl{display:block;font-size:13px;color:var(--muted);margin:16px 0 8px;font-weight:500}
 details.more summary{cursor:pointer;color:var(--teal-d);font-size:14px;font-weight:600}details.more{margin:16px 0 0}
 .ok-list{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:14.5px;margin:14px 0}.ok-list dt{color:var(--muted)}.ok-list dd{margin:0;font-weight:600}.ok-list dd.plain{font-weight:400}
@@ -2902,12 +2902,12 @@ def _online(card_on: bool) -> list[tuple[str, str]]:
 
 
 def _card_hint() -> str:
-    """Под кнопками оплаты онлайн: ряд знаков и строка, где проходит оплата и чем (`mail.CARD_LINE`)."""
-    return f"{payways.row()}<p class='muted' style='margin:0'>{esc(mail.CARD_LINE)}</p>"
+    """Строка под кнопками оплаты онлайн: где проходит оплата и чем."""
+    return f"<p class='muted' style='margin:8px 0 0'>{esc(mail.CARD_LINE)}</p>"
 
 
 def _buttons(card_on: bool, transfer: str = "", online_prefix: str = "") -> str:
-    """Ряд кнопок формы: онлайн-способы (первый — главный) и, если назван, перевод."""
+    """Ряд кнопок формы: онлайн-способы (первый — главный) под знаками оплаты и, если назван, перевод."""
     online = _online(card_on)
     out = "".join(f"<button class='{'primary' if i == 0 else ''}' name='method' value='{v}'>"
                   f"{esc(online_prefix + (label[0].lower() + label[1:] if online_prefix else label))}</button>"
@@ -2915,7 +2915,7 @@ def _buttons(card_on: bool, transfer: str = "", online_prefix: str = "") -> str:
     if transfer:
         out += (f"<button class='{'' if online else 'primary'}' name='method' value='transfer'>"
                 f"{esc(transfer)}</button>")
-    return f"<p class='btns'>{out}</p>{_card_hint() if online else ''}"
+    return f"{payways.row() if online else ''}<p class='btns'>{out}</p>{_card_hint() if online else ''}"
 
 
 def _terms_box() -> str:
