@@ -727,8 +727,9 @@ def _papers() -> dict:
 
 
 def _part(text: str, start: str, stop: str) -> str:
-    """Кусок документа от `start` до `stop`; якоря нет — пусто, и проверка краснеет."""
-    return text.split(start, 1)[1].split(stop, 1)[0] if start in text else ""
+    """Кусок документа от `start` до `stop`; нет любого из якорей — пусто, и проверка краснеет."""
+    rest = text.partition(start)[2]
+    return rest.split(stop, 1)[0] if stop in rest else ""
 
 
 SIX = ("договор", "Anexa 2", "DPA", "условия", "декларация", "политика")
@@ -865,7 +866,7 @@ def suite_app_cereri(res: Result) -> None:
     script = (CLOUD / "app" / "assets" / "app" / "cerere.js").read_text(encoding="utf-8")
     last = (m := re.search(r"KEEP = (\d+)", script)) and m.group(1)
     mine = {"Anexa 2": _part(d["Anexa 2"], "Pe telefonul pacientului care folosește", "</li>"),
-            "политика § 5": _part(d["политика"], "Pe telefonul pacientului aplicația ține minte", "Pe telefonul conectat"),
+            "политика § 5": _part(d["политика"], "Pe telefonul pacientului aplicația ține minte", "</li>"),
             "политика": _part(d["политика"], "Ce rămâne în telefon:", "</li>")}
     said = ("Dacă aplicația are ecranul „Clinica mea”, pe telefon rămân și codul și denumirea clinicilor (una sau mai "
             "multe), iar la fiecare cerere — ziua și partea zilei cerute; le vede oricine folosește același telefon.",
@@ -1093,7 +1094,7 @@ def suite_app_pagina(res: Result) -> None:
                   r"la trimitere (?:ați ales )?să păstr|a ales la trimitere să păstreze vizitele|"
                   r"при отправке вы решили хранить визиты", parts[k])], [])
     left = {"политика": _part(d["политика"], "<b>Ce rămâne în telefon:</b>", "</li>"),
-            "политика § 5": _part(d["политика"], "Pe telefonul pacientului aplicația ține minte", "Pe telefonul conectat"),
+            "политика § 5": _part(d["политика"], "Pe telefonul pacientului aplicația ține minte", "</li>"),
             "политика RU": _part(d["политика"], "Cookie для пациентов не используются", "</p>"),
             "Anexa 2": _part(d["Anexa 2"], "Pe telefonul pacientului care folosește aplicația rămân numai", "</li>")}
     res.check("документы, «Vizitele mele»: перечень «что остаётся в телефоне» называет хранимые визиты",
