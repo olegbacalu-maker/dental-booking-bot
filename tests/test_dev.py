@@ -772,12 +772,228 @@ def suite_mutate_parts(res: Result) -> None:
         locks.__exit__(None, None, None)
 
 
+def _ci_cloud_problems(wf: str) -> list[tuple[str, str]]:
+    """(проверка, что не так) по работе облака в workflow; пусто — зелёная."""
+    block = _job_block(wf, "cloud")
+    got = _ci_parts_list(block)
+    tail = " --part ${{ matrix.part }}/${{ strategy.job-total }}"
+    return [
+        ("облако в CI: части — ровно 1..N подряд, больше одной",
+         "" if len(got) > 1 and got == list(range(1, len(got) + 1)) else f"{got}"),
+        ("облако в CI: прогон и мутация — частью k/N, N = числом работ",
+         ", ".join(f"нет {cmd + tail!r}" for cmd in ("tests/run_tests.py", "tests/mutate.py")
+                   if not re.search(re.escape(f"run: python {cmd}{tail}") + r"\s*$", block, re.M))),
+        ("облако в CI: имя работы — «<имя> k/N» (его читает release.ci_verdict)",
+         "" if re.search(r"^\s*name:.*\S \$\{\{ matrix\.part \}\}/\$\{\{ strategy\.job-total \}\}\s*$", block, re.M)
+         else "имя без k/N"),
+    ]
+
+
+# Облако в миниатюре: настоящие parts.py, harness.py и mutate.py, свои наборы и пары. DP_FAKE ломает прогон
+# так, как он ломался бы на деле: часть умирает, набор не попадает ни в одну часть, проверка краснеет.
+_CLOUD_RUN = """import os, pathlib, sys, tempfile, time
+from harness import free_port, run
+from parts import main
+BREAK = os.environ.get("DP_FAKE", "")
+NOTE = pathlib.Path(os.environ["DP_NOTE"])
+def suite(i):
+    def fn(res):
+        if BREAK == "dies" and i == 2:
+            os._exit(3)
+        (NOTE / f"{i}.txt").write_text(f"{os.getpid()} {tempfile.gettempdir()} {free_port()}", encoding="utf-8")
+        time.sleep(0.3)
+        for k in range(i):
+            res.check(f"набор {i}: {k}", BREAK == "red" and i == 5, False)
+    return fn
+SUITES = [(f"Набор {i}" + " чётный" * (i % 2 == 0), suite(i)) for i in range(1, 7)]
+if BREAK == "lost" and "--part" in sys.argv:
+    del SUITES[3]
+sys.exit(main(SUITES, run, sys.argv[1:]))
+"""
+_CLOUD_SUITE = "from app import rule\n\ndef suite(res):\n    for k in 'abcde':\n        res.ok(f'правило {k}', getattr(rule, k) == 1)\n"
+_CLOUD_MUT = """import os, sys
+import real_mutate as m
+BREAK = os.environ.get("DP_FAKE", "")
+m.MUTATIONS = [(f"пара {k}", "app/rule.py", f"{k} = 1", f"{k} = 2", ["test_rule.suite"], f"правило {k}") for k in "abcde"]
+if BREAK == "blind":
+    m.MUTATIONS[1] = ("пара b", "app/rule.py", "b = 1", "b = 1  # x", ["test_rule.suite"], "правило b")
+if BREAK == "stale":
+    m.MUTATIONS[1] = ("пара b", "app/rule.py", "нет такого", "x", ["test_rule.suite"], "правило b")
+if BREAK == "lost" and "--part" in sys.argv:
+    real = m.jobs
+    m.jobs = lambda: [j for j in real() if j[0] != "M3"]
+if BREAK == "dies":
+    real_pair = m._pair
+    m._pair = lambda cloud, pair: os._exit(3) if pair[0] == "пара c" else real_pair(cloud, pair)
+sys.exit(m.main(sys.argv[1:]))
+"""
+
+
+def _fake_cloud(root: pathlib.Path) -> pathlib.Path:
+    cloud, real = root / "cloud", ROOT / "cloud" / "tests"
+    (cloud / "tests").mkdir(parents=True)
+    (cloud / "app").mkdir()
+    for name, to in (("parts.py", "parts.py"), ("harness.py", "harness.py"), ("mutate.py", "real_mutate.py")):
+        shutil.copyfile(real / name, cloud / "tests" / to)
+    # строками настоящего файла: пропадёт перевод там — покраснеет здесь
+    utf8 = [x for x in (real / "run_tests.py").read_text(encoding="utf-8").splitlines(True) if x.startswith("sys.std")]
+    for rel, text in {"app/__init__.py": "", "app/auth.py": "def make_hash(p, iters=0):\n    return p\n",
+                      "app/rule.py": "".join(f"{k} = 1\n" for k in "abcde"),
+                      "tests/run_tests.py": "import sys\n" + "".join(utf8) + _CLOUD_RUN, "tests/mutate.py": _CLOUD_MUT,
+                      "tests/test_rule.py": _CLOUD_SUITE}.items():
+        (cloud / rel).write_text(text, encoding="utf-8")
+    return cloud
+
+
+def suite_cloud_parts(res: Result) -> None:
+    """Облако частями: проверки ровно те же, что подряд; молчание части, набора или пары — красное."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    mutate = ROOT / "cloud" / "tests" / "mutate.py"
+
+    def keys(*args: str) -> tuple[int, list]:
+        r = subprocess.run([sys.executable, str(mutate), "--list", *args], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"})
+        return r.returncode, json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else []
+
+    _, every = keys()
+    res.ok("пары облака нашлись", len(every) > 100, len(every))
+    for n in (2, 4, 10):
+        got = [keys("--part", f"{k}/{n}")[1] for k in range(1, n + 1)]
+        res.check(f"пары облака, n={n}: каждая ровно в одной части", _cover_problems(every, got), [])
+    res.check("часть 4/3, пара M99999 и чужой ключ отвергнуты до работы",
+              [keys(*a)[0] for a in (["--part", "4/3"], ["--keys", "M99999"], ["--since"])], [2, 2, 2])
+
+    wf = _workflow()
+    for label, why in _ci_cloud_problems(wf):
+        res.ok(label, not why, why)
+    block = _job_block(wf, "cloud")
+    lst = re.search(r"part:\s*\[[^\]]*\]", block)
+    tail = " --part ${{ matrix.part }}/${{ strategy.job-total }}"
+    for what, old, new in (("часть потерялась", lst.group(0) if lst else "?", "part: [1, 2, 4]"),
+                           ("одна часть", lst.group(0) if lst else "?", "part: [1]"),
+                           ("прогон целиком", "run_tests.py" + tail, "run_tests.py"),
+                           ("мутация целиком", "mutate.py" + tail, "mutate.py"),
+                           ("имя без k/N", " ${{ matrix.part }}/${{ strategy.job-total }}\n    if:", "\n    if:")):
+        text = wf.replace(block, block.replace(old, new))
+        res.ok(f"сторож облака в CI краснеет: {what}",
+               text != wf and any(why for _, why in _ci_cloud_problems(text)), "зелёный на сломанном workflow")
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        verdict = importlib.import_module("release").ci_verdict
+    base = re.search(r"^\s*name:\s*(.*\S) \$\{\{", block, re.M)
+    base, n = base.group(1) if base else "?", len(_ci_parts_list(block))
+
+    def ci(*names: str, **concl: str) -> str:
+        return verdict([{"id": i, "name": x, "status": "completed", "conclusion": concl.get(f"at{i}", "success")}
+                        for i, x in enumerate(names)])[0]
+
+    parts = [f"{base} {k}/{n}" for k in range(1, n + 1)]
+    res.check("publish: все части облака зелёные — green", ci("Движок 1/1", *parts), "green")
+    res.check("publish: каждая пропавшая часть облака — не проверено, а не green",
+              {ci("Движок 1/1", *(p for p in parts if p != gone)) for gone in parts}, {"pending"})
+    res.check("publish: красная часть облака — red", ci("Движок 1/1", *parts, at2="failure"), "red")
+    res.check("publish: у прежних тегов облако одной работой — зелёная green, красная red",
+              [ci("Движок 1/1", base), ci("Движок 1/1", base, at1="failure")], ["green", "red"])
+
+    saved = dev._CloudPart.cwd, dev._CloudPart.python, dev.cloud_python, dev.default_jobs, dev.heavy_run
+    with _own_locks() as tmp:
+        env = {k: os.environ.get(k) for k in ("DP_FAKE", "DP_NOTE", "DP_TEMP", "PYTHONIOENCODING")}
+        note = tmp / "note"
+        note.mkdir()
+        # кодовая страница без кириллицы, как у сборщика CI
+        os.environ.update({"DP_NOTE": str(note), "DP_TEMP": str(tmp / "temp"), "PYTHONIOENCODING": "cp1252"})
+        dev._CloudPart.cwd = _fake_cloud(tmp)
+        dev.cloud_python = lambda tree: pathlib.Path(sys.executable)
+
+        def go(cmd, *argv: str, fake: str = "") -> tuple[int, str]:
+            os.environ["DP_FAKE"] = fake
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cmd(list(argv))
+            return code, out.getvalue()
+
+        try:
+            code, text = go(dev.cmd_cloud, "-j", "3")
+            res.ok("прогон облака частями: все проверки всех частей в одной сумме, код 0",
+                   code == 0 and "21/21 прошло, наборов 6 из 6" in text, text[-500:])
+            seen = [f.read_text(encoding="utf-8").split() for f in sorted(note.glob("*.txt"))]
+            res.check("частей три — три процесса, у каждого своя временная папка",
+                      [len({r[0] for r in seen}), len({r[1] for r in seen}), len(seen)], [3, 3, 6])
+            res.check("порт у каждого набора свой, хоть части идут разом", len({r[2] for r in seen}), 6)
+            code, text = go(dev.cmd_cloud, "-j", "2", "набор 3")
+            res.ok("фильтр — до деления: одна часть, один набор", code == 0 and "3/3 прошло, наборов 1 из 1" in text,
+                   text[-300:])
+            code, text = go(dev.cmd_cloud, "-j", "2", "чётный")
+            res.ok("…и наборы, которые без фильтра легли бы в одну часть, делятся на обе",
+                   code == 0 and "12/12 прошло, наборов 3 из 3" in text and "часть 2/2: ок" in text, text[-300:])
+            code, text = go(dev.cmd_cloud, "-j", "3", fake="red")
+            res.ok("красная проверка в части — красное, и она названа", code == 1 and "✗ набор 5: 0" in text, text[-500:])
+            code, text = go(dev.cmd_cloud, "-j", "3", fake="dies")
+            res.ok("пропавшая часть — красное: названы часть и её наборы, а не меньшее число молча",
+                   code == 1 and "часть 2/3: упала" in text and "ни в одной части: Набор 2" in text
+                   and "ни в одной части: Набор 5" in text, text[-700:])
+            code, text = go(dev.cmd_cloud, "-j", "3", fake="lost")
+            res.ok("набор выпал из всех частей — красное, хотя каждая часть зелёная",
+                   code == 1 and "ни в одной части: Набор 4" in text and "упала" not in text, text[-700:])
+
+            code, text = go(dev.cmd_cloud_mutate, "-j", "2")
+            res.ok("мутация облака частями: каждая пара прошла, итог — последней строкой",
+                   code == 0 and "прогонов 5 из 5" in text
+                   and text.strip().splitlines()[-1] == "все сторожа краснеют (пар: 5)", text[-500:])
+            code, text = go(dev.cmd_cloud_mutate, "-j", "2", "--keys", "M1,M4")
+            res.ok("мутация облака: --keys — только названные пары", code == 0 and "2 из 5" in text, text[-300:])
+            res.check("мутация облака: чужой ключ — отказ, а не «ноль пар красные»",
+                      go(dev.cmd_cloud_mutate, "-j", "2", "--keys", "M9")[0], 2)
+            code, text = go(dev.cmd_cloud_mutate, "-j", "2", fake="blind")
+            res.ok("слепая пара — красное с названием", code == 1 and "✗ пара b:" in text, text[-500:])
+            code, text = go(dev.cmd_cloud_mutate, "-j", "2", fake="stale")
+            res.ok("устаревшая пара — красное до частей", code != 0 and "УСТАРЕЛО ПАР: 1" in text and "часть 1" not in text,
+                   text[-500:])
+            code, text = go(dev.cmd_cloud_mutate, "-j", "2", fake="dies")
+            res.ok("пропавшая часть мутации — красное", code == 1 and "упала" in text and "ни в одной части" in text,
+                   text[-500:])
+            code, text = go(dev.cmd_cloud_mutate, "-j", "2", fake="lost")
+            res.ok("пара выпала из всех частей — красное", code == 1 and "ни в одной части: M3" in text, text[-500:])
+
+            dev.default_jobs = lambda: 2
+            res.ok("без -j частей не больше, чем у программы", "в 2 частях разом" in go(dev.cmd_cloud)[1])
+            took: list = []
+            dev.heavy_run = lambda what, wait, fn: took.append((what, wait)) or 0
+            dev.default_jobs = lambda: 10
+            for cmd in (dev.cmd_cloud, dev.cmd_cloud_mutate):
+                go(cmd)
+                go(cmd, "-j", "9")
+            res.check("без -j у облака не больше четырёх частей, явный -j потолок не режет", [w for w, _ in took],
+                      ["cloud -j 4", "cloud -j 9", "cloud-mutate -j 4", "cloud-mutate -j 9"])
+            took.clear()
+            go(dev.cmd_cloud, "-j", "3", "--no-wait")
+            go(dev.cmd_cloud_mutate, "-j", "1")
+            res.check("замок тяжёлых прогонов — один на команду, --no-wait доходит", took,
+                      [("cloud -j 3", False), ("cloud-mutate -j 1", True)])
+            took.clear()
+            code, text = go(dev.cmd_cloud, "-j", "1", "набор 3")
+            go(dev.cmd_cloud, "--list")
+            res.check("один набор одним процессом и список — без тяжёлого замка", (code, took), (0, []))
+            go(dev.cmd_cloud, "-j", "2", "набор")
+            go(dev.cmd_cloud, "-j", "1")
+            go(dev.cmd_cloud_mutate, "-j", "1", "--keys", "M1")
+            res.check("…а части, весь прогон и мутация — под ним", [w for w, _ in took],
+                      ["cloud -j 2 набор", "cloud -j 1", "cloud-mutate -j 1 --keys M1"])
+        finally:
+            dev._CloudPart.cwd, dev._CloudPart.python, dev.cloud_python, dev.default_jobs, dev.heavy_run = saved
+            for k, v in env.items():
+                os.environ.pop(k, None)
+                if v is not None:
+                    os.environ[k] = v
+
+
 @contextlib.contextmanager
 def _own_locks():
     """Своя папка замков на время набора: живой прогон соседа (или тот `dev test`,
     что гонит этот набор) держит настоящий замок машины, и набор ждал бы его.
     Подписи держателя-родителя и «мутация уже прошла» из окружения тоже убираются."""
-    keys = ("DP_LOCKS", "DP_HEAVY_HELD", "DP_MUTATION_DONE", "DP_SESSION")
+    keys = ("DP_LOCKS", "DP_HEAVY_HELD", "DP_QUICK_HELD", "DP_MUTATION_DONE", "DP_SESSION")
     was = {k: os.environ.pop(k, None) for k in keys}
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["DP_LOCKS"] = str(pathlib.Path(tmp) / "locks")
@@ -1066,6 +1282,146 @@ def suite_light_pair(res: Result) -> None:
             if lock:
                 lock.release()
             near.gone()
+
+
+_SHORT = ("import pathlib, sys; sys.path.insert(0, sys.argv[1]); import dev; dev.ROOT = pathlib.Path(sys.argv[2]); "
+          "got = dev.take_quick('quick ' + sys.argv[2]); print('сел', type(got).__name__, flush=True); "
+          "sys.stdin.readline(); got.release(); print('ушёл', flush=True); sys.stdin.readline()")
+_LOCKED = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; lock = dev.take_heavy(sys.argv[2]); "
+           "print('взял', flush=True); sys.stdin.readline(); lock.release(); print('отпустил', flush=True)")
+# класс приоритета свой и ребёнка — в файл: вывод короткого прогона идёт мимо подмены stdout
+_CLASS = ("import ctypes, pathlib, subprocess, sys; k = ctypes.windll.kernel32; "
+          "k.GetCurrentProcess.restype = ctypes.c_void_p; k.GetPriorityClass.argtypes = [ctypes.c_void_p]; "
+          "open(sys.argv[1], 'a').write(f'{k.GetPriorityClass(k.GetCurrentProcess()):x} '); "
+          "len(sys.argv) > 2 and subprocess.run([sys.executable, '-c', sys.argv[2], sys.argv[1]]); sys.exit(7)")
+
+
+def _said(p: subprocess.Popen, secs: float = 30.0) -> str:
+    """Строка соседа; молчит дольше `secs` — он убит и строка пустая: сломанный замок краснеет, а не вешает прогон."""
+    late = threading.Timer(secs, p.kill)
+    late.start()
+    try:
+        return p.stdout.readline().strip()
+    finally:
+        late.cancel()
+
+
+def suite_quick(res: Result) -> None:
+    """Короткие прогоны: три места на машину, одно на копию; при посадке и стендах ждут; умер держатель — место свободно."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    dev = importlib.import_module("dev")
+    near, saved = _Neighbours(), (dev.ROOT, dev.QUICK_SECS)
+
+    def take(tree: str, **kw) -> tuple[str, str]:
+        dev.ROOT = pathlib.Path(tree)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            got = dev.take_quick("quick мой", **(kw or {"wait": False}))
+        if got:
+            got.release()
+        return type(got).__name__, out.getvalue()
+
+    def sits(who: str, tree: str) -> subprocess.Popen:
+        p = near.come(_SHORT, tree, who=who)
+        res.check(f"якорь: {who} сел", _said(p), "сел _Quick")
+        return p
+
+    with _own_locks() as tmp:
+        was = os.environ.get("DP_TEMP")
+        os.environ["DP_TEMP"] = str(tmp / "temp")
+        try:
+            first = sits("первый", "D:/a")
+            name, out = take("D:/a")
+            res.ok("второй в той же рабочей копии ждёт, хоть мест ещё два", name == "NoneType" and "копии" in out, out)
+            res.check("…а из другой копии садится", take("D:/b")[0], "_Quick")
+            second, _ = sits("второй", "D:/b"), sits("третий", "D:/c")
+            name, out = take("D:/d", patience=2)
+            res.ok("четвёртый ждёт, и названы все трое",
+                   name == "NoneType" and all(w in out for w in ("первый", "второй", "третий")), out)
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = dev.cmd_quick(["--no-wait", sys.executable, "-c", "pass"])
+            res.check("--no-wait при занятых местах — код занятости", code, dev.BUSY)
+            fourth = near.come(_SHORT, "D:/d", who="четвёртый")
+            res.ok("якорь: четвёртый в очереди", _until(lambda: len(dev.lock_queue("Quick")) == 1))
+            near.finish(first)
+            _said(fourth)
+            res.check("место освободилось — четвёртый садится сам", _said(fourth), "сел _Quick")
+            second.kill()
+            second.wait(10)
+            res.check("держатель умер, не отпустив, — место свободно без уборки", take("D:/e")[0], "_Quick")
+            res.check("…и его рабочая копия тоже", take("D:/b")[0], "_Quick")
+            near.gone()
+
+            lands = near.come(_LOCKED, "land app-mea", who="посадка")
+            _said(lands)
+            name, out = take("D:/a", patience=2)
+            res.ok("замок держит посадка — короткое ждёт и говорит кого", name == "NoneType" and "land app-mea" in out, out)
+            waits = near.come(_SHORT, "D:/a", who="ждущий")
+            res.ok("якорь: ждёт посадку в очереди", _until(lambda: len(dev.lock_queue("Quick")) == 1))
+            near.finish(lands)
+            _said(waits)
+            res.check("посадка отпустила замок — короткое пошло", _said(waits), "сел _Quick")
+            near.gone()
+
+            def beside(what: str, pid: int, **more) -> bool:
+                dev._put_sign(dev._sign_file(), {"pid": pid, "who": "сосед", "what": what, **more})
+                return take("D:/a")[0] == "_Quick"
+
+            me = os.getpid()
+            stop = ["land x --name y", "bench --lanes", "full mutate 1234abcd", "motion --together",
+                    "heavy powershell -File Build-Installer.ps1", "heavy .venv-desktop\\Scripts\\python.exe scripts\\dev.py bench",
+                    "heavy python scripts\\motion_check.py"]
+            go = ["test -j 4", "mutate", "cloud -j 4", "heavy python mut.py bench", "heavy python D:\\land\\x.py", "vitest"]
+            res.check("при посадке, стендах, полном наборе и сборке короткое не идёт", [w for w in stop if beside(w, me)], [])
+            res.check("рядом с прогоном, мутацией и своей командой — идёт", [w for w in go if not beside(w, me)], [])
+            res.check("замер (`heavy --alone`) — не идёт", beside("heavy python zamer.py", me, alone=True), False)
+            res.check("посадка умерла, подпись осталась — идёт", beside("land x", 4_000_000), True)
+            dev._sign_file().unlink()
+
+            note = tmp / "note.txt"
+            with contextlib.redirect_stdout(io.StringIO()):
+                code = dev.cmd_heavy(["--alone", _PY, "-c", "import sys, shutil; shutil.copy(sys.argv[1], sys.argv[2])",
+                                      str(dev._sign_file()), str(note)])
+            res.ok("heavy --alone подписывает замок замером", code == 0 and json.loads(
+                note.read_text(encoding="utf-8")).get("alone") is True, note.read_text(encoding="utf-8"))
+
+            early = sits("ранний", "D:/f")
+            code = ("import sys; sys.path.insert(0, sys.argv[1]); import dev; dev.LOCK_TICK = 0.3; "
+                    "dev.heavy_run('heavy замер', True, lambda: print('пошёл', flush=True) or 0, alone=True); sys.stdin.readline()")
+            gauge = near.come(code, who="замер")
+            said = _said(gauge)
+            res.ok("замер ждёт короткого, севшего раньше него, и называет его", "Замер ждёт" in said and "ранний" in said, said)
+            res.check("…а новое короткое при ждущем замере не садится", take("D:/g")[0], "NoneType")
+            near.finish(early)
+            near.finish(gauge)
+            res.ok("короткое ушло — замер пошёл",
+                   any(line == "пошёл" for line in iter(lambda: _said(gauge), "")), "молчит")
+            near.gone()
+
+            if sys.platform == "win32":
+                note.unlink()
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    code = dev.cmd_quick(["--no-wait", _PY, "-c", _CLASS, str(note), _CLASS])
+                res.check("приоритет ниже обычного — у прогона и у его ребёнка; код — команды",
+                          (note.read_text().split(), code), (["4000", "4000"], 7))
+                res.ok("короткое уложилось — без предупреждения", "heavy" not in out.getvalue(), out.getvalue())
+            dev.QUICK_SECS = 0.5
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                code = dev.cmd_quick(["--no-wait", _PY, "-c", "import time; time.sleep(1.5)"])
+            res.ok("дольше предела — предупреждение с советом взять heavy, прогон не оборван",
+                   code == 0 and "dev heavy" in out.getvalue(), out.getvalue())
+
+            mine = dev.take_quick("quick мой", wait=False)
+            res.check("внутри короткого: второй раз место не берут, частей по умолчанию одна",
+                      (type(dev.take_quick("quick внутри", wait=False)).__name__, dev.default_jobs()), ("_Nested", 1))
+            mine.release()
+            res.ok("после — снова частями", dev.default_jobs() > 1 or os.cpu_count() <= dev.JOBS_SPARE + 1)
+        finally:
+            dev.ROOT, dev.QUICK_SECS = saved
+            near.gone()
+            os.environ.pop("DP_TEMP", None)
+            if was is not None:
+                os.environ["DP_TEMP"] = was
 
 
 def suite_light_retry(res: Result) -> None:
@@ -2871,6 +3227,18 @@ def suite_land_affected(res: Result) -> None:
                                                 None)
         res.ok("другой час днём — движение повторяется", "motion" not in plan["skip"], lines)
 
+        # шаги облака гонит и сводит dev.py дерева: его правка повторяет их наравне с правкой cloud/
+        git("checkout", "-q", "-b", "cloud-sees", base)
+        shas = [base, commit({"docs/c.md": "1\n"}), commit({"scripts/dev.py": "1\n"}), commit({"cloud/app/x.py": "1\n"})]
+        git("checkout", "-q", "main")
+        kept = []
+        for was, now in zip(shas, shas[1:]):
+            green = {k: {"sha": was, "t": time.time()} for k in ("cloud", "cloud-mutate")}
+            plan, _said, _lines = dev._land_affected({"green": green, "tip": was, "base": base}, repo, base, now, [], None)
+            kept.append(sorted(plan["skip"]))
+        res.check("шаги облака: мимо — не повторяются; тронут dev.py или cloud/ — повторяются", kept,
+                  [["cloud", "cloud-mutate"], [], []])
+
         old = json.loads((home / "report.json").read_text(encoding="utf-8"))
         for g in old["green"].values():
             g["t"] -= 2 * 86400
@@ -3035,6 +3403,13 @@ def _land_cloud_checks(res: Result, dev, tmp, repo, git, commit, base) -> None:
         commit({"cloud/tests/mutate.py": "print('✗ пара: код 0')\nprint('СЛЕПЫХ: 1 из 2')\nraise SystemExit(1)\n"})
         ok, why = gates["cloud-mutate"](home / "m.log")
         res.ok("слепая пара — красное с итогом мутации", ok is False and "СЛЕПЫХ: 1 из 2" in why, why)
+        # свой dev.py у сводимого кода: шаги облака идут его командами, частями, и -j посадки до них доходит
+        commit({"scripts/dev.py": "import sys\ndef cmd_cloud(a):\n    return a\nprint('7/7 прошло', *sys.argv[1:])\n"})
+        got = [dict(dev._land_gates(repo, base, "22:30", home, jobs=n))[k](home / "j.log")
+               for n in (4, None) for k in ("mutate", "test", "cloud", "cloud-mutate")]
+        res.check("посадка с -j 4: мутация, прогон и оба шага облака — в 4 частях; без ключа — по умолчанию dev",
+                  got, [(True, f"7/7 прошло {w}") for w in ("mutate -j 4", "test -j 4", "cloud -j 4", "cloud-mutate -j 4",
+                                                          "mutate", "test", "cloud", "cloud-mutate")])
     finally:
         dev.cloud_python = real
         git("checkout", "-q", "main")

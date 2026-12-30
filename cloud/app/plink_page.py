@@ -15,9 +15,11 @@ log = logging.getLogger("cloud")
 UTC = timezone.utc
 PATH = "/r"                      # запасной адрес: cloud.dentpilot.md/r/КОД; короткий хост Caddy переписывает сюда
 OG_PATH = "/og/confirm.png"
+OG_VISIT_PATH = "/og/vizita.png"
 MARK = "plink"
 MISS_PER_HOUR = 10
 BOT_MISS_PER_HOUR = 120
+HARD_MISS_PER_HOUR = 100         # дальше с адреса не отвечает и живой код: иначе перебор узнавал бы день и час визита
 MISS_TOTAL_PER_HOUR = 300
 POST_PER_HOUR = 30
 # роботы карточек превью: открывают ссылку сами, кнопок не нажимают (подстрока User-Agent, без регистра)
@@ -31,6 +33,7 @@ HEADERS = {"Cache-Control": "no-store",
 
 _miss: dict[str, list[float]] = {}
 _bot_miss: dict[str, list[float]] = {}
+_every_miss: dict[str, list[float]] = {}
 _posts: dict[str, list[float]] = {}
 _all_miss: list[float] = []
 _swept = [0.0]
@@ -57,7 +60,7 @@ def _fresh(hits: dict[str, list[float]], key: str, now: float) -> int:
 def _sweep(now: float) -> None:
     if now - _swept[0] < 60:
         return
-    for hits in (_miss, _bot_miss, _posts):
+    for hits in (_miss, _bot_miss, _every_miss, _posts):
         for k in [k for k, v in hits.items() if not v or now - v[-1] >= 3600]:
             del hits[k]
     _all_miss[:] = [t for t in _all_miss if now - t < 3600]
@@ -85,6 +88,22 @@ def note_miss(ip: str, ua: str) -> None:
     now = time.time()
     (_bot_miss if is_bot(ua) else _miss).setdefault(trial.bucket(ip), []).append(now)
     _all_miss.append(now)
+
+
+def missed(ip: str, ua: str) -> bool:
+    """Кода нет: промах в счёт адреса; True — мягкий предел исчерпан. Жёсткий счёт берёт все промахи, и робота тоже."""
+    _every_miss.setdefault(trial.bucket(ip), []).append(time.time())
+    if miss_limited(ip, ua):
+        return True
+    note_miss(ip, ua)
+    return False
+
+
+def blocked(ip: str) -> bool:
+    """Жёсткий предел: спрашивать до поиска кода, чтобы живой код не отличался от промаха."""
+    now = time.time()
+    _sweep(now)
+    return _fresh(_every_miss, trial.bucket(ip), now) >= HARD_MISS_PER_HOUR
 
 
 def post_limited(ip: str) -> bool:
@@ -306,8 +325,11 @@ def lang_of(asked: str, row) -> str:
     return row["lang"] if row is not None and row["lang"] in W else "ro"
 
 
-def og_url() -> str:
-    return f"https://{config.LINK_HOST}{OG_PATH}"
+def og_image(path: str) -> str:
+    """Картинка предпросмотра: мессенджер помнит её по адресу, поэтому другой рисунок — другой адрес."""
+    return (f"<meta property='og:image' content='https://{config.LINK_HOST}{path}'>"
+            "<meta property='og:image:width' content='1200'><meta property='og:image:height' content='630'>"
+            "<meta property='og:image:alt' content=''>")
 
 
 def meta(meta_lang: str, kind: str = plink.CONFIRM) -> str:
@@ -318,10 +340,7 @@ def meta(meta_lang: str, kind: str = plink.CONFIRM) -> str:
             "<meta property='og:type' content='website'>"
             f"<meta property='og:title' content='{w['og_title']}'>"
             f"<meta property='og:description' content='{w['og_desc']}'>"
-            f"<meta property='og:image' content='{og_url()}'>"
-            "<meta property='og:image:width' content='1200'><meta property='og:image:height' content='630'>"
-            "<meta property='og:image:alt' content=''>"
-            f"<meta property='og:locale' content='{w['og_locale']}'>"
+            f"{og_image(OG_PATH)}<meta property='og:locale' content='{w['og_locale']}'>"
             "<meta name='twitter:card' content='summary_large_image'>")
 
 
@@ -417,16 +436,21 @@ def _offer(row, lang: str, now: datetime, just: bool) -> str:
     return f"<div class='st inf'>{_ic('info')}</div><h1>{w['c_h']}</h1><p class='sub'>{w['c_sub']}</p>{_tel(lang, phone)}"
 
 
-def render(row, lang: str, now: datetime, just: bool = False) -> str:
-    """Страница живого кода: вопрос (open), «Vin» (yes; сразу после нажатия — с анимацией), «Nu pot veni» (no),
-    «изменено» (closed); код места — своими состояниями (`_offer`). `just` — ответ только что дан этим POST."""
+def render(row, lang: str, now: datetime, just: bool = False, can: bool = True) -> str:
+    """Страница живого кода; `just` — ответ только что дан, `can` — у клиники есть право на ответ, иначе вместо кнопок звонок."""
     meta_lang = row["lang"] if row["lang"] in W else "ro"
     if row["kind"] == plink.OFFER:
         return _page(lang, _offer(row, lang, now, just), head=meta(meta_lang, plink.OFFER), clinic=row["label"],
                      top=WO[lang]["top"])
     w, code, phone = W[lang], row["code"], row["phone"]
     st = row["state"]
-    if st == plink.OPEN:
+    if not can and st == plink.OPEN:
+        body = f"<div class='st inf'>{_ic('info')}</div><h1>{w['x_h']}</h1><p class='sub'>{w['x_sub']}</p>{_tel(lang, phone)}"
+    elif not can and st in plink.ANSWERS:
+        y = st == plink.YES
+        body = (f"<div class='st {'ok' if y else 'no'}'>{_ic('check' if y else 'phone')}</div>"
+                f"<h1>{w['dy_h' if y else 'dn_h']}</h1>{_when(lang, row)}{_tel(lang, phone)}")
+    elif st == plink.OPEN:
         body = (f"<h1>{w['q']}</h1><p class='sub'>{w['qsub']}</p><div class='acts'>"
                 + _form(code, lang, plink.YES, f"<button class='btn yes'>{_ic('check')}{w['yes']}</button>", now)
                 + _form(code, lang, plink.NO, f"<button class='btn no'>{w['no']}</button>", now)

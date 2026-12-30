@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { openScreen } from '../../test/openScreen'
+import { ApiError } from '../../types/api'
 import type { ChairData, ChairItem } from './chair'
 import { ChairScreen, loadChair, POLL_MS } from './ChairScreen'
 
@@ -88,13 +89,24 @@ describe('ChairScreen', () => {
     expect(screen.queryByText(/odontograma/)).toBeNull()
   })
 
+  it('визит уже другой: слово сервера, и кресло перечитано сразу, без опроса', async () => {
+    get.mockResolvedValueOnce(ok(base({ queue: [item(3, 'Bogdan Doi', 'waiting', '10:00')] })))
+    open()
+    const btn = await screen.findByRole('button', { name: 'În cabinet' })
+    post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'appt_stale', text: 'Programarea s-a schimbat' }, 'c'))
+    get.mockResolvedValueOnce(ok(base({ chair: item(3, 'Bogdan Doi', 'arrived', '10:00') })))
+    fireEvent.click(btn)
+    expect(await screen.findByText('Programarea s-a schimbat')).toBeTruthy()
+    expect(await screen.findByText('odontograma 103')).toBeTruthy()
+  })
+
   it('«În cabinet» из очереди: POST исхода, затем кресло перечитано', async () => {
     get.mockResolvedValueOnce(ok(base({ queue: [item(3, 'Bogdan Doi', 'waiting', '10:00')] })))
     open()
     fireEvent.click(await screen.findByRole('button', { name: 'În cabinet' }))
     post.mockResolvedValueOnce(ok({}))
     get.mockResolvedValueOnce(ok(base({ chair: item(3, 'Bogdan Doi', 'arrived', '10:00') })))
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/3/status', { to: 'arrived' }))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/3/status', { to: 'arrived', was: { date: '2026-09-28', time: '10:00', doctor: 'd2', status: 'waiting' } }))
     expect(await screen.findByText('odontograma 103')).toBeTruthy()
   })
 

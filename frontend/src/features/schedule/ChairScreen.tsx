@@ -84,10 +84,12 @@ export function ChairScreen({ navigate = defaultNavigate }: Props) {
     if (a.confirm && !await ask(a.confirm)) return
     setBusy(true)
     try {
-      await chair.status(item.id, a.to)
+      await chair.status(item.id, a.to, { date: data?.date ?? '', time: item.time, ...(data?.doctor ? { doctor: data.doctor.dk } : {}), status: item.status })
       await refresh()
     } catch (e) {
       fail(e)
+      /* отказ «визит уже другой» оставил бы на экране прежние кнопки до опроса */
+      await refresh()
     } finally {
       setBusy(false)
     }

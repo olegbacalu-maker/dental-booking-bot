@@ -6,7 +6,8 @@ import sqlite3
 import tempfile
 from datetime import timedelta
 
-from harness import ROOT, Client, Result, Server, _rmtree_settled, add_appt, appt_id, clinic_today, pid_by_phone
+from harness import (ROOT, Client, Result, Server, _rmtree_settled, add_appt, appt_id, clinic_today, old_status,
+                     pid_by_phone)
 import test_stock
 
 NO_KEY = {"ADMIN_KEY": ""}
@@ -175,9 +176,9 @@ def suite_hold(res: Result) -> None:
         res.check("оригинал после копии на своём месте", [_item(ana, aid).get(k) for k in ("date", "time")],
                   [other, "14:30"])
 
-        r = ana.post_json(f"/api/schedule/appointments/{aid}/status", {"to": "done"})
+        old_status(s, aid, "done")
         res.ok("завершённый визит лотку больше не годится", _item(ana, aid).get("movable") is False,
-               f"{r.status} {r.msg} {_item(ana, aid)}")
+               str(_item(ana, aid)))
         r = ana.post_json(f"/api/schedule/appointments/{aid}/move", {"date": day, "time": "16:00", "doctor": "d2"})
         res.check("и сервер его не переносит", (r.status, r.msg), (409, "mv_closed"))
 

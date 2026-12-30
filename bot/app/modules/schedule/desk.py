@@ -8,7 +8,7 @@ from ... import engine as eng
 from ...core import plink_loop, recall
 from ...core.auth import PERM_MONEY, PERM_RECALL, can, request_user
 from ...core.layout import status_view
-from ...core.visits import mine
+from ...core.visits import late_fields, mine, with_late
 
 _WD = ("Lu", "Ma", "Mi", "Jo", "Vi", "Sâ", "Du")
 # плашка «пациент ответил»: день визита словом — ответ приходит про ЗАВТРА, один час прочли бы как сегодняшний
@@ -51,20 +51,20 @@ def _local(v) -> datetime | None:
 
 async def _confirm(today: date, scope: str | None = None) -> dict:
     d = next_open(today + timedelta(days=1))
-    rows = [r for r in await db.day_appointments(*_bounds(d))
-            if r["patient_id"] and r["status"] == "confirmed" and mine(r, scope)]
+    rows = await with_late([r for r in await db.day_appointments(*_bounds(d))
+                            if r["patient_id"] and r["status"] == "confirmed" and mine(r, scope)])
     calls = await db.appt_calls([r["id"] for r in rows])
     return _confirm_list(d, today, rows, calls)
 
 
 async def _confirm_today(today: date, scope: str | None = None) -> dict:
-    """«De confirmat azi»: сегодняшние «programată» с пациентом; подтверждённые ДО сегодня не показываются."""
-    rows = [r for r in await db.day_appointments(*_bounds(today))
-            if r["patient_id"] and r["status"] == "confirmed" and mine(r, scope)]
+    """«De confirmat azi»: сегодняшние «programată» с пациентом; подтверждённые ДО сегодня — только с незакрытым «Întârzie»."""
+    rows = await with_late([r for r in await db.day_appointments(*_bounds(today))
+                            if r["patient_id"] and r["status"] == "confirmed" and mine(r, scope)])
     calls = await db.appt_calls([r["id"] for r in rows])
     done_before = {aid for aid, c in calls.items()
                    if c["result"] == "ok" and (_local(c["at"]) or datetime.max).date() < today}
-    rows = [r for r in rows if r["id"] not in done_before]
+    rows = [r for r in rows if r["id"] not in done_before or r.get("late")]
     return _confirm_list(today, today, rows, calls)
 
 
@@ -75,6 +75,8 @@ def _confirm_list(d: date, today: date, rows: list, calls: dict) -> dict:
     for r in rows:
         c = calls.get(r["id"])
         at = _local(c["at"]) if c else None
+        # опоздание остаётся ответом пациента, и когда стойка поверх него отметила звонок
+        said = r["late"]["at"] if r.get("late") else c["at"] if c and c.get("via") == "sms" else None
         items.append({
             "id": r["id"], "pid": r["patient_id"],
             "time": _local(r["starts_at"]).strftime("%H:%M"),
@@ -86,9 +88,10 @@ def _confirm_list(d: date, today: date, rows: list, calls: dict) -> dict:
             "call_at": at.strftime("%H:%M") if at else "",
             # когда нажал пациент (UTC, из сохранённого) — по нему клиент отличает новый
             # ответ от прежнего между двумя конвертами
-            "answer_at": (c["at"].astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-                          if c and c.get("via") == "sms" and hasattr(c.get("at"), "astimezone") else ""),
+            "answer_at": (said.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+                          if hasattr(said, "astimezone") else ""),
             "call_by": (c["actor"] if c else "") or "",
+            **late_fields(r),
         })
     # «Nu poate veni» (ответ ссылкой) — первым: стойке звонить ему сейчас; потом
     # ещё не звонили, по времени визита; отмеченные — вниз
@@ -108,9 +111,10 @@ def _answers(confirm_today: dict, confirm: dict, today: date) -> list:
         d = date.fromisoformat(lst["date"])
         day = "azi" if d == today else f"{_WD_FULL[d.weekday()]} {d.strftime('%d.%m')}"
         for x in lst["items"]:
-            if x["call_via"] == "sms" and x["answer_at"]:
+            if x["answer_at"]:
                 out.append({"id": x["id"], "pid": x["pid"], "name": x["name"], "call": x["call"],
-                            "when": f"{day}, {x['time']}", "answer_at": x["answer_at"]})
+                            "when": f"{day}, {x['time']}", "answer_at": x["answer_at"],
+                            **({"late": x["late"]["min"]} if "late" in x else {})})
     out.sort(key=lambda a: (a["answer_at"], a["id"]))
     return out
 

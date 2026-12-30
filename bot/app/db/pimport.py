@@ -2,10 +2,9 @@
 поиска дублей. Строки самого файла в базе не лежат."""
 from __future__ import annotations
 
-from .. import db
-from .conn import _execute, _fetch, _iso, _utcnow_iso
+from .conn import _execute, _fetch, _insert, _iso, _utcnow_iso
 from .events import _actor_now
-from .patients import PATIENT_FIELDS
+from .patients import ERASED_SQL, PATIENT_FIELDS
 
 # В записи об импорте нет данных пациентов: только счётчики и имя файла.
 IMPORT_DDL = """
@@ -35,13 +34,9 @@ async def import_index() -> list[dict]:
 
 
 async def import_open(file_name: str, rows: int) -> int:
-    cur = await db._CONN.execute(
+    return await _insert(
         "INSERT INTO patient_imports(at, actor, file_name, rows) VALUES(?, ?, ?, ?)",
-        (_utcnow_iso(), _actor_now(), file_name[:200], int(rows)))
-    await db._CONN.commit()
-    iid = cur.lastrowid
-    await cur.close()
-    return int(iid)
+        _utcnow_iso(), _actor_now(), file_name[:200], int(rows))
 
 
 async def import_get(iid: int) -> dict | None:
@@ -148,11 +143,12 @@ async def import_untouched(pid: int) -> bool:
     летописи о визитах (`appt_new`, `appt_status`) — визиты самого импорта: к этому шагу отмена
     сняла нетронутые, а визит, который трогали, остаётся и держит фишу (визиты не удаляются
     ничем, кроме стирания пациента)."""
-    rows = await _fetch(
-        "SELECT (SELECT COUNT(*) FROM appointments WHERE patient_id = ?) AS appts, "
-        "(SELECT COUNT(*) FROM activity WHERE patient_id = ? "
-        " AND kind NOT IN ('created', 'view', 'appt_new', 'appt_status')) AS acts", pid, pid)
-    return not rows[0]["appts"] and not rows[0]["acts"]
+    return not (await _fetch(_touched_sql(pid)))[0]["touched"]
+
+
+def _touched_sql(pid: int) -> str:
+    return (f"SELECT EXISTS (SELECT 1 FROM appointments WHERE patient_id = {int(pid)}) OR EXISTS (SELECT 1 FROM activity "
+            f"WHERE patient_id = {int(pid)} AND kind NOT IN ('created', 'view', 'appt_new', 'appt_status')) AS touched")
 
 
 async def import_undone(iid: int, removed: int, final: bool, visits_removed: int = 0) -> None:
@@ -173,7 +169,7 @@ async def fill_patient_blanks(pid: int, data: dict) -> list[str]:
         if not v or f not in PATIENT_FIELDS:
             continue
         n = await _execute(
-            f"UPDATE patients SET {f} = ? WHERE id = ? AND ({f} IS NULL OR {f} = '')",
+            f"UPDATE patients SET {f} = ? WHERE id = ? AND ({f} IS NULL OR {f} = '') AND NOT {ERASED_SQL}",
             v, pid)
         if n:
             done.append(f)

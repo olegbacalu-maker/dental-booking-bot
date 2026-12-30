@@ -1,13 +1,34 @@
 [
   {
-    "version": "2.34.1",
-    "date": "2026-12-27",
-    "main": "Reparații în «Programări» și pregătirea secțiunii noi «Cereri»",
+    "version": "2.34.2",
+    "date": "2026-12-28",
+    "main": "Reparații în «Programări» și secțiunea nouă «Cereri» (Beta)",
     "items": [
       {
-        "icon": "note",
-        "title": "Notița nu mai acoperă o programare",
-        "text": "Mutați sau restabiliți o notiță pe ora unei programări: programul refuză și când medicul are două cabinete.",
+        "icon": "phone",
+        "title": "«Cereri» de la pacienți (Beta)",
+        "text": "Vin din aplicația DentPilot. Secțiunea apare în meniu după ce clinica dvs. este afișată în aplicație.",
+        "where": "/admin/cereri",
+        "perm": "cereri"
+      },
+      {
+        "icon": "users",
+        "title": "Doi colegi, aceeași programare",
+        "text": "Dacă un coleg a mutat-o sau a anulat-o între timp, programul vă spune și nu îi înlocuiește modificarea.",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "pin",
+        "title": "Ați mutat vizita? Confirmați din nou",
+        "text": "La altă zi sau altă oră, «Confirmat» se șterge, iar pacientul apare din nou în «De confirmat».",
+        "where": "/admin/all",
+        "perm": null
+      },
+      {
+        "icon": "clock",
+        "title": "«A venit» doar în ziua vizitei",
+        "text": "O programare dintr-o zi viitoare nu mai poate fi trecută din greșeală la «A venit», «Finalizat» sau «Nu a venit».",
         "where": "/admin/all",
         "perm": null
       },
@@ -19,11 +40,11 @@
         "perm": null
       },
       {
-        "icon": "phone",
-        "title": "«Cereri» de la pacienți (Beta)",
-        "text": "Vor veni din aplicația DentPilot. Secțiunea apare în meniu după lansare, dacă afișați clinica în aplicație.",
-        "where": "/admin/cereri",
-        "perm": "cereri"
+        "icon": "note",
+        "title": "Notița nu mai acoperă o programare",
+        "text": "Mutați sau restabiliți o notiță pe ora unei programări: programul refuză și când medicul are două cabinete.",
+        "where": "/admin/all",
+        "perm": null
       }
     ]
   },

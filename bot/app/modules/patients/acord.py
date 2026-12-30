@@ -6,7 +6,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 from ... import engine as eng
-from ...core import cereri, sms_loop, theme
+from ...core import app_copy, cereri, sms_loop, theme
 from ...core.layout import _ic, dmy
 
 _CSS = """
@@ -41,7 +41,10 @@ _CSS = """
  .noprint a{align-self:center;color:__ACCENT_D__;font-family:system-ui,sans-serif;font-size:14px}
  .clogo{display:block;max-height:16mm;max-width:45mm;object-fit:contain;margin-bottom:2mm}
  .clogo.c{margin:0 auto 3mm}
- @media print{.noprint{display:none}body{margin:0 auto}}
+ @media print{.noprint{display:none}body{margin:0 auto}
+   .semnat{break-inside:avoid}
+   /* две строки внизу (длинное имя) не выше прежней одной: иначе лист уходит на вторую страницу */
+   .cons,.semnat~.small{margin-bottom:6px}.foot{margin-top:6px;line-height:1.1}}
 """
 
 # Двуязычные тексты листа — один словарь, ключи
@@ -74,9 +77,7 @@ _T = {
                 "periodic (telefon sau e-mail) — <b>interesul legitim</b> "
                 "al clinicii; puteți renunța oricând, la recepție."),
         "h_store": "3. Unde se păstrează și cui se pot transmite",
-        "store": ("Fișele electronice se păstrează <b>local, pe calculatorul "
-                  "clinicii</b> (programul DentPilot) și nu sunt transmise "
-                  "dezvoltatorului programului. {cerere}Datele pot fi transmise doar "
+        "store": ("{unde} {cerere}{rest} doar "
                   "instituțiilor abilitate, la cererea legală a acestora, sau "
                   "altei instituții medicale, la solicitarea dvs. Documentația "
                   "medicală se păstrează pe durata prevăzută de legislație."),
@@ -102,7 +103,7 @@ _T = {
         "opt_photo": ("sunt de acord ca fotografiile tratamentului meu "
                       "(înainte/după) să fie folosite în materialele clinicii, "
                       "<b>fără nume</b> și fără alte date de identificare."),
-        "foot": ("Fișa nr. {no} · formular generat de DentPilot la {date} · "
+        "foot": ("Fișa nr. {no}{name} · formular generat de DentPilot la {date} · "
                  "exemplarul semnat se păstrează la clinică"),
         "ref": "",
     },
@@ -132,9 +133,7 @@ _T = {
                 "(по телефону или e-mail) — <b>законный интерес</b> "
                 "клиники; вы можете отказаться в любой момент на стойке."),
         "h_store": "3. Где хранятся и кому могут быть переданы",
-        "store": ("Электронные карты хранятся <b>локально, на компьютере "
-                  "клиники</b> (программа DentPilot) и не передаются "
-                  "разработчику программы. {cerere}Данные могут быть переданы только "
+        "store": ("{unde} {cerere}{rest} переданы только "
                   "уполномоченным органам по их законному запросу либо другому "
                   "медицинскому учреждению по вашей просьбе. Медицинская "
                   "документация хранится в течение срока, установленного "
@@ -161,7 +160,7 @@ _T = {
         "opt_photo": ("согласен(на), чтобы фотографии моего лечения (до/после) "
                       "использовались в материалах клиники <b>без имени</b> и "
                       "без иных данных, позволяющих меня опознать."),
-        "foot": ("Карта № {no} · бланк сформирован программой DentPilot "
+        "foot": ("Карта № {no}{name} · бланк сформирован программой DentPilot "
                  "{date} · подписанный экземпляр хранится в клинике"),
         # опорная — румынская версия (лист на стойке, гос.язык): без строки перевод выдал бы себя за оригинал
         "ref": ("Перевод для удобства пациента. Юридически опорной является "
@@ -179,9 +178,7 @@ _T_SMS = {
         "li4": ("remindere despre vizita programată (prin SMS) și reamintirea "
                 "controlului periodic (telefon, e-mail sau SMS) — <b>interesul legitim</b> "
                 "al clinicii; puteți renunța oricând, la recepție."),
-        "store": ("Fișele electronice se păstrează <b>local, pe calculatorul "
-                  "clinicii</b> (programul DentPilot) și nu sunt transmise "
-                  "dezvoltatorului programului. Pentru memento-urile SMS se transmit "
+        "store": ("{unde} Pentru memento-urile SMS se transmit "
                   "doar numărul de telefon și textul mesajului (data și ora vizitei sau, "
                   "la reamintirea controlului periodic, denumirea și telefonul "
                   "clinicii), prin serverul "
@@ -199,7 +196,7 @@ _T_SMS = {
                   "și fără numărul de telefon, și le șterge la 3 zile după ora "
                   "locului; programarea se mută pe acel loc numai dacă îl cereți prin "
                   "link. {cerere}"
-                  "Datele pot fi transmise "
+                  "{rest} "
                   "doar instituțiilor abilitate, la cererea legală a acestora, sau "
                   "altei instituții medicale, la solicitarea dvs. Documentația "
                   "medicală se păstrează pe durata prevăzută de legislație."),
@@ -208,9 +205,7 @@ _T_SMS = {
         "li4": ("напоминания о назначенном визите (по SMS) и о плановом контроле "
                 "(по телефону, e-mail или SMS) — <b>законный интерес</b> "
                 "клиники; вы можете отказаться в любой момент на стойке."),
-        "store": ("Электронные карты хранятся <b>локально, на компьютере "
-                  "клиники</b> (программа DentPilot) и не передаются "
-                  "разработчику программы. Для SMS-напоминаний передаются только "
+        "store": ("{unde} Для SMS-напоминаний передаются только "
                   "номер телефона и текст сообщения (дата и время визита или, при "
                   "напоминании о плановом контроле, название и телефон клиники) — "
                   "через сервер разработчика "
@@ -227,7 +222,7 @@ _T_SMS = {
                   "без имени и номера телефона, и удаляет их через 3 дня после "
                   "времени места; запись переносится на это место, только если вы "
                   "попросите его по ссылке. {cerere}"
-                  "Данные могут быть переданы только "
+                  "{rest} переданы только "
                   "уполномоченным органам по их законному запросу либо другому "
                   "медицинскому учреждению по вашей просьбе. Медицинская "
                   "документация хранится в течение срока, установленного "
@@ -246,13 +241,36 @@ _T_CERERE = {
 }
 
 
+# где лежат фиши: (копии на сервере нет, копия там лежит) — места {unde} и {rest} в `store`
+_T_UNDE = {
+    "ro": ("Fișele electronice se păstrează <b>local, pe calculatorul "
+           "clinicii</b> (programul DentPilot) și nu sunt transmise "
+           "dezvoltatorului programului.",
+           "Fișele electronice se păstrează pe calculatorul clinicii (programul DentPilot). O copie criptată a "
+           "programărilor și a fișelor, pentru telefoanele personalului, se păstrează pe serverul dezvoltatorului "
+           "programului (Oleg Bacalu, antreprenor independent), găzduit de Contabo GmbH într-un centru de date din "
+           "Uniunea Europeană; serverul nu poate citi copia stocată."),
+    "ru": ("Электронные карты хранятся <b>локально, на компьютере "
+           "клиники</b> (программа DentPilot) и не передаются "
+           "разработчику программы.",
+           "Электронные карты хранятся на компьютере клиники (программа DentPilot). Зашифрованная копия записей и "
+           "карт — для телефонов сотрудников — хранится на сервере разработчика программы (Oleg Bacalu, antreprenor "
+           "independent), который размещён у Contabo GmbH в центре данных в Европейском союзе; прочитать хранимую "
+           "копию сервер не может."),
+}
+_T_REST = {"ro": ("Datele pot fi transmise", "În rest, datele pot fi transmise"),
+           "ru": ("Данные могут быть", "В остальном данные могут быть")}
+
+
 def texts(lang: str) -> dict:
-    """Словарь листа по состоянию SMS-пакета и раздела заявок — одно место на страницу и проверки."""
+    """Словарь листа по состоянию SMS-пакета, раздела заявок и копии на сервере — одно место на страницу и проверки."""
     lang = lang if lang in LANGS else "ro"
     t = dict(_T[lang])
     if sms_loop.active():
         t.update(_T_SMS[lang])
-    t["store"] = t["store"].replace("{cerere}", _T_CERERE[lang] if cereri.shown() else "")
+    copy = app_copy.la_server()
+    t["store"] = (t["store"].replace("{unde}", _T_UNDE[lang][copy]).replace("{rest}", _T_REST[lang][copy])
+                  .replace("{cerere}", _T_CERERE[lang] if cereri.shown() else ""))
     return t
 
 
@@ -320,6 +338,7 @@ def render(p: dict, lang: str = "ro", back: str = "", sign: dict | None = None) 
     addr = e((eng.CONFIG or {}).get("address", {}).get(lang, "")
              or (eng.CONFIG or {}).get("address", {}).get("ro", ""))
     file_no = (p.get("file_no") or "").strip() or str(p["id"])
+    name = (p.get("name") or "").strip()
     today = datetime.now(eng.TZ).strftime("%d.%m.%Y")
     cons = (sign or {}).get("consents") or {}
     ref = f"<p class='small' style='text-align:center'>{t['ref']}</p>" if t["ref"] else ""
@@ -364,6 +383,7 @@ IDNO {idno}, {addr or "<span class='fill'>«adresa»</span>"},
 <h2>{t["h_rights"]}</h2>
 <p>{t["rights"]}</p>
 
+<div class="semnat">
 <p class="decl"><b>{t["decl"]}</b></p>
 <div class="sign">
 <span>{t["date"]}: <b>{today}</b></span>
@@ -376,7 +396,8 @@ IDNO {idno}, {addr or "<span class='fill'>«adresa»</span>"},
 <div class="row">{chk(cons.get("mkt") is True)} DA &nbsp; {chk(cons.get("mkt") is False)} NU — {t["opt_mkt"]}</div>
 <div class="row">{chk(cons.get("photo") is True)} DA &nbsp; {chk(cons.get("photo") is False)} NU — {t["opt_photo"]}</div>
 </div>
+</div>
 {ref}
-<p class="foot">{t["foot"].format(no=e(file_no), date=today)}</p>
+<p class="foot">{t["foot"].format(no=e(file_no), name=f" · {e(name)}" if name else "", date=today)}</p>
 
 </body></html>"""

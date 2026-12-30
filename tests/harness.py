@@ -1040,6 +1040,23 @@ def add_appt(c: Client, day: str, time: str, name: str, phone: str = "",
                         "service": service, "name": name, "phone": phone, **fields})
 
 
+def said_late(s: Server, aid: int, minutes: int, at: datetime, call: str = "sms") -> None:
+    """Пациент нажал «Întârzii» о нынешнем часе визита — так строки пишет `schedule/plink.apply`; `call=""` — звонок стойки поверх."""
+    con = sqlite3.connect(str(s.dir / "dental.db"), timeout=5)
+    try:
+        when = at.astimezone(timezone.utc).isoformat(timespec="seconds")
+        con.execute("""INSERT INTO visit_late(appt_id, patient_id, starts_key, minutes, at)
+                       SELECT id, patient_id, strftime('%Y-%m-%dT%H:%M:%SZ', starts_at), ?, ? FROM appointments WHERE id = ?
+                       ON CONFLICT(appt_id, starts_key) DO UPDATE SET minutes = excluded.minutes, at = excluded.at, shut_at = NULL""",
+                    (minutes, when, int(aid)))
+        con.execute("""INSERT INTO appt_calls(appointment_id, result, actor, at, via) VALUES(?, 'ok', 'pacient', ?, ?)
+                       ON CONFLICT(appointment_id) DO UPDATE SET result = 'ok', at = excluded.at, via = excluded.via""",
+                    (int(aid), when, call))
+        con.commit()
+    finally:
+        con.close()
+
+
 def set_rooms(c: Client, dk: str, *names: str) -> list[str]:
     """Кабинеты врача — путём клиники (фиша врача); ответ — ключи кабинетов по порядку."""
     card = json.loads(c.get(f"/api/doctors/{dk}").body)["data"]
@@ -1081,6 +1098,16 @@ def appt_id(c: Client, day: str, name: str = "") -> int:
     if not rows:
         raise AssertionError(f"визита {name!r} на {day} нет в списке дня")
     return int(rows[0]["id"])
+
+
+def old_status(s: Server, aid: int, to: str) -> None:
+    """Состояние визита прямо в базе: исход у будущего дня, поставленный до запрета, — дверь его уже не примет."""
+    con = sqlite3.connect(str(s.dir / "dental.db"), timeout=5)
+    try:
+        con.execute("UPDATE appointments SET status = ? WHERE id = ?", (to, int(aid)))
+        con.commit()
+    finally:
+        con.close()
 
 
 _BOT_PATIENT_CODE = """

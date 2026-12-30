@@ -1,4 +1,4 @@
-"""Секрет sms.md, код ссылки, номер заявки и код клиники — мимо журнала доступа uvicorn: меткой до любого обработчика."""
+"""Секрет sms.md, код ссылки, номера заявки и подключения телефона, код клиники — мимо журнала доступа uvicorn: меткой до любого обработчика."""
 # секрет и коды стоят в ПУТИ, а uvicorn печатает его рядом с IP: код связал бы пациента с визитом или клиникой.
 # Фильтр ставится при импорте app.main: uvicorn настраивает логи раньше, и фильтр переживает это
 from __future__ import annotations
@@ -11,10 +11,13 @@ LABEL = "<секрет>"
 CODE_LABEL = "<cod>"
 # всё до следующего «/», «?», пробела или кавычки — путь в строке журнала стоит в кавычках
 _DLR = re.compile(r"(/v1/smsmd/dlr/)[^/?\s\"]+")
-_LINK = re.compile(r"(/r/|/c/|/app/cerere/|/app/api/cerere/)[^/?\s\"]+")
+_LINK = re.compile(r"(/r/|/c/|/app/cerere/|/app/api/cerere/|/app/vizita/|/app/api/link/|/v1/app/link/)[^/?\s\"]+")
+# номер телефона сотрудника едет параметром; у адресов с секретом в пути он уже закрыт выше
+_ARGS = re.compile(r"(/app/api/(?!link/|cerere/)[^?\s\"]+\?)[^\s\"]+")
 
 
 def mask(text: str) -> str:
+    text = _ARGS.sub(r"\g<1>" + CODE_LABEL, text)
     return _LINK.sub(r"\g<1>" + CODE_LABEL, _DLR.sub(r"\g<1>" + LABEL, text))
 
 

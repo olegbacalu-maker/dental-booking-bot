@@ -8,6 +8,9 @@ def env(name: str, default: str = "") -> str:
 
 
 DB_PATH = pathlib.Path(env("DP_CLOUD_DB", "cloud.db"))
+# Шифровки карточек для телефонов (depozit.py), файл на клинику; пусто — рядом с базой. В копии сервера папка не входит.
+DEPOZIT = pathlib.Path(env("DP_DEPOZIT") or DB_PATH.parent / "depozit")
+JUMATATI = "jumatati.db"                      # половины PIN (jumatati.py): файл рядом с базой, в копии сервера не входит
 LICENSE_KEY = env("DP_LICENSE_KEY")          # .pem (боевой) или .json с числами (тесты)
 LICENSE_KID = env("DP_LICENSE_KID")          # kid для .pem; у .json берётся из файла
 ADMIN_USER = env("DP_ADMIN_USER", "admin")
@@ -15,6 +18,8 @@ ADMIN_HASH = env("DP_ADMIN_HASH")            # pbkdf2-sha256$iters$salt$hex — 
 SECRET = env("DP_SECRET")                    # подпись куки; пусто — случайный на процесс
 SECURE_COOKIES = env("DP_SECURE_COOKIES") == "1"
 BASE_URL = env("DP_BASE_URL", "https://cloud.dentpilot.md")
+# адрес приложения на телефоне сотрудника; что отвечает на нём, а что здесь, делит adresa.py
+TEL_URL = (env("DP_TEL_URL") or "https://zi.dentpilot.md").rstrip("/")
 SMTP_HOST = env("DP_SMTP_HOST")
 SMTP_PORT = int(env("DP_SMTP_PORT", "587") or "587")
 SMTP_USER = env("DP_SMTP_USER")

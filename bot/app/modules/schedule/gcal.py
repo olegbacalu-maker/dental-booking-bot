@@ -693,7 +693,8 @@ async def _move_one(eid: int, body: dict) -> tuple:
         return "gc_moved", None
     pid = body.get("pid")
     if pid is not None:
-        if not isinstance(pid, int) or isinstance(pid, bool) or not await db.get_patient(pid):
+        p = await db.get_patient(pid) if isinstance(pid, int) and not isinstance(pid, bool) else None
+        if p is None or db.is_erased(p):
             return "gc_patient", None
     code, appt_id = await _journal_add(body, pid)
     if code not in OK_CODES or appt_id is None:
@@ -720,6 +721,8 @@ async def _link_one(eid: int, appt_id) -> str:
     a = await db.appointment_brief(appt_id)
     if a is None or a["source"] == "note" or a["patient_id"] is None:
         return "gc_appt"
+    if db.is_erased(await db.get_patient(a["patient_id"])):
+        return "gc_patient"
     if not (a["comment"] or "").strip():
         await db.set_comment(appt_id, _comment(row))
     await db.gcal_mark_moved(eid, appt_id, _actor())

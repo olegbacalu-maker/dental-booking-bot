@@ -519,6 +519,8 @@ TEXTS = {
     "outdated_n": ("Versiune veche a programului",
                    "{n} calculatoare au o versiune veche; {r} a ieșit de {z}. Actualizați din program."),
     "cerere": ("Cerere nouă de programare", "Numele și telefonul sunt în programul clinicii, la „Cereri”."),
+    "por_nu": ("Nu a intrat în jurnal", "O modificare făcută de pe telefon nu s-a înscris. Deschideți DentPilot ca să o rezolvați."),
+    "por_tarziu": ("Nu a ajuns la clinică", "O modificare făcută de pe telefon nu a fost primită. Deschideți DentPilot."),
     "cerere_n": ("Cereri noi de programare", "Cereri noi: {n}. Numele și telefoanele sunt în programul clinicii."),
 }
 _SLOT = re.compile(r"\{(\w*)\}")
@@ -658,6 +660,32 @@ def event(con: sqlite3.Connection, clinic_id: str, kind: str, key: str, case: st
     return queue(con, clinic_id, kind, key, title, body, tab, skip=skip, many=many)
 
 
+RINGS = ("por_nu", "por_tarziu")
+RING_PATH = "/app/zi"
+
+
+def ring(con: sqlite3.Connection, phone: sqlite3.Row, case: str, key: str) -> int:
+    """Уведомление одному телефону сотрудника (в транзакции события); подписки нет — 0."""
+    if case not in RINGS:
+        raise ValueError(f"событие {case!r} не для телефона сотрудника")
+    if not phone["endpoint"] or phone["off_at"]:
+        return 0
+    title, body = text(case)
+    if con.execute("SELECT count(*) FROM phones WHERE secret_hash=? AND off_at IS NULL", (phone["secret_hash"],)).fetchone()[0] > 1:
+        body = _lead(con.execute("SELECT name FROM clinics WHERE id=?", (phone["clinic_id"],)).fetchone()["name"], body)
+    n = con.execute("INSERT OR IGNORE INTO phone_out(phone_id, clinic_id, kind, key, payload, created_at) VALUES(?,?,?,?,?,?)",
+                    (phone["id"], phone["clinic_id"], case, key,
+                     payload(title, body, config.TEL_URL.rstrip("/") + RING_PATH, f"por.{key}"), db.now_iso())).rowcount
+    if n:
+        _marked()
+    return n
+
+
+def unring(con: sqlite3.Connection, phone_id: str, key: str) -> None:
+    """Человек уже видел исход: уведомление, которого ещё не слали, не нужно."""
+    con.execute("DELETE FROM phone_out WHERE phone_id=? AND key=? AND sent_at IS NULL AND claimed_at IS NULL", (phone_id, key))
+
+
 def orphans(con: sqlite3.Connection) -> int:
     """В транзакции отвязки записи от клиники (удаление клиники): подписки записей, у которых не осталось
     клиник, стираются сразу — политика § 5 обещает это при отвязке, а не следующим проходом."""
@@ -726,6 +754,31 @@ def subscribe(con: sqlite3.Connection, aid: str, sid: str, endpoint: str, p256dh
     return True
 
 
+def fields(data: dict) -> tuple[str, str, str] | None:
+    """Подписка из тела браузера: (адрес, p256dh, auth); None — не служба из списка или ключи не те."""
+    endpoint, keys = data.get("endpoint"), data.get("keys")
+    keys = keys if isinstance(keys, dict) else {}
+    p256dh, secret = keys.get("p256dh"), keys.get("auth")
+    good = (isinstance(endpoint, str) and isinstance(p256dh, str) and isinstance(secret, str)
+            and allowed(endpoint) and keys_ok(p256dh, secret))
+    return (endpoint, p256dh, secret) if good else None
+
+
+def resync(con: sqlite3.Connection, aid: str, sid: str, endpoint: str, p256dh: str, auth: str) -> None:
+    """Новый адрес, который прислала страница брони, — и подписке кабинета этой сессии, если она есть."""
+    sub = own(con, sid)
+    if sub is not None and sub["account_id"] == aid:
+        subscribe(con, aid, sid, endpoint, p256dh, auth, sub["label"], auto=True)
+
+
+def shared(con: sqlite3.Connection, endpoint: str, session: tuple[str, str] | None) -> bool:
+    """Нужна ли подписка этого браузера кабинету: по её адресу или по сессии кабинета рядом."""
+    # бронь, где уведомлений не включали, адреса не знает, а страница снимает подписку браузера, одну на двоих
+    sub = own(con, session[1]) if session else None
+    return (sub is not None and sub["account_id"] == session[0]
+            or bool(endpoint) and con.execute("SELECT 1 FROM push_subs WHERE endpoint=?", (endpoint,)).fetchone() is not None)
+
+
 def stop(con: sqlite3.Connection, sid: str) -> int:
     """«Oprește pe acest telefon»."""
     return con.execute("DELETE FROM push_subs WHERE session_id=?", (sid,)).rowcount
@@ -754,8 +807,8 @@ def purge(con: sqlite3.Connection, now: datetime) -> int:
     """Ежедневная задача (в транзакции immediate вызывающего): очередь старше KEEP_DAYS и подписки
     записей без клиник → сколько строк очереди стёрто."""
     _orphans(con)
-    return con.execute("DELETE FROM push_out WHERE created_at < ?",
-                       ((now - timedelta(days=KEEP_DAYS)).strftime(db.TS),)).rowcount
+    edge = (now - timedelta(days=KEEP_DAYS)).strftime(db.TS)
+    return sum(con.execute(f"DELETE FROM {t} WHERE created_at < ?", (edge,)).rowcount for t in ("push_out", "phone_out"))
 
 
 def _orphans(con: sqlite3.Connection) -> int:
@@ -835,7 +888,7 @@ def flush(ids=None) -> Flushed:
                 con.execute("UPDATE push_subs SET ok_at=?, fails=0 WHERE id=?", (stamp, r["sub_id"]))
                 out.sent += 1
             elif rep.kind == "gone":
-                con.execute("DELETE FROM push_subs WHERE id=?", (r["sub_id"],))
+                _forget(con, r["endpoint"])
                 out.gone += 1
             elif rep.kind == "retry":
                 con.execute("UPDATE push_out SET tries=tries+1, claimed_at=NULL, result=? WHERE id=?",
@@ -846,7 +899,61 @@ def flush(ids=None) -> Flushed:
                             (TRIES, result, r["id"]))
                 con.execute("UPDATE push_subs SET fails=fails+1 WHERE id=?", (r["sub_id"],))
                 out.refused += 1
+    if only is None:
+        _flush_rings(out)
     return out
+
+
+def _forget(con: sqlite3.Connection, endpoint: str) -> None:
+    """Служба сказала «подписки нет»: у кабинета и брони она одна, снимается у обоих."""
+    con.execute("DELETE FROM push_subs WHERE endpoint=?", (endpoint,))
+    con.execute("UPDATE phones SET endpoint=NULL, p256dh=NULL, auth=NULL WHERE endpoint=?", (endpoint,))
+
+
+def _flush_rings(out: Flushed) -> None:
+    """Очередь телефонов брони: те же три шага, что у `flush` — пометить, послать вне транзакции, записать итог."""
+    now = datetime.now(timezone.utc)
+    with db.connect(immediate=True) as con:
+        rows = con.execute(
+            "SELECT o.id, o.phone_id, o.kind, o.payload, p.endpoint, p.p256dh, p.auth FROM phone_out o JOIN phones p ON p.id = o.phone_id "
+            "WHERE o.sent_at IS NULL AND o.tries < ? AND o.created_at > ? AND (o.claimed_at IS NULL OR o.claimed_at < ?) "
+            "AND p.off_at IS NULL AND p.endpoint IS NOT NULL ORDER BY o.id LIMIT ?",
+            (TRIES, (now - timedelta(seconds=FRESH)).strftime(db.TS), (now - timedelta(seconds=CLAIM)).strftime(db.TS), BATCH)).fetchall()
+        con.executemany("UPDATE phone_out SET claimed_at=? WHERE id=?", [(now.strftime(db.TS), r["id"]) for r in rows])
+    done, gone = [], set()
+    for r in rows:
+        if r["endpoint"] in gone:
+            continue
+        try:
+            rep = post(r, r["payload"], TTL_SHORT)
+        except ValueError as e:
+            rep = Reply(0, "refused", str(e)[:200])
+        if rep.kind == "gone":
+            gone.add(r["endpoint"])
+        elif rep.kind == "refused":
+            log.error("push: служба не приняла уведомление брони %s (%s): %s", r["id"], r["kind"], rep.note)
+        done.append((r, rep))
+    if not done:
+        return
+    stamp = datetime.now(timezone.utc).strftime(db.TS)
+    with db.connect(immediate=True) as con:
+        for r, rep in done:
+            result = f"{rep.kind} {rep.note}"[:300]
+            if rep.kind == "ok":
+                con.execute("UPDATE phone_out SET sent_at=?, result=? WHERE id=?", (stamp, result, r["id"]))
+                con.execute("UPDATE phones SET ok_at=?, fails=0 WHERE id=?", (stamp, r["phone_id"]))
+                out.sent += 1
+                continue
+            con.execute("UPDATE phone_out SET tries=CASE WHEN ? THEN tries+1 ELSE ? END, claimed_at=NULL, result=? WHERE id=?",
+                        (rep.kind == "retry", TRIES, result, r["id"]))
+            if rep.kind == "gone":
+                _forget(con, r["endpoint"])
+                out.gone += 1
+            elif rep.kind == "retry":
+                out.retry += 1
+            else:
+                con.execute("UPDATE phones SET fails=fails+1 WHERE id=?", (r["phone_id"],))
+                out.refused += 1
 
 
 def flush_after() -> None:

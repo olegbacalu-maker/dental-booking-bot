@@ -206,7 +206,7 @@ async def api_patient_new(request: Request):
 
 # 422 — отказ проверки, 409 — спор с состоянием; удаление чужого или выдуманного id — 404 без фиши, не тихий
 # успех: фиша едет только ответом на действие со строкой летописи, иначе её читали бы мимо журнала доступа
-_CONFLICT = {"bad_pdel", "bad_pedit", "bad_off", "past", "dup", "conflict",
+_CONFLICT = {"pat_erased", "bad_pdel", "bad_pedit", "bad_off", "past", "dup", "conflict", "pick_gone",
              "bad_sign_plan", "bad_sign_anam", "tpl_changed"}
 _GONE = {"alert_gone", "plan_gone", "doc_gone", "pay_gone", "tpl_gone"}
 _OK = {"", "ok", "ok_card", "ok_stock_tc_auto", "ok_stock_tc_back", "ok_stock_tc_kept", "ok_stock_tc_pending", "ok_tel_dup", "ok_arh", "ok_unarh", "ok_anam", "ok_occl",
@@ -486,6 +486,14 @@ async def _owned(pid: int):
     return None, p
 
 
+async def _writable(pid: int):
+    """`_owned` для двери, которая пишет в фишу: обезличенной не дописывают ничего — имя вернулось бы текстом."""
+    deny, p = await _owned(pid)
+    if deny is None and db.is_erased(p):
+        return msg_json(False, "pat_erased", status=409), None
+    return deny, p
+
+
 def _s(body: dict | None, key: str) -> str:
     v = (body or {}).get(key)
     return "" if v is None else str(v)
@@ -521,7 +529,7 @@ async def api_patient_activity(request: Request, pid: int):
 async def api_patient_profile(request: Request, pid: int):
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -540,7 +548,7 @@ async def api_patient_doctor(request: Request, pid: int):
     """{doctor: имя | ""} — медик курант из шапки фиши; своим маршрутом: `/profile` пишет все поля."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -563,7 +571,7 @@ async def api_patient_mkt(request: Request, pid: int):
     """{ok: true|false} — «Acord marketing» по бумажному листу 195; не bool — 422: «нет поля» не значит «NU»."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     ok = (await api_body(request) or {}).get("ok")
@@ -579,7 +587,7 @@ async def api_patient_sms_off(request: Request, pid: int):
     """{on: true|false} — «Fără remindere SMS» своим маршрутом (`/profile` пишет все поля); очередь SMS снимается."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -594,7 +602,7 @@ async def api_patient_archive(request: Request, pid: int):
     """{on: true|false} — архив = скрыть из списков; история и файлы остаются."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -623,7 +631,7 @@ async def api_patient_erase(request: Request, pid: int):
 async def api_patient_alert_add(request: Request, pid: int):
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -646,7 +654,7 @@ async def api_patient_anamneza(request: Request, pid: int):
     """{flags: [...], boli, medicamente, alergii, anestezie, was?} — `was`: прежние значения тронутого."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -676,7 +684,7 @@ async def api_patient_ocluzie(request: Request, pid: int):
     """Прикус строками: ключа нет — не сообщали, "" — стереть; `?odo=1` — ответ моделью одонтограммы (+ `&card=1`)."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -700,7 +708,7 @@ async def api_patient_plan_add(request: Request, pid: int):
     """Позиция плана строками, как из формы; `?odo=1` — с зуба: ответ моделью одонтограммы (+ `&card=1`)."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -720,7 +728,7 @@ async def api_patient_plan_status(request: Request, pid: int, item_id: int):
     422 bad_refuz с полем motiv."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -737,7 +745,7 @@ async def api_patient_plan_edit(request: Request, pid: int, item_id: int):
     с полем; пересохранение без правки — тихий успех без строки летописи."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     code, field = await _edit_plan(pid, item_id, await api_body(request))
@@ -774,7 +782,7 @@ async def api_patient_plan_from_template(request: Request, pid: int):
     зуба. Отказы те же и с теми же кодами HTTP."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     code, field = await _plan_from_template(pid, await api_body(request))
@@ -815,7 +823,7 @@ async def api_patient_pay(request: Request, pid: int):
     """{amount, method, note}: сумма строкой, минус — возврат."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -840,7 +848,7 @@ async def api_patient_doc_upload(request: Request, pid: int, file: UploadFile = 
     """multipart: file + category. Тот же _store_doc, что у формы."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     form = await request.form()
@@ -853,7 +861,7 @@ async def api_patient_form_sign(request: Request, pid: int, key: str):
     """Подпись бланка на экране; права — как у «Încarcă semnat», и из сети (планшет у кресла); без PDF — 503."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     if key not in forms.SIGNABLE:
@@ -914,11 +922,14 @@ async def api_scan_page(request: Request, pid: int):
     """Лист со сканера в сессию пациента; скан — в потоке, иначе на 10–30 с замер бы журнал у всех мест."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     try:
         data, dpi = await asyncio.to_thread(pscan.acquire)
+        deny, p = await _writable(pid)       # лист шёл до полминуты: фишу могли обезличить
+        if deny is not None:
+            return deny
         previews = await asyncio.to_thread(pscan.add_page, pid, data, dpi)
     except pscan.ScanError as e:
         return msg_json(False, e.code, status=409 if e.code == "scan_none" else 503)
@@ -939,7 +950,7 @@ async def api_scan_finish(request: Request, pid: int):
     именем «<бланк> — <пациент> — <дата>.pdf», и свежая фиша в ответе."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -989,7 +1000,7 @@ async def api_patient_appoint(request: Request, pid: int):
     занятый у врача слот — 409. Коды те же, что у формы."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -1004,13 +1015,17 @@ async def api_patient_appoint(request: Request, pid: int):
 
 # ======================= дневник визита =======================
 
-def _visit_payload(a: dict, rec: dict | None, items: list, back: str) -> dict:
+async def _visit_erased(a: dict) -> bool:
+    return db.is_erased(await db.get_patient(a["patient_id"]))
+
+
+def _visit_payload(a: dict, rec: dict | None, items: list, back: str, erased: bool = False) -> dict:
     """Страница «Consultație» данными: визит, запись (или её нет), можно ли
     писать, графы и шаблоны (тексты сервера), позиции плана — выполненные
     на этом визите и открытые для отметки (только активные: отказ в списке
     галочек не показывается, см. visit.py)."""
     status = a.get("status") or ""
-    editable = status not in pvisit.NO_FORM_STATUSES
+    editable = status not in pvisit.NO_FORM_STATUSES and not erased
     return {
         "appt": {"id": a["id"], "when": _when(a["starts_at"]), "patient_id": a["patient_id"],
                  "patient": a.get("name") or "", "service": a["service"] or "",
@@ -1024,7 +1039,7 @@ def _visit_payload(a: dict, rec: dict | None, items: list, back: str) -> dict:
                     "updated": _when(rec["updated_at"]) if rec.get("updated_at") else "",
                     "author": rec.get("author") or ""} if rec else None),
         "editable": editable,
-        "note": "" if editable else pvisit.READONLY_NOTE,
+        "note": "" if editable else msg_text("pat_erased") if erased else pvisit.READONLY_NOTE,
         "fields": pvisit.fields(),
         "templates": pvisit.templates(),
         "plan": {
@@ -1052,7 +1067,8 @@ async def api_visit(request: Request, aid: int, back: str = ""):
     if ctx is None:
         return msg_json(False, status=404)
     a, rec, items = ctx
-    return msg_json(True, data=_visit_payload(a, rec, items, _visit_back(back, a["patient_id"])))
+    return msg_json(True, data=_visit_payload(a, rec, items, _visit_back(back, a["patient_id"]),
+                                              await _visit_erased(a)))
 
 
 @router.get("/api/visits/{aid}/template")
@@ -1080,6 +1096,8 @@ async def api_visit_save(request: Request, aid: int):
     if ctx is None:
         return msg_json(False, status=404)
     a, rec, _items = ctx
+    if await _visit_erased(a):
+        return msg_json(False, "pat_erased", status=409)
     body = await api_body(request)
     if body is None:
         return msg_json(False, "bad_visit", status=422)
@@ -1143,7 +1161,7 @@ async def _odo_reply(pid: int, code: str, *, ok: set, field: str = "",
     фишу: она едет в режиме ЕГО ленты и без записи о просмотре, как у
     `_card_reply`."""
     if code not in ok:
-        return msg_json(False, code, field=field, status=409 if code in conflict else 422)
+        return msg_json(False, code, field=field, status=409 if code in conflict | {"pat_erased"} else 422)
     p = await db.get_patient(pid)
     if not p:
         return msg_json(False, status=404)
@@ -1170,7 +1188,7 @@ async def api_tooth_save(request: Request, pid: int, tooth: int):
     """Запись зуба; `?card=1` — рядом свежая фиша: её GET — открытие, и запись писала бы ложное «Fișa deschisă»."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -1241,13 +1259,15 @@ async def api_teeth_save(request: Request, pid: int):
     """«Salvează tot»: черновики зубов одной записью, всё или ничего; зуб правили с тех пор (`base`) — 409."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     items, bad = _teeth_items(await api_body(request), base=True)
     if items is None:
         return msg_json(False, "bad_card", field=bad, status=422)
     n = await db.set_teeth(pid, items)
+    if n == "erased":
+        return msg_json(False, "pat_erased", status=409)
     if n is not None:
         return msg_json(False, "odo_conflict", field=str(n), status=409,
                         text=msg_text("odo_conflict").format(n=n))
@@ -1307,7 +1327,7 @@ async def api_bridge_add(request: Request, pid: int):
     мосту — 409 dup_punte."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -1439,7 +1459,7 @@ async def api_perio_new(request: Request, pid: int):
     """Новый (пустой) осмотр. Летопись пишется при сохранении измерений."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     eid = await db.perio_new(pid)
@@ -1451,7 +1471,7 @@ async def api_perio_save(request: Request, pid: int, eid: int):
     """{teeth: {"16": {pd, rec, bop, mob, furc}}, covers, rev, doctor, note}; чужой осмотр — 404, удача — свежая карта."""
     if (deny := api_guard(request)) is not None:
         return deny
-    deny, p = await _owned(pid)
+    deny, p = await _writable(pid)
     if deny is not None:
         return deny
     body = await api_body(request)
@@ -1467,7 +1487,7 @@ async def api_perio_save(request: Request, pid: int, eid: int):
                              _perio_field(body, "note"),
                              _perio_field(body, "rev") or "")
     if not code.startswith("ok"):
-        return msg_json(False, code, status=404)
+        return msg_json(False, code, status=409 if code == "pat_erased" else 404)
     return msg_json(True, code, data=await _perio_model(pid, p, str(eid)))
 
 

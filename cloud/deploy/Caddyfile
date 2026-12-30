@@ -3,11 +3,12 @@
 # docker-compose.yml; без Docker (systemd) — 127.0.0.1:8090.
 {
 	# Когда облако не отвечает, Caddy пишет запрос в журнал ошибок целиком: коды и секрет стоят в адресе рядом с IP,
-	# а Referer несёт адрес страницы. Адреса — те же, что в app/logmask.py, и короткий v.dentpilot.md/<код>
+	# Referer несёт адрес страницы, X-Link-Key — секрет подключения телефона. Адреса — те же, что в app/logmask.py, и короткий v.dentpilot.md/<код>
 	log default {
 		format filter {
-			request>uri regexp "^(/r/|/c/|/app/cerere/|/app/api/cerere/|/v1/smsmd/dlr/)[^/?]+|^(/)[A-Za-z0-9]{6}([?]|$)" "${1}${2}<cod>${3}"
+			request>uri regexp "^(/r/|/c/|/app/cerere/|/app/api/cerere/|/app/api/link/|/v1/app/link/|/app/vizita/|/v1/smsmd/dlr/)[^/?]+|^(/)[A-Za-z0-9]{6}([?]|$)|^(/app/api/[^?]+[?]).+" "${1}${2}${4}<cod>${3}"
 			request>headers>Referer delete
+			request>headers>X-Link-Key delete
 		}
 	}
 }
@@ -33,6 +34,14 @@ cloud.dentpilot.md {
 		}
 		reverse_proxy cloud:8090
 	}
+	# пачка шифровок от программы клиники: предел тот же, что у приложения (copii.PUT_BODY)
+	@copie path /v1/app/copy/put
+	handle @copie {
+		request_body {
+			max_size 2MiB
+		}
+		reverse_proxy cloud:8090
+	}
 	# формы админки и /proba — килобайты; поток гигабайт в публичную форму — нет
 	handle {
 		request_body {
@@ -42,9 +51,35 @@ cloud.dentpilot.md {
 	}
 }
 
+# Приложение сотрудника на телефоне: свой адрес — своё хранилище и кэш браузера, скрипт кабинета до него не достаёт.
+# DNS A — тот же сервер, «DNS only». Какие страницы и файлы отвечают на нём, решает app/adresa.py; кабинета, админки
+# и адресов программы здесь нет.
+zi.dentpilot.md {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		# не no-referrer: тот же прайор, что у cloud.dentpilot.md выше
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	request_body {
+		max_size 256KB
+	}
+	@app path / /app/* /aplicatie/icon-*
+	handle @app {
+		reverse_proxy cloud:8090
+	}
+	# без пути: `handle /*` Caddy поставил бы раньше @app, и адрес не отвечал бы вовсе
+	handle {
+		respond "" 404
+	}
+}
+
 # Короткий адрес ответа пациента из SMS (Premium, plink_page.py): v.dentpilot.md/K7Q2MX. DNS A — тот же сервер,
 # «DNS only». Здесь только страница кода (переписывается на /r/<код> приложения, ?l= сохраняется), переход
-# на страницу клиники с наклейки и картинка карточки превью; всё прочее — 404: кабинет, админка и API живут только
+# на страницу клиники с наклейки и картинки карточек превью; всё прочее — 404: кабинет, админка и API живут только
 # на cloud.dentpilot.md.
 v.dentpilot.md {
 	encode gzip
@@ -70,7 +105,8 @@ v.dentpilot.md {
 	handle @card {
 		redir https://cloud.dentpilot.md/c/{re.card.1}?s=qr 302
 	}
-	handle /og/confirm.png {
+	@og path /og/confirm.png /og/vizita.png
+	handle @og {
 		reverse_proxy cloud:8090
 	}
 	handle {

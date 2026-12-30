@@ -26,21 +26,23 @@ import { Reschedule } from './Reschedule'
 import { SlotDialog } from './SlotDialog'
 import { clinicNow, clinicTz, useClockTick } from './dashFx'
 import {
-  canvasAppt, canvasBlocks, canvasColName, canvasColOf, canvasDrag, canvasNote, canvasOpenHours, canvasOthers, canvasRooms,
-  canvasRoomsOf, controlSlot, dash, livePath,
-  type DashAppt, type DashModel, type DashNote,
+  canvasAppt, canvasBlocks, canvasColName, canvasColOf, canvasDrag, canvasHold, canvasNote, canvasOpenHours, canvasOthers,
+  canvasRooms, canvasRoomsOf, controlSlot, dash, holdOf, holdWas, livePath, seenOf,
+  type DashAppt, type DashModel, type DashNote, type HoldSlot,
 } from './dash'
 import type { Slot } from './slot'
+import { dayShort } from './when'
 import { freshOf, movedOf, readSeen, vinOf, writeSeen, FRESH_MS, MOVED_MS, VIN_MS } from './fresh'
 import {
-  answerDay, answerKeys, newAnswers, newPlaces, placeKeys, stackAnswers, stackPlaces, type Plate, type PlacePlate,
+  answerDay, answerKeys, dropSeenLate, newAnswers, newPlaces, placeKeys, stackAnswers, stackPlaces, type Plate, type PlacePlate,
 } from './answers'
 import { AnswerToasts } from './AnswerToasts'
 import type { DeskAnswer } from './desk'
 import { useLastShown, useLingering, useOpening } from '../../utils/motion'
-import { hhmm, sameSlot, type Drag, type Target } from './move'
+import { fromOf, hhmm, sameSlot, type Drag, type Target } from './move'
 import { T as TRAY, TrayChip, TrayShelf, useTrayDock } from './TrayShelf'
 import { itemOf, keyOf, useTray, type TrayItem } from './tray'
+import { isStale } from './was'
 
 /** Панель дня (`/admin`) — единственный живой экран: о бронях второго места узнаёт сам (`useLive`), команды без состояния. */
 const T = {
@@ -67,6 +69,7 @@ const T = {
   reload: 'Reîncarcă',
   // запись ушла с экрана на другой день — те же слова, что у окна «Programare nouă»
   see: 'Vezi în jurnal ›',
+  held: (day: string, at: string, doc: string) => `Oră rezervată de pe telefon: ${day}, ${at} · ${doc}`,
 } as const
 
 /* Автоповтор упавшего канала. Короче периода опроса (12 с) намеренно: человек
@@ -110,7 +113,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   const [menu, setMenu] = useState<CardMenuAt | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   /* у слота надгробия нет: это место, а не запись — занятый со второго места час отвечает отказом команды */
-  const [slot, setSlot] = useState<Slot | null>(null)
+  const [slot, setSlot] = useState<Slot | HoldSlot | null>(null)
   /* Что приехало ПРЯМО СЕЙЧАС — номера, которых в прошлом конверте не было. */
   const [fresh, setFresh] = useState<ReadonlySet<number>>(NO_FRESH)
   /* у кого сменился статус в последнем конверте: подсветка видна и при смене с другого компьютера */
@@ -207,6 +210,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   const answered = useRef<Set<string> | null>(null)
   /* Ключи новостей о местах прошлого конверта (`desk.earlier`) — по тем же правилам. */
   const placed = useRef<Set<string> | null>(null)
+  /* Брони дня, которые этот экран уже видел: возвращённая «Restabilește» новой не считается. */
+  const held = useRef<{ day: string; ids: Set<number> } | null>(null)
   useEffect(() => {
     const d = state.data
     if (!d || shown.current === d) return
@@ -231,11 +236,19 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     calls.current = { day: d.date, map: cNow }
     const yes = vinOf(cBefore, cNow)
     if (yes.length) setVin(new Set(yes.map(Number)))
+    const holds = d.agenda.holds ?? []
+    const known = held.current?.day === d.date ? held.current.ids : null
+    held.current = { day: d.date, ids: new Set([...(known ?? []), ...holds.map((h) => h.id)]) }
+    const come = known ? holds.filter((h) => !known.has(h.id)).at(-1) : undefined
+    if (come) {
+      const text = T.held(dayShort(d.date).replace(',', ''), come.hold.interval, come.doctor)
+      setToast((t) => (t?.tone === 'err' ? t : { tone: 'warn', text }))
+    }
     /* плашки ответа: только новое с прошлого опроса */
     const list = d.desk.answers
     const fresher = newAnswers(answered.current, list)
     answered.current = answerKeys(list)
-    if (fresher.length) setPlates((p) => stackAnswers(p, fresher))
+    setPlates((p) => dropSeenLate(stackAnswers(p, fresher), list))
     /* плашки о местах — включены вместе с плашками ответа: та же галочка «Anunță pe ecran» */
     const on = list != null
     const gotPlaces = newPlaces(placed.current, d.desk.earlier)
@@ -342,8 +355,10 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   }
 
   const openNoteById = (m: DashModel, id: number) => {
+    const h = canvasHold(m.canvas, id)
     const at = findNote(m, id)
-    if (at) setNote({ id, at })
+    if (h) setSlot(h)
+    else if (at) setNote({ id, at })
   }
 
   /* бросок на своё же место — не перенос: сервер принял бы (`ok_move`) и записал строку в летопись */
@@ -453,11 +468,12 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     const fail = (text: string, code?: string) => {
       setToast({ tone: 'err', text })
       if (key && (code === 'mv_gone' || code === 'mv_closed' || code === 'pick_gone')) tray.remove(key)
+      if (isStale(code)) tray.again()
     }
     const run = what.copy && item
       ? () => dash.add(d.date, { ...where, service: svc ?? item.sid, name: '', phone: '', nophone: false, birth: '',
         duration: what.dur, ...(item.pid !== null ? { pid: item.pid } : {}) })
-      : () => dash.move(d.date, what.id, where)
+      : () => dash.move(d.date, what.id, where, fromOf(what, d.date))
     void act(run, fail).then((ok) => { if (ok && key) tray.remove(key) })
   }
   return (
@@ -485,13 +501,13 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
         <div className="rail" ref={rail}>
           <DashRail minical={d.minical} agenda={d.agenda} canvas={d.canvas}
             desk={d.desk} date={d.date} waitTick={waitTick}
-            busy={busy} onCard={(id) => openById(d, id)}
+            busy={busy} onCard={(id) => openById(d, id)} onHold={(id) => openNoteById(d, id)}
             onCardMenu={(id, x, y) => setMenu({ id, x, y })} fresh={fresh} moved={moved}
             onCall={(id, result) => { void act(() => dash.call(d.date, id, result)) }}
-            onFlow={(id, to) => { void act(() => dash.status(d.date, id, to)) }}
+            onFlow={(id, to) => { void act(() => dash.status(d.date, id, to, undefined, seenOf(d, id))) }}
             actions={d.actions}
             onSlot={(dk, name, hour, minute) => setSlot({ dk, name, hour, minute })}
-            onStatus={(id, to) => { void act(() => dash.status(d.date, id, to)) }}
+            onStatus={(id, to) => { void act(() => dash.status(d.date, id, to, undefined, seenOf(d, id))) }}
             onPlaces={refresh} placesHash={hash} placesAsk={placesAsk} />
         </div>
       </div>
@@ -503,7 +519,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
         <CardMenu at={menuL.shown} card={menuCard} actions={d.actions[menuCard.status] ?? []}
           busy={busy} onClose={closeMenu} leaving={menuL.leaving}
           onStatus={async (to, by) => {
-            const ok = await act(() => dash.status(d.date, menuL.shown!.id, to, by))
+            const ok = await act(() => dash.status(d.date, menuL.shown!.id, to, by, seenOf(d, menuL.shown!.id)))
             if (ok) setMenu(null)
             return ok
           }}
@@ -531,7 +547,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           onClose={() => setCard(null)}
           onComment={(text, was, fail) => act(() => dash.comment(d.date, cardL.shown!.id, text, was), fail)}
           /* закрывает ли исход окно, решает оно само: после «Finalizat» остаётся */
-          onStatus={(to, by) => act(() => dash.status(d.date, cardL.shown!.id, to, by))}
+          onStatus={(to, by) => act(() => dash.status(d.date, cardL.shown!.id, to, by, seenOf(d, cardL.shown!.id)))}
           wa={!gone}
           {...(gone ? {} : {
             onNext: (ask: NextAsk) => { setCard(null); setNextAsk(ask) },
@@ -547,6 +563,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           })}
           onCall={(result) => act(() => dash.call(d.date, cardL.shown!.id, result))}
           onEarlier={(on) => act(() => dash.earlier(d.date, cardL.shown!.id, on))}
+          onLateSeen={(m) => act(() => dash.lateSeen(d.date, cardL.shown!.id, m))}
           /* смена процедуры — команда без состояния: подпись и длительность приезжают каналом */
           onService={(sid, fail) => act(() => dash.service(d.date, cardL.shown!.id, sid), fail)}
           /* длительность — так же: команда, новая длительность едет каналом */
@@ -567,20 +584,22 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           gone={noteGone ? T.noteGone : ''}
           busy={busy} onClose={() => setNote(null)}
           onStatus={async (to) => {
-            const ok = await act(() => dash.status(d.date, noteL.shown!.id, to))
+            const ok = await act(() => dash.status(d.date, noteL.shown!.id, to, undefined, seenOf(d, noteL.shown!.id)))
             if (ok) setNote(null)
             return ok
           }} />
       )}
       {slotL.shown && (
         /* ключ — место: другая ячейка — другое окно, имя не переезжает; данные — из конверта, второй двери нет */
-        <SlotDialog key={`${slotL.shown.dk}|${slotL.shown.hour}|${slotL.shown.minute ?? ''}|${slotL.shown.room ?? ''}`} open={!slotL.leaving} slot={slotL.shown}
+        <SlotDialog key={`${slotL.shown.dk}|${slotL.shown.hour}|${slotL.shown.minute ?? ''}|${slotL.shown.room ?? ''}|${holdOf(slotL.shown)?.id ?? ''}`} open={!slotL.leaving} slot={slotL.shown}
           date={d.date} form={d.slotform} noteEnds={d.note_ends} busy={busy}
           /* занятость стартов — подсказка по канве; отказ сервера приходит
              словом в само окно (`fail`) */
           taken={blocksOf(d, slotL.shown.dk)}
           rooms={canvasRooms(d.canvas, slotL.shown.dk)}
           others={canvasOthers(d.canvas, slotL.shown.dk)}
+          hold={holdOf(slotL.shown)}
+          onFree={(id, to, fail) => act(() => dash.hold(d.date, id, to, holdWas(d.date, slotL.shown!)), fail)}
           onClose={() => setSlot(null)}
           onAdd={(b, fail) => act(() => dash.add(d.date, b), fail)}
           onNote={(b, fail) => act(() => dash.note(d.date, b), fail)} />
@@ -604,7 +623,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             if (what.date) place(what, to, min, room, item, svc)
             else {
               void act(() => dash.move(d.date, what.id,
-                { date: d.date, time: hhmm(min), doctor: to.dk, ...(room ? { room } : {}) }))
+                { date: d.date, time: hhmm(min), doctor: to.dk, ...(room ? { room } : {}) }, fromOf(what, d.date)))
             }
           }} />
       )}
@@ -615,7 +634,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
           canvas={d.canvas} step={d.slotform.step} today={d.slotform.birth_max} busy={busy}
           onClose={() => setResched(null)}
           onMove={async (body, fail) => {
-            const ok = await act(() => dash.move(d.date, reschedL.shown!.id, body), fail)
+            const ok = await act(() => dash.move(d.date, reschedL.shown!.id, body, fromOf(reschedL.shown!, d.date)), fail)
             /* запись ушла с этого дня: плашка ведёт туда, где она теперь */
             if (ok && body.date !== d.date) {
               setToast((t) => t && { ...t, link: { href: `/admin?date=${body.date}`, label: T.see } })
@@ -640,7 +659,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       )}
       {toast && <Toast {...toast} onClose={() => setToast(null)} />}
       {/* после плашки действия: стопка ответов встаёт над ней (`.toastbox ~ .dp-ans`) */}
-      <AnswerToasts plates={plates} onOpen={openAnswer} onPlace={openPlace} onGone={dropPlate} />
+      <AnswerToasts plates={plates} onOpen={openAnswer} onPlace={openPlace} onGone={dropPlate}
+        onSeen={(a, m) => { void act(() => dash.lateSeen(d.date, a.id, m)) }} />
     </section>
   )
 }

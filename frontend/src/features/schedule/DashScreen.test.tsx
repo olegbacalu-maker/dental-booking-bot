@@ -9,7 +9,7 @@ import { clinicNow } from './dashFx'
 import { allowMotion } from '../../test/motion'
 import { ConfirmHost } from '../../components/ConfirmHost'
 import { Bell } from '../notices/Bell'
-import type { DashAppt, DashModel } from './dash'
+import { seenOf, type DashAppt, type DashModel } from './dash'
 
 /* Панель дня целиком: ОДИН конверт кормит пять блоков, и экран живой.
    Фикстуры ТОЛЬКО этих проверок. */
@@ -262,7 +262,7 @@ describe('панель дня — экран целиком', () => {
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
     const call = f.mock.calls.find((c) => String(c[0]).includes('/status'))!
     expect(String(call[0])).toBe(`/api/schedule/appointments/1/status?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ to: 'waiting' })
+    expect(bodyOf(call)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
     await waitFor(() => expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live'))
   })
 
@@ -1082,7 +1082,7 @@ describe('диалог заметки стойки', () => {
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
     const call = f.mock.calls.find((c) => String(c[0]).includes('/status'))!
     expect(String(call[0])).toBe(`/api/schedule/appointments/1/status?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ to: 'waiting' })
+    expect(bodyOf(call)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
     await waitFor(() => expect(document.querySelector('.dp-cmenu')).toBeNull())
   })
 
@@ -1111,7 +1111,7 @@ describe('диалог заметки стойки', () => {
     fireEvent.click(cancelBtn())
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
     expect(ask).toHaveBeenCalledTimes(2)
-    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled' })
+    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
     ask.mockRestore()
   })
 
@@ -1147,7 +1147,7 @@ describe('диалог заметки стойки', () => {
     await waitFor(() => expect(ask().open).toBe(true))
     fireEvent.click(screen.getByRole('button', { name: 'A anulat pacientul' }))
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/status'))).toBe(true))
-    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled', by: 'pacient' })
+    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/status'))!)).toEqual({ to: 'cancelled', by: 'pacient', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
   })
 
   it('правая кнопка по строке повестки — то же меню; Esc закрывает без запроса', async () => {
@@ -1215,7 +1215,7 @@ describe('диалог заметки стойки', () => {
     const call = f.mock.calls.find((c) => String(c[0]).includes('/status'))!
     expect(String(call[0]))
       .toBe(`/api/schedule/appointments/7/status?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ to: 'cancelled' })
+    expect(bodyOf(call)).toEqual({ to: 'cancelled', was: { date: TODAY, time: '10:00', doctor: 'd2', status: 'confirmed' } })
     expect(ask).not.toHaveBeenCalled()
     expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live')
     ask.mockRestore()
@@ -1279,7 +1279,7 @@ describe('перенос перетаскиванием', () => {
     const call = f.mock.calls.find((c) => String(c[0]).includes('/move'))!
     expect(String(call[0]))
       .toBe(`/api/schedule/appointments/1/move?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ date: TODAY, time: '10:30', doctor: 'd2' })
+    expect(bodyOf(call)).toEqual({ date: TODAY, time: '10:30', doctor: 'd2', was: { date: TODAY, time: '09:00', doctor: 'd2' } })
     expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live')
   })
 
@@ -1311,7 +1311,7 @@ describe('перенос перетаскиванием', () => {
     await waitFor(() => expect(
       f.mock.calls.some((c) => String(c[0]).includes('/move'))).toBe(true))
     expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/move'))!))
-      .toEqual({ date: TODAY, time: '09:05', doctor: 'd2' })
+      .toEqual({ date: TODAY, time: '09:05', doctor: 'd2', was: { date: TODAY, time: '09:00', doctor: 'd2' } })
   })
 
   it('минуту доводят в окне: бросок дал 10:30, выбрали :05 — уходит 10:05', async () => {
@@ -1333,7 +1333,7 @@ describe('перенос перетаскиванием', () => {
     await waitFor(() => expect(
       f.mock.calls.some((c) => String(c[0]).includes('/move'))).toBe(true))
     expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/move'))!))
-      .toEqual({ date: TODAY, time: '10:05', doctor: 'd2' })
+      .toEqual({ date: TODAY, time: '10:05', doctor: 'd2', was: { date: TODAY, time: '09:00', doctor: 'd2' } })
   })
 
   it('бросок на СВОЁ ЖЕ место — не перенос: ни диалога, ни запроса', async () => {
@@ -1427,7 +1427,7 @@ describe('«Mută» окна визита: перенос на другой де
     await waitFor(() => expect(f.mock.calls.some((c) => String(c[0]).includes('/move'))).toBe(true))
     const call = f.mock.calls.find((c) => String(c[0]).includes('/move'))!
     expect(String(call[0])).toBe(`/api/schedule/appointments/1/move?screen=panel&date=${TODAY}`)
-    expect(bodyOf(call)).toEqual({ date: NEXT_DAY, time: '09:00', doctor: 'd2' })
+    expect(bodyOf(call)).toEqual({ date: NEXT_DAY, time: '09:00', doctor: 'd2', was: { date: TODAY, time: '09:00', doctor: 'd2' } })
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull())
     expect(String(f.mock.calls[f.mock.calls.length - 1]![0])).toContain('/schedule/live')
     const toast = document.querySelector('.toastbox') as HTMLElement
@@ -1639,7 +1639,7 @@ describe('Premium 2а: ответ пациента ссылкой на глав�
     expect(plates()).toEqual([])
   })
 
-  it('«Vin» приехал опросом: галочка на блоке на миг и плашка «a confirmat prin SMS»; опрос 204 — ничего нового', async () => {
+  it('«Vin» приехал опросом: галочка на блоке на миг и плашка «a confirmat»; опрос 204 — ничего нового', async () => {
     const f = vi.fn(async () => reply(200, marked('', '', [])))
     vi.stubGlobal('fetch', f)
     await show()
@@ -1647,13 +1647,13 @@ describe('Premium 2а: ответ пациента ссылкой на глав�
     await vi.advanceTimersByTimeAsync(12_000)
     await waitFor(() => expect(vin()).toEqual(['1']))
     expect(document.querySelector('.gridbody [data-appt="1"] .gvin svg')).toBeTruthy()
-    expect(plates()).toEqual(['Ion Popa · azi, 09:00 — a confirmat prin SMS'])
+    expect(plates()).toEqual(['Ion Popa · azi, 09:00 — a confirmat'])
     // галочка не залипает — снимает таймер; плашка «Vin» при этом ещё висит (уходит через ~8 с)
     await vi.advanceTimersByTimeAsync(2_000)
     await waitFor(() => expect(vin()).toEqual([]))
     expect(document.querySelector('.gvin')).toBeNull()
     await vi.advanceTimersByTimeAsync(3_000)
-    expect(plates()).toEqual(['Ion Popa · azi, 09:00 — a confirmat prin SMS'])
+    expect(plates()).toEqual(['Ion Popa · azi, 09:00 — a confirmat'])
     // следующий опрос 204: ни новой галочки, ни второй плашки
     f.mockImplementation(async () => new Response(null, { status: 204 }))
     await vi.advanceTimersByTimeAsync(12_000)
@@ -1678,15 +1678,40 @@ describe('Premium 2а: ответ пациента ссылкой на глав�
     await show()
     f.mockImplementation(async () => reply(200, marked('cant', 'sms', ANS('cant')), { 'X-DP-Hash': 'h2' }))
     await vi.advanceTimersByTimeAsync(12_000)
-    await waitFor(() => expect(plates()).toEqual(['Ion Popa · azi, 09:00 — nu poate veni (SMS)']))
+    await waitFor(() => expect(plates()).toEqual(['Ion Popa · azi, 09:00 — nu poate veni']))
     const word = document.querySelector('.gridbody [data-appt="1"] .stat') as HTMLElement
-    expect([word.textContent, word.className]).toEqual(['nu poate veni', 'stat s-cant'])
+    expect([word.textContent, word.className]).toEqual(['nu poate veni · pacient', 'stat said s-cant'])
     expect(vin()).toEqual([])
     await vi.advanceTimersByTimeAsync(30_000)                  // висит до крестика
     expect(plates().length).toBe(1)
     fireEvent.click(document.querySelector('.dp-ans-open') as HTMLElement)
     await waitFor(() => expect(document.querySelector('dialog .dp-card-cant')).toBeTruthy())
-    expect(document.querySelector('dialog .dp-card-cant b')!.textContent).toBe('Nu poate veni · SMS')
+    expect(document.querySelector('dialog .dp-card-cant b')!.textContent).toBe('Nu poate veni · pacient')
+  })
+
+  it('«Întârzii» приехал опросом: слово на блоке, плашка, полоса в окне; крестик плашки закрывает его командой', async () => {
+    const late = (open: boolean) => {
+      const m = marked('ok', 'sms', [{ ...ANS('ok')[0], ...(open ? { late: 20 } : {}) }])
+      const b = m.canvas.columns[0]!.blocks[0]!
+      if (open && b.kind === 'appt') b.late = { min: 20, at: '27.11, 10:04' }
+      return m
+    }
+    const f = vi.fn<(url?: unknown, init?: RequestInit) => Promise<Response>>(async () => reply(200, marked('', '', [])))
+    vi.stubGlobal('fetch', f)
+    await show()
+    f.mockImplementation(async () => reply(200, late(true), { 'X-DP-Hash': 'h2' }))
+    await vi.advanceTimersByTimeAsync(12_000)
+    await waitFor(() => expect(plates()).toEqual(['Ion Popa · azi, 09:00 — întârzie ~20 min']))
+    const word = document.querySelector('.gridbody [data-appt="1"] .stat') as HTMLElement
+    expect([word.textContent, word.className]).toEqual(['întârzie ~20 min', 'stat said s-late'])
+    f.mockImplementation(async (_, init) => init?.method === 'POST'
+      ? reply(200, { ok: true, code: '', tone: 'ok', text: '' }) : reply(200, late(false), { 'X-DP-Hash': 'h3' }))
+    fireEvent.click(document.querySelector('.dp-ans [aria-label="Am văzut"]') as HTMLElement)
+    await waitFor(() => expect(f.mock.calls.some(([u]) => String(u).includes('/schedule/appointments/1/late/seen?screen=panel'))).toBe(true))
+    expect(JSON.parse(String(f.mock.calls.find(([u]) => String(u).includes('/late/seen'))![1]!.body))).toEqual({ minutes: 20 })
+    await waitFor(() => expect(document.querySelector('.gridbody [data-appt="1"] .stat')?.textContent).toBe('confirmat · pacient'))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(plates()).toEqual([])
   })
 
   it('`answers: null` (плашки выключены) — плашек нет, галочка на блоке остаётся', async () => {
@@ -1945,7 +1970,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect(inCard('A venit')).toBeTruthy())
     fireEvent.click(inCard('A venit'))
     await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
-    expect(bodyOf(called(f, '/status')[0]!)).toEqual({ to: 'waiting' })
+    expect(bodyOf(called(f, '/status')[0]!)).toEqual({ to: 'waiting', was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
   })
 
   it('будущая запись с пациентом: чип «Copiază pentru WhatsApp» — текст спрошен при открытии окна, не каналом', async () => {
@@ -2118,8 +2143,97 @@ describe('лоток «De mutat» на главной', () => {
     expect(document.querySelectorAll('dialog .mv-rows b')[1]?.textContent).toContain('10:00 · Dr. Ion')
     fireEvent.click(document.querySelectorAll('dialog .mv-act button')[1] as HTMLElement)
     await waitFor(() => expect(urls(f, '/move')).toEqual([`/api/schedule/appointments/55/move?screen=panel&date=${TODAY}`]))
-    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/move')))).toEqual({ date: TODAY, time: '10:00', doctor: 'd2' })
+    expect(bodyOf(f.mock.calls.find((c) => String(c[0]).includes('/move')))).toEqual({ date: TODAY, time: '10:00', doctor: 'd2',
+      was: { date: shift(TODAY, -1), time: '10:00', doctor: 'd2' } })
     await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
     expect(document.querySelector('.dp-tray')).toBeNull()
+  })
+
+  it('визит карточки изменили с другого компьютера: слово сервера, карточка на полке, лоток спрошен заново', async () => {
+    localStorage.setItem('dp_tray', JSON.stringify([HELD]))
+    localStorage.setItem('dp_tray_open', '1')
+    /* канал после отказа молчит (204): день экрана не менялся, менялся визит другого дня */
+    let lives = 0
+    const f = net((u) => {
+      if (u.includes('/move')) return cmdReply('appt_stale', 'Programarea s-a schimbat', 409)
+      if (!u.includes('/schedule/live') || lives++ === 0) return null
+      return new Response(null, { status: 204, headers: { 'X-DP-V': '1.27.0' } })
+    })
+    await show()
+    await waitFor(() => expect(document.querySelectorAll('.dp-tray-card')).toHaveLength(1))
+    stubRects()
+    fireEvent.dragStart(document.querySelector('.dp-tray-card') as HTMLElement)
+    drop(141)
+    await waitFor(() => expect(document.querySelector('dialog .mv-rows')).toBeTruthy())
+    const before = urls(f, '/schedule/tray').length
+    fireEvent.click(document.querySelectorAll('dialog .mv-act button')[1] as HTMLElement)
+    await waitFor(() => expect(document.querySelector('.toastbox')?.textContent).toContain('Programarea s-a schimbat'))
+    await waitFor(() => expect(urls(f, '/schedule/tray').length).toBeGreaterThan(before))
+    expect(JSON.parse(localStorage.getItem('dp_tray')!)).toHaveLength(1)
+  })
+})
+
+describe('seenOf: каким экран показывает визит', () => {
+  it('визит дня — с днём экрана, строка прошлых дней — со своим днём, незнакомый — пустое «было», сервер его не сверяет', () => {
+    const m = model()
+    m.desk = { ...m.desk, unclosed: { n: 1, items: [{ id: 90, pid: 4, date: '12.09', iso: '2026-09-12', time: '11:15', name: 'X',
+      phone: '', doctor: 'Dr. Ion', status: 'arrived', status_label: '' }] } }
+    expect(seenOf(m, 1)).toEqual({ date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' })
+    expect(seenOf(m, 90)).toEqual({ date: '2026-09-12', time: '11:15', status: 'arrived' })
+    expect(seenOf(m, 12345)).toEqual({ date: TODAY, time: '', status: '' })
+  })
+})
+
+describe('бронь с телефона без пациента', () => {
+  const hold = { id: 40, by: 'Ana Probă', interval: '10:00–10:45', at: '08.12, 14:26',
+  actions: [{ to: 'cancelled', cls: 'b-cancel', label: 'Eliberează ora', confirm: 'Eliberați ora?' }] }
+  const held = (ids: number[]): DashModel => {
+    const m = model()
+    m.canvas.columns[0]!.blocks.push(...ids.map((id) => ({
+      kind: 'note' as const, id, time: '10:00', min: 600, dur: 45, busy: true, movable: true, status: 'confirmed',
+      top: 1, height: 0.75, col: 0, of: 1, title: 'x', text: 'x', label: 'x', hold: { ...hold, id } })))
+    m.agenda.holds = ids.map((id) => ({ id, time: '10:00', end: '10:45', dur: 45, name: 'Rezervat, fără pacient', state: 'future',
+      doctor: 'Dr. Ion', doctor_id: 'd2', start_ms: NOW - 90 * 60_000, end_ms: NOW, hold: { ...hold, id } }))
+    return m
+  }
+
+  it('плитка и строка повестки открывают окно; «Eliberează ora» уходит с признаком брони', async () => {
+    const f = vi.fn(async (u: string, init?: RequestInit) => (init?.method === 'POST'
+      ? cmdReply('hold_freed', 'Ora a fost eliberată') : reply(200, held([40]), { 'X-DP-Hash': `h-${u.length}` })))
+    vi.stubGlobal('fetch', f)
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    await show()
+    expect(document.querySelector('.toastbox')).toBeNull()
+    for (const sel of ['.gappt.ghold', '.dp-aghold .ag-next']) {
+      fireEvent.click(document.querySelector(sel) as HTMLElement)
+      await waitFor(() => expect(document.querySelector('dialog[open] .dp-holdband')).toBeTruthy())
+      if (sel === '.gappt.ghold') fireEvent.click(document.querySelector('dialog[open] button[aria-label="Închide"]') as HTMLElement)
+    }
+    fireEvent.click(document.querySelector('.dp-holdfree button') as HTMLElement)
+    await waitFor(() => expect(f.mock.calls.some((c) => c[1]?.method === 'POST')).toBe(true))
+    const call = f.mock.calls.find((c) => c[1]?.method === 'POST')
+    expect(call?.[0]).toContain('/schedule/appointments/40/status')
+    expect(bodyOf(call)).toEqual({ to: 'cancelled', hold: true, was: { date: TODAY, time: '10:00', doctor: 'd2', status: 'confirmed' } })
+    vi.restoreAllMocks()
+  })
+
+  it('пришла, пока экран открыт, — плашка; возвращённая и та же — без плашки', async () => {
+    let now = held([])
+    let n = 0
+    vi.stubGlobal('fetch', vi.fn(async () => reply(200, now, { 'X-DP-Hash': `h${n++}` })))
+    await show()
+    const plate = () => document.querySelector('.toastbox')?.textContent ?? ''
+    now = held([40])
+    await vi.advanceTimersByTimeAsync(12_000)
+    await waitFor(() => expect(plate()).toContain('Oră rezervată de pe telefon: '))
+    expect(plate()).toContain(', 10:00–10:45 · Dr. Ion')
+    fireEvent.click(document.querySelector('.toastbox button') as HTMLElement)
+    now = held([])
+    await vi.advanceTimersByTimeAsync(12_000)
+    await waitFor(() => expect(document.querySelector('.gappt.ghold')).toBeNull())
+    now = held([40])
+    await vi.advanceTimersByTimeAsync(12_000)
+    await waitFor(() => expect(document.querySelector('.gappt.ghold')).toBeTruthy())
+    expect(plate()).not.toContain('Oră rezervată')
   })
 })

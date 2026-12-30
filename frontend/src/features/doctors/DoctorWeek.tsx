@@ -26,10 +26,11 @@ interface Props {
   noteActions: Record<string, StatusAction[]>
   busy: boolean
   onStatus: (id: number, to: string, by?: string) => void
+  onHold: (id: number, to: string) => void
 }
 
 /** 7 дней и список дня врача; кнопки исхода — матрица сервера: своя копия разошлась бы с журналом. */
-export function DoctorWeek({ dk, week, today, actions, noteActions, busy, onStatus }: Props) {
+export function DoctorWeek({ dk, week, today, actions, noteActions, busy, onStatus, onHold }: Props) {
   const first = week[0]
   const dayUrl = (date: string) => `/admin/doctor/${encodeURIComponent(dk)}?date=${date}`
   return (
@@ -81,15 +82,15 @@ export function DoctorWeek({ dk, week, today, actions, noteActions, busy, onStat
                     </td>
                     <td>{r.phone}</td>
                     <td>
-                      {r.service}
+                      {r.hold ? <><Icon name="mobile" /> </> : null}{r.service}
                       {r.comment && <><br /><small className="dp-comment">{r.comment}</small></>}
                     </td>
                     <td><span className={`stat s-${r.status}`}>{r.status_label}</span></td>
                     <td>
-                      {((r.note ? noteActions : actions)[r.status] ?? []).map((a) => (
+                      {(r.hold ? r.hold.actions : (r.note ? noteActions : actions)[r.status] ?? []).map((a) => (
                         <form key={a.to} className="act" onSubmit={(e) => {
                           e.preventDefault()
-                          void whenAct(a, (to, by) => onStatus(r.id, to, by))
+                          void whenAct(a, (to, by) => (r.hold ? onHold(r.id, to) : onStatus(r.id, to, by)))
                         }}>
                           <button className={a.cls} disabled={busy}>
                             {a.cls === 'b-reopen' ? <><Icon name="undo" /> </> : null}{a.label}

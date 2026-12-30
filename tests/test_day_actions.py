@@ -149,7 +149,7 @@ def suite_model(res: Result) -> None:
 
 def suite_actions(res: Result) -> None:
     """Пять действий: удача несёт свежий день, отказ — код и поле."""
-    day = (clinic_today() + timedelta(days=3)).isoformat()
+    day = clinic_today().isoformat()
     with Server() as s:
         c = Client(s.url).login()
         q = f"?date={day}"
@@ -425,7 +425,7 @@ def suite_cancel_by(res: Result) -> None:
 
     res.check("слова «кто отменил» — на каждое значение колонки, и только на них",
               (sorted(CANCEL_BY_LABEL), sorted(CANCEL_BY_ASK)), (sorted(CANCEL_BY), sorted(CANCEL_BY)))
-    day = (clinic_today() + timedelta(days=3)).isoformat()
+    day = clinic_today().isoformat()
     people = ("Ana Pacient", "Ion Clinica", "Vlad Necunoscut", "Rita Gresit", "Nae Nuvine", "Lia Link")
     with Server() as s:
         c = Client(s.url).login()
@@ -493,7 +493,7 @@ def suite_cancel_by(res: Result) -> None:
 
 def suite_steps(res: Result) -> None:
     """Окно визита: время шагов шкалы, строка закрытого исхода, штамп «Finalizat» и визит с бумаги без штампа."""
-    d = clinic_today() + timedelta(days=3)
+    d = clinic_today()
     day = d.isoformat()
     people = ("Pas Treptat", "Nae Nuvine", "Ana Pacient", "Ion Clinica", "Vechi Anulat", "Rita Programata")
     with Server() as s:

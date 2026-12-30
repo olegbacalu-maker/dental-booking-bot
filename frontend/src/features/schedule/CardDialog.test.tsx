@@ -68,6 +68,7 @@ interface ShowOpts {
   onStatus?: (to: string) => Promise<boolean>
   onComment?: (text: string, was?: string, fail?: (t: string) => void) => Promise<boolean>
   onCall?: (result: '' | 'ok' | 'noanswer') => Promise<boolean>
+  onLateSeen?: (minutes: number) => Promise<boolean>
   onMove?: () => void
   onNext?: (ask: NextAsk) => void
   busy?: boolean
@@ -80,6 +81,7 @@ function show(c: VisitCardView, o: ShowOpts = {}) {
     {...(o.onService ? { onService: o.onService } : {})}
     {...(o.onDuration ? { onDuration: o.onDuration } : {})}
     {...(o.onCall ? { onCall: o.onCall } : {})}
+    {...(o.onLateSeen ? { onLateSeen: o.onLateSeen } : {})}
     {...(o.onMove ? { onMove: o.onMove } : {})}
     {...(o.onNext ? { onNext: o.onNext } : {})}
     {...(o.ladder ? { ladder: o.ladder } : {})} />)
@@ -347,21 +349,21 @@ describe('окно визита: факты, ссылки, звонок, ком�
     expect(onCall).toHaveBeenLastCalledWith('noanswer')
   })
 
-  it('ответ пациента ссылкой (Premium): «Confirmat · SMS» горит со строкой «когда», звонок стойки — без неё', () => {
+  it('ответ пациента ссылкой (Premium): «Confirmat · pacient» горит со строкой «когда», звонок стойки — без неё', () => {
     const seg = () => Array.from(document.querySelectorAll('dialog .dp-card-call .dp-card-seg-b')) as HTMLButtonElement[]
     show(card({ callable: true, call: 'ok', call_via: 'sms', call_at: '27.11, 10:04' }), { onCall: ok })
     expect(seg().map((b) => [b.textContent?.trim(), b.getAttribute('aria-pressed')]))
-      .toEqual([['Confirmat · SMS', 'true'], ['Nu răspunde', 'false']])
-    expect(q('dialog .dp-card-when')!.textContent).toBe('pacientul a apăsat „Vin” în link · 27.11, 10:04')
+      .toEqual([['Confirmat · pacient', 'true'], ['Nu răspunde', 'false']])
+    expect(q('dialog .dp-card-when')!.textContent).toBe('pacientul a apăsat „Vin” · 27.11, 10:04')
     expect(q('dialog .dp-card-cant')).toBeNull()
     cleanup()
-    // та же отметка звонком стойки — прежний вид: ни «· SMS», ни строки времени
+    // та же отметка звонком стойки — прежний вид: ни «· pacient», ни строки времени
     show(card({ callable: true, call: 'ok', call_via: '', call_at: '' }), { onCall: ok })
     expect(seg()[0]!.textContent?.trim()).toBe('Confirmat')
     expect(q('dialog .dp-card-when')).toBeNull()
   })
 
-  it('«Nu poate veni · SMS»: сегмент не горит, жёлтая полоса с трубкой и словами; снятие — «Confirmat» или щелчок', async () => {
+  it('«Nu poate veni · pacient»: сегмент не горит, жёлтая полоса с трубкой и словами; снятие — «Confirmat» или щелчок', async () => {
     const onCall = vi.fn(async () => true)
     const seg = () => Array.from(document.querySelectorAll('dialog .dp-card-call .dp-card-seg-b')) as HTMLButtonElement[]
     show(card({ callable: true, call: 'cant', call_via: 'sms', call_at: '27.11, 10:04' }), { onCall })
@@ -369,8 +371,8 @@ describe('окно визита: факты, ссылки, звонок, ком�
     const bar = q('dialog .dp-card-cant') as HTMLElement
     expect(bar.getAttribute('role')).toBe('status')
     expect(bar.querySelector('svg')).toBeTruthy()
-    expect(bar.querySelector('b')!.textContent).toBe('Nu poate veni · SMS')
-    expect(bar.querySelector('span')!.textContent).toBe('pacientul a apăsat „Nu pot veni” în link · 27.11, 10:04. '
+    expect(bar.querySelector('b')!.textContent).toBe('Nu poate veni · pacient')
+    expect(bar.querySelector('span')!.textContent).toBe('pacientul a apăsat „Nu pot veni” · 27.11, 10:04. '
       + 'Sunați pacientul. Vizita rămâne în jurnal până o mutați sau o anulați.')
     expect(q('dialog .dp-card-when')).toBeNull()
     // стойка дозвонилась — обычная отметка звонком, ответ ссылкой перекрыт
@@ -383,6 +385,26 @@ describe('окно визита: факты, ссылки, звонок, ком�
     show(card({ callable: true, call: '', call_via: '', call_at: '' }), { onCall })
     expect(q('dialog .dp-card-cant')).toBeNull()
     expect(q('dialog .dp-card-when')).toBeNull()
+  })
+
+  it('«Întârzie»: полоса с минутами, часом нажатия и прежним часом визита; крестик «Am văzut» зовёт команду, окно стоит', async () => {
+    const onLateSeen = vi.fn<(minutes: number) => Promise<boolean>>(async () => true)
+    const late = { min: 20, at: '12.01, 13:38' }
+    show(card({ time: '14:00', callable: true, call: 'ok', call_via: 'sms', call_at: '12.01, 13:38', late }), { onCall: ok, onLateSeen })
+    const bar = q('dialog .dp-card-cant.late') as HTMLElement
+    expect(bar.querySelector('b')!.textContent).toBe('Întârzie ~20 min · pacient')
+    expect(bar.querySelector('span')!.textContent)
+      .toBe('Pacientul a apăsat „Întârzii” · 12.01, 13:38. Ora vizitei rămâne 14:00.')
+    await act(async () => { fireEvent.click(bar.querySelector('[aria-label="Am văzut"]') as HTMLButtonElement) })
+    expect(onLateSeen.mock.calls).toEqual([[20]])
+    expect(onClose).not.toHaveBeenCalled()
+    cleanup()
+    // визит уже не отметить звонком, а предупреждение стоит
+    show(card({ callable: false, late }), { onCall: ok, onLateSeen })
+    expect(q('dialog .dp-card-cant.late')).toBeTruthy()
+    cleanup()
+    show(card({ callable: true }), { onCall: ok, onLateSeen })
+    expect(q('dialog .dp-card-cant.late')).toBeNull()
   })
 
   it('callable false, без колбэка или у надгробия — сегмента звонка нет', () => {
@@ -692,7 +714,7 @@ describe('окно визита: шкала и строка исхода', () =>
 
 describe('окно визита: шапка — только отметка звонка', () => {
   const pill = () => q('dialog .dlg-head .dp-card-pill')
-  it('«Confirmat», «Confirmat · SMS», «Nu răspunde», «Nu poate veni · SMS»; без отметки пилюли нет', () => {
+  it('«Confirmat», «Confirmat · pacient», «Nu răspunde», «Nu poate veni · pacient»; без отметки пилюли нет', () => {
     const seen: (string | undefined)[][] = []
     for (const over of [{ call: 'ok' }, { call: 'ok', call_via: 'sms' }, { call: 'noanswer' }, { call: 'cant' }] as const) {
       show(card(over))
@@ -700,8 +722,8 @@ describe('окно визита: шапка — только отметка зв
       cleanup()
     }
     expect(seen).toEqual([
-      ['dp-card-pill ok', 'Confirmat'], ['dp-card-pill ok', 'Confirmat · SMS'],
-      ['dp-card-pill no', 'Nu răspunde'], ['dp-card-pill no', 'Nu poate veni · SMS'],
+      ['dp-card-pill ok', 'Confirmat'], ['dp-card-pill ok', 'Confirmat · pacient'],
+      ['dp-card-pill no', 'Nu răspunde'], ['dp-card-pill no', 'Nu poate veni · pacient'],
     ])
     show(card())
     expect(pill()).toBeNull()

@@ -60,6 +60,8 @@ def _load_config() -> dict:
 
 # все производные конфига заполняет apply_config() — hot-reload без рестарта
 CONFIG: dict = {}
+# растёт с каждой записью профиля: копия для телефона узнаёт по нему, что карточки пора собрать заново
+CLINIC_REV = 0
 CLINIC_NAME = ""
 CLINIC_PHONE = ""
 # Юрлицо подписываемых бумаг (acord 195, шапка 043/e, acord informat); пусто — на листах
@@ -399,6 +401,7 @@ def config_path() -> pathlib.Path:
 
 def save_config(cfg: dict) -> str | None:
     """Пишет профиль атомарно (tmp + os.replace, прежний — в .bak) и применяет на лету; текст ошибки или None."""
+    global CLINIC_REV
     p = config_path()
     path = str(p)
     tmp = p.with_name(p.name + ".tmp")
@@ -418,7 +421,12 @@ def save_config(cfg: dict) -> str | None:
     except OSError as e:
         pathlib.Path(tmp).unlink(missing_ok=True)
         return f"nu pot scrie {path}: {e}"
-    apply_config(cfg)
+    # карточки телефона собираются в другом потоке: сборка, попавшая на смену профиля, видит разное число
+    CLINIC_REV += 1
+    try:
+        apply_config(cfg)
+    finally:
+        CLINIC_REV += 1     # осталось бы нечётным — копия ждала бы конца правки вечно
     return None
 
 
@@ -540,6 +548,33 @@ def _windows(dk: str, d: date) -> list[tuple[datetime, datetime]]:
     return [(_dt(f), _dt(to))]
 
 
+ORAR_DAYS = 120         # на сколько дней вперёд телефону называют исключения из недели
+
+
+def orar_view(today: date) -> dict[str, dict]:
+    """Часы врачей для телефона, минуты дня: `s` — семь дней с понедельника, `ex` — даты, где окна другие."""
+    out = {}
+    for dk in DOCTORS:
+        days = {}
+        for n in range(ORAR_DAYS):
+            d = today + timedelta(days=n)
+            # выключенному врачу записать нельзя — как в `doctor_hours`
+            on = DOCTOR_META[dk]["active"]
+            days[d] = [[a.hour * 60 + a.minute, b.hour * 60 + b.minute] for a, b in (_windows(dk, d) if on else ())]
+        week = []
+        for wd in range(7):
+            same = [w for d, w in days.items() if d.weekday() == wd]
+            week.append(max(same, key=same.count))
+        ex = {d.isoformat(): w for d, w in days.items() if w != week[d.weekday()]}
+        out[dk] = {"s": week, **({"ex": ex} if ex else {})}
+    return out
+
+
+def locale_view() -> dict[str, str]:
+    """Страна клиники — одно место в коде."""
+    return {"tara": "MD", "valuta": "MDL", "prefix": "373", "fus": TZ.key}
+
+
 def _overlaps(start: datetime, dur: int,
               busy: list[tuple[datetime, int]]) -> bool:
     end = start + timedelta(minutes=dur)
@@ -655,14 +690,9 @@ def place_refusal(dk: str, start: datetime, minutes: int, *,
     return ""
 
 
-async def free_starts(doc_key: str, d: date, duration: int, whole: bool = False) -> list[datetime]:
-    """Свободные старты дня; `whole` — врач свободен целиком: во всех кабинетах и в Control."""
-    now = datetime.now(TZ)
-    day_start = datetime(d.year, d.month, d.day, 0, 0, tzinfo=TZ)
-    day_end = day_start + timedelta(days=1)
+def _free_in(doc_key: str, d: date, duration: int, lanes: list[list], now: datetime) -> list[datetime]:
+    """Старты дня, свободные хоть в одной из дорожек `lanes`."""
     free: set[datetime] = set()
-    lanes = await db.busy_lanes(doc_key, DOCTORS.get(doc_key, ""), day_start, day_end,
-                                doctor_rooms(doc_key), whole=whole)
     step = timedelta(minutes=offer_step(duration))
     for w_start, w_end in _windows(doc_key, d):
         t_cur = w_start
@@ -674,18 +704,28 @@ async def free_starts(doc_key: str, d: date, duration: int, whole: bool = False)
     return sorted(free)
 
 
+async def free_days(doc_key: str, d: date, days: int, duration: int, whole: bool = False) -> dict[date, list[datetime]]:
+    """Свободные старты врача по дням, начиная с `d`; занятое — одной выборкой на все дни."""
+    start = datetime(d.year, d.month, d.day, tzinfo=TZ)
+    lanes = await db.busy_lanes(doc_key, DOCTORS.get(doc_key, ""), start, start + timedelta(days=days),
+                                doctor_rooms(doc_key), whole=whole)
+    now = datetime.now(TZ)
+    return {day: _free_in(doc_key, day, duration, lanes, now) for day in (d + timedelta(days=i) for i in range(days))}
+
+
+async def free_starts(doc_key: str, d: date, duration: int, whole: bool = False) -> list[datetime]:
+    """Свободные старты дня; `whole` — врач свободен целиком: во всех кабинетах и в Control."""
+    return (await free_days(doc_key, d, 1, duration, whole))[d]
+
+
 HOLD_OFFERS = 3
 
 
 async def hold_starts(doc_key: str, start: datetime, duration: int) -> list[datetime]:
     """Часы взамен занятого: сперва тот же день по близости к `start`, потом следующие по порядку."""
-    out: list[datetime] = []
-    for i in range(FREE_DAYS):
-        free = await free_starts(doc_key, start.date() + timedelta(days=i), duration, whole=True)
-        out += free if i else sorted(free, key=lambda t: (abs(t - start), t))
-        if len(out) >= HOLD_OFFERS:
-            break
-    return out[:HOLD_OFFERS]
+    days = await free_days(doc_key, start.date(), FREE_DAYS, duration, whole=True)
+    near = sorted(days.pop(start.date()), key=lambda t: (abs(t - start), t))
+    return [*near, *(t for free in days.values() for t in free)][:HOLD_OFFERS]
 
 
 def build_seed_rows() -> list[tuple]:

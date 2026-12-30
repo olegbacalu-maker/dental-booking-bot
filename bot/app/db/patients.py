@@ -11,6 +11,25 @@ from .conn import _execute, _fetch, _fetchval, _utcnow_iso
 from .events import log_event
 
 
+# обезличенная фиша (`anonymize_patient`): писать в неё нельзя ни одной дверью
+ERASED_KEY = "anon:"
+ERASED_SQL = f"session_key LIKE '{ERASED_KEY}%'"
+
+
+def is_erased(p) -> bool:
+    return str((p or {}).get("session_key") or "").startswith(ERASED_KEY)
+
+
+async def patient_gone(pid: int) -> bool:
+    p = await get_patient(pid)
+    return p is None or is_erased(p)
+
+
+async def kept_text(pid: int | None, text: str) -> str:
+    """Свободный текст рядом с пациентом: у обезличенного не хранится — в нём вернулось бы имя."""
+    return "" if text and pid is not None and is_erased(await get_patient(pid)) else text
+
+
 async def patients_total() -> int:
     """Пуста ли картотека — вопрос лицензии; не `patients_count`: то имя у счётчика отфильтрованного списка."""
     n = await _fetchval("SELECT count(*) FROM patients")
@@ -45,26 +64,20 @@ async def _upsert_patient(session_key: str, name: str, phone: str,
                           origin: str = "appt", origin_arg: str = "") -> int:
     existed = await _fetchval(
         "SELECT id FROM patients WHERE session_key = ?", session_key)
-    # Пустой телефон — NULL, и нормализация именно ЗДЕСЬ, в единственной точке
-    # записи: строка '' прошла бы фильтр phone IS NOT NULL и совпала бы по
-    # цифрам с любым другим безтелефонным (см. _patient_ids_by_digits)
+    # пустой телефон — NULL: выборки «с телефоном» спрашивают phone IS NOT NULL
     phone = phone or None
-    await db._CONN.execute(
+    await _execute(
         """INSERT INTO patients(session_key, name, phone, lang, birth_year, created_at)
            VALUES(?, ?, ?, ?, ?, ?)
            ON CONFLICT(session_key) DO UPDATE
              SET name = excluded.name, phone = excluded.phone, lang = excluded.lang,
                  birth_year = COALESCE(excluded.birth_year, patients.birth_year)""",
-        (session_key, name, phone, lang, birth_year, _utcnow_iso()),
+        session_key, name, phone, lang, birth_year, _utcnow_iso(),
     )
-    await db._CONN.commit()
-    cur = await db._CONN.execute(
-        "SELECT id FROM patients WHERE session_key = ?", (session_key,))
-    row = await cur.fetchone()
-    await cur.close()
+    pid = (await _fetch("SELECT id FROM patients WHERE session_key = ?", session_key))[0]["id"]
     if existed is None and origin in CREATED_EVENT:
-        await log_event(row[0], "created", CREATED_EVENT[origin].format(origin_arg))
-    return row[0]
+        await log_event(pid, "created", CREATED_EVENT[origin].format(origin_arg))
+    return pid
 
 
 def manual_key(digits: str) -> str:
@@ -77,12 +90,9 @@ def manual_key(digits: str) -> str:
 async def _patient_ids_by_digits(digits: str) -> list[int]:
     """Пациенты с тем же номером по цифрам, как бы ни были заведены; семья делит номер — решает вызывающий."""
     want = phone_key(digits)
-    # одна строка с phone='' — и по пустым цифрам совпали бы все безтелефонные
     if not want:
         return []
-    rows = await _fetch(
-        "SELECT id, phone FROM patients WHERE phone IS NOT NULL")
-    return [r["id"] for r in rows if phone_key(r["phone"]) == want]
+    return [r["id"] for r in await _fetch("SELECT id FROM patients WHERE tel_key = ? ORDER BY id", want)]
 
 
 async def patient_name_by_phone(phone: str) -> str | None:
@@ -112,7 +122,7 @@ async def pick_rows(ids: list[int]) -> list[dict]:
                      WHERE a.patient_id = p.id AND a.{db._PL_VISIT}
                        AND a.starts_at <= ?) AS last_at
               FROM patients p
-             WHERE p.id IN ({marks}) AND p.session_key NOT LIKE 'anon:%'""",
+             WHERE p.id IN ({marks}) AND NOT {ERASED_SQL}""",
         _utcnow_iso(), *ids)
     by_id = {r["id"]: r for r in rows}
     return [by_id[i] for i in ids if i in by_id]
@@ -126,7 +136,7 @@ async def patients_named(name: str, limit: int = 5) -> list[int]:
         return []
     cond = " AND ".join("instr(dp_fold(name), ?) > 0" for _ in words)
     rows = await _fetch(
-        f"SELECT id, name FROM patients WHERE session_key NOT LIKE 'anon:%' AND {cond} "
+        f"SELECT id, name FROM patients WHERE NOT {ERASED_SQL} AND {cond} "
         "ORDER BY id", *words)
     return [r["id"] for r in rows if sorted(_fold(r["name"]).split()) == words][:limit]
 
@@ -216,17 +226,17 @@ async def get_patient(pid: int) -> dict | None:
     return rows[0] if rows else None
 
 
-async def update_patient(pid: int, data: dict, *, log: bool = True) -> None:
-    """Обновление профиля: только известные поля, явным списком колонок.
-    `log=False` — у только что заведённой фиши: «actualizată» читалась бы как правка."""
+async def update_patient(pid: int, data: dict, *, log: bool = True) -> bool:
+    """Обновление профиля: только известные поля, явным списком колонок; False — фишу успели обезличить."""
+    # `log=False` — у только что заведённой фиши: «actualizată» читалась бы как правка
     if log:
         await log_event(pid, "profile", "Fișa pacientului a fost actualizată")
     sets_lt =", ".join(f"{f} = ?" for f in PATIENT_FIELDS)
     vals = [data.get(f) for f in PATIENT_FIELDS]
-    await _execute(
-        f"UPDATE patients SET {sets_lt} WHERE id = ?",
+    return await _execute(
+        f"UPDATE patients SET {sets_lt} WHERE id = ? AND NOT {ERASED_SQL}",
         *vals, pid,
-    )
+    ) > 0
 
 
 def _doctor_now(doctor_id: str | None, name: str | None) -> str | None:
@@ -274,7 +284,7 @@ async def set_birth_year(pid: int, year: int | None) -> None:
     """Синк года из birth_date: возраст в поиске/сетке считается по birth_year.
     None стирает год — так очищенная дата рождения забирает с собой и возраст."""
     await _execute(
-        "UPDATE patients SET birth_year = ? WHERE id = ?",
+        f"UPDATE patients SET birth_year = ? WHERE id = ? AND NOT {ERASED_SQL}",
         year, pid,
     )
 
@@ -302,5 +312,6 @@ async def delete_alert(alert_id: int, pid: int) -> bool:
         "DELETE FROM patient_alerts WHERE id = ? AND patient_id = ?", alert_id, pid)
     if n != 1:
         return False
-    await log_event(pid, "alert_del", f"Atenționare ștearsă: {rows[0]['text']}")
+    text = await kept_text(pid, rows[0]["text"])
+    await log_event(pid, "alert_del", "Atenționare ștearsă" + (f": {text}" if text else ""))
     return True

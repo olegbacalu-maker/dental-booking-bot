@@ -15,6 +15,9 @@ SNAPSHOT = [
     ("GET", "/robots.txt", "robots_txt"),
     ("GET", "/app", "app_home"),
     ("GET", "/app/clinici", "clinics"),
+    ("GET", "/app/mea", "mea"),
+    ("GET", "/app/mea.css", "static"),
+    ("GET", "/app/mea.js", "static"),
     ("GET", "/c/{code}", "clinic"),
     ("GET", "/v1/catalog", "feed"),
     ("POST", "/app/api/scan", "scan"),
@@ -147,19 +150,85 @@ SNAPSHOT = [
     ("POST", "/v1/app/answer", "app_answer"),
     ("POST", "/v1/app/block", "app_block"),
     ("GET", "/app/cerere/{code}", "cerere"),
+    ("GET", "/app/vizita/{code}", "visit_page"),
+    ("GET", "/app/vizite.css", "visit_static"),
+    ("GET", "/app/vizite.js", "visit_static"),
+    ("POST", "/app/vizita/{code}", "visit_answer"),
+    ("POST", "/app/api/vizite", "visit_list"),
+    ("POST", "/app/api/vizite/tine", "visit_keep"),
+    ("POST", "/app/api/vizite/renunta", "visit_drop"),
     ("POST", "/app/api/cerere", "cerere_send"),
     ("GET", "/app/api/cerere/{id}", "cerere_state"),
+    # брони: телефон клиники (routes_telefon.py) и программа
+    ("POST", "/v1/app/again", "app_again"),
+    ("POST", "/v1/app/porunci/sterge", "app_porunci_sterge"),
+    ("POST", "/v1/app/link/new", "app_link_new"),
+    ("POST", "/v1/app/link/step", "app_link_step"),
+    ("POST", "/v1/app/link/end", "app_link_end"),
+    ("GET", "/v1/app/link/{lid}", "app_link_look"),
+    ("POST", "/v1/app/phone/off", "app_phone_off"),
+    ("POST", "/app/api/link/start", "tel_link_start"),
+    ("POST", "/app/api/link/key", "tel_link_key"),
+    ("POST", "/app/api/link/open", "tel_link_open"),
+    ("POST", "/app/api/link/yes", "tel_link_yes"),
+    ("GET", "/app/api/link/{lid}", "tel_link_wait"),
+    ("POST", "/app/api/porunci", "tel_porunca"),
+    ("POST", "/app/api/porunci/stare", "tel_porunci_stare"),
+    ("POST", "/app/api/porunci/seen", "tel_porunca_seen"),
+    ("GET", "/app/api/phone/keep", "tel_keep"),
+    ("POST", "/app/api/phone/push", "tel_push"),
+    ("POST", "/app/api/phone/push/off", "tel_push_off"),
+    ("POST", "/app/api/phone/off", "tel_off"),
+    # копия для телефонов (routes_copie.py)
+    ("POST", "/v1/app/copy/put", "copy_put"),
+    ("POST", "/v1/app/copy/list", "copy_list"),
+    ("POST", "/v1/app/copy/stare", "copy_stare"),
+    ("GET", "/app/api/copy/cur", "copy_cur"),
+    ("POST", "/app/api/copy/get", "copy_get"),
+    # люди с телефоном: список программы, половины PIN, связка ключей
+    ("POST", "/v1/app/people", "app_people"),
+    ("POST", "/app/api/half/set", "tel_half_set"),
+    ("POST", "/app/api/half/open", "tel_half_open"),
+    ("POST", "/app/api/half/drop", "tel_half_drop"),
+    ("GET", "/app/api/chei", "tel_chei"),
     ("GET", "/app/cerere.css", "static"),
     ("GET", "/app/cerere.js", "static"),
     ("GET", "/app/seal.js", "static"),
+    ("GET", "/app/zi", "tel_home"),
+    ("GET", "/app/leaga", "tel_home"),
+    ("GET", "/app/zi.webmanifest", "tel_manifest"),
+    ("GET", "/app/sw-zi.js", "tel_sw"),
+    ("GET", "/app/store.js", "tel_file"),
+    ("GET", "/app/porunci.js", "tel_file"),
+    ("GET", "/app/liber.js", "tel_file"),
+    ("GET", "/app/luna.js", "tel_file"),
+    ("GET", "/app/tel.css", "tel_file"),
+    ("GET", "/app/zi.css", "tel_file"),
+    ("GET", "/app/fisa.css", "tel_file"),
+    ("GET", "/app/scrie.css", "tel_file"),
+    ("GET", "/app/cer.css", "tel_file"),
+    ("GET", "/app/tel.js", "tel_file"),
+    ("GET", "/app/tel-ui.js", "tel_file"),
+    ("GET", "/app/inel.js", "tel_file"),
+    ("GET", "/app/cards.js", "tel_file"),
+    ("GET", "/app/cauta.js", "tel_file"),
+    ("GET", "/app/leaga.js", "tel_file"),
+    ("GET", "/app/pin.js", "tel_file"),
+    ("GET", "/app/amprenta.js", "tel_file"),
+    ("GET", "/app/zi.js", "tel_file"),
+    ("GET", "/app/fisa.js", "tel_file"),
+    ("GET", "/app/scrie.js", "tel_file"),
+    ("GET", "/app/cer.js", "tel_file"),
     ("POST", "/admin/cereri", "cereri_stop"),
     ("POST", "/v1/link/new", "link_new"),
     ("GET", "/v1/link/inbox", "link_inbox"),
+    ("POST", "/v1/link/set", "link_set"),
     ("POST", "/v1/link/close", "link_close"),
     ("POST", "/v1/link/result", "link_result"),
     ("GET", "/r/{code}", "link_page"),
     ("POST", "/r/{code}", "link_answer"),
     ("GET", "/og/confirm.png", "link_og"),
+    ("GET", "/og/vizita.png", "visit_og"),
     ("GET", "/app/proba", "proba_page"),
     ("GET", "/app/proba/manifest.webmanifest", "proba_manifest"),
     ("GET", "/app/proba/proba.js", "proba_script"),
@@ -241,7 +310,7 @@ def suite_layout(res: Result) -> None:
            sorted(trees))
     res.check("ни один модуль cloud/app не импортирует main", main_importers(trees), [])
     for src in ("from . import main", "from .main import app", "from app import main", "import app.main"):
-        bad = copy.deepcopy(trees)
+        bad = {**trees, "views.py": copy.deepcopy(trees["views.py"])}
         bad["views.py"].body.insert(0, ast.parse(src).body[0])
         res.ok(f"пара: «{src}» в модуле — красный", main_importers(bad) == ["views.py:1"], repr(main_importers(bad)))
 
@@ -287,16 +356,16 @@ def suite_routers(res: Result) -> None:
     res.ok("исходники нашлись: шесть роутеров routes_*.py и web.py", len(routers) >= 6 and "web.py" in trees,
            repr(routers))
     res.check("main.py — только сборка; роутеры подключены и не импортируют друг друга", layout_faults(trees), [])
-    bad = copy.deepcopy(trees)
+    bad = {**trees, "main.py": copy.deepcopy(trees["main.py"])}
     bad["main.py"].body.append(ast.parse("@app.get('/x')\ndef x():\n    pass").body[0])
     res.ok("пара: маршрут в main.py — красный", any("маршрут x" in f for f in layout_faults(bad)),
            repr(layout_faults(bad)))
-    bad = copy.deepcopy(trees)
+    bad = {**trees, "main.py": copy.deepcopy(trees["main.py"])}
     bad["main.py"].body = [n for n in bad["main.py"].body
                            if "routes_pay.router" not in ast.unparse(n)]
     res.ok("пара: роутер не подключён — красный", "routes_pay.py не подключён в main.py" in layout_faults(bad),
            repr(layout_faults(bad)))
-    bad = copy.deepcopy(trees)
+    bad = {**trees, "routes_pay.py": copy.deepcopy(trees["routes_pay.py"])}
     bad["routes_pay.py"].body.insert(0, ast.parse("from . import routes_cont").body[0])
     res.ok("пара: роутер импортирует роутер — красный",
            any(f.startswith("routes_pay.py:1 ") for f in layout_faults(bad)), repr(layout_faults(bad)))

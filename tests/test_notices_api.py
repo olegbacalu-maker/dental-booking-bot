@@ -23,7 +23,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-from harness import BOT, Client, Clock, Result, Server, TZ, add_appt, appt_id, clinic_now, shell_model
+from harness import BOT, Client, Clock, Result, Server, TZ, add_appt, appt_id, clinic_now, said_late, shell_model
 
 sys.path.insert(0, str(BOT))
 
@@ -80,8 +80,8 @@ def suite_registry(res: Result) -> None:
     res.ok("исходники нашлись: реестр и две двери",
            bool(notices.CAUSES) and bool(notices.EVENTS) and callable(notices.bell) and callable(notices.items))
     clock = [c.clock for c in notices.CAUSES if c.clock]
-    res.check("у часов — прежние поводы в прежнем порядке, «cerere de loc» — после «Nu pot veni»",
-              clock, ["update_item", "license_item", "sms_item", "cant_item", "want_item", "test_item"])
+    res.check("у часов — поводы в своём порядке, бронь с телефона — после «cerere de loc»",
+              clock, ["update_item", "license_item", "sms_item", "cant_item", "want_item", "late_item", "hold_item", "test_item"])
     res.ok("каждый повод у часов — функция этого модуля",
            all(callable(getattr(notices, n, None)) for n in clock), repr(clock))
     res.ok("у события нет двери к часам (в нём имя пациента)",
@@ -122,6 +122,47 @@ def suite_roles(res: Result) -> None:
         _roles(res, t0, s1)
     finally:
         s1.drop()
+
+
+def suite_late(res: Result) -> None:
+    """«Întârzii»: колокольчику — с именем и по праву на визит, часам — раз на нажатие и без имени."""
+    t0 = datetime(2027, 1, 13, 9, 0, tzinfo=TZ)
+    with Clock(t0) as clock, Server(env={**NO_KEY, **SHELL}) as s:
+        boss = Client(s.url)
+        boss.post("/admin/setup", pin1="1111", pin2="1111")
+        boss.post_json("/api/settings/users", {"uid": "d2", "name": D2, "role": "medic", "doctor_id": "d2", "pin": "2222"})
+        med, day = _login(s.url, "2222"), t0.date().isoformat()
+        add_appt(boss, day, "11:00", "Ion Popa", "069170170", doctor="d2")
+        add_appt(boss, day, "12:00", "Maria Rusu", "069170171", doctor="d3")
+        own, other = (appt_id(boss, day, n) for n in ("Ion Popa", "Maria Rusu"))
+
+        def late(c: Client) -> list:
+            return [(x["title"], x["text"]) for x in _bell(c)[1]["items"] if x["id"].startswith("late:")]
+
+        def clocks() -> list:
+            _bell(boss)                       # часы читают то, что обновил опрос или сторож
+            body = json.loads(Client(s.url).get("/shell/notices", {notices.HEADER: TOKEN}).body)
+            return [i for i in body["items"] if i["id"].startswith("intarzie")]
+
+        res.check("никто не предупреждал — пусто", (late(boss), clocks()), ([], []))
+        said_late(s, own, 20, clinic_now())
+        first = clocks()
+        res.check("часам — минуты, без имени, врача и часа", [(i["title"], i["body"]) for i in first],
+                  [("Pacientul întârzie", "Un pacient a apăsat „Întârzii”: vine cu ~20 min mai târziu. Îl vedeți în Panoul principal.")])
+        res.ok("ярлык у часов — до двоеточия, не длиннее 16 знаков", len(first[0]["id"].split(":")[0]) <= 16, first[0]["id"])
+        clock.set(t0 + timedelta(minutes=5))
+        said_late(s, other, 10, clinic_now())
+        second = clocks()
+        res.ok("второй пациент — новый id", len(second) == 1 and second[0]["id"] != first[0]["id"], repr(second))
+        res.check("директору — оба, новее выше", late(boss),
+                  [("Maria Rusu întârzie ~10 min", f"Vizita de miercuri 13.01, 12:00 · {D3} — a anunțat pacientul."),
+                   ("Ion Popa întârzie ~20 min", f"Vizita de miercuri 13.01, 11:00 · {D2} — a anunțat pacientul.")])
+        res.check("врачу — только свой", [t for t, _ in late(med)], ["Ion Popa întârzie ~20 min"])
+        boss.post_json(f"/api/schedule/appointments/{other}/late/seen?screen=panel", {"minutes": 10})
+        res.check("закрыли последнего: строка ушла, о первом часы второй раз не говорят",
+                  ([t for t, _ in late(boss)], clocks()), (["Ion Popa întârzie ~20 min"], []))
+        boss.post_json(f"/api/schedule/appointments/{own}/move?screen=panel", {"date": day, "time": "15:00", "doctor": "d2"})
+        res.check("визит перенесли — предупреждение о прежнем часе ушло", late(boss), [])
 
 
 def suite_license_bell(res: Result) -> None:

@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import re
 
+import aiosqlite
+
 from .. import db
-from .conn import _execute, _fetchval, _utcnow_iso, log
+from .conn import _execute, _fetch, _fetchval, _script, _utcnow_iso, log, Store
 from .events import _backfill_activity
 from .slots import (
     _slot_guard_apply, _slot_guard_startup, UQ_GUARD_STEP, UQ_ROOM_STEP,
@@ -15,14 +17,17 @@ from .plink import PLINK_DDL
 from .notices import NOTICE_DDL
 from .waitlist import WAITLIST_DDL
 from .cereri import CERERI_DDL
+from .porunci import PORUNCI_DDL
+from .app_people import APP_PEOPLE_DDL
 from .app_phones import APP_PHONES_DDL
+from .copie import COPIE_DDL, copy_unhook
 from .schedule import seed
 from .teeth import TEETH_HIST_SINCE
 
 
 # шаги применяются по одному и пишутся в schema_meta: по базе видно, докуда она домигрирована;
 # шаг без поднятия версии — мёртвый
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 22
 
 
 # прикус: одна запись на пациента, графа раздела 4 формы 043/e; пусто — «не записано», не «норма».
@@ -440,6 +445,19 @@ REZ_DDL = [
     # имя без `uq_`: по нему сторож слотов узнаёт свои индексы
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_appt_rez ON appointments(rez_id) WHERE rez_id IS NOT NULL",
 ]
+
+# не индекс по `dp_phone(phone)`: копию зашифрованной базы снимает соединение без наших функций
+TEL_KEY_DDL = ["ALTER TABLE patients ADD COLUMN tel_key TEXT",
+               "CREATE INDEX IF NOT EXISTS ix_patients_tel ON patients(tel_key)"]
+# пустой номер — NULL: с '' все фиши без телефона совпали бы между собой
+TEL_KEY_FILL = ("UPDATE patients SET tel_key = NULLIF(dp_phone(phone), '') "
+                "WHERE tel_key IS NOT NULLIF(dp_phone(phone), '')")
+TEL_KEY_TRIGGERS = {name: f"""CREATE TRIGGER {name} AFTER {event} ON patients
+WHEN NEW.tel_key IS NOT NULLIF(dp_phone(NEW.phone), '')
+BEGIN UPDATE patients SET tel_key = NULLIF(dp_phone(NEW.phone), '') WHERE id = NEW.id; END"""
+                    for name, event in (("tr_patients_tel_ins", "INSERT"), ("tr_patients_tel_upd", "UPDATE OF phone"))}
+
+
 MIGRATIONS = {
     # 1: индексы под горячие пути — день, история пациента, свежие записи, карточка
     1: [
@@ -487,6 +505,11 @@ MIGRATIONS = {
     17: CERERI_DDL,
     # 18: телефоны клиники, с которых бронируют часы
     18: APP_PHONES_DDL,
+    19: TEL_KEY_DDL,
+    # триггеры копии — не шагом: их ставит core/app_copy
+    20: COPIE_DDL,
+    21: APP_PEOPLE_DDL,
+    22: PORUNCI_DDL,
 }
 # строгий, в отличие от UQ_GUARD_STEP: меняет данные, недописанный снимок версию не пишет
 TEETH_HIST_STEP = 6
@@ -778,6 +801,9 @@ SQLITE_EXTRA_COLS = [
     ("patient_imports", "visits_past INTEGER NOT NULL DEFAULT 0"),
     ("patient_imports", "visits_skipped INTEGER NOT NULL DEFAULT 0"),
     ("patient_imports", "visits_removed INTEGER NOT NULL DEFAULT 0"),
+    # бронь часа: телефон, с которого поставлена, и «врач час», куда её ставили сначала — по нему видно перенос
+    ("appointments", "rez_tel TEXT"),
+    ("appointments", "rez_was TEXT"),
     # «Vrea mai devreme»: когда поставили (по нему очередь на место; NULL — не стоит) и кто;
     # `earlier_gone` — как галочка снялась сама при переносе раньше (JSON: с какого начала,
     # кто и когда), чтобы окно визита сказало это словом. Отмена и завершение галочку не
@@ -913,6 +939,33 @@ def _already_added(sql: str, err: BaseException) -> bool:
     return bool(_ADD_COLUMN.match(sql)) and "duplicate column" in str(err).lower()
 
 
+async def _tel_keys() -> None:
+    """Триггеры номера и пересчёт разошедшихся `tel_key` — при каждом старте."""
+    # в шаге схемы нельзя: обрыв после записи версии оставил бы фиши без номера навсегда
+    have = {r["name"]: r["sql"] for r in await _fetch(
+        "SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'patients'")}
+    steps = [(sql, ()) for name, ddl in TEL_KEY_TRIGGERS.items() if have.get(name) != ddl
+             for sql in (f"DROP TRIGGER IF EXISTS {name}", ddl)]
+    await _script(steps)
+    try:
+        await _execute(TEL_KEY_FILL)
+    except db._SQ.OperationalError as e:
+        if not _bad_text(e):
+            raise
+        # испорченный текст одной фиши не должен останавливать программу: считаем по одной
+        for r in await _fetch("SELECT id FROM patients"):
+            try:
+                await _execute(f"{TEL_KEY_FILL} AND id = ?", r["id"])
+            except db._SQ.OperationalError as err:
+                if not _bad_text(err):
+                    raise
+                log.error("patient %s: phone is unreadable, not found by phone", r["id"])
+
+
+def _bad_text(err: BaseException) -> bool:
+    return "user-defined function" in str(err)
+
+
 async def _migrate() -> None:
     """Пошаговые миграции: каждый шаг применяется один раз и фиксируется."""
     have = await _schema_version()
@@ -975,28 +1028,38 @@ def _sqlite_driver(path: str):
     return sqlcipher, _open
 
 
+async def _opened(kind, connector):
+    """Соединение картотеки: свои функции и внешние ключи — у каждого, иначе одна дверь видела бы две разные базы."""
+    con = await kind(connector, 64)
+    con.row_factory = db._SQ.Row
+    # та же свёртка диакритики и те же цифры, которыми Python разбирает запрос: иначе «Bălan» запроса и картотеки — разные люди
+    await con.create_function("dp_fold", 1, _fold, deterministic=True)
+    await con.create_function("dp_digits", 1, _digits, deterministic=True)
+    # тот же вид номера, по которому запись журнала находит фишу (`_patient_ids_by_digits`)
+    await con.create_function("dp_phone", 1, phone_key, deterministic=True)
+    await con.create_function("dp_doctor", 2, _doctor_now)
+    await con.execute("PRAGMA foreign_keys=ON")
+    return con
+
+
 async def init(seed_rows: list | None = None) -> None:
-    import aiosqlite
     from .. import paths            # один разборщик $DATABASE_URL на проект
     path = str(paths.db_file())
     # локальное имя `sqlite3` — не описка: except ниже обязаны смотреть на драйвер,
     # которым база открыта
     sqlite3, connector = _sqlite_driver(path)
     db._SQ = sqlite3
-    db._CONN = await aiosqlite.Connection(connector, 64)
-    db._CONN.row_factory = sqlite3.Row
-    # Функции для серверного списка пациентов (`patients_rows`): та же
-    # свёртка диакритики и те же «только цифры», что у Python (`fold`,
-    # `_digits`: ими разбирается запрос), — иначе «Bălan» запроса и «Bălan»
-    # картотеки считались бы разными людьми. Только чтение: регистрируем на
-    # единственном соединении, которым ходит `_fetch`.
-    await db._CONN.create_function("dp_fold", 1, _fold, deterministic=True)
-    await db._CONN.create_function("dp_digits", 1, _digits, deterministic=True)
-    # тот же вид номера, по которому запись журнала находит фишу (`_patient_ids_by_digits`)
-    await db._CONN.create_function("dp_phone", 1, phone_key, deterministic=True)
-    await db._CONN.create_function("dp_doctor", 2, _doctor_now)
+    db._CONN = await _opened(Store, connector)
+
+    async def second():
+        con = await _opened(aiosqlite.Connection, connector)
+        # транзакцией поручения управляет оно само, а не драйвер
+        await con._execute(setattr, con._conn, "isolation_level", None)
+        return con
+    db._CONN.opener = second
     await db._CONN.execute("PRAGMA journal_mode=WAL")
-    await db._CONN.execute("PRAGMA foreign_keys=ON")
+    # до любого шага схемы; обратно их ставит `app_copy.startup`, если копия включена
+    await copy_unhook()
     await db._CONN.executescript(SQLITE_SCHEMA)
     for coldef in SQLITE_PATIENT_COLS:
         try:
@@ -1026,6 +1089,7 @@ async def init(seed_rows: list | None = None) -> None:
             if "duplicate column" not in str(e).lower():
                 raise
     await db._CONN.commit()
+    await _tel_keys()
     await _slot_guard_startup()
     await _backfill_activity()
     await seed(seed_rows)

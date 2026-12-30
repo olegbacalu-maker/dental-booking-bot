@@ -7,8 +7,9 @@ import re
 from datetime import datetime
 
 from .. import db
-from .conn import _execute, _fetch, _iso, _utcnow_iso, del_meta, get_meta, log, set_meta
+from .conn import _execute, _fetch, _iso, _utcnow_iso, del_meta, get_meta, log, order_now, set_meta
 from .events import _actor_now, _log_booking, EVENT_TEXT_MAX, log_clinic_event
+from .patients import ERASED_SQL
 
 
 # Записи, которые занимают слот врача: 'waiting' (в приёмной) и 'arrived' (в кабинете) — человек
@@ -24,6 +25,9 @@ _BOOK_LOCK = asyncio.Lock()
 @contextlib.asynccontextmanager
 async def _slot_lock():
     """Замок всех записей, занимающих слот; вставка коммитится до выхода — следующий её уже видит."""
+    if order_now() is not None:         # поручение взяло его раньше транзакции
+        yield
+        return
     async with _BOOK_LOCK:
         yield
 
@@ -446,16 +450,16 @@ async def _slot_guard_startup() -> None:
 async def _book(pid: int, service: str, doctor: str, starts_at: datetime,
                 source: str, doctor_id: str | None, service_id: str | None,
                 duration_min: int, rooms: dict | None = None,
-                room: str | None = None, hold: int | None = None) -> int | str | None:
+                room: str | None = None, hold: int | None = None, was: dict | None = None) -> int | str | None:
     """Визит пациенту, уже известному по id; ответы — как у create_appointment."""
     async with _slot_lock():
         return await _book_locked(pid, service, doctor, starts_at, source,
                                   doctor_id, service_id, duration_min,
-                                  rooms=rooms, room=room, hold=hold)
+                                  rooms=rooms, room=room, hold=hold, was=was)
 
 
-# вписать пациента в бронь нельзя: её уже заполнили или сняли
-HOLD_REFUSALS = ("hold_taken", "hold_gone")
+# вписать пациента в бронь нельзя: её уже заполнили, сняли или перенесли
+HOLD_REFUSALS = ("hold_taken", "hold_gone", "appt_moved")
 _HOLD_LIVE = "source = 'note' AND rez_id IS NOT NULL AND status = 'confirmed'"
 
 
@@ -468,23 +472,28 @@ async def hold_row(appt_id: int) -> dict | None:
     return rows[0] if rows else None
 
 
-async def _hold_refusal(appt_id: int) -> str:
-    """Почему в бронь уже не вписать пациента: код из HOLD_REFUSALS, «» — можно. Под _slot_lock."""
+async def _hold_refusal(appt_id: int, was: dict | None = None) -> str:
+    """Почему в бронь уже не вписать пациента: код из HOLD_REFUSALS, «» — можно; `was` — какой её видели. Под _slot_lock."""
     from ..core.visits import is_hold
     r = await hold_row(appt_id)
     if r and r["rez_id"] and r["source"] != "note":
         return "hold_taken"
-    return "" if r and is_hold(r) and r["status"] == "confirmed" else "hold_gone"
+    if not (r and is_hold(r) and r["status"] == "confirmed"):
+        return "hold_gone"
+    return "appt_moved" if db.appt_changed(r, was) == "moved" else ""
 
 
 async def _book_locked(pid: int, service: str, doctor: str, starts_at: datetime,
                        source: str, doctor_id: str | None,
                        service_id: str | None,
                        duration_min: int, rooms: dict | None = None,
-                       room: str | None = None, hold: int | None = None) -> int | str | None:
+                       room: str | None = None, hold: int | None = None, was: dict | None = None) -> int | str | None:
     """Тело записи, только под _slot_lock (не реентерабелен); `hold` — бронь, в строку которой ложится визит."""
-    if hold is not None and (code := await _hold_refusal(hold)):
+    if hold is not None and (code := await _hold_refusal(hold, was)):
         return code
+    # окно записи, импорт и Google приносят номер фиши, найденный раньше: её могли успеть обезличить
+    if await _fetch(f"SELECT 1 FROM patients WHERE id = ? AND {ERASED_SQL}", pid):
+        return "pick_gone"
     # занятость пациента — заранее и первой: она точнее конфликта врача, а под замком надёжна, как индекс
     if await _patient_busy(pid, doctor_id, doctor, starts_at, duration_min, exclude_id=hold):
         return "dup"

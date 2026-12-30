@@ -18,6 +18,7 @@ from ... import update as upd
 from ...core import backup_loop, dbkey, notices, noutati, noutati_seen, plink_loop, restore, sms_loop, theme
 from ...core import recall as crecall
 from ...core import sms_plan as splan
+from ...core import sms_rule as srule
 from ...core import doctor_groups as dgroups
 from ...core import plan_tpl as ptpl
 from ...core import prices
@@ -1215,7 +1216,21 @@ async def _sms_data() -> dict:
     return {**sms_loop.screen(), "can_order": me is None or can(me, PERM_SETTINGS),
             "can_places": me is None or can(me, PERM_PLACES), "can_auto": me is None or can(me, PERM_SETTINGS),
             "offer_edition": splan.OFFER_ACK_EDITION, **await _offer_view(),
+            "visit": _visit_view(),
             "support": {"phone": SUPPORT_PHONE, "email": FEEDBACK_EMAIL}}
+
+
+def _visit_view() -> dict:
+    """Ссылка на визит без вопроса (Plus): уходит ли она и как выглядит SMS на завтра; адрес — образец."""
+    now = datetime.now(eng.TZ)
+    starts = (now + timedelta(days=1)).replace(hour=12, minute=0)
+    out = {}
+    for lang in splan.LANGS if sms_loop.available() else ():
+        text = splan.text(lang, splan.STANDARD, clinic=eng.CLINIC_NAME, phone=eng.CLINIC_PHONE,
+                          phone_line=sms_loop.settings()[splan.PHONE_LINE_KEY], starts=starts, on_day=now.date(),
+                          link=plink_loop.preview_url(), ask=False)
+        out[lang] = {"text": text, "segments": srule.parts(text)[2]}
+    return {"on": plink_loop.visit_link_on(), "parts": splan.LINK_PARTS, "preview": out}
 
 
 async def _offer_view() -> dict:

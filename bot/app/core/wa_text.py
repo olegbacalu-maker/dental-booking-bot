@@ -1,23 +1,11 @@
-"""Текст напоминания о визите, который стойка копирует и вставляет в WhatsApp.
-
-Свой словарь, а не `sms_plan`: у WhatsApp нет цены за знак — румынский идёт с
-диакритикой, месяц словом, и есть подстановка «адрес», которой в SMS нет.
-
-Сообщение читают с экрана блокировки и пересылают: в нём только клиника, день,
-час, адрес и телефон клиники. Врача, услуги и имени пациента нет — это данные
-о здоровье; список `PLACEHOLDERS` включающий, его и тексты держит
-`test_structure`.
-
-День всегда днём недели и датой, без «mâine»: сообщение читают и на
-следующий день.
-"""
+"""Текст о визите, который стойка вставляет в WhatsApp: врача, услуги и имени пациента в нём нет — его читают с экрана блокировки."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta
 
 from .sms_plan import clinic_label, render
 
-PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon")
+PLACEHOLDERS = ("clinica", "ziua", "data", "ora", "ora_noua", "adresa", "telefon", "link")
 LANGS = ("ro", "ru")
 
 TEXTS = {
@@ -34,6 +22,7 @@ LATE_TEXTS = {
 # адрес и телефон — своими строками: WhatsApp делает их нажимаемыми
 ADDRESS_LINE = {"ro": "\nAdresa: {adresa}", "ru": "\nАдрес: {adresa}"}
 PHONE_LINE = {"ro": "\nTelefon: {telefon}", "ru": "\nТелефон: {telefon}"}
+VISIT_LINE = {"ro": "\nVizita dvs.: {link}", "ru": "\nВаш визит: {link}"}
 
 WEEKDAY = {
     "ro": ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică"),
@@ -71,15 +60,12 @@ def has_address(address) -> bool:
     return bool(address_of(address, "ro"))
 
 
-def message(lang, clinic: str, address, phone: str, start: datetime) -> dict:
-    """Готовое сообщение о визите на `start` (время в поясе клиники).
-
-    `no_address` — у клиники не заполнен адрес ни на одном языке: строки
-    «Adresa» в тексте нет, и экран говорит об этом до нажатия. Пустой телефон
-    клиники просто убирает строку «Telefon»."""
+def message(lang, clinic: str, address, phone: str, start: datetime, link: str = "") -> dict:
+    """Готовое сообщение о визите на `start` в поясе клиники; `no_address` — адреса нет ни на одном языке."""
     lang = lang_of(lang)
     addr, tel = address_of(address, lang), " ".join((phone or "").split())
-    template = TEXTS[lang] + (ADDRESS_LINE[lang] if addr else "") + (PHONE_LINE[lang] if tel else "")
+    template = (TEXTS[lang] + (ADDRESS_LINE[lang] if addr else "") + (PHONE_LINE[lang] if tel else "")
+                + (VISIT_LINE[lang] if link else ""))
     text = render(template, {
         "clinica": clinic_label(clinic, lang),
         "ziua": WEEKDAY[lang][start.weekday()],
@@ -87,6 +73,7 @@ def message(lang, clinic: str, address, phone: str, start: datetime) -> dict:
         "ora": start.strftime("%H:%M"),
         "adresa": addr,
         "telefon": tel,
+        "link": link,
     })
     return {"text": text, "lang": lang, "no_address": not addr}
 

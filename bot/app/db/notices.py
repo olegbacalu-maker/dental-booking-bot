@@ -4,6 +4,8 @@ from __future__ import annotations
 from datetime import datetime
 
 from .conn import _execute, _fetch, _iso
+from .plink import _STARTS_SQL
+from .slots import _HOLD_LIVE
 
 NOTICE_DDL = """
 CREATE TABLE IF NOT EXISTS notice_reads(
@@ -58,3 +60,24 @@ async def notice_cant_answers(since: datetime) -> list:
             WHERE ac.via = 'sms' AND ac.result = 'cant' AND ac.at > ?
             ORDER BY ac.at DESC, a.id DESC""",
         _iso(since))
+
+
+async def notice_lates(since: datetime) -> list:
+    """Предупреждения «Întârzii» о нынешнем часе визита после `since`, которых стойка не закрыла."""
+    # CROSS JOIN держит порядок обхода: без него SQLite начинает с визитов и на каждом опросе читает все
+    return await _fetch(
+        f"""SELECT a.id, a.patient_id, a.starts_at, a.doctor, a.doctor_id, p.name, t.minutes, t.at
+              FROM visit_late t
+              CROSS JOIN appointments a ON a.id = t.appt_id
+              LEFT JOIN patients p ON p.id = a.patient_id
+             WHERE t.shut_at IS NULL AND t.at > ? AND a.status = 'confirmed' AND t.starts_key = {_STARTS_SQL}
+             ORDER BY t.at DESC, a.id DESC""",
+        _iso(since))
+
+
+async def notice_holds() -> list:
+    """Брони с телефона, которым не вписали пациента: стоят, пока не впишут или не освободят."""
+    # `+` уводит выборку с индекса по времени: ради готового порядка она читала бы все визиты клиники
+    return await _fetch(
+        f"""SELECT id, starts_at, duration_min, doctor, doctor_id, created_at AS at
+              FROM appointments WHERE {_HOLD_LIVE} ORDER BY +starts_at, id""")

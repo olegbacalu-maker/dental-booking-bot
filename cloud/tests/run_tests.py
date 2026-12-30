@@ -1,10 +1,4 @@
-"""Прогон тестов сервера лицензий.
-
-    cd cloud && python tests/run_tests.py
-
-Каждый набор поднимает СВОЙ сервер на свободном порту со своей базой.
-Код выхода 1 при любой неудаче.
-"""
+"""Прогон сервера лицензий: `cd cloud && python tests/run_tests.py [-j N | --part k/N] [--list] [фильтр]`."""
 import pathlib
 import sys
 
@@ -13,12 +7,20 @@ sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import test_account  # noqa: E402
+import test_adresa  # noqa: E402
 import test_ads  # noqa: E402
 import test_branches  # noqa: E402
 import test_admin  # noqa: E402
 import test_archive  # noqa: E402
 import test_catalog  # noqa: E402
 import test_cereri  # noqa: E402
+import test_copii  # noqa: E402
+import test_depozit  # noqa: E402
+import test_phones  # noqa: E402
+import test_porunci  # noqa: E402
+import test_telpage  # noqa: E402
+import test_fisatel  # noqa: E402
+import test_ziua  # noqa: E402
 import test_clinics  # noqa: E402
 import test_contlink  # noqa: E402
 import test_contract  # noqa: E402
@@ -31,14 +33,20 @@ import test_contstats  # noqa: E402
 import test_deploy  # noqa: E402
 import test_email  # noqa: E402
 import test_fleet  # noqa: E402
+import test_harness  # noqa: E402
+import test_inel  # noqa: E402
 import test_issue  # noqa: E402
 import test_jobs  # noqa: E402
 import test_lock  # noqa: E402
 import test_maib  # noqa: E402
 import test_mail_tx  # noqa: E402
+import test_mea  # noqa: E402
+import test_vizite_page  # noqa: E402
 import test_modele  # noqa: E402
 import test_payments  # noqa: E402
 import test_plink  # noqa: E402
+import test_oameni  # noqa: E402
+import test_vizite  # noqa: E402
 import test_patient  # noqa: E402
 import test_paylink  # noqa: E402
 import test_update  # noqa: E402
@@ -50,6 +58,7 @@ import test_qrsticker  # noqa: E402
 import test_receipts  # noqa: E402
 import test_renew  # noqa: E402
 import test_robots  # noqa: E402
+import test_scrie  # noqa: E402
 import test_revoke  # noqa: E402
 import test_routes  # noqa: E402
 import test_sms  # noqa: E402
@@ -63,8 +72,10 @@ import test_sms_rule  # noqa: E402
 import test_terms  # noqa: E402
 import test_tiers  # noqa: E402
 import test_trial  # noqa: E402
+import test_trial_phone  # noqa: E402
 import test_tx  # noqa: E402
 from harness import run  # noqa: E402
+from parts import main  # noqa: E402
 
 SUITES = [
     ("Сервер: без импортов движка, одни версии", test_pure.suite),
@@ -111,6 +122,8 @@ SUITES = [
     ("Сервер: разделы меню — вкладки, фильтры, счётчики шапки", test_clinics.suite_menu),
     ("Каталог: шаг 29, код клиники, удаление клиники с карточкой", test_catalog.suite_schema),
     ("Каталог: поля карточки — длины, телефон, часы, списки, адрес карты", test_catalog.suite_clean),
+    ("Каталог: перерыв — правила, шаг 31, карточка без перерыва", test_catalog.suite_pause),
+    ("Каталог: перерыв в кабинете и админке", test_catalog.suite_pause_cabinet),
     ("Каталог: почему карточка не видна — каждая причина и порядок", test_catalog.suite_hidden),
     ("Каталог: одобрение, возврат, правка после одобрения", test_catalog.suite_review),
     ("Каталог: карточка в кабинете и вкладка админки", test_catalog.suite_cabinet),
@@ -325,10 +338,26 @@ SUITES = [
      test_modele.suite_rules),
     ("Образцы 195 в кабинете: только под входом, своя клиника и филиал, вкладка, SMS, вход из программы",
      test_modele.suite_cabinet),
+    *test_harness.SUITES,
+    *test_trial_phone.SUITES,
     *test_plink.SUITES,
+    *test_vizite.SUITES,
     *test_pwa.SUITES,
     *test_patient.SUITES,
     *test_cereri.SUITES,
+    *test_phones.SUITES,
+    *test_porunci.SUITES,
+    *test_scrie.SUITES,
+    *test_telpage.SUITES,
+    *test_fisatel.SUITES,
+    *test_ziua.SUITES,
+    *test_depozit.SUITES,
+    *test_copii.SUITES,
+    *test_adresa.SUITES,
+    *test_inel.SUITES,
+    *test_oameni.SUITES,
+    *test_mea.SUITES,
+    *test_vizite_page.SUITES,
     ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),
     ("Проба телефона: свой id и область, кабинет не задет", test_proba.suite_scope),
     ("Проба телефона: скрипт в node — ключ, метка, подсказка, журнал, итог", test_proba.suite_script),
@@ -337,4 +366,4 @@ SUITES = [
 ]
 
 if __name__ == "__main__":
-    sys.exit(run(SUITES))
+    sys.exit(main(SUITES, run, sys.argv[1:]))

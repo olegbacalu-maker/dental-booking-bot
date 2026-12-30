@@ -205,7 +205,7 @@ def suite_move(res: Result) -> None:
     """Перенос визита: решает маршрут, а не мышь, — он же единственная защита от устаревшей вкладки."""
     with Server() as s:
         c = Client(s.url).login()
-        day = _d(1)
+        day = _d(0)
         add(c, day, "10:00", doctor="d2", name="Mutat Unu", phone="022700111")
         aid = appt_id(c, day, "Mutat Unu")
 
@@ -284,8 +284,8 @@ def suite_status(res: Result) -> None:
     """Статусы визита и заметки-блокировки слота."""
     with Server() as s:
         c = Client(s.url).login()
-        add(c, _d(1), "10:00", name="Status Test", phone="022555111")
-        aid1 = appt_id(c, _d(1), "Status Test")
+        add(c, _d(0), "15:00", name="Status Test", phone="022555111")
+        aid1 = appt_id(c, _d(0), "Status Test")
 
         # переход — по ребру матрицы кнопок: из «finalizată» в «отмену»
         # дороги нет, сперва «Redeschide» (confirmed), как на экране
@@ -295,10 +295,10 @@ def suite_status(res: Result) -> None:
 
         # отменённый час освободился
         res.check("после отмены час снова свободен",
-                  add(c, _d(1), "10:00", name="Dupa Anulare", phone="022555222"),
+                  add(c, _d(0), "15:00", name="Dupa Anulare", phone="022555222"),
                   "ok")
 
-        # переоткрыть в занятый час нельзя: слот 10:00 держит «Dupa Anulare» — возврат обязан
+        # переоткрыть в занятый час нельзя: слот 15:00 держит «Dupa Anulare» — возврат обязан
         # ответить «intervalul e ocupat», а не посадить двоих в одно кресло
         res.check("возврат в занятый час отбит",
                   c.post_json(f"/api/schedule/appointments/{aid1}/status",
@@ -306,17 +306,17 @@ def suite_status(res: Result) -> None:
 
         # --- кнопки исхода — по СОСТОЯНИЮ записи: экран берёт их из матрицы `actions` по статусу
         # из `cards`, своих кнопок у клиента нет — проверка идёт по ним ---
-        add(c, _d(2), "10:00", name="Buton Test", phone="022555444")
-        bid = appt_id(c, _d(2), "Buton Test")
+        add(c, _d(0), "10:00", name="Buton Test", phone="022555444")
+        bid = appt_id(c, _d(0), "Buton Test")
 
         def buttons() -> dict:
             """{куда: спрашивает ли} — кнопки исхода записи `bid` сейчас."""
-            m = day_model(c, _d(2))
+            m = day_model(c, _d(0))
             st = m["cards"][str(bid)]["status"]
             return {a["to"]: bool(a["confirm"]) for a in m["actions"][st]}
 
         def row() -> dict:
-            return _row_of(c, _d(2), "Buton Test")
+            return _row_of(c, _d(0), "Buton Test")
 
         # вопрос у отмены, и ТОЛЬКО у неё среди шагов приёма
         res.check("записи предложены все пять исходов, спрашивает только «Anulează»",
@@ -335,7 +335,7 @@ def suite_status(res: Result) -> None:
         # плашка обязана звать статус словом кнопки, а не «a venit»
         res.check("плашка статуса в списке — «finalizată»",
                   (row().get("status"), row().get("status_label")), ("done", "finalizată"))
-        blk = _block(day_model(c, _d(2))["canvas"], "Buton Test")
+        blk = _block(day_model(c, _d(0))["canvas"], "Buton Test")
         res.check("та же отметка стоит и на канве «Programări»",
                   (blk.get("status"), blk.get("status_label")), ("done", "finalizată"))
 
@@ -356,11 +356,11 @@ def suite_status(res: Result) -> None:
                f"кнопки waiting предлагают неправду или прячут следующий шаг: {b}")
         res.check("плашка «a venit» стоит словом и в списке, и на канве",
                   (row().get("status_label"),
-                   _block(day_model(c, _d(2))["canvas"], "Buton Test").get("status_label")),
+                   _block(day_model(c, _d(0))["canvas"], "Buton Test").get("status_label")),
                   ("a venit", "a venit"))
         # «așteaptă N min»: сервер кладёт только отметку `wait_since`, минуты считает браузер — серверные
         # минуты меняли бы отпечаток живого состояния, и экран перерисовывался бы каждый опрос
-        live = panel_live(c, _d(2))
+        live = panel_live(c, _d(0))
         item = next((x for x in live["agenda"]["items"] if x["name"] == "Buton Test"), {})
         res.ok("отметка ожидания стоит на канве панели",
                isinstance(_block(live["canvas"], "Buton Test").get("wait_since"), int),
@@ -374,7 +374,7 @@ def suite_status(res: Result) -> None:
         # слот пришедшего ЗАНЯТ: ACTIVE_STATUSES и предикаты uq-индексов
         # обязаны знать waiting, иначе двойная бронь проходит молча
         res.check("час пришедшего занят для новой записи",
-                  add(c, _d(2), "10:00", name="Peste Waiting", phone="022555666"),
+                  add(c, _d(0), "10:00", name="Peste Waiting", phone="022555666"),
                   "conflict")
         # второй шаг конвейера необязателен: из приёмной можно сразу в финал
         c.post_json(f"/api/schedule/appointments/{bid}/status", {"to": "done"})
@@ -392,8 +392,8 @@ def suite_status(res: Result) -> None:
             finally:
                 con.close()
 
-        add(c, _d(3), "11:00", name="Metrica Wait", phone="022555777")
-        wid = appt_id(c, _d(3), "Metrica Wait")
+        add(c, _d(0), "11:00", name="Metrica Wait", phone="022555777")
+        wid = appt_id(c, _d(0), "Metrica Wait")
         c.post_json(f"/api/schedule/appointments/{wid}/status", {"to": "waiting"})
         c.post_json(f"/api/schedule/appointments/{wid}/status", {"to": "arrived"})
         res.ok("пара штампов ожидания записана",

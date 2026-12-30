@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from .conn import (
     DATABASE_URL, log, _iso, _utcnow_iso, _parse_dt, _DT_COLS, _rowdict, _fetch, _fetchval,
-    _execute, get_meta, set_meta, del_meta,
+    _execute, _insert, _job, _yes, _run, _script, get_meta, set_meta, del_meta, Order, _ORDER, order_now, Store,
 )
 from .events import (
     _actor_now, EVENT_TEXT_MAX, log_event, log_clinic_event, _log_booking, _BOOKER, booked_by,
@@ -29,11 +29,11 @@ from .patients import (
     _fold, fold, patient_appointments, PATIENT_FIELDS, get_patient, update_patient,
     set_primary_doctor, rename_primary_doctor, set_birth_year, patient_alerts, add_alert, delete_alert,
     MKT_SOURCES, MKT_EVENT, set_mkt, phone_key, CREATED_EVENT,
-    pick_rows, patients_named, recent_booked,
+    pick_rows, patients_named, recent_booked, ERASED_KEY, ERASED_SQL, is_erased, patient_gone, kept_text,
 )
 from .pimport import (
     IMPORT_DDL, IMPORT_FILL, import_index, import_open, import_get, import_list, import_count,
-    import_mark, import_drop, import_pids, import_untouched, import_undone, fill_patient_blanks,
+    import_mark, import_drop, import_pids, import_untouched, _touched_sql, import_undone, fill_patient_blanks,
     _APPT_SIG, _APPT_CHILDREN, import_appt_mark, import_appts, import_appt_ids, import_appt_drop,
     import_set_notes, import_visit_exists,
 )
@@ -45,7 +45,7 @@ from .plist import (
 )
 from .sms import (
     SMS_QUEUED, SMS_SENT, SMS_DELIVERED, SMS_UNDELIVERED, SMS_FAILED, SMS_EXPIRED,
-    SMS_STATES, _SMS_REMINDED_SQL, sms_candidates, sms_known_idems, sms_enqueue, sms_queue,
+    SMS_STATES, _SMS_REMINDED_SQL, _NOT_ERASED, sms_candidates, sms_known_idems, sms_enqueue, sms_queue,
     sms_set, sms_delete, sms_drop_kind, sms_overdue, sms_pending, sms_rows, sms_by_idem,
     sms_log_sent, sms_states_of, sms_states_by_kind, sms_counts, sms_visits_month,
     SMS_OFF_EVENT, set_sms_off, manual_patient_sms_off,
@@ -58,9 +58,16 @@ from .plink import (
     plink_forget, plink_last_want, plink_no_at,
     LINK_WANT, LINK_STOP, LINK_MOVED, LINK_TAKEN, LINK_MOVING, LINK_CONFIRM, LINK_OFFER, LINK_RESULTS,
     plink_hold, plink_unhold, plink_result, plink_results_unsent, plink_results_shut, plink_stop,
+    _owed_sql, plink_close_later, _only, visit_rows, visit_fresh, visit_add, visit_accept, _visit_reset, visit_reset,
+    visit_gone, visit_undo, visit_get, visit_pace, visit_phone_of, _visit_phone_cmd, visit_phone_one,
+    visit_phone_all, visit_nr_seen, visit_phone_gone, cerere_phone_add, cerere_phone, cerere_phone_bound,
+    visit_phone_release, cereri_phones_prune, visit_late_set, visit_late_open, visit_late_shut, visit_patient_rows,
+    visit_forget_sql, visit_forget, LINK_VISIT, _ANSWER_KINDS_SQL, SMS_SILENT, VISIT_DROP_META, _NR, _VISIT_NR_SQL,
+    _VISIT_ASK_SQL, _VISIT_OPEN_SQL,
 )
 from .notices import (
     NOTICE_DDL, _READS, notice_reads_load, notice_reads, notice_read_mark, notice_cant_answers,
+    notice_holds, notice_lates,
 )
 from .waitlist import (
     WAITLIST_DDL, OFFER_OPEN, OFFER_FILLED, OFFER_TAKEN, OFFER_PASSED, OFFER_DROPPED, OFFER_STATES,
@@ -71,7 +78,7 @@ from .waitlist import (
     lab_waiting,
     INVITE_SENT, INVITE_WANT, INVITE_NO, INVITE_STATES, INVITE_LIVE, _INVITE_LIVE_SQL, LOST_WHY,
     _LOST_BY_CLOSE, OFFER_HOLDS, _INVITE_COLS, offer_mark, _invites_lose, invite_get, invite_by_code,
-    invite_live, invites_of, invite_answer, invite_won, invites_lose_appt, offer_sms_since, invited_since,
+    invite_live, invites_of, invite_answer, invite_won_sql, _starts_key, invites_lose_appt, offer_sms_since, invited_since,
     invites_moved_unsent, _lab_waiting_of,
     invites_of_appt, invite_live_elsewhere, invites_of_offers, offers_on_hold, offer_ack_stats,
 )
@@ -82,6 +89,16 @@ from .cereri import (
     cerere_add, cerere_again, cerere_get, cereri_rows, cereri_counts, cereri_while_closed, cereri_same_phone, patients_by_phone_keys,
     cerere_set, cerere_reopen, cerere_bind, cereri_owed, cereri_settled, cereri_dropped, cereri_to_block, cerere_blocking, cerere_blocked,
     cereri_prune, cereri_of, cerere_visit, _cereri_forget_sql, cereri_forget,
+)
+from .app_people import (
+    APP_PEOPLE_DDL, _APP_PEOPLE_COLS, _app_person, app_people_rows, app_people_add, app_people_keys, app_people_off, app_people_keep,
+    app_people_prune, app_people_patients,
+)
+from .porunci import (
+    PORUNCI_DDL, PORUNCI_TEXT, PORUNCI_ASTEAPTA, POR_INTRAT, POR_ASTEAPTA, POR_INCHIS, POR_RENUNTAT, _POR_COLS, OrderBusy, order_tx, _undo,
+    _porunca, porunca_get, porunca_pune, porunca_iar, porunca_inchide, porunci_lista, porunci_datorate, porunci_trimise, porunci_max,
+    porunci_ids, porunci_curata, viz_semn, pac_semn, vazut_pune, porunci_ale, _in, porunca_despre, DESPRE_VIU, DESPRE_STERS, DESPRE_NESTIUT, PORUNCI_RASPUNS, _porunci_forget_sql, porunci_forget,
+    porunci_de_sters, porunci_sterse_dus,
 )
 from .app_phones import (
     APP_PHONES_DDL, _APP_PHONE_COLS, app_phone_add, app_phone_get, app_phone_rows, app_phone_off, app_phone_told, app_phone_ok,
@@ -99,11 +116,11 @@ from .plans import (
 from .schedule import (
     backfill_ids, relink_doctor, seed, create_appointment, admin_add,
     add_visit_for_patient, add_note, _insert_note, busy_lanes, doctor_future_count, control_future_count, set_control_lane, busy_with,
-    add_hold, cancel_hold, doctor_future_hold, hold_in_way, _hold_known, _insert_hold, _HOLD_WHY,
+    add_hold, cancel_hold, _hold_code, _hold_was, doctor_future_hold, hold_in_way, _hold_known, _insert_hold, _HOLD_WHY,
     appt_patient_id, day_appointments, appointments_by_ids, past_by_status, appointment_days, day_patient_facts, day_patient_forms, appt_calls,
     _misses, patient_misses, CANCEL_PATIENT, CANCEL_CLINIC, CANCEL_BY, LATE_CANCEL,
     set_appt_call, set_comment, move_appointment, set_appt_service, set_appt_duration,
-    set_status, set_appt_room, change_doctor_rooms, _rooms_plan, _sql_text, _own_room,
+    set_status, set_appt_room, change_doctor_rooms, _rooms_plan, _own_room, appt_changed, DAY_STATUSES, _CHANGED, _OF_ERASED,
 )
 from .teeth import (
     TEETH_HIST_SINCE, teeth_map, teeth_hist_since, teeth_map_at, teeth_history_rows,
@@ -123,7 +140,7 @@ from .docs import (
 )
 from .finance import (
     payments_day, PAY_METHODS, payments, add_payment, get_payment, delete_payment,
-    patient_finance, payments_range,
+    FINANCE_SQL, patient_finance, payments_range,
 )
 from .gcal import (
     GCAL_NEW, GCAL_MOVED, GCAL_SKIPPED, GCAL_UNPARSED, GCAL_ERASED, GCAL_STATES, _GCAL_COLS,
@@ -140,10 +157,10 @@ from .gpush import (
 )
 from .erasure import (
     erasure_kind, _PATIENT_CHILD_TABLES, _PATIENT_GRAND_CHILDREN, _patient_phone, delete_patient_fully,
-    anonymize_patient,
+    anonymize_patient, _anonymize, erase_patient, delete_untouched, _delete, _TREATED, _treated_sql,
 )
 from .registre import (
-    SAN_TABLES, SAN_KINDS, san_items, san_item, _san_insert_id, san_item_save, san_insert, san_close,
+    SAN_TABLES, SAN_KINDS, san_items, san_item, san_item_save, san_insert, san_close,
     san_delete, san_row, san_rows, san_open, san_bio_wait, san_fixed_ids, san_lamp_minutes, san_last_clean,
     san_last_cycle, _san_fixed, _SAN_COLS, _SAN_CLOSE, _SAN_WHEN, _san_table,
 )
@@ -169,12 +186,16 @@ from .stock import (
     stock_plan_item, stock_plan_finalized, stock_moves_plan, stock_plan_marked, stock_plan_mark,
     stock_plan_unmark, stock_plan_consume,
 )
+from .copie import (
+    COPIE_DDL, _COPY_DAY, COPY_MARKS, COPY_OPS, COPY_ALL, COPY_MAX, COPY_HERE, _COPY_HAS, copy_triggers, _copy_drops,
+    copy_unhook, copy_hook, copy_forget, copy_seq, copy_get, copy_set, copy_rows, copy_put, copy_release, reader, copy_marks,
+)
 from .schema import (
     SCHEMA_VERSION, OCLUZIE_DDL, RECALL_DDL, RECALL_IDX_DDL, SAN_DDL, SAN_PEOPLE_DDL, GCAL_DDL, LAB_DDL,
-    STOCK_DDL, GDOC_DDL, REZ_DDL,
+    STOCK_DDL, GDOC_DDL, REZ_DDL, TEL_KEY_DDL, TEL_KEY_FILL, TEL_KEY_TRIGGERS, _bad_text, _tel_keys,
     MIGRATIONS, TEETH_HIST_STEP,
     SQLITE_CARD_SCHEMA, SQLITE_EXTRA_COLS, SQLITE_GCAL_COLS, SQLITE_PATIENT_COLS, SQLITE_SCHEMA,
-    _schema_version, _set_schema_version, _teeth_hist_base, _migrate, _ADD_COLUMN, _already_added, _sqlite_driver, init,
+    _schema_version, _set_schema_version, _teeth_hist_base, _migrate, _ADD_COLUMN, _already_added, _sqlite_driver, _opened, init,
     close,
 )
 

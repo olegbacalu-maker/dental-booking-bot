@@ -150,7 +150,8 @@ def suite_wire(res: Result) -> None:
     res.check("номера и ключ — по образцам фикстуры",
               (wire.ID_RE.pattern, wire.KID_RE.pattern), (FIX["patterns"]["id"].strip("^$"), FIX["patterns"]["kid"].strip("^$")))
     res.check("предел шифровки и ключа — из фикстуры", (wire.CT_CAP, wire.ENC_LEN),
-              ({k: FIX["kinds"][k]["cap"] for k in wire.KINDS}, FIX["enc_len"]))
+              ({k: FIX["kinds"][k]["cap"] for k in wire.CT_CAP}, FIX["enc_len"]))
+    res.check("у каждого вида забора предел есть", set(wire.KINDS) - set(wire.CT_CAP), {wire.PORUNCA})
     res.check("ключи формы — из фикстуры", (list(wire.PARTI), list(wire.MOTIVE), list(wire.SURSE)),
               (FIX["cerere"]["parte"], FIX["cerere"]["motiv"], FIX["cerere"]["src"]))
     res.check("адрес — тот же сервер, что у лицензии",
@@ -446,23 +447,27 @@ async def _s_key(w: World) -> None:
             (w.stand.key["dev"], sum("key_elsewhere" in x for x in w.log.said)), ("alt-pc", 2))
     w.stand.rows[_id(1)]["it"]["kid"] = "k_bbbbbbbbbbbb"
     w.stand.mode = "down"
-    w.check("перевод без связи — отказ словом", await w.loop.take_over("Dir"), "license_request_offline")
+    w.check("перевод без связи — отказ словом, ключ на месте", (await w.loop.take_over("Dir"), w.ak.read()[1].kid), ("license_request_offline", mine["kid"]))
     w.stand.mode = "ok"
-    w.check("перевод по нажатию", (await w.loop.take_over("Dir"), w.stand.key["kid"]), ("app_here", mine["kid"]))
+    w.check("перевод по нажатию", (await w.loop.take_over("Dir"), w.stand.key["dev"]), ("app_here", mine["dev"]))
+    w.check("ключ новый: не прежний здешний и не того компьютера", w.stand.key["kid"] in (mine["kid"], "k_bbbbbbbbbbbb"), False)
+    moved = w.stand.key["kid"]
+    w.put(4)
     w.check("броней с телефонов нет — слова ответа и летописи только о заявках", (await w.loop.take_over("Dir", False),
             await w.db._fetchval("SELECT text FROM activity WHERE kind = 'app' ORDER BY id DESC LIMIT 1")),
             ("cereri_here", "Acest calculator primește acum cererile"))
     w.check("неприкаянные посчитаны, повтор число не удваивает",
             (w.loop.status()["lost"], await w.loop.take_over("Dir"), w.loop.status()["lost"]), (1, "app_here", 1))
+    w.check("приём уже здесь: повтор ключа не меняет, ждущая заявка цела", (w.stand.key["kid"], w.stand.st(_id(4))), (moved, "wait"))
     w.check("в летописи клиники — кто", await w.db._fetchval("SELECT actor FROM activity WHERE kind = 'app' LIMIT 1"), "Dir")
-    w.check("приём идёт", (await w.loop.tick(), w.loop.status()["elsewhere"]), ("ok", False))
+    w.check("приём идёт", (await w.loop.tick(), w.loop.status()["elsewhere"], w.stand.st(_id(4))), ("ok", False, "open"))
 
     saved = json.loads(w.key_file.read_text(encoding="utf-8"))
     w.key_file.write_text(json.dumps({**saved, "sk": "dpapi:AAAA"}), encoding="utf-8")
     w.put(2)
     await w.loop.tick()
     w.check("ключ не расшифровался — новый, непрочитанная названа",
-            (w.stand.key["kid"] != mine["kid"], w.stand.st(_id(2)), w.loop.status()["lost"]), (True, "unread", 2))
+            (w.stand.key["kid"] != moved, w.stand.st(_id(2)), w.loop.status()["lost"]), (True, "unread", 2))
     c = w.put(3)
     await w.loop.tick()
     w.check("новые приходят как обычно", w.stand.st(c), "open")
@@ -749,6 +754,65 @@ async def _s_booking(w: World) -> None:
     w.check("серверу booked", [w.stand.st(i) for i in (a, b)], ["booked", "booked"])
 
 
+async def _s_phone(w: World) -> None:
+    """Номер телефона из заявки: ждёт рядом с ней, при записи закрепляется за пациентом, уходит со стиранием."""
+    from app.core import plink_loop
+    A, B = "A" * 22, "B" * 22
+    w.stand.cereri = {"visible": True, "on": True}
+    await w.ready()
+    a, b, c, bad = w.put(1, _body(nr=A)), w.put(2, _body(nume="Copil Probă", nr=A)), w.put(3), w.put(4, _body(nr="короткий"))
+    await w.loop.tick()
+    w.check("заявки приняты, кривой номер отброшен молча", ([r[0] for r in await w.rows()], [(await w.db.cerere_phone(x) or {}).get("nr")
+                                                                                        for x in (a, b, c, bad)]),
+            (["1", "2", "3", "4"], [A, A, None, None]))
+    phones = lambda: w.db._fetch("SELECT patient_id, appt_id, nr FROM visit_phones ORDER BY patient_id, appt_id")  # noqa: E731
+    who = lambda rows: [(r["patient_id"], r["appt_id"], r["nr"]) for r in rows]  # noqa: E731
+    w.check("до записи ни у кого", await phones(), [])
+
+    async def book(id: str, pid: int, aid: int) -> None:
+        async with w.cereri.booking(id, await w.rev(id)) as k:
+            w.check("запись по заявке", await k.booked(pid, aid, "Ana"), "ok_cerere")
+    wrong, x = await _visit(w, "Alt Pacient", "069111222", 14)
+    await book(a, wrong, x)
+    w.check("телефон — у пациента, на все будущие визиты", who(await phones()), [(wrong, 0, A)])
+    await w.cereri.reopen(a, await w.rev(a))
+    pid, y = await _visit(w, NAME, TEL, 9)
+    await book(a, pid, y)
+    w.check("записали другому: у прежнего номер забран", who(await phones()), [(pid, 0, A)])
+    kid, z = await _visit(w, "Copil Probă", TEL, 10)
+    await book(b, kid, z)
+    w.check("один телефон на двоих", who(await phones()), [(pid, 0, A), (kid, 0, A)])
+    d = w.put(5, _body(nr=B))
+    await w.loop.tick()
+    _, q = await _visit(w, NAME, TEL, 16)
+    await book(d, pid, q)
+    w.check("заявка с другого телефона — только этот визит", who(await phones()), [(pid, 0, A), (pid, q, B), (kid, 0, A)])
+    n, o = await _visit(w, "Fara Telefon", "069222333", 11)
+    await book(c, n, o)
+    w.check("заявка без номера ничего не закрепляет", len(await phones()), 3)
+    await w.db.anonymize_patient(pid)
+    left = [r["nr"] for r in await w.db._fetch("SELECT nr FROM cereri_phones")]
+    w.check("стёрт: его номеров нет, номер семьи остался ребёнку, серверу назван только свой",
+            (who(await phones()), left, await w.db.get_meta(w.db.VISIT_DROP_META)), ([(kid, 0, A)], [A], B))
+    await w.db.delete_patient_fully(kid)
+    w.check("стёрт последний — назван и общий", (await phones(), await w.db.get_meta(w.db.VISIT_DROP_META)), ([], f"{B},{A}"))
+    e = w.put(6, _body(nr=B))
+    await w.loop.tick()
+    await w.db._execute("DELETE FROM cereri WHERE id = ?", e)
+    await w.db.cereri_phones_prune()
+    w.check("заявка ушла по сроку — номер с ней", await w.db.cerere_phone(e), None)
+    # пациент стёрт раньше, чем по его заявке записали: номер известен только ей
+    C = "C" * 22
+    lone, _ = await _visit(w, "Zoe Singură", "069777888", 12)
+    w.put(7, _body(nume="Zoe Singură", tel="069777888", nr=C))
+    await w.loop.tick()
+    await w.db.anonymize_patient(lone)
+    w.check("номер незаписанной заявки назван серверу", (C in (await w.db.get_meta(w.db.VISIT_DROP_META) or ""),
+                                                        await w.db._fetch("SELECT id FROM cereri_phones WHERE nr = ?", C)), (True, []))
+    w.check("номера нет в логе", [t for t in w.log.said if A in t or B in t or C in t], [])
+    w.check("модуль визитов под рукой", callable(plink_loop.cerere_booked), True)
+
+
 async def _s_list(w: World) -> None:
     from app.core import notices
     await w.ready()
@@ -882,7 +946,7 @@ async def _s_erase(w: World) -> None:
 
 
 SCENES = {"old": _s_old, "first": _s_first, "order": _s_order, "bad": _s_bad, "key": _s_key, "new_pc": _s_new_pc, "readonly": _s_readonly,
-          "marks": _s_marks, "unblock": _s_unblock, "booking": _s_booking, "list": _s_list, "erase": _s_erase}
+          "marks": _s_marks, "unblock": _s_unblock, "booking": _s_booking, "list": _s_list, "erase": _s_erase, "phone": _s_phone}
 
 
 def _worker(name: str, d: str) -> None:
@@ -924,6 +988,7 @@ def _scene(name: str):
 
 
 suite_old, suite_first, suite_order, suite_bad, suite_key = (_scene(n) for n in ("old", "first", "order", "bad", "key"))
+suite_phone = _scene("phone")
 suite_new_pc, suite_readonly, suite_marks, suite_unblock, suite_booking, suite_list, suite_erase = (
     _scene(n) for n in ("new_pc", "readonly", "marks", "unblock", "booking", "list", "erase"))
 

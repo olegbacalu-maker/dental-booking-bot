@@ -11,7 +11,7 @@ from datetime import datetime, timedelta, timezone
 
 from .. import db
 from .. import engine as eng
-from . import app_key
+from . import app_key, app_keys
 from . import app_wire as wire
 from . import license as lic
 from . import rsa_verify
@@ -59,12 +59,16 @@ class Hook:
     pace: Callable[[], float | None] | None = None
     # идёт и без связи, и в режиме чтения
     tidy: Callable[[], Awaitable[None]] | None = None
+    # True — посылки вида забирать и в режиме чтения: `take` ответит на них отказом
+    late: Callable[[], bool] | None = None
+    # True — посылки вида пока не забирать; серверу вид объявлен всё равно
+    wait: Callable[[], bool] | None = None
 
 
 _hooks: dict[str, Hook] = {}
 _seen: dict = {"known": False, "visible": False, "on": False}
 _lost: dict = {"kid": "", "n": 0, "at": None}
-_run: dict = {"outcome": "", "elsewhere": False, "told": None, "wait": IDLE}
+_run: dict = {"outcome": "", "elsewhere": False, "told": None, "wait": IDLE, "copy": ""}
 _task: asyncio.Task | None = None
 _wake: asyncio.Event | None = None
 _lock = asyncio.Lock()
@@ -79,21 +83,26 @@ def kinds() -> list[str]:
     return [k for k in wire.KINDS if k in _hooks and _hooks[k].take is not None]
 
 
+def _now_kinds() -> list[str]:
+    return [k for k in kinds() if (wait := _hooks[k].wait) is None or not wait()]
+
+
 # ---------- куда, можно ли ----------
 
 
-def target() -> tuple[str, str, str] | None:
-    """(база, токен, клиника) — только при живой лицензии: в режиме чтения посылки ждут на сервере."""
+def target(late: bool = False) -> tuple[str, str, str] | None:
+    """(база, токен, клиника) — только при живой лицензии; `late` — и в режиме чтения."""
     s = lic.current() if lic.applies() else None
     t = lic.renew_target()
-    if s is None or t is None or s.wall or s.claim is None or s.state not in (lic.st.ACTIVE, lic.st.GRACE):
+    if s is None or t is None or s.wall or s.claim is None or not (
+            s.state in (lic.st.ACTIVE, lic.st.GRACE) or late and s.state == lic.st.READONLY):
         return None
     base = wire.base_of(t[0])
     return (base, t[1], s.claim.clinic_id) if base and rsa_verify.renew_url_ok(base) else None
 
 
-async def _net(fn, base: str, token: str, *args, **kw) -> tuple[str, dict]:
-    return await asyncio.to_thread(fn, base, token, *args, timeout=wire.TIMEOUT, agent=f"DentPilot/{eng.APP_VERSION}",
+async def _net(fn, base: str, token: str, *args, timeout: float = wire.TIMEOUT, **kw) -> tuple[str, dict]:
+    return await asyncio.to_thread(fn, base, token, *args, timeout=timeout, agent=f"DentPilot/{eng.APP_VERSION}",
                                    extra=lic.identity(), **kw)
 
 
@@ -128,13 +137,15 @@ async def _denied(outcome: str, body: dict) -> str:
     return code
 
 
-async def _born(state: str) -> app_key.ClinicKey | None:
-    """Новый ключ клиники; прежний, который на этом компьютере не прочесть, заменяется."""
+async def _born(state: str, anew: bool = False) -> app_key.ClinicKey | None:
+    """Новый ключ клиники; прежний, который на этом компьютере не прочесть, заменяется, а с `anew` — и годный."""
     try:
-        key = await asyncio.to_thread(app_key.create, over_lost=state != app_key.ABSENT)
+        key = await asyncio.to_thread(app_key.create, over_lost=state != app_key.ABSENT, anew=anew)
     except (app_key.KeyProblem, OSError):
         return None
     log.warning("app: new clinic key, previous one: %s", wire.word(state))
+    # занятый файл копии приёму заявок не помеха: корень досменит ближайший проход
+    await _copy_keys(None, key, nou=True)
     return key
 
 
@@ -158,7 +169,7 @@ async def ready() -> tuple[Link | None, str]:
 
 
 async def take_over(actor: str, phones: bool = True) -> str:
-    """Директор перевёл приём сюда: код ответа для экрана; `phones` — говорить ли о бронях. Другой двери с `take_over` нет."""
+    """Директор перевёл приём сюда: код ответа для экрана; `phones` — говорить ли о телефонах. Другой двери с `take_over` нет."""
     async with _lock:
         t = target()
         if t is None:
@@ -167,10 +178,17 @@ async def take_over(actor: str, phones: bool = True) -> str:
             state, key = await asyncio.to_thread(app_key.read)
         except OSError:
             return "app_key_fail"
-        key = key or await _born(state)
-        if key is None:
-            return "app_key_fail"
-        outcome = await _announce(t, key, take_over=True)
+        outcome = ELSEWHERE
+        if key is not None:
+            # приём уже здесь — нажали дважды или ответ потерялся: новая пара стёрла бы ждущие заявки
+            _run["told"] = None
+            outcome = await _announce(t, key)
+        if outcome == ELSEWHERE:
+            # всегда новая пара: с лежащей ожили бы прежние ключи копии и телефоны, которых за это время не отключали
+            key = await _born(state, anew=True)
+            if key is None:
+                return "app_key_fail"
+            outcome = await _announce(t, key, take_over=True)
         if outcome != wire.OK:
             return "license_request_offline"
         log.warning("app: clinic key moved to this computer")
@@ -217,10 +235,10 @@ async def _work(link: Link) -> None:
     await _each("work", link)
 
 
-async def _answers(direct: list[dict], link: Link) -> set:
+async def _answers(direct: list[dict], link: Link, owed: bool = True) -> set:
     """Отправить ответы крючков и накопленное в базе; номера, которые сервер принял или уже стёр."""
     past: set = set()
-    queue = [(None, direct)] + [(h, await h.owed()) for h in _hooks.values() if h.owed is not None]
+    queue = [(None, direct)] + [(h, await h.owed()) for h in _hooks.values() if owed and h.owed is not None]
     for hook, rows in queue:
         for part in wire.batches(rows):
             outcome, body = await link.call(wire.answer, part)
@@ -239,10 +257,44 @@ def _far(outcome: str) -> float:
     return FAR if outcome == wire.ABSENT and not _seen["known"] else IDLE
 
 
+async def _late() -> None:
+    """Режим чтения: крючкам с `late` — их посылки, остальные ждут на сервере. Ключ здесь не рождается и не объявляется."""
+    names, t = [k for k in kinds() if (late := _hooks[k].late) is not None and late()], target(late=True)
+    if not names or t is None:
+        return
+    try:
+        _, key = await asyncio.to_thread(app_key.read)
+    except OSError:
+        return
+    if key is None:
+        return
+    outcome, body = await _net(wire.take, t[0], t[1], key.kid, names)
+    if outcome == wire.OK:
+        link = Link(t[0], t[1], t[2], key, body)
+        await _answers(await _items(body["items"], body["odd"], link), link, owed=False)
+
+
+async def _copy_keys(copie: dict | None, key: app_key.ClinicKey | None, nou: bool = False) -> None:
+    """До крючков: поколение сервера сравнить с файлом ключей копии, а корень прежнего ключа клиники сменить."""
+    async def say(fn, *args) -> str:
+        try:
+            return await asyncio.to_thread(fn, *args)
+        except (app_key.KeyProblem, OSError):
+            return "copy_keys"
+    # порознь: пока корень прежний, `gen_server` отказывает, а сменить корень может только `potriveste`
+    why = await say(app_keys.gen_server, copie["gen"]) if copie is not None else ""
+    lost = await say(app_keys.potriveste, key.kid, nou) if key is not None else ""
+    why = why or lost
+    if why and why != _run["copy"]:
+        log.warning("app: %s", wire.word(why))
+    _run["copy"] = why
+
+
 async def _pass() -> tuple[str, float]:
     """Один проход: (исход, пауза до следующего)."""
     t = target()
     if t is None:
+        await _late()
         return NONE, IDLE
     try:
         state, key = await asyncio.to_thread(app_key.read)
@@ -251,10 +303,11 @@ async def _pass() -> tuple[str, float]:
     if key is not None and (why := await _announce(t, key)) != wire.OK:
         return why, _far(why)
     for _ in range(ROUNDS):
-        outcome, body = await _net(wire.take, t[0], t[1], key.kid if key else "", kinds())
+        outcome, body = await _net(wire.take, t[0], t[1], key.kid if key else "", _now_kinds())
         if outcome != wire.OK:
             return await _denied(outcome, body), _far(outcome)
         _run["elsewhere"] = False
+        await _copy_keys(body["copie"], key)
         if body["cereri"] is not None:
             await _seen_put(body["cereri"])
         await _each("seen", body)

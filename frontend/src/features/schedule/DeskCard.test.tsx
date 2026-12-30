@@ -36,6 +36,19 @@ describe('DeskCard — «De confirmat» с ответами ссылкой', () 
     row({ id: 4, time: '11:00', name: 'Vasile Cebotari', call: 'ok', call_via: '', call_at: '08:40' }),
   ]
 
+  it('«întârzie» — в строке пациента вместо его же «Vin», рядом со звонком стойки; строка не бледнеет', () => {
+    const late = { min: 20, at: '27.11, 13:38' }
+    render(<DeskCard desk={desk(list([
+      row({ id: 1, name: 'Rusu Ion', call: 'ok', call_via: 'sms', call_at: '13:38', late }),
+      row({ id: 2, name: 'Lupu Ana', call: 'ok', call_via: '', call_at: '13:50', late }),
+    ]))} busy={false} onCall={() => {}} />)
+    const of = (id: number) => document.querySelector(`[data-appt="${id}"]`) as HTMLElement
+    const said = (id: number) => Array.from(of(id).querySelectorAll('.dk-b small[class]')).map((x) => [x.className, x.textContent?.trim()])
+    expect(said(1)).toEqual([['dk-late', 'întârzie ~20 min · pacient 13:38']])
+    expect(said(2)).toEqual([['dk-late', 'întârzie ~20 min · pacient 13:38'], ['dk-ok', 'confirmat 13:50']])
+    expect([of(1).classList.contains('done'), of(2).classList.contains('done')]).toEqual([false, false])
+  })
+
   it('порядок сервера как есть, «Nu poate veni» наверху; раздел — цветом предупреждения; в счёте звонков и они', () => {
     render(<DeskCard desk={desk(list(ITEMS))} busy={false} onCall={() => {}} />)
     const rows = Array.from(document.querySelectorAll('[data-fold="desk:confirm"] .dk-row'))
@@ -46,14 +59,14 @@ describe('DeskCard — «De confirmat» с ответами ссылкой', () 
     expect(document.querySelector('[data-fold="desk:confirm"] .dk-ico')!.classList.contains('amber')).toBe(true)
   })
 
-  it('отметки словами: «nu poate veni · SMS» жёлтым с трубкой, «confirmat · SMS» у ответа, «confirmat» у звонка', () => {
+  it('отметки словами: «nu poate veni · pacient» жёлтым с трубкой, «confirmat · pacient» у ответа, «confirmat» у звонка', () => {
     render(<DeskCard desk={desk(list(ITEMS))} busy={false} onCall={() => {}} />)
     const mark = (id: number) => document.querySelector(`[data-appt="${id}"] .dk-b small:last-child`) as HTMLElement
-    expect(mark(3).textContent).toBe(' nu poate veni · SMS 10:04')
+    expect(mark(3).textContent).toBe(' nu poate veni · pacient 10:04')
     expect(mark(3).className).toBe('dk-no dk-cant')
     expect(mark(3).querySelector('svg')).toBeTruthy()
     expect(document.querySelector('[data-appt="3"]')!.classList.contains('cant')).toBe(true)
-    expect(mark(2).textContent).toBe(' confirmat · SMS 09:12')
+    expect(mark(2).textContent).toBe(' confirmat · pacient 09:12')
     expect(mark(2).className).toBe('dk-ok')
     expect(mark(4).textContent).toBe(' confirmat 08:40')
   })

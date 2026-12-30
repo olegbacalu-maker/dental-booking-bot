@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { act } from 'react'
+import { useParams } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ApiResult } from '../../services/api'
 import { allowMotion } from '../../test/motion'
@@ -8,7 +9,7 @@ import { ApiError } from '../../types/api'
 import { AddDialog } from './AddDialog'
 import { ConfirmHost } from '../../components/ConfirmHost'
 import { DayScreen, loadDay, shortDay } from './DayScreen'
-import type { DashBlock, DashCanvasModel } from './dash'
+import type { DashBlock, DashCanvasModel, DashNote } from './dash'
 import type { DayForm, DayModel } from './day'
 
 /* Подмена слоя сети — ТОЛЬКО в этих проверках (§26). */
@@ -991,7 +992,7 @@ describe('карточка визита', () => {
       .toEqual(['/admin/patient/7/odontograma', '/admin/patient/7'])
     fireEvent.click(Array.from(menu.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Finalizat') as HTMLButtonElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done' }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
     await waitFor(() => expect(document.querySelector('.dp-cmenu')).toBeNull())
   })
 
@@ -1058,7 +1059,7 @@ describe('карточка визита', () => {
       .find((b) => b.textContent?.trim() === 'Anulează') as HTMLButtonElement)
     fireEvent.click(await screen.findByRole('button', { name: 'A anulat clinica' }))
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'cancelled', by: 'clinica' }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'cancelled', by: 'clinica', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
   })
 
   it('возврат закрытой записи спрашивает подтверждение', async () => {
@@ -1170,7 +1171,7 @@ describe('«Mută» окна визита: перенос на другой де
     fireEvent.click(document.querySelectorAll('dialog .dp-minpick .mp')[6] as HTMLElement)
     fireEvent.click(yes())
     await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/1/move',
-      { date: NEXT_DAY, time: '09:30', doctor: 'd2' }))
+      { date: NEXT_DAY, time: '09:30', doctor: 'd2', was: { date: '2026-09-23', time: '09:00', doctor: 'd2' } }))
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull())
     const toast = document.querySelector('.toastbox') as HTMLElement
     expect(toast.textContent).toContain('Programare mutată')
@@ -1358,7 +1359,7 @@ describe('перетаскивание', () => {
     await waitFor(() => expect(document.querySelector('.mv-rows')).toBeTruthy())
     fireEvent.click(document.querySelectorAll('.mv-act button')[1] as HTMLElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/1/move',
-      { date: '2026-09-23', time: '10:00', doctor: 'd2' }))
+      { date: '2026-09-23', time: '10:00', doctor: 'd2', was: { date: '2026-09-23', time: '09:00', doctor: 'd2' } }))
   })
 
   it('заметка стойки занимает свой час: перенос на 10:30 предупреждает и заперт', async () => {
@@ -1438,12 +1439,42 @@ describe('список дня', () => {
     expect(list()[2]?.querySelector('.plink')).toBeNull()
   })
 
+  it('визит изменили с другого компьютера: слово сервера и свежий день — у экрана дня своего опроса нет', async () => {
+    post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'appt_stale', text: 'Programarea s-a schimbat' }, 'c'))
+    await show()
+    const before = get.mock.calls.length
+    get.mockResolvedValue(ok({ ...MODEL, list: MODEL.list.map((r) => (r.id === 1 ? { ...r, time: '11:40' } : r)) }))
+    fireEvent.submit(list()[0]?.querySelector('form.act') as HTMLFormElement)
+    await waitFor(() => expect(screen.getByText('Programarea s-a schimbat')).toBeTruthy())
+    await waitFor(() => expect(list()[0]?.textContent).toContain('11:40'))
+    expect(get.mock.calls.length).toBe(before + 1)
+  })
+
+  it('перечитанный день, опоздавший к переходу на другого врача того же дня, его день не подменяет', async () => {
+    post.mockRejectedValueOnce(new ApiError({ kind: 'conflict', code: 'appt_stale', text: 'Programarea s-a schimbat' }, 'c'))
+    const Day = () => <DayScreen doctor={useParams().dk ?? ''} navigate={() => {}} />
+    const { router } = openScreen('/admin/doctor/:dk', '/admin/doctor/d2', <Day />, loadDay)
+    await waitFor(() => expect(canvasShown()).toBe(true))
+    const named = (name: string) => ({ ...MODEL, list: MODEL.list.map((r) => (r.id === 1 ? { ...r, name } : r)) })
+    let late: (v: ApiResult<DayModel>) => void = () => undefined
+    get.mockImplementation((url: string) => (String(url).includes('doctor=d3')
+      ? Promise.resolve(ok(named('Al treilea')))
+      : new Promise<ApiResult<DayModel>>((done) => { late = done })))
+    const before = get.mock.calls.length
+    fireEvent.submit(list()[0]?.querySelector('form.act') as HTMLFormElement)
+    await waitFor(() => expect(get.mock.calls.length).toBe(before + 1))
+    await act(async () => { await router.navigate(`/admin/doctor/d3?date=${MODEL.date}`) })
+    await waitFor(() => expect(list()[0]?.textContent).toContain('Al treilea'))
+    await act(async () => { late(ok(named('Al doilea'))) })
+    expect(list()[0]?.textContent).toContain('Al treilea')
+  })
+
   it('кнопка строки шлёт статус этой записи', async () => {
     post.mockResolvedValue(ok(MODEL))
     await show()
     fireEvent.submit(list()[0]?.querySelector('form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status', { to: 'waiting' }))
+      '/schedule/appointments/1/status', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
   })
 
   /* У визита — ОДНА кнопка, следующий шаг (первое действие матрицы сервера), остальное — в «⋯»,
@@ -1463,7 +1494,7 @@ describe('список дня', () => {
     fireEvent.click(Array.from(menu.querySelectorAll('button'))
       .find((b) => b.textContent?.trim() === 'Finalizat') as HTMLButtonElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status', { to: 'done' }))
+      '/schedule/appointments/1/status', { to: 'done', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
   })
 
   it('у заметки «⋯» нет — её единственная кнопка и так на месте', async () => {
@@ -1660,7 +1691,7 @@ describe('адрес дня', () => {
     const { router } = await open('/admin/all?date=2026-09-23&f=bogus')
     fireEvent.submit(document.querySelector('table.list form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting' }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
     nav(PREV)
     await waitFor(() => expect(addr(router)).toBe('/admin/all?date=2026-09-22'))
   })
@@ -1671,7 +1702,7 @@ describe('адрес дня', () => {
     await show({ f: 'noshow' })
     fireEvent.submit(document.querySelector('table.list form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?f=noshow', { to: 'waiting' }))
+      '/schedule/appointments/1/status?f=noshow', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
   })
 
   /* Своя копия даты, засеянная первой загрузкой, слала бы действие в день,
@@ -1687,7 +1718,7 @@ describe('адрес дня', () => {
     expect(addr(router)).toBe('/admin/all?date=2026-09-22')
     fireEvent.submit(document.querySelector('table.list form.act') as HTMLFormElement)
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-22', { to: 'waiting' }))
+      '/schedule/appointments/1/status?date=2026-09-22', { to: 'waiting', was: { date: '2026-09-22', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
   })
 
   it('пока новый день грузится, на экране прежний, а не загрузка', async () => {
@@ -1893,7 +1924,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect(inCard('Finalizat')).toBeTruthy())
     fireEvent.click(inCard('Finalizat'))
     await waitFor(() => expect(post).toHaveBeenCalledWith(
-      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done' }))
+      '/schedule/appointments/1/status?date=2026-09-23', { to: 'done', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } }))
     await waitFor(() => expect(document.querySelector('dialog .dp-card-done')?.textContent?.trim())
       .toBe('Vizită finalizată.'))
     expect(document.querySelector('dialog[open] .dlg-head span')?.textContent).toBe('09:00 — Ion Popa')
@@ -1924,7 +1955,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect(inCard('A venit')).toBeTruthy())
     fireEvent.click(inCard('A venit'))
     await waitFor(() => expect(document.querySelector('dialog[open]')).toBeNull())
-    expect(post).toHaveBeenCalledWith('/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting' })
+    expect(post).toHaveBeenCalledWith('/schedule/appointments/1/status?date=2026-09-23', { to: 'waiting', was: { date: '2026-09-23', time: '09:00', doctor: 'd2', status: 'confirmed' } })
   })
 
   it('будущая запись с пациентом: чип «Copiază pentru WhatsApp» рядом с «Mută», текст спрошен при открытии', async () => {
@@ -1934,7 +1965,7 @@ describe('окно визита: остаётся после «Finalizat», сл
     await waitFor(() => expect((document.querySelector('dialog .dp-card-wa') as HTMLButtonElement)?.disabled).toBe(false))
     expect(get).toHaveBeenCalledWith('/schedule/appointments/1/wa', expect.anything())
     expect(Array.from(document.querySelectorAll('dialog .dp-card-acts > *')).map((x) => x.className.split(' ').pop()))
-      .toEqual(['dp-card-add', 'dp-card-link', 'dp-card-link', 'dp-card-wa', 'dp-card-move', 'dp-card-tray'])
+      .toEqual(['dp-card-add', 'dp-card-link', 'dp-card-link', 'dp-card-wa', 'dp-card-talon', 'dp-card-pair'])
     /* у закрытой записи (`callable` снят) чипа нет и текст не спрашивается */
     fireEvent.click(document.querySelector('dialog[open] .dlg-head button') as HTMLElement)
     get.mockClear()
@@ -2164,7 +2195,7 @@ describe('лоток «De mutat»', () => {
       'Rusu Maria', 'marți, 22.09 · 10:00 · Dr. Activ Doi', 'miercuri, 23.09 · 10:00 · Dr. Activ Doi'])
     fireEvent.click(yes())
     await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/55/move?date=2026-09-23',
-      { date: '2026-09-23', time: '10:00', doctor: 'd2' }))
+      { date: '2026-09-23', time: '10:00', doctor: 'd2', was: { date: '2026-09-22', time: '10:00', doctor: 'd2' } }))
     await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
     expect(document.querySelector('.dp-tray')).toBeNull()
     expect(localStorage.getItem('dp_tray_open')).toBeNull()
@@ -2319,5 +2350,74 @@ describe('лоток «De mutat»', () => {
     await waitFor(() => expect(document.querySelector('.toastbox')?.textContent).toContain('regim de citire'))
     await waitFor(() => expect(localStorage.getItem('dp_tray')).toBeNull())
     expect(cards()).toHaveLength(0)
+  })
+})
+
+describe('бронь с телефона без пациента', () => {
+  const hold = { id: 40, by: 'Ana Probă', interval: '11:15–12:00', at: '08.12, 14:26',
+  actions: [{ to: 'cancelled', cls: 'b-cancel', label: 'Eliberează ora', confirm: 'Eliberați ora?' }] }
+  const tile = { kind: 'note', id: 40, time: '11:15', min: 675, dur: 45, busy: true, movable: true, status: 'confirmed',
+    top: 2.25, height: 0.75, col: 0, of: 1, title: 'x', text: 'x', label: 'x', room_id: '', hold } as unknown as DashNote
+  const row = { ...MODEL.list[2]!, id: 40, time: '11:15', name: 'Rezervat, fără pacient', service: '', source_label: 'de pe telefon',
+    status_label: 'rezervat', hold }
+  const [c0, ...rest] = CANVAS.columns
+  const HELD: DayModel = { ...MODEL, list: [...MODEL.list, row],
+    canvas: { ...CANVAS, columns: [{ ...c0!, blocks: [...c0!.blocks, tile] }, ...rest] } }
+  const band = () => document.querySelector('dialog[open] .dp-holdband')
+  const shut = () => fireEvent.click(document.querySelector('dialog[open] button[aria-label="Închide"]') as HTMLElement)
+
+  it('плитка открывает окно с пациентом, а не заметку; строка списка — то же окно и своя кнопка', async () => {
+    get.mockResolvedValue(ok(HELD))
+    await show({ date: '2026-09-23' })
+    fireEvent.click(blk(40))
+    await waitFor(() => expect(band()?.textContent).toContain('Rezervat de pe telefon, fără pacient'))
+    shut()
+    const tr = Array.from(document.querySelectorAll('table.list tr')).find((x) => x.textContent?.includes('Rezervat, fără pacient'))!
+    expect(tr.textContent).toContain('de pe telefon')
+    expect(tr.textContent).not.toContain('Fără telefon')
+    fireEvent.click(tr.querySelector('a') as HTMLElement)
+    await waitFor(() => expect(band()).toBeTruthy())
+    shut()
+    const ask = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    post.mockResolvedValue(ok(MODEL))
+    fireEvent.click(tr.querySelector('form.act button') as HTMLElement)
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/40/status?date=2026-09-23', { to: 'cancelled', hold: true,
+      was: { date: '2026-09-23', time: '11:15', doctor: HELD.canvas.columns[0]!.id, status: row.status } }))
+    expect(ask).toHaveBeenCalledWith('Eliberați ora?')
+  })
+
+  it('#rezervare-<id> открывает окно; бронь сняли с другого компьютера — набранное и окно на месте', async () => {
+    get.mockResolvedValue(ok(HELD))
+    const { router } = await open('/admin/all?date=2026-09-23#rezervare-40')
+    await waitFor(() => expect(band()).toBeTruthy())
+    const name = document.querySelector('dialog[open] input[placeholder^="Nume"]') as HTMLInputElement
+    fireEvent.change(name, { target: { value: 'Ion Popa' } })
+    get.mockResolvedValue(ok(MODEL))
+    await act(async () => { await router.revalidate() })
+    await waitFor(() => expect(blk(40)).toBeNull())
+    expect(band()).toBeTruthy()
+    expect((document.querySelector('dialog[open] input[placeholder^="Nume"]') as HTMLInputElement).value).toBe('Ion Popa')
+    shut()
+    await waitFor(() => expect(router.state.location.hash).toBe(''))
+    expect(band()).toBeNull()
+  })
+
+  it('бронь перенесли при открытом окне: «Eliberează ora» говорит о часе окна, и сервер видит чужой перенос', async () => {
+    get.mockResolvedValue(ok(HELD))
+    const { router } = await open('/admin/all?date=2026-09-23#rezervare-40')
+    await waitFor(() => expect(band()).toBeTruthy())
+    get.mockResolvedValue(ok({ ...HELD, canvas: { ...CANVAS, columns: [{ ...c0!, 
+      blocks: [{ ...tile, time: '16:00', min: 960, hold: { ...hold, interval: '16:00–16:45' } } as unknown as DashNote] }, ...rest] } }))
+    await act(async () => { await router.revalidate() })
+    await waitFor(() => expect(blk(40).textContent).toContain('16:00–16:45'))
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(document.querySelector('.dp-holdfree button') as HTMLElement)
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/schedule/appointments/40/status?date=2026-09-23', { to: 'cancelled', hold: true,
+      was: { date: '2026-09-23', time: '11:15', doctor: c0!.id, status: 'confirmed' } }))
+  })
+
+  it('#rezervare-<id> брони, которой в дне уже нет, — окна нет', async () => {
+    await open('/admin/all?date=2026-09-23#rezervare-999')
+    expect(document.querySelector('dialog[open]')).toBeNull()
   })
 })

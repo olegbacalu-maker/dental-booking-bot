@@ -14,8 +14,8 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from harness import (BOT, PYTHON, TZ, Client, Result, Server, _rmtree_settled, add_appt,
-                     appt_id, bot_patient, clinic_today, day_model, new_patient, panel_live,
-                     pid_by_phone, shell_model)
+                     appt_id, bot_patient, clinic_today, day_model, new_patient, old_status,
+                     panel_live, pid_by_phone, shell_model)
 
 
 def _sync(page: str) -> list:
@@ -1598,7 +1598,7 @@ def suite_week(res: Result) -> None:
 
         # неявка: помечена полем, а не разметкой
         aid = appt_id(c, d(2), "Ion Popa")
-        c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": "noshow"})
+        old_status(s, aid, "noshow")
         wed = next(x for x in _week(c, d(2))["days"] if x["date"] == d(2))
         res.check("неявка помечена", [x.get("noshow") for x in wed["items"]
                                       if x["kind"] == "appt"], [True, False])

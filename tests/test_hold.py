@@ -1,6 +1,7 @@
 """Час врача без пациента: заметка стойки не ложится поверх визита, бронь часа ставится, снимается и получает пациента."""
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import os
@@ -13,7 +14,7 @@ import tempfile
 import zipfile
 from datetime import datetime, timedelta, timezone
 
-from harness import (BOT, FIXTURES, PYTHON, TZ, Client, Result, Server, _rmtree_settled, add_appt, clinic_today,
+from harness import (BOT, FIXTURES, PYTHON, TZ, Client, Result, Server, _rmtree_settled, add_appt, appt_id, clinic_today,
                      day_model, new_patient, panel_live, set_rooms)
 
 if str(BOT) not in sys.path:
@@ -353,7 +354,7 @@ def suite_screens(res: Result) -> None:
                   (row["is_note"], row["name"], row["source_label"], row["status_label"], row["phone"]),
                   (True, "Rezervat, fără pacient", "de pe telefon", "rezervat", ""))
         ask = ("Eliberați ora 11:00–11:45? Rezervarea dispare din grila zilei, iar pe telefon apare „Eliberat la clinică”.")
-        want = {"id": aid, "by": "Ana Probă", "interval": "11:00–11:45",
+        want = {"id": aid, "by": "Ana Probă", "interval": "11:00–11:45", "at": "05.01, 10:00",
                 "actions": [{"to": "cancelled", "cls": "b-cancel", "label": "Eliberează ora", "confirm": ask}]}
         res.check("признак брони: автор, часы, кнопка со своим вопросом", row["hold"], want)
         b = _block(m, aid)
@@ -456,6 +457,38 @@ def suite_commands(res: Result) -> None:
             f"Oră rezervată, eliberată la clinică: Dr. Activ Doi · {ro[0]} 17:00–17:45",
             f"Oră rezervată, eliberată la clinică: Dr. Activ Doi · {ro[0]} 17:00–17:45",
             f"Oră rezervată, mutată la clinică: Dr. Activ Doi · {ro[0]} 08:00–08:45 › Dr. Activ Trei · {ro[1]} 09:30–10:15"])
+        old = {"to": "cancelled", "hold": True, "was": {"date": day, "time": "08:00", "doctor": "d2", "status": "confirmed"}}
+        res.check("«Eliberează ora» по прежнему часу: бронь уже перенесли — отказ, она цела",
+                  (_cmd(c, b3, "status", old, day), _at(c, to, b3)), ("appt_moved", ("09:30", "confirmed")))
+        res.check("вписанный пациент важнее «было»: слово то же, что и без него",
+                  _cmd(c, aid, "status", {**old, "was": {**old["was"], "time": "11:00"}}, day), "hold_taken")
+        def fills(name: str, phone: str, was: str = "", time: str = "08:30", **kw) -> str:
+            seen = {"was": {"date": day, "time": was, "doctor": "d2", "status": "confirmed"}} if was else {}
+            return c.post_json(url, _body(day, time, name, phone, hold=b6, **seen, **kw)).msg
+
+        def cards() -> int:
+            con = sqlite3.connect(str(s.dir / "dental.db"), timeout=10)
+            try:
+                return con.execute("SELECT count(*) FROM patients").fetchone()[0]
+            finally:
+                con.close()
+
+        b6 = _put(s, day, "08:30", rez="cmd-6")
+        _cmd(c, b6, "move", {"date": to, "time": "12:00", "doctor": "d2"}, day)
+        n0 = cards()
+        res.check("вписать по старому окну в перенесённую бронь: отказ новому и выбранной фише, перенос цел, фиш не прибавилось",
+                  (fills("Hc Sapte", "022813010", "08:30"), fills("", "", "08:30", pid=pid), _at(c, to, b6), _row(c, to, b6).get("is_note"),
+                   cards() - n0), ("appt_moved", "appt_moved", ("12:00", "confirmed"), True, 0))
+        _cmd(c, b6, "move", {"date": day, "time": "08:30", "doctor": "d3"}, to)
+        res.check("тот же час у другого врача — тоже отказ", fills("Hc Sapte", "022813010", "08:30"), "appt_moved")
+        _cmd(c, b6, "move", {"date": day, "time": "08:30", "doctor": "d2"}, day)
+        res.check("бронь на месте, минуту сменили в самом окне — вписан",
+                  (fills("Hc Sapte", "022813010", "08:30", time="08:35"), _at(c, day, b6)), ("ok", ("08:35", "confirmed")))
+        res.check("вписанный пациент сильнее «было» и здесь", fills("Hc Opt", "022813011", "09:00"), "hold_taken")
+        b6 = _put(s, to, "15:00", rez="cmd-7")
+        _cmd(c, b6, "move", {"date": day, "time": "12:30", "doctor": "d2"}, to)
+        res.check("«было» не прислали (старая вкладка) — как прежде",
+                  (fills("Hc Opt", "022813011", time="12:45"), _at(c, day, b6)), ("ok", ("12:45", "confirmed")))
         c.post_json("/api/doctors/d3/parallel", {"on": True})
         b4 = _put(s, day, "10:00", "d3", rez="cmd-4")
         add_appt(c, day, "11:00", "Hc Patru", "022813006", "d3")
@@ -475,6 +508,153 @@ def suite_commands(res: Result) -> None:
         note = _note(c, day, "19:00", "Pauza")
         res.check("заметка стойки — прежние ответы", (_cmd(c, note, "status", {"to": "cancelled"}, day),
                                                      _cmd(c, note, "status", {"to": "confirmed"}, day)), ("", ""))
+
+
+def _hold_items(d: dict) -> list[tuple]:
+    return [(x["title"], x["text"], x["open"], x["act"], x["tone"]) for x in d["items"] if x["id"].startswith("hold")]
+
+
+def _watch_once(notices, rows: list) -> frozenset:
+    """Один круг сторожа часов; отдаёт набор `id`, который он посчитал."""
+    async def fetch() -> list:
+        return rows
+
+    async def run() -> None:
+        notices._wake = asyncio.Event()
+        task = asyncio.create_task(notices._watch(60))
+        await asyncio.sleep(0.05)
+        task.cancel()
+
+    keep = (notices._wake, notices._told, dict(notices._holds), appdb.notice_holds, appdb._CONN)
+    try:
+        notices._holds.update(rows=[], top=None)
+        appdb.notice_holds, appdb._CONN = fetch, object()
+        asyncio.run(run())
+        return notices._told
+    finally:
+        notices._wake, notices._told, holds, appdb.notice_holds, appdb._CONN = keep
+        notices._holds.update(holds)
+
+
+def suite_bell(res: Result) -> None:
+    """Колокольчик: брони без пациента и прошедшие — по строке на вид; каждому — брони его журнала."""
+    from app.core import notices    # не вверху: рабочему процессу наборов движок нужен после своего профиля
+    with Server() as s:
+        c = Client(s.url).login()
+
+        def bell() -> dict:
+            return json.loads(c.get("/api/notices").body)["data"]
+
+        day = _d(2)
+        _note(c, day, "16:00", "Pauza")
+        d = bell()
+        res.ok("без броней ни строки, ни слова в подсказке", not _hold_items(d) and "rezervăr" not in d["empty"] + d["foot"],
+               d["empty"])
+        a = _put(s, day, "11:00")
+        when = datetime.fromisoformat(day)
+        wd = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică")
+        word = f"{wd[when.weekday()]} {when:%d.%m}, 11:00 · Dr. Activ Doi. "
+        go = f"/admin/all?date={day}#rezervare-{a}"
+        res.check("одна бронь", _hold_items(bell()), [
+            ("Rezervare fără pacient", word + "Completați pacientul sau eliberați ora.", go, "Deschide rezervarea", "brand")])
+        _put(s, day, "12:00", "d3")
+        res.check("две — числом, в тексте ближайшая", [(x[0], x[2]) for x in _hold_items(bell())],
+                  [("Rezervări fără pacient: 2", go)])
+        old = _d(-1)
+        p = _put(s, old, "10:00")
+        got = _hold_items(bell())
+        d = bell()
+        res.ok("с бронями подсказки их называют", all("rezervările fără pacient" in d[k] for k in ("empty", "foot")), str(d))
+        res.check("час прошёл — своя строка, в числе остальных её нет", sorted((x[0], x[2], x[4]) for x in got),
+                  sorted([("Rezervări fără pacient: 2", go, "brand"),
+                          ("Rezervare fără pacient", f"/admin/all?date={old}#rezervare-{p}", "warn")]))
+        res.ok("…и её слова", any(x[1].endswith("Ora a trecut fără pacient.") for x in got), str(got))
+        res.check("второй опрос — то же тело", bell(), bell())
+        for x, at in ((a, day), (p, old)):
+            _cmd(c, x, "status", {"to": "cancelled", "hold": True}, at)
+        res.check("освобождённые ушли, чужая осталась", [x[0] for x in _hold_items(bell())], ["Rezervare fără pacient"])
+
+    now = datetime.now(timezone.utc)
+    keep = dict(notices._holds)
+    notices._holds["top"] = None
+    try:
+        notices._holds["rows"] = [
+            {"id": i, "starts_at": now + timedelta(days=1), "duration_min": 30, "doctor": n, "doctor_id": dk, "at": now}
+            for i, (dk, n) in enumerate(notices.eng.DOCTORS.items(), 1)]
+        it = notices.hold_item(now)
+        res.check("у часов Windows — без имени, часа и врача", it, {
+            "id": f"rezervare:{now:%Y%m%dT%H%M%S}Z", "title": "Oră rezervată de pe telefon",
+            "body": "Completați pacientul în Panoul principal.", "open": "/admin"})
+        res.check("…час прошёл — часы молчат", notices.hold_item(now + timedelta(days=2)), None)
+        first = next(iter(notices.eng.DOCTORS))
+        med = _hold_items(notices.bell({"id": "m", "role": "medic", "doctor_id": first}))
+        res.check("врачу — только своя бронь", [(x[0], x[2].rsplit("-", 1)[1]) for x in med], [("Rezervare fără pacient", "1")])
+        res.check("учётке врача без привязки — ничего", _hold_items(notices.bell({"id": "x", "role": "medic"})), [])
+        desk = {"id": "r-read", "role": "receptie"}
+        two = [{**notices._holds["rows"][0], "id": 1, "at": now - timedelta(minutes=5)}, {**notices._holds["rows"][0], "id": 2}]
+        notices._holds["rows"] = two
+        late = next(x["id"] for x in notices.bell(desk)["items"] if x["id"].startswith("holds_open"))
+        appdb._READS["r-read"] = {late: now}
+        notices._holds["rows"] = two[:1]
+        res.check("прочитал позднюю, её разобрали — прежняя не новость",
+                  [x["unread"] for x in notices.bell(desk)["items"] if x["id"].startswith("holds_open")], [False])
+        notices._holds["rows"] = [{**two[0], "id": 3, "at": now + timedelta(minutes=5)}]
+        res.check("…а новая бронь — новость",
+                  [x["unread"] for x in notices.bell(desk)["items"] if x["id"].startswith("holds_open")], [True])
+        appdb._READS.pop("r-read")
+        pair = [{**two[0], "id": 4}, {**two[0], "id": 5, "at": now}]
+        heard = _watch_once(notices, pair)
+        res.check("две брони за один круг — одно уведомление", len([i for i in heard if i.startswith("rezervare:")]), 1)
+        notices._holds.update(rows=pair[:1], top=now)
+        res.check("…позднюю разобрали — часы о прежней второй раз не говорят", notices.hold_item(now), None)
+        notices._holds["top"] = None
+        res.ok("сторож часов читает брони сам, без опроса колокольчика", any(i.startswith("rezervare:") for i in heard), str(heard))
+        notices._holds["rows"] = [
+            {"id": i, "starts_at": now + timedelta(days=1), "duration_min": 30, "doctor": n, "doctor_id": dk, "at": now}
+            for i, (dk, n) in enumerate(notices.eng.DOCTORS.items(), 1)]
+        res.check("регистратуре — все", [x[0] for x in _hold_items(notices.bell({"id": "r", "role": "receptie"}))],
+                  [f"Rezervări fără pacient: {len(notices.eng.DOCTORS)}"])
+    finally:
+        notices._holds.update(keep)
+    demo = {p.name: p.read_text(encoding="utf-8") for p in (BOT.parent / "demo").glob("*.py")}
+    res.ok("засев демо сайта броней не ставит", "seed.py" in demo
+           and not [n for n, t in demo.items() if "add_hold" in t or "rez_id" in t], str(sorted(demo)))
+
+
+def suite_bell_plan(res: Result) -> None:
+    """Колокольчик спрашивает о бронях постоянно: выборка идёт по номерам броней, а не по всем визитам, и порядок прежний."""
+    from app.db import notices as rows
+    asked, real = [], rows._fetch
+
+    async def fetch(sql: str, *args) -> list:
+        asked.append((sql, args))
+        return []
+    rows._fetch = fetch
+    try:
+        asyncio.run(rows.notice_holds())
+    finally:
+        rows._fetch = real
+    work = pathlib.Path(tempfile.mkdtemp(prefix="dp_hold_plan_"))
+    try:
+        with Server(dir_=work) as s:
+            c, day = Client(s.url).login(), _d(2)
+            add_appt(c, day, "09:00", "Hp Unu", "022815101", "d2")
+            _note(c, day, "16:00", "Pauza")
+            ids = [_put(s, d, t, dk, rez=rez) for d, t, dk, rez in (
+                (day, "12:00", "d3", "a"), (_d(3), "10:00", "d2", "b"), (day, "12:00", "d2", "c"), (_d(1), "15:00", "d2", "d"))]
+            _cmd(c, _put(s, day, "13:00", "d2", rez="e"), "status", {"to": "cancelled", "hold": True}, day)
+        con = sqlite3.connect(str(work / "dental.db"))
+        try:
+            (sql, args), = asked
+            plan = [r[3] for r in con.execute("EXPLAIN QUERY PLAN " + sql, args)]
+            got = [r[0] for r in con.execute(sql, args)]
+        finally:
+            con.close()
+        res.check("визиты целиком не читаются: только брони", [p for p in plan if "appointments" in p],
+                  ["SEARCH appointments USING INDEX ix_appt_rez (rez_id>?)"])
+        res.check("брони по времени, в один час — по номеру; снятой, визита и заметки нет", got, [ids[3], ids[0], ids[2], ids[1]])
+    finally:
+        _rmtree_settled(work)
 
 
 # ---- шаг схемы ----
@@ -526,6 +706,64 @@ def suite_step(res: Result) -> None:
             res.check("вторая строка с тем же номером посылки", twice, "отказ")
     finally:
         _rmtree_settled(work)
+
+
+def suite_cols(res: Result) -> None:
+    """Колонки брони без шага схемы: база без них, обрыв между двумя, повтор; наружу они не выходят."""
+    d = pathlib.Path(tempfile.mkdtemp(prefix="dp_hold_cols_"))
+    f, day = d / "dental.db", (clinic_today() + timedelta(days=1)).isoformat()
+    cols = ("rez_tel", "rez_was")
+
+    def sql(*steps: str) -> list:
+        con = sqlite3.connect(str(f))
+        try:
+            got = [con.execute(q).fetchall() for q in steps]
+            con.commit()
+            return got[-1]
+        finally:
+            con.close()
+
+    def seen() -> tuple:
+        have = [r[1] for r in sql("PRAGMA table_info(appointments)") if r[1] in cols]
+        return sorted(have), sql("SELECT COUNT(*) FROM appointments")[0][0], sql("SELECT value FROM schema_meta WHERE key = 'version'")[0][0]
+
+    def start() -> tuple:
+        with Server(dir_=d):
+            pass
+        return seen()
+    try:
+        with Server(dir_=d) as s:
+            c = Client(s.url).login()
+            res.check("якорь: две записи стоят", [add_appt(c, day, t, "Ana Proba", "022815001").msg for t in ("09:00", "11:00")], ["ok", "ok"])
+        whole = seen()
+        res.check("якорь: колонки есть", whole[:2], (sorted(cols), 2))
+        for label, gone in (("база схемы 18 без обеих колонок", cols), ("обрыв между двумя колонками", cols[1:])):
+            sql(*(f"ALTER TABLE appointments DROP COLUMN {x}" for x in gone))
+            res.check(f"якорь: {label}", seen()[0], sorted(set(cols) - set(gone)))
+            res.check(f"{label}: поднялась, строки целы, и второй раз тоже", (start(), start()), (whole, whole))
+        # одна строка — визит вписанного пациента, другая — бронь
+        sql("UPDATE appointments SET rez_id = 'rez-' || id, rez_by = 'u1', rez_name = 'Dir Popa', rez_tel = 'TAINATEL', rez_was = 'TAINAWAS'",
+            "UPDATE appointments SET source = 'note', patient_id = NULL, service = '' WHERE id = (SELECT MAX(id) FROM appointments)")
+        with Server(dir_=d) as s:
+            c = Client(s.url).login()
+            pid = sql("SELECT patient_id FROM appointments WHERE patient_id IS NOT NULL")[0][0]
+            aid = appt_id(c, day, "Ana Proba")
+            pages = [f"/api/schedule/{x}?date={day}" for x in ("day", "live", "canvas", "week", "tray", "places")]
+            pages += [f"/api/visits/{aid}", f"/api/patients/{pid}", f"/api/patients/{pid}/activity", "/api/notices", "/api/stats", "/api/doctors/d2",
+                      "/api/chair"]
+            got = {p: c.get(p) for p in pages}
+            res.check("якорь: адреса живые", {p: r.status for p, r in got.items() if r.status != 200}, {})
+            res.check("якорь: день показывает и визит, и бронь", [x in got[pages[0]].body for x in ("Ana Proba", '"hold"')], [True, True])
+            res.check("ответы экранам колонок не несут", [p for p, r in got.items() if "TAINA" in r.body or any(x in r.body for x in cols)], [])
+            for p in (f"/admin/patient/{pid}/export", "/admin/export.xlsx", "/admin/patients.xlsx"):
+                raw = c.get(p).raw
+                files = [z.read(n) for z in [zipfile.ZipFile(io.BytesIO(raw))] for n in z.namelist()]
+                res.check(f"выгрузка {p.split('/')[-1]}: файлы есть, колонок нет",
+                          (bool(files), [x for x in (b"TAINA", *(k.encode() for k in cols)) if any(x in t for t in files)]), (True, []))
+            log = s.log_text()
+        res.check("и лог тоже", [x for x in ("TAINA", *cols) if x in log], [])
+    finally:
+        _rmtree_settled(d)
 
 
 if __name__ == "__main__":

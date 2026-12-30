@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from .. import db
-from .conn import _execute, _fetch, _fetchval, _utcnow_iso
+from .conn import _execute, _fetch, _fetchval, _insert, _utcnow_iso
 
 # Открытые и закрытые статусы — перечислением: новый статус обязан встать в
 # один из списков, а не попасть в «всё остальное».
@@ -61,11 +61,9 @@ async def lab_save(lab: dict) -> int:
                        *vals, data, now, lab["id"])
         return int(lab["id"])
     cols = ", ".join(_LAB_COLS)
-    cur = await db._CONN.execute(
+    return await _insert(
         f"INSERT INTO labs({cols}, data, created_at) VALUES({', '.join('?' for _ in _LAB_COLS)}, ?, ?)",
-        (*vals, data, now))
-    await db._CONN.commit()
-    return int(cur.lastrowid)
+        *vals, data, now)
 
 
 async def lab_delete(lab_id: int) -> bool:

@@ -97,8 +97,8 @@ def suite_plan(res: Result) -> None:
     # данные о здоровье в текст не попадают: подстановки — только белый список
     holes = set()
     for lang in plan.LANGS:
-        for tpl in list(plan.TEXTS[lang].values()) + [plan.PHONE_LINE[lang], plan.LINK_TEXTS[lang],
-                                                       plan.LINK_LINE[lang]]:
+        for tpl in list(plan.TEXTS[lang].values()) + [plan.PHONE_LINE[lang], plan.LINK_TEXTS[lang], plan.LINK_LINE[lang],
+                                                       plan.VISIT_TEXTS[lang], plan.VISIT_LINE[lang]]:
             holes |= plan.placeholders(tpl)
     res.ok("подстановки готовых текстов — подмножество белого списка",
            holes <= set(plan.PLACEHOLDERS), f"лишние: {sorted(holes - set(plan.PLACEHOLDERS))}")
@@ -272,6 +272,10 @@ def _suite_detaliat_link(res: Result) -> None:
                           link=LINK_LONG)
             res.check(f"{lang} со ссылкой{' + telefon' if line else ''}: худший случай — ровно LINK_PARTS",
                       rule.parts(t)[2], plan.LINK_PARTS)
+            v = plan.text(lang, plan.STANDARD, clinic=name, phone=PHONE, phone_line=line, starts=st, on_day=od,
+                          link=LINK_LONG, ask=False)
+            res.check(f"{lang} ссылка на визит без вопроса{' + телефон' if line else ''}: худший случай — ровно LINK_PARTS",
+                      (rule.parts(v)[2], plan.asks(v), plan.asks(t)), (plan.LINK_PARTS, False, True))
             if line:
                 res.ok(f"{lang} со ссылкой: строка ссылки выше строки отмены, отмена последней",
                        t.endswith(plan.LINK_LINE[lang] + LINK_LONG + "\n" + plan.PHONE_LINE[lang][1:].replace(
@@ -299,6 +303,10 @@ def _suite_detaliat_link(res: Result) -> None:
         res.ok("кривой адрес — ошибка вызывающего, не текст", False)
     except ValueError:
         res.ok("кривой адрес — ошибка вызывающего, не текст", True)
+    s = plan.settings({"link": {"page": False, "way": True, "plus": 1}})
+    res.check("галочки визитов: умолчания; кривое — умолчание; второй проход настроек их не теряет",
+              ([plan.settings(None)["link"][k] for k in ("page", "way", "plus")],
+               [plan.settings(s)["link"][k] for k in ("page", "way", "plus")]), ([True, False, False], [False, True, False]))
     s = plan.settings({"day_before": {"on": True, "variant": "scurt"}, "same_day": {"on": True, "variant": "detaliat"}})
     res.check("части события: накануне со ссылкой — 2, без — по варианту; в день визита ссылки нет",
               (plan.parts_of(s, plan.DAY_BEFORE, True), plan.parts_of(s, plan.DAY_BEFORE, False),
@@ -1081,6 +1089,21 @@ def suite_offer_settings(res: Result) -> None:
                                                   "offer_accept": plan.OFFER_ACK_EDITION})
                 res.check("без Premium: снова не включить — ни места, ни автоперенос",
                           (link(c)["offer"], link(c)["offer_auto"]), (False, False))
+                # Plus: ссылка на визит — образец без просьбы ответить, по своей галочке и пока страница включена
+                full = lambda: _j(c.get("/api/settings/sms"))["data"]  # noqa: E731
+                seen = []
+                for kw in ({}, {"plus": True}, {"plus": True, "page": False}):
+                    save(c, full()["settings"], **{"plus": False, "page": True, **kw})
+                    seen.append(full()["visit"]["on"])
+                res.check("ссылка на визит без Premium: сама не включена; выключенная страница её гасит", seen, [False, True, False])
+                view = full()["visit"]
+                texts = [view["preview"][k]["text"] for k in ("ro", "ru")]
+                res.ok("предпросмотр: адрес есть, просьбы ответить нет, частей столько, сколько названо",
+                       all("https://" in t for t in texts) and "Confirmare" not in texts[0] and "Ответить" not in texts[1]
+                       and {view["preview"][k]["segments"] for k in ("ro", "ru")} == {view["parts"]}, repr(view))
+                save(c, full()["settings"], way=True)
+                save(c, full()["settings"], confirm=False)
+                res.check("«Cum ajung» переживает правку соседней галочки", link(c)["way"], True)
     finally:
         stand.close()
         for d in dirs:
@@ -1374,7 +1397,7 @@ def suite_screen(res: Result) -> None:
                            f"причина {'называет' if plus else 'не называет'} Plus",
                            data["offered"] and not data["enabled"] and data["blocked"] == code
                            and data["why"].startswith("modulul SMS este oprit")
-                           and ("DentPilot Plus" in data["why"]) == plus, repr(data)[:400])
+                           and ("DentPilot Plus și Premium" in data["why"]) == plus, repr(data)[:400])
                 src = (BOT / "app" / "core" / "labels.py").read_text(encoding="utf-8")
                 want = {k: re.search(rf'^{n} = "([^"]+)"', src, re.M).group(1)
                         for k, n in (("phone", "SUPPORT_PHONE"), ("email", "FEEDBACK_EMAIL"))}

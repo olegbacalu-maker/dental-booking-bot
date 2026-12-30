@@ -14,19 +14,21 @@ from ...core.auth import _guard, local_only, request_user
 from ...core import book, forms, pdf
 from ...core import doctor_groups as dgroups
 from ...core import lab as clab
+from ...core import plink_loop
 from ...core import stock as cstock
 from ...core import waitlist as cwait
 from ...core import xlsx
 from ...core.layout import msg_view, react_shell, shell_model
 from ...core.risks import denied_since, merge as merge_risks
 from ...core.visits import (SVC_PALETTE, _collect_cards, _parse_date,
-                            all_status_actions, duration_refusal, earlier_able, is_hold, mine, my_scope,
-                            of_doctor, room_fields, service_refusal, status_actions)
+                            all_status_actions, call_fields, duration_refusal, earlier_able, is_hold, mine, my_scope,
+                            of_doctor, room_fields, service_refusal, status_actions, with_late)
 from . import canvas as pcanvas
 from . import chair as pchair
 from . import day as pday
 from . import desk as pdesk
 from . import panel as ppanel
+from . import talon as ptalon
 from . import waitlist as pwait
 from . import week as pweek
 
@@ -76,7 +78,7 @@ MOVE_OK = frozenset({"ok_move", "ok_move_past", "ok_move_lab", "room_busy"})
 
 # цвет плашки повестки (бейдж .pl-badge, слово — из STATUS_LABEL) совпадает с .stat статуса на сетке;
 # ключи — layout.status_view, а не коды базы: звонок статуса не меняет
-_AG_CLS = {"confirmed": "pln", "called": "act", "noanswer": "att",
+_AG_CLS = {"confirmed": "pln", "called": "act", "noanswer": "att", "cant": "att",
            "waiting": "wai", "arrived": "trt", "done": "act", "noshow": "bad"}
 
 
@@ -184,8 +186,8 @@ async def _day_model(d: date, doctor: str = "", f: str = "",
                      scope: str | None = None) -> dict | None:
     """День «Programări»: все врачи или один `doctor` (с легаси-строками по снимку имени); None — врача нет."""
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
-    rows = [r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
-            if mine(r, scope)]
+    rows = await with_late([r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
+                            if mine(r, scope)])
     one = _only(scope, doctor)      # чей это день: ключ врача или никого
     if scope == "":
         # учётка врача без привязки: ни колонок, ни формы — на экране `notice`
@@ -339,8 +341,8 @@ async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
     # выборка одна не ради скорости: два запроса подряд — два разных дня, если между ними записались
     # со второго места, и канал отдал бы состояние, которого не было ни на одном экране
-    rows = [r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
-            if mine(r, scope)]
+    rows = await with_late([r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
+                            if mine(r, scope)])
     cards = _collect_cards(rows, _visit_labs(d, rows, await _day_orders(rows), _only(scope)), await _visit_docs(rows))
     # ёмкость загрузки — кресла, которые человек видит: все активные, своё
     # или ни одного (иначе врач видел бы «3% ocupare» на свой полный день)
@@ -432,6 +434,30 @@ def _chair_doctor(asked: str) -> str:
     return scope
 
 
+# «Înapoi» ведёт только в журнал: чужой адрес в `back` был бы открытым редиректом
+_BACK = re.compile(r"^/admin(?:/all|/doctor/[\w-]+)?(?:\?[^\s\"'<>]*)?$")
+
+
+@router.get("/admin/visit/{appt_id}/talon", response_class=HTMLResponse)
+async def admin_visit_ticket(request: Request, appt_id: int, back: str = "", fara: str = ""):
+    """Талон визита. Лист только читает: код рождает нажатие (`/link`), `fara` — просили без кода."""
+    if (deny := _guard(request)) is not None:
+        return deny
+    cur = await db.appointment_brief(appt_id)
+    if cur is None:
+        return HTMLResponse(msg_view("mv_gone")["text"], status_code=404)
+    if not mine(cur, my_scope()):
+        return HTMLResponse(msg_view("other_doctor")["text"], status_code=403)
+    if not call_fields(cur)["callable"]:
+        return HTMLResponse(ptalon.CLOSED, status_code=409)
+    p = await db.get_patient(cur["patient_id"])
+    link = "" if fara else await plink_loop.visit_known(appt_id)
+    data = {"clinic": eng.CLINIC_NAME, "address": (eng.CONFIG or {}).get("address"), "phone": eng.CLINIC_PHONE,
+            "start": cur["starts_at"].astimezone(eng.TZ), "link": link}
+    return HTMLResponse(ptalon.render(p["lang"] if p else "", data, back if _BACK.match(back or "") else "/admin",
+                                      missed=not link and not fara and plink_loop.page_on()))
+
+
 @router.get("/admin/doctor/{dk}", response_class=HTMLResponse)
 async def admin_doctor(request: Request, dk: str,
                        date_q: str = Query("", alias="date")):
@@ -455,7 +481,8 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
                      abirth: str = "", asms: bool | None = None,
                      adone: bool = False, adur: str = "",
                      aroom: str = "", origin: str = "appt",
-                     aearly: bool = False, hold: int | None = None) -> tuple[str, int | None]:
+                     aearly: bool = False, hold: int | None = None,
+                     was: dict | None = None) -> tuple[str, int | None]:
     """Ручная запись (окно «Programare nouă», диалог часа панели): (код из `MSG_BANNER`, id записи или None)."""
     try:
         d = date.fromisoformat(adate)
@@ -507,7 +534,7 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
                            birth_date=bdate,
                            doctor_id=adoctor, service_id=aservice,
                            duration_min=dur, duration_set=bool(adur),
-                           rooms=plan, room=aroom or None, origin=origin, hold=hold)
+                           rooms=plan, room=aroom or None, origin=origin, hold=hold, was=was)
     msg = "ok" if isinstance(r, int) else (r or "conflict")
     if isinstance(r, int) and not anophone:
         await _apply_sms(r, asms)
@@ -534,7 +561,8 @@ async def _book_appt(adate: str, atime: str, adoctor: str, aservice: str,
 
 async def _book_pick(pid, adate: str, atime: str, adoctor: str, aservice: str,
                      asms: bool | None = None, adone: bool = False, adur: str = "",
-                     aroom: str = "", aearly: bool = False, hold: int | None = None) -> tuple[str, int | None]:
+                     aroom: str = "", aearly: bool = False, hold: int | None = None,
+                     was: dict | None = None) -> tuple[str, int | None]:
     """Запись окна журнала в ВЫБРАННУЮ фишу: повторного пациента не вписывают заново и не плодят
     двойника. Фиша известна по номеру — визит ставит `book.book_visit`, как перенос из Google;
     имя и телефон окна не читаются, и фиша не переписывается. Номер из тела — догадке не верим:
@@ -542,7 +570,7 @@ async def _book_pick(pid, adate: str, atime: str, adoctor: str, aservice: str,
     if not isinstance(pid, int) or isinstance(pid, bool):
         return "pick_gone", None
     p = await db.get_patient(pid)
-    if p is None or str(p["session_key"] or "").startswith("anon:"):
+    if p is None or db.is_erased(p):
         return "pick_gone", None
     try:
         d = date.fromisoformat(adate)
@@ -553,7 +581,7 @@ async def _book_pick(pid, adate: str, atime: str, adoctor: str, aservice: str,
     # не число — заведомо недопустимая длина: `bad_dur` в своём месте порядка проверок
     minutes = (int(adur) if adur.isdigit() else 0) if adur else None
     b = await book.book_visit(pid, adoctor, start, aservice, minutes=minutes, room=aroom, done=adone,
-                              hold=hold)
+                              hold=hold, was=was)
     if b.ok:
         await _apply_sms(b.appt_id, asms)
         if aearly:
@@ -666,15 +694,19 @@ async def _set_comment(appt_id: int, comment: str, was: str | None = None) -> st
     """Комментарий ресепшена. 300 знаков режет СЕРВЕР, а не только поле:
     `maxlength` у устаревшей вкладки может быть другим, а в фишу и в 043/e
     уезжает то, что легло в базу."""
-    if not await db.set_comment(appt_id, comment.strip()[:300], was):
-        return "comment_stale"
-    return "ok_comment"
+    code = await db.set_comment(appt_id, comment.strip()[:300], was)
+    return {"": "ok_comment", "stale": "comment_stale", "erased": "pat_erased"}[code]
+
+
+# визит уже не такой, каким его видели (`db.appt_changed`): стойке слово одно, телефону важно, чем именно
+_STALE = {"erased": "pat_erased", "stale": "appt_stale", "moved": "appt_moved", "cancelled": "appt_cancelled", "came": "appt_came"}
 
 
 async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
                      mroom: str = "", keep_sms_skip: bool = False,
-                     warn_past: bool = False, chain: int | None = None, minutes: int | None = None) -> str:
-    """Перенос визита (перетаскивание и окно «Mută»); `chain` — место «Mută», `minutes` — новая длительность."""
+                     warn_past: bool = False, chain: int | None = None, minutes: int | None = None,
+                     was: dict | None = None, won: dict | None = None) -> str:
+    """Перенос визита (перетаскивание и окно «Mută»); `chain` — место «Mută», `was` и `won` — как у `db.move_appointment`."""
     try:
         d = date.fromisoformat(mdate)
         hh, mm = mtime.split(":")
@@ -706,7 +738,11 @@ async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
     code = await db.move_appointment(appt_id, mdoctor, doctor, dt,
                                      when=dt.strftime("%d.%m.%Y %H:%M" if other_day else "%H:%M"),
                                      rooms=plan, room=mroom or None,
-                                     keep_sms_skip=keep_sms_skip, minutes=minutes)
+                                     keep_sms_skip=keep_sms_skip, minutes=minutes, won=won,
+                                     # проверки выше — про визит, прочитанный без замка
+                                     was=was or cur and {k: cur[k] for k in ("starts_at", "doctor_id")})
+    if code == "same":
+        return "ok_move"
     if not code and cur is not None and cur["source"] != "note" and (
             cur["starts_at"] != dt or cur["doctor_id"] != mdoctor):
         await _freed(cur, "chain" if chain else "move", chain)
@@ -718,8 +754,7 @@ async def _move_appt(appt_id: int, mdate: str, mtime: str, mdoctor: str,
         return "ok_move_lab"
     if not code and await db.appt_room_busy(appt_id, plan):
         return "room_busy"
-    return {"": "ok_move", "gone": "mv_gone",
-            "closed": "mv_closed"}.get(code, code)
+    return {"": "ok_move", "gone": "mv_gone", "closed": "mv_closed", **_STALE}.get(code, code)
 
 
 async def _freed(cur: dict, cause: str, chain: int | None = None) -> None:
@@ -794,8 +829,9 @@ async def _set_duration(appt_id: int, minutes: str) -> str:
             "closed": "dur_closed"}.get(code, code)
 
 
-async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False) -> str:
-    """Смена исхода по ребру матрицы кнопок: «» — сделано (и повтор), иначе `bad`, `mv_gone`, `bad_step`, занятость или `hold_*`."""
+async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False, was: dict | None = None,
+                      at: datetime | None = None) -> str:
+    """Смена исхода по ребру матрицы кнопок: «» — сделано (и повтор); визит уже не такой, как в `was`, — код из `_STALE`."""
     if to not in {"waiting", "arrived", "done", "noshow", "cancelled", "confirmed"}:
         return "bad"
     # нет `by` — «не сообщали» (старая вкладка, заметка): отмена остаётся неизвестно чьей и в счёт не идёт
@@ -810,6 +846,9 @@ async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False) -
     if cur["status"] == to:
         return ""
     held = cur["source"] == "note" and is_hold(await db.hold_row(appt_id) or cur)
+    said = {**_STALE, "closed": "appt_closed", "future": "appt_future"}
+    if changed := db.appt_changed(cur, was, to):
+        return said[changed]
     # возврат в «programată» — из любого состояния: это исправление промаха, db.set_status стирает оба штампа
     # ожидания (иначе мусорная пара попала бы в среднее); кнопки живых состояний его не рисуют
     allowed = {a["to"] for a in status_actions(cur["status"], cur["source"] == "note")}
@@ -818,10 +857,17 @@ async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False) -
     # код отказа, а не «не получилось»: «занято у медика» и «у пациента уже
     # есть запись на этот час» чинятся по-разному, и регистратуре нужно
     # знать, ЧТО именно занято (см. db.set_status)
-    code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]),
+    day_end = datetime.combine(datetime.now(eng.TZ).date() + timedelta(days=1), datetime.min.time(), tzinfo=eng.TZ)
+    code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]), day_end=day_end,
                                by=(None if to != "cancelled" else db.CANCEL_CLINIC if held
                                    else by or None if cur["source"] != "note" else None),
-                               stamp=True, hold=held)
+                               stamp=True, hold=held, at=at,
+                               # ребро проверено по этому статусу: под замком он обязан быть тем же
+                               was={**(was or {}), "status": cur["status"]})
+    if code == "same":
+        return ""
+    if code in said:
+        return said[code]
     if not code:
         # отмена живого визита освобождает его время; «не пришёл» — нет (место в прошлом)
         if to == "cancelled" and cur["status"] in db.ACTIVE_STATUSES and (cur["source"] != "note" or held):

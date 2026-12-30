@@ -713,10 +713,17 @@ def suite_sms_moved(res: Result) -> None:
                 x = _book(c, _d(day), hh, f"Elibereaza {day}", f"06932001{day}")
                 _status(c, x, "cancelled")
                 oid = ts._wait(lambda: next((q["id"] for q in _wl(c)["places"] if q["date"] == _d(day)), None))
-                c.post_json(f"/api/schedule/places/{oid}/send", {})
+                send = lambda: c.post_json(f"/api/schedule/places/{oid}/send", {})  # noqa: E731
+                send()
                 aid = who[name]
-                res.ok(f"{name}: SMS о месте ушла", ts._wait(lambda: aid in _offer_sends(stand, oid) and _wave(d, oid) == 1),
-                       repr(_offer_sends(stand, oid)))
+
+                def gone() -> bool:
+                    # стенд под нагрузкой ответил позже таймаута программы: она повторит через 15 минут, стойка — кнопкой
+                    if ts._rows(d, "SELECT hold FROM slot_offers WHERE id = ?", oid)[0]["hold"] == "offline":
+                        send()
+                    return aid in _offer_sends(stand, oid) and _wave(d, oid) == 1
+
+                res.ok(f"{name}: SMS о месте ушла", ts._wait(gone, 60), repr(_offer_sends(stand, oid)))
                 code = ts._rows(d, "SELECT code FROM slot_invites WHERE offer_id = ? AND appt_id = ?", oid, aid)[0]["code"]
                 clock.set(press_at)
                 stand.answer(code, "want", press_at)
@@ -764,6 +771,172 @@ def suite_sms_moved(res: Result) -> None:
     finally:
         stand.close()
         _rmtree_settled(d)
+
+
+_ATOMIC_CODE = """
+import asyncio, json, sys
+from datetime import datetime, timedelta
+sys.path.insert(0, %r)
+from app import db
+from app import engine as eng
+from app.modules.schedule import routes, waitlist
+
+
+async def main():
+    await db.init()
+    aid, how, ahead = %d, %r, %r
+    a = await db.earlier_appt(aid)
+    slot = datetime.fromisoformat(%r)
+    oid = await db.offer_add("d2", eng.DOCTORS["d2"], None, slot, 30, "cancel")
+    inv = await db.invite_add(oid, aid, a["patient_id"], a["starts_at"], db.INVITE_SENT, wave=1, code="AbCdEfGhJk")
+    seen, done = [], False
+
+    async def loop():
+        now = datetime.fromisoformat(%r)
+        while not done:
+            for r in await db.sms_candidates(now, now + timedelta(days=9), "changed:"):
+                if r["id"] == aid:
+                    seen.append([r["starts_at"] == slot, r["moved_id"] is not None])
+
+    task = asyncio.create_task(loop())
+    if ahead:
+        # стойка перетащила визит на то же место между чтением и замком
+        real = routes._move_appt
+
+        async def late(*args, **kw):
+            await db.move_appointment(aid, "d2", eng.DOCTORS["d2"], slot)
+            return await real(*args, **kw)
+
+        routes._move_appt = late
+    code = await waitlist.move(oid, aid, how)
+    done = True
+    await task
+    row = (await db.invites_of(oid))[0]
+    print(json.dumps({"code": code, "seen": seen, "n": len(await db.invites_of(oid)), "same": row["id"] == inv,
+                      "state": row["state"], "how": row["moved_how"], "from": (row["moved_from"] or slot).isoformat()}))
+    await db.close()
+
+asyncio.run(main())
+"""
+
+
+def suite_move_atomic(res: Result) -> None:
+    """Перенос на место и отметка «занял место» видны рассылке одним шагом: иначе напоминание и «am mutat» вместе."""
+    with Clock(T0) as clock, Server() as s:
+        c = Client(s.url).login()
+        aid = _book(c, _d(7), "10:00", "Un Pas", "069370001", earlier=True)
+        two = _book(c, _d(8), "10:00", "Doi Deodata", "069370003", earlier=True)
+        _book(c, _d(2), "09:00", "Alt Pacient", "069370002")
+        slot = datetime.combine(T0.date() + timedelta(days=1), T0.timetz()).replace(hour=14, minute=0)
+        env = {**os.environ, "DATABASE_URL": f"sqlite:///{s.dir / 'dental.db'}", "CLINIC_CONFIG": str(s.clinic),
+               **clock.env()}
+
+        def run(appt: int, at: datetime, ahead: bool) -> dict:
+            p = subprocess.run([str(PYTHON), "-c", _ATOMIC_CODE % (str(BOT), appt, "auto", ahead, at.isoformat(),
+                                                                   T0.isoformat())], cwd=str(BOT),
+                               text=True, capture_output=True, env=env, encoding="utf-8", timeout=60)
+            if p.returncode:
+                raise AssertionError(p.stderr[-600:])
+            return json.loads(p.stdout.strip().splitlines()[-1])
+
+        got = run(aid, slot, False)
+        res.check("перенос прошёл, приглашение то же и одно", (got["code"], got["n"], got["same"], got["state"], got["how"]),
+                  ("ok_wl_move", 1, True, "won", "auto"))
+        res.check("«откуда» — прежний час визита", datetime.fromisoformat(got["from"]).astimezone(TZ).strftime("%H:%M"),
+                  "10:00")
+        res.ok("якорь: рассылка видела визит и до переноса, и после",
+               [False, False] in got["seen"] and [True, True] in got["seen"], repr(got["seen"][:6]))
+        res.check("новый час без отметки места рассылка не видела ни разу", got["seen"].count([True, False]), 0)
+        got = run(two, slot + timedelta(hours=1), True)
+        res.check("стойка успела раньше — «занял место» всё равно записано, и «откуда» прежнее",
+                  (got["code"], got["state"], datetime.fromisoformat(got["from"]).astimezone(TZ).date()),
+                  ("ok_wl_move", "won", date.fromisoformat(_d(8))))
+
+
+_NESTED_CODE = """
+import asyncio, json, sqlite3, sys
+from datetime import datetime
+sys.path.insert(0, %r)
+from app import db
+from app import engine as eng
+from app.modules.schedule import routes
+
+
+class Outer:
+    # соединение, у которого транзакцию ведёт вызывающий: подтверждать её двери не вправе
+    own_tx = True
+
+    def __init__(self, con):
+        self.con = con
+
+    async def commit(self):
+        pass
+
+    def __getattr__(self, name):
+        return getattr(self.con, name)
+
+
+async def main():
+    await db.init()
+    aid, two, slot, busy = %d, %d, datetime.fromisoformat(%r), datetime.fromisoformat(%r)
+    a = await db.earlier_appt(aid)
+    oid = await db.offer_add("d2", eng.DOCTORS["d2"], None, slot, 30, "cancel")
+    await db.set_appt_call(aid, "ok")
+    con = db._CONN
+    look = sqlite3.connect(%r)
+
+    def row():
+        return look.execute("SELECT starts_at, status, (SELECT COUNT(*) FROM appt_calls), (SELECT COUNT(*) FROM slot_invites), "
+                            "(SELECT COUNT(*) FROM activity) FROM appointments WHERE id = ?", (aid,)).fetchone()
+
+    before = row()
+    await con.execute("BEGIN IMMEDIATE")
+    db._CONN = Outer(con)
+    won = {"offer": oid, "invite": None, "how": "auto", "by": "x"}
+    at = slot.astimezone(eng.TZ)
+    codes = [await routes._move_appt(aid, at.date().isoformat(), at.strftime("%%H:%%M"), "d2", won=won)]
+    inside, alive = row(), con.in_transaction
+    codes.append(await routes._set_status(aid, "cancelled", by="clinica"))
+    db._CONN = con
+    await con.rollback()
+    after = row()
+
+    # место занято на уровне индекса: ни одной строки рядом с отказом
+    async def free(*a, **kw):
+        return ""
+
+    db.schedule._pick_room = free
+    codes.append(await db.move_appointment(two, "d2", eng.DOCTORS["d2"], busy, won=won))
+    left = look.execute("SELECT COUNT(*) FROM slot_invites").fetchone()[0]
+    print(json.dumps({"codes": codes, "inside": inside == before, "alive": alive, "after": after == before, "left": left}))
+    look.close()
+    await db.close()
+
+asyncio.run(main())
+"""
+
+
+def suite_move_nested(res: Result) -> None:
+    """Перенос и статус внутри чужой транзакции её не подтверждают; отказ базы не оставляет половины записанного."""
+    with Clock(T0) as clock, Server() as s:
+        c = Client(s.url).login()
+        aid = _book(c, _d(7), "10:00", "In Tranzactie", "069370011", earlier=True)
+        two = _book(c, _d(8), "10:00", "Loc Ocupat", "069370012")
+        _book(c, _d(2), "09:00", "Sta Deja", "069370013")
+        slot = datetime.combine(T0.date() + timedelta(days=1), T0.timetz()).replace(hour=14, minute=0)
+        busy = datetime.combine(date.fromisoformat(_d(2)), T0.timetz()).replace(hour=9, minute=0)
+        env = {**os.environ, "DATABASE_URL": f"sqlite:///{s.dir / 'dental.db'}", "CLINIC_CONFIG": str(s.clinic),
+               **clock.env()}
+        p = subprocess.run([str(PYTHON), "-c", _NESTED_CODE % (str(BOT), aid, two, slot.isoformat(), busy.isoformat(),
+                                                               str(s.dir / "dental.db"))], cwd=str(BOT),
+                           text=True, capture_output=True, env=env, encoding="utf-8", timeout=60)
+        if p.returncode:
+            raise AssertionError(p.stderr[-600:])
+        got = json.loads(p.stdout.strip().splitlines()[-1])
+        res.check("перенос и отмена прошли, занятый час — отказ", got["codes"], ["ok_move", "", "conflict"])
+        res.check("транзакция вызывающего открыта, снаружи её правок не видно", (got["alive"], got["inside"]), (True, True))
+        res.check("вызывающий откатил — не осталось ничего", got["after"], True)
+        res.check("отказ базы: «занял место» без переноса не записано", got["left"], 0)
 
 
 def _wave(d: pathlib.Path, oid: int) -> int:

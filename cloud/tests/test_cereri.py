@@ -26,7 +26,7 @@ CT = base64.urlsafe_b64encode(b"\x07" * 528).rstrip(b"=").decode()
 PC1, PC2 = "d_" + "a" * 12, "d_" + "b" * 12
 IP = "203.0.113.7"
 TRACE = ("Ana Exemplu", "+37300000081", "durere")
-KINDS = ["cerere", "rezervare"]
+KINDS = ["cerere", "porunca"]
 TELS = ("\u202a+373 69 123 456\u202c", "069\u2011123\u2011456", "069\u00a0123\u202f456", "069\u2212123\u2013456", "069123456x", "\u202a\u202c")
 
 
@@ -78,7 +78,7 @@ def suite_wire(res: Result) -> None:
     res.check("пределы и виды — как у программы",
               (plicuri.CT_CAP["cerere"], plicuri.ENC_LEN, plicuri.TAKE_MAX, plicuri.ANSWER_MAX, plicuri.BODY_MAX, plicuri.KINDS,
                plicuri.ID_RE.pattern, plicuri.KID_RE.pattern, plicuri.ANSWERS),
-              (aw.CT_CAP["cerere"], aw.ENC_LEN, aw.TAKE_MAX, aw.ANSWER_MAX, aw.BODY_MAX, aw.KINDS, aw.ID_RE.pattern,
+              (aw.CT_CAP["cerere"], aw.ENC_LEN, aw.TAKE_MAX, aw.ANSWER_MAX, aw.BODY_MAX, (aw.CERERE, aw.PORUNCA), aw.ID_RE.pattern,
                aw.KID_RE.pattern, aw.CERERE_ST))
     res.check("предел шифровки — из общего файла", plicuri.CT_CAP["cerere"], WIRE["kinds"]["cerere"]["cap"])
     res.check("ключи содержимого формы — из общего файла", (list(cereri_page.PARTI), list(cereri_page.MOTIVE), list(cereri.SRC)),
@@ -102,6 +102,7 @@ def suite_wire(res: Result) -> None:
 def suite_schema(res: Result) -> None:
     with _mem(29) as con:
         _clinic(con)
+        db.apply_step(con, 31)
         catalog.save(con, "c1", _fields(), True, "a@x.md")
         db.MIGRATIONS[30][0], whole = "CREATE TABLE app_keys(", db.MIGRATIONS[30][0]
         try:
@@ -365,7 +366,7 @@ def suite_closed(res: Result) -> None:
         "принимает": lambda con: None,
         "приём выключен": lambda con: con.execute("UPDATE clinic_cards SET cereri_on=0"),
         "ключа нет": lambda con: con.execute("DELETE FROM app_keys"),
-        "программа заявок не знает": lambda con: con.execute("UPDATE app_keys SET kinds='rezervare'"),
+        "программа заявок не знает": lambda con: con.execute("UPDATE app_keys SET kinds='porunca'"),
         "общий стоп-кран": lambda con: plicuri.set_stop(con, None, True, "oleg"),
         "стоп-кран клиники": lambda con: plicuri.set_stop(con, "c1", True, "oleg"),
         "карточка скрыта": lambda con: con.execute("UPDATE clinic_cards SET shown=0"),
@@ -679,6 +680,13 @@ def suite_page(res: Result) -> None:
               f"{cereri_page.days(HOURS, at('2026-12-24T16:30'))[0][0]['day']:%d}", "25")
     res.check("часы не указаны — пять дней подряд, без часов", (len(cereri_page.days([[]] * 7, at("2026-12-24T10:30"))[0]),
                                                                   cereri_page.days([[]] * 7, at("2026-12-24T10:30"))[0][0]["parts"]), (5, ["*"] * 4))
+    lunch = [["09:00", *p, "19:00"] for p in (["11:00", "11:30"], ["12:00", "15:00"], ["11:00", "15:30"], ["13:00", "14:00"], ["13:00", "14:00"])] + [["09:00", "14:00"], []]
+    res.check("перерыв: часть дня целиком в нём недоступна, остальные — без его часов",
+              [cereri_page._parts(d) for d in (lunch[1], lunch[2], lunch[3])],
+              [["09–12", "", "15–19", "09–12, 15–19"], ["09–11", "", "15:30–19", "09–11, 15:30–19"],
+               ["09–12", "12–13, 14–15", "15–19", "09–13, 14–19"]])
+    res.check("сегодня перед самым перерывом — остаток дня после него", cereri_page.days(lunch, at("2026-12-24T10:30"))[0][0]["parts"],
+              ["", "14–15", "15–19", "14–19"])
     ends = lambda t, h=HOURS: [f"{d['day']}" for d in cereri_page.span(h, at(t))][::len(cereri_page.span(h, at(t))) - 1]      # noqa: E731
     res.check("календарь: два месяца, конец короткого месяца, високосный год", [ends(t) for t in ("2027-01-11T10:00", "2026-12-31T10:00", "2027-12-30T10:00")],
               [["2027-01-11", "2027-03-11"], ["2026-12-31", "2027-02-28"], ["2027-12-30", "2028-02-29"]])
@@ -742,7 +750,7 @@ class El {
   closest(sel) { for (let x = this; x; x = x.up) if (x.one(sel)) return x; return null; }
   get cellIndex() { return this.up.kids.indexOf(this); }
   get showModal() { return this.tag === "dialog" && !noDialog ? () => { this.open = true; } : undefined; }
-  close() { if (this.open) { this.open = false; later(() => (this.on.close || []).forEach((f) => f())); } }
+  close() { if (this.open) { this.open = false; soon(() => (this.on.close || []).forEach((f) => f())); } }
   get hidden() { return "hidden" in this.a; } set hidden(v) { if (v) this.a.hidden = ""; else delete this.a.hidden; }
   get textContent() { return this.kids.map((k) => typeof k === "string" ? k : k.textContent).join(""); } set textContent(v) { this.kids = [v]; }
   addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
@@ -768,7 +776,9 @@ class El {
 }
 let focused = "", n = 0, polls = 0, noDialog = false, depth = 0;
 const later = globalThis.setTimeout; globalThis.setTimeout = (f, ms) => { if (ms === 30000) polls++; return later(f, ms); };
-const wait = () => new Promise((r) => setTimeout(r, 25));
+// закрытие листа и «назад» идут цепочкой: занятая машина исполнила бы ожидание раньше её второго шага
+let chain = 0; const soon = (f) => { chain++; later(() => { chain--; f(); }); };
+const wait = async () => { do await new Promise((r) => setTimeout(r, 25)); while (chain); };
 const tick = async (ok) => { for (let i = 0; i < 80 && !ok(); i++) await wait(); };
 async function open(o) {
   const root = new El(structuredClone(D[o.page || "form"]), null), html = root.querySelector("html"), body = root.querySelector("body"), ev = {};
@@ -780,9 +790,9 @@ async function open(o) {
     querySelector: (s) => root.querySelector(s), querySelectorAll: (s) => root.querySelectorAll(s)});
   set("localStorage", {getItem(k) { if (o.closed) throw new Error("closed"); return k in mem ? mem[k] : null; },
                        setItem(k, v) { if (o.closed) throw new Error("closed"); mem[k] = v; }});
-  set("navigator", {onLine: !o.offline}); const win = {}; depth = 0;
-  set("window", {scrollTo() {}, addEventListener: (t, f) => { win[t] = f; }});
-  set("history", {pushState() { depth++; }, back() { later(() => { depth--; win.popstate({}); }); }});
+  set("navigator", {onLine: !o.offline, standalone: o.standalone}); const win = {}; depth = 0;
+  const kept = []; const held = []; set("window", {dp: {keep: (c, n) => kept.push([c, n]), works: () => !o.closed, visits: () => o.visits || [], hold: (...a) => held.push(a)}, scrollTo() {}, addEventListener: (t, f) => { win[t] = f; }});
+  set("history", {pushState() { depth++; }, back() { soon(() => { depth--; win.popstate({}); }); }});
   set("fetch", async (url, q) => {
     calls.push({url, body: q && q.body ? JSON.parse(q.body) : null});
     const a = replies.shift() || {drop: true};
@@ -802,7 +812,7 @@ async function open(o) {
     now: () => [!!$("foaie").open, depth, $("departe").value, root.querySelectorAll(".alta-n").filter((e) => !e.hidden).map((e) => e.querySelector(".ro").textContent).join()],
     tiles: () => root.querySelectorAll("input[name=zi]").filter((e) => e.checked).map((e) => e.value).join(),
     parts: () => root.querySelectorAll("input[name=parte]").map((e) => (e.disabled ? "-" : e.checked ? "+" : "") + e.up.querySelector("[data-ore]").textContent)};
-  const p = {root, $, mem, calls, ev, pick, seen, html, cal,
+  const p = {root, $, mem, kept, held, calls, ev, pick, seen, html, cal,
     fill(v = {}) { if (v.fost) pick("fost", v.fost); pick("zi"); pick("parte", v.parte || "oricand"); pick("motiv", "durere"); $("nume").value = v.nume ?? " Ana  Exemplu "; $("tel").value = v.tel ?? "+373 00 000 081"; $("acord").checked = v.acord ?? true; },
     async send() { const was = calls.length; $("forma").on.submit[0]({preventDefault() {}}); await tick(() => !$("trimite").disabled); return calls.slice(was); },
     word: (l) => root.querySelectorAll("[data-cod]").filter(seen).map((e) => e.a["data-cod"]).join(),
@@ -827,7 +837,7 @@ async function read(b, k) {
 }
 p = await open({replies: [ok, {json: {ok: true, st: "open"}}]}); p.fill(); got = await p.send();
 const sent = got[0].body, raw = JSON.stringify(got[0]);
-out.sent = {n: got.length, url: got[0].url, keys: Object.keys(sent).sort(), body: await read(sent, K.clinic), leak: ["Ana", "00000081", "durere"].filter((x) => raw.includes(x)),
+out.sent = {kept: p.kept, n: got.length, url: got[0].url, keys: Object.keys(sent).sort(), body: await read(sent, K.clinic), leak: ["Ana", "00000081", "durere"].filter((x) => raw.includes(x)),
   form: form(p), state: p.state(), done: p.seen(p.root.querySelector(".done")), nume: p.$("s-nume").textContent, tel: p.$("s-tel").textContent,
   motiv: p.$("s-motiv").querySelector(".ro").textContent, zi: p.$("s-zi").querySelector(".ro").textContent, mem: {...p.mem}, id: sent.id, focused};
 p.ev.visibilitychange(); await tick(() => p.state() === "open"); out.asked = [p.state(), p.calls.at(-1).url];
@@ -886,6 +896,11 @@ p = await open({mem: {...mem}, page: "off", replies: [{json: {ok: true, st: "ope
 p = await open({replies: [{drop: true}, ok]}); p.fill(); const one = (await p.send())[0]; out.unsure = {word: p.word(), form: form(p), st: list(p)[0].st, name: p.$("nume").value};
 const two = (await p.send())[0]; out.retry = {same: one.body.id === two.body.id, state: p.state(), list: list(p).length};
 p = await open({replies: [{drop: true}, {json: {ok: true, st: "unread"}}]}); p.fill(); await p.send(); await p.send(); out.late = p.state();
+out.redo = [];
+for (const st of ["wait", "open"]) {
+  p = await open({replies: [{drop: true}, {json: {ok: true, st}}]}); p.fill({parte: "pranz"}); await p.send(); p.pick("parte", "oricand"); await p.send();
+  out.redo.push(list(p)[0].parte);
+}
 out.lost = [];
 p = await open({replies: [{drop: true}, no("slow_down", 429), ok]}); p.fill(); const first = (await p.send())[0].body.id; out.lost.push(p.word());
 navigator.onLine = false; await p.send(); out.lost.push(p.word()); navigator.onLine = true; await p.send(); out.lost.push(p.word());
@@ -897,7 +912,7 @@ out.fost = [];
 for (const fost of ["da", "nu", ""]) { p = await open({replies: [ok]}); p.fill({fost}); got = await p.send();
   out.fost.push([(await read(got[0].body, K.clinic)).a_mai_fost, p.root.querySelectorAll("[data-fost]").filter(p.seen).map((e) => e.a["data-fost"]).join()]); }
 p = await open({mem: {"dp-cereri": JSON.stringify([{id: one.body.id, c: "ABCDEF", st: "unsure", at: Date.now()}])}, replies: [{json: {ok: true, st: "wait"}}, {json: {ok: true, st: "wait"}}]});
-await tick(() => p.state() === "wait"); out.arrived = p.state();
+await tick(() => p.state() === "wait"); out.arrived = p.state(); out.arrivedKept = p.kept.length;
 p = await open({offline: true}); p.fill(); got = await p.send(); out.offline = {word: p.word(), sent: got.length, list: list(p).length};
 p = await open({replies: [{status: 502, json: {}}]}); p.fill(); await p.send(); out.broken = p.word();
 p = await open({replies: [no("key_changed", 409, {kid: K.clinic2.kid, pk: K.clinic2.pk}), ok]}); p.fill(); got = await p.send();
@@ -911,6 +926,15 @@ p = await open({noSeal: true, spin: 0}); out.old = {form: form(p), fara: p.seen(
 p = await open({replies: [ok], lang: "ru"}); p.fill({nume: "Ж".repeat(80), tel: "+" + "1".repeat(15)}); got = await p.send();
 out.big = {limba: (await read(got[0].body, K.clinic)).limba, nume: (await read(got[0].body, K.clinic)).nume.length, ct: Buffer.from(got[0].body.ct, "base64url").length};
 p = await open({}); p.fill(); p.$("web").value = "spam"; got = await p.send(); out.trap = got[0].body.web;
+const NR = "n".repeat(22), tine = {json: {ok: true, nr: NR}}, box = async (replies, on, o = {}) => { p = await open({page: "keep", replies, ...o}); p.fill(); p.$("pastrez").checked = on;
+  got = await p.send(); const last = got.filter((x) => x.url === "/app/api/cerere").at(-1);
+  return [got.map((x) => x.url.split("/").slice(3).join("/")), last ? (await read(last.body, K.clinic)).nr ?? null : null, p.held, p.state()]; };
+p = await open({page: "keep"}); out.box = {seen: p.seen(p.$("f-pastrez")), on: p.$("pastrez").checked};
+for (const [k, o] of Object.entries({iphone: {standalone: false}, icon: {standalone: true}, shut: {closed: true}, ios: {standalone: false, page: "ios"}})) { p = await open({page: "keep", ...o}); out.box[k] = p.seen(p.$("f-pastrez")); }
+out.box.yes = await box([tine, ok], true, {visits: [{nr: "vechi"}]}); out.box.asked = p.calls[0].body;
+out.box.plain = JSON.stringify(p.calls[1]).includes(NR);
+out.box.no = await box([ok], false); out.box.net = await box([{drop: true}, ok], true); out.box.refused = await box([no("slow_down", 429), ok], true); out.box.bad = await box([{json: {ok: true}}, ok], true);
+out.box.unsure = await box([tine, {drop: true}], true); out.box.turned = await box([tine, no("one_a_day", 429)], true);
 console.log(JSON.stringify(out));
 process.exit(0);
 """
@@ -924,6 +948,7 @@ def suite_script(res: Result) -> None:
         crd, to = catalog.by_code(con, "ABCDEF", NOW), cereri.target(con, "ABCDEF", NOW)
         now = datetime(2026, 12, 24, 10, 30, tzinfo=timezone.utc)
         pages = {"form": cereri_page.page(crd, to, "semn", "qr", now),
+                 "keep": cereri_page.page(crd, to, "semn", "qr", now, keep=True), "ios": cereri_page.page(crd, to, "semn", "qr", now, keep=True, ios=True),
                  "off": cereri_page.page({**crd, "cereri": False}, None, "semn", "", now)}
     asked = ["one_a_day", "day_limit", "blocked", "slow_down", "cereri_off", "form_old", "unknown", "too_big", "altceva"]
     data = {**{k: _Tree(p).root for k, p in pages.items()}, "keys": WIRE["keys"], "codes": asked, "tels": TELS}
@@ -960,8 +985,10 @@ def suite_script(res: Result) -> None:
               (False, "wait", True, "Ana Exemplu", "+373 00 000 081", "Durere", "h1"))
     res.ok("день и часть дня словами", s["zi"].startswith("Joi") and s["zi"].endswith("oricând"), s["zi"])
     kept = json.loads(s["mem"]["dp-cereri"])
-    res.check("телефон помнит только номер, клинику, состояние и время", ([sorted(r) for r in kept], kept[0]["id"] == s["id"], sorted(s["mem"])),
-              ([["at", "c", "id", "st"]], True, ["dp-cereri", "dp-dev"]))
+    res.check("телефон помнит только номер, клинику, состояние, время, день и часть дня", ([sorted(r) for r in kept], kept[0]["id"] == s["id"], sorted(s["mem"])),
+              ([["at", "c", "id", "parte", "st", "zi"]], True, ["dp-cereri", "dp-dev"]))
+    res.check("заявка отправлена — клиника в «Clinica mea»; день и часть дня — из неё", (s["kept"], kept[0]["zi"], kept[0]["parte"]),
+              ([["ABCDEF", FORM["name"]]], "2026-12-24", "oricand"))
     f, none = out["far"], [False, 0, "", "Altă zi"]
     res.check("«Altă zi»: лист открыт на первом свободном дне, в истории — шаг «назад»", (f["idle"], f["open"]),
               (none, [True, 1, "", "Altă zi", "2026-12-24", "0"]))
@@ -1010,7 +1037,8 @@ def suite_script(res: Result) -> None:
               {"word": "unsure", "form": True, "st": "unsure", "name": " Ana  Exemplu "})
     res.check("повтор уходит с тем же номером", out["retry"], {"same": True, "state": "wait", "list": 1})
     res.check("повтор: клиника уже ответила — показан её ответ", out["late"], "unread")
-    res.check("страницу закрыли, а заявка дошла — видно состояние", out["arrived"], "wait")
+    res.check("повтор с другой частью дня: в памяти то, что у клиники, — новое, пока она заявку не открыла", out["redo"], ["oricand", "pranz"])
+    res.check("страницу закрыли, а заявка дошла — видно состояние, клиника в телефоне", (out["arrived"], out["arrivedKept"]), ("wait", 1))
     res.check("нет сети: ничего не ушло и не запомнилось", out["offline"], {"word": "unsent", "sent": 0, "list": 0})
     res.check("ошибка сервера — «неизвестно, дошла ли»", out["broken"], "unsure")
     res.check("ключ сменился: телефон сам шифрует заново, номер тот же", out["key"],
@@ -1023,6 +1051,15 @@ def suite_script(res: Result) -> None:
     res.ok("самое длинное имя кириллицей влезает в предел", out["big"]["limba"] == "ru" and out["big"]["nume"] == 80
            and out["big"]["ct"] <= WIRE["kinds"]["cerere"]["cap"] - 512, out["big"])
     res.check("поле-ловушка едет на сервер", out["trap"], "spam")
+    b, nr = out["box"], "n" * 22
+    res.check("галочка «хранить визиты» пустая; на iPhone и при закрытой памяти её нет, пока сервер iPhone не открыл",
+              [b[k] for k in ("seen", "on", "iphone", "icon", "shut", "ios")], [True, False, False, False, False, True])
+    res.check("поставлена — номер телефона внутри шифровки, снаружи его нет", (b["yes"], b["asked"], b["plain"]),
+              ([["vizite/tine", "cerere"], nr, [[nr, "ABCDEF", FORM["name"]]], "wait"], {"clinica": "ABCDEF", "nr": ["vechi"]}, False))
+    res.check("не поставлена — ни вопроса серверу, ни номера", b["no"], [["cerere"], None, [], "wait"])
+    res.check("номер получить не вышло — заявка всё равно ушла, без него", [b[k] for k in ("net", "refused", "bad")],
+              [[["vizite/tine", "cerere"], None, [], "wait"]] * 3)
+    res.check("заявка могла дойти — номер запомнен; отказана — нет", (b["unsure"][1:3], b["turned"][2]), ([nr, [[nr, "ABCDEF", FORM["name"]]]], []))
 
 
 SUITES = [

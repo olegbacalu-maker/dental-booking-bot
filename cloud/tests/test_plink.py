@@ -12,9 +12,11 @@ import ast
 import json
 import re
 import sqlite3
+import struct
 import subprocess
 import sys
 import time
+import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
 from harness import CLOUD, ROOT, Client, Result, Server, cid_from, load_by_path
@@ -318,7 +320,7 @@ def suite_get_readonly(res: Result) -> None:
     pub = _defs(CLOUD / "app" / "routes_public.py")
     pl = _defs(CLOUD / "app" / "plink.py")
     page = _defs(CLOUD / "app" / "plink_page.py")
-    names = ("link_page", "_dead", "_page", "link_og")
+    names = ("link_page", "_dead", "_page", "_og", "link_og", "visit_og")
     res.ok("исходники нашлись: обработчики страницы и её помощники",
            all(n in pub for n in names) and {"lookup", "alive", "norm"} <= set(pl) and {"render", "dead"} <= set(page))
     bad = [w for n in names for w in _writes(pub[n])]
@@ -466,10 +468,14 @@ def suite_api(res: Result) -> None:
                gone.status == 404 and nope.status == 404 and gone.body == nope.body and "Zâmbet" not in gone.body
                and "og:" not in gone.body and "Linkul a expirat sau nu este complet" in gone.body)
         res.check("прошедшему коду ответ не принимается", anon.post(f"/r/{codes[2]}", a="yes", t=t_yes).status, 404)
-        og = anon.get("/og/confirm.png")
-        res.ok("картинка превью: PNG, кэш на сутки, без cookie", og.status == 200
-               and og.headers.get("content-type") == "image/png" and "max-age=86400" in og.headers.get("cache-control", "")
-               and "set-cookie" not in og.headers, og.headers)
+        for path, name in ((plink_page.OG_PATH, "og-confirm.png"), (plink_page.OG_VISIT_PATH, "og-vizita.png")):
+            with urllib.request.urlopen(s.url + path, timeout=10) as og:
+                raw, hdr = og.read(), og.headers
+            res.ok(f"картинка превью {path}: PNG, кэш на сутки, без cookie", hdr.get("Content-Type") == "image/png"
+                   and "max-age=86400" in hdr.get("Cache-Control", "") and "Set-Cookie" not in hdr, dict(hdr))
+            res.check(f"картинка превью {path}: свой файл, размер — как в мета-тегах",
+                      (raw == (CLOUD / "app" / "assets" / name).read_bytes(), raw[:8], struct.unpack(">II", raw[16:24])),
+                      (True, b"\x89PNG\r\n\x1a\n", (1200, 630)))
         # право и модуль
         cid3 = cid_from(admin.post("/admin/clinics", name="Clinica Plus", idno="7777777777793",
                                    email="plus@example.md").location)
@@ -763,6 +769,34 @@ def suite_limit(res: Result) -> None:
         res.check("без кнопки звонка, когда телефона клиники нет", "tel:" in r.body, False)
 
 
+def suite_hard_limit(res: Result) -> None:
+    """Жёсткий предел: 100 промахов в час с адреса — и живой код 429, на показ и на ответ; робот считается тоже."""
+    with Server(env={**BANK_ENV, **SMS_ENV}) as s:
+        admin = Client(s.url).login()
+        _, tok = _premium(s, admin, "Clinica Limit", "7777777777794")
+        c = Client(s.url)
+        code = _api(c, "POST", "/v1/link/new", tok, {"kind": "confirm", "until": _until(), "langs": ["ro"], "label": "Clinica Limit", "phone": ""})[1]["codes"][0]
+
+        def miss(n: int, ip: str, ua: str) -> set:
+            return {c.get(f"/r/ZZZZZZ?x={i}", headers={"X-Forwarded-For": ip, "User-Agent": ua}).status for i in range(n)}
+
+        def live(ip: str) -> tuple:
+            h = {"X-Forwarded-For": ip, "User-Agent": HUMAN}
+            page = c.get(f"/r/{code}", headers=h)
+            mark = re.search(r"name=.t. value=.([^'\"]+)", page.body)
+            return page.status, c.post(f"/r/{code}", headers=h, a="yes", t=mark[1] if mark else "").status
+
+        res.check("человек: сверх мягкого предела промахи идут в жёсткий счёт", miss(99, "203.0.113.7", HUMAN), {404, 429})
+        res.check("99 промахов — живой код отвечает", live("203.0.113.7"), (200, 200))
+        miss(1, "203.0.113.7", HUMAN)
+        _sql(s, "UPDATE links SET state='open' WHERE code=?", code)
+        res.check("100 промахов — живой код 429, показ и ответ", live("203.0.113.7"), (429, 429))
+        res.check("ответ сверх предела не записан", _sql(s, "SELECT state FROM links WHERE code=?", code), [("open",)])
+        res.check("другой адрес не задет", live("203.0.113.8"), (200, 200))
+        miss(100, "203.0.113.9", BOT)
+        res.check("подпись робота предела не обходит", live("203.0.113.9"), (429, 429))
+
+
 def suite_jobs(res: Result) -> None:
     """Уборка: код стирается через LINK_KEEP_DAYS после начала визита; удаление клиники стирает её коды."""
     with Server(env={**BANK_ENV, **SMS_ENV}) as s:
@@ -901,7 +935,9 @@ def suite_caddy(res: Result) -> None:
     block = m.group(1) if m else ""
     res.ok("короткий хост: код из 6 знаков переписывается на /r/<код> приложения, ?l= не трогается",
            "path_regexp code ^/([A-Za-z0-9]{6})$" in block and f"rewrite * {plink_page.PATH}/{{re.code.1}}" in block, block)
-    res.ok("короткий хост: картинка превью — тем же адресом, что в мета-тегах", f"handle {plink_page.OG_PATH} {{" in block)
+    opened = re.search(r"^\t@og path (.+)\n\thandle @og \{\n\t\treverse_proxy cloud:8090\n\t\}", block, re.M)
+    res.check("короткий хост: картинки превью — ровно адреса из мета-тегов", opened[1].split() if opened else None,
+              [plink_page.OG_PATH, plink_page.OG_VISIT_PATH])
     res.ok("короткий хост: всё прочее — 404 (кабинет, админка и API только на cloud.)",
            re.search(r"^\thandle \{\n\t\trespond 404\n\t\}", block, re.M) is not None, block)
     sites = re.findall(r"^\S+ \{$", caddy, re.M)
@@ -984,6 +1020,7 @@ SUITES = [
     ("Стоп-кран Premium: общий и у клиники — только код и SMS места, автоперенос в inbox, админка, журнал",
      suite_offer_stop),
     ("Ссылки ответа: перебор с адреса — 429, живой код отвечает, робот превью не копит промахов", suite_limit),
+    ("Ссылки ответа: 100 промахов с адреса — живой код молчит, соседний адрес не задет", suite_hard_limit),
     ("Ссылки ответа: уборка ежедневной задачей", suite_jobs),
     ("Ссылки ответа: код — мимо журнала доступа, IP промахов — только в памяти", suite_log),
     ("Ссылки ответа: второй хост в Caddyfile — страница кода и картинка, прочее 404", suite_caddy),

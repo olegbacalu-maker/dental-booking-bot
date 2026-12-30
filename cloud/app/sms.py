@@ -131,8 +131,8 @@ CODES = {
     "sms_unconfigured": (503, "Modulul SMS nu este disponibil încă pe server."),
     "sms_not_offered": (503, "Modulul SMS nu este disponibil acum pentru clinica dvs."),
     "sms_off": (423, "Modulul SMS este oprit. Pentru reluare, contactați-ne."),
-    "sms_basic": (423, "Modulul SMS este oprit: el face parte din DentPilot Plus. Îl porniți plătind "
-                       "varianta Plus („Plătește acum” în Setări › Licența) sau scriindu-ne."),
+    "sms_basic": (423, "Modulul SMS este oprit: el face parte din DentPilot Plus și Premium. Îl porniți plătind "
+                       "varianta Plus sau Premium („Plătește acum” în Setări › Licența) sau scriindu-ne."),
     "sms_plan": (423, "SMS-urile se trimit doar cu abonament activ."),
     "sms_sender": (423, "Numele expeditorului nu este încă aprobat de operatori."),
     "sms_quiet": (423, "SMS-urile nu se trimit între 21:00 și 08:00."),
@@ -474,7 +474,7 @@ def _fix_segments(con, row, segments: int, who: str, box) -> None:
 def submit(clinic_id: str, to_raw, text, kind, idem, now: datetime | None = None,
            who: str = "program") -> tuple[int, dict]:
     """POST /v1/sms/send → (HTTP, тело); сеть вне транзакций: списание — до вызова sms.md, итог — после."""
-    from . import payments   # payments импортирует sms на уровне модуля — здесь, не вверху
+    from . import payments, vizite   # оба импортируют sms на уровне модуля — здесь, не вверху
     now = now or datetime.now(UTC)
     to, why = sms_rule.phone(to_raw if isinstance(to_raw, str) else "")
     if why:
@@ -491,6 +491,7 @@ def submit(clinic_id: str, to_raw, text, kind, idem, now: datetime | None = None
         return answer("sms_unconfigured")
     with db.connect(immediate=True) as con:
         acc = ensure(con, clinic_id)
+        visits = vizite.in_text(con, clinic_id, text)
         row = _row(con, clinic_id, idem)
         if row is not None and row["provider_id"]:
             return _ok(con, row)
@@ -542,6 +543,7 @@ def submit(clinic_id: str, to_raw, text, kind, idem, now: datetime | None = None
                 if body == text and not con.execute("SELECT 1 FROM sms_messages WHERE provider_id=?",
                                                     (pid,)).fetchone():
                     _accepted(con, row, pid, 0, who, box)
+                    vizite.ask(con, visits, now)
                     log.info("сообщение %s найдено у sms.md после молчания", mid)
                     return _ok(con, _row(con, clinic_id, idem))
     try:
@@ -550,6 +552,7 @@ def submit(clinic_id: str, to_raw, text, kind, idem, now: datetime | None = None
         log.warning("sms.md не ответил на сообщение %s: %s", mid, e)
         with db.connect(immediate=True) as con:
             _set(con, mid, error="no_answer")
+            vizite.ask(con, visits, now)        # могла уйти: страница без вопроса хуже лишнего вопроса
         return answer("sms_retry", id=mid)
     except smsmd.Refused as e:
         log.warning("sms.md отказал в сообщении %s: %s", mid, e)
@@ -570,6 +573,7 @@ def submit(clinic_id: str, to_raw, text, kind, idem, now: datetime | None = None
     with payments.outbox() as box, db.connect(immediate=True) as con:
         row = con.execute("SELECT * FROM sms_messages WHERE id=?", (mid,)).fetchone()
         _accepted(con, row, got["id"], got["segments"], who, box)
+        vizite.ask(con, visits, now)
         return _ok(con, con.execute("SELECT * FROM sms_messages WHERE id=?", (mid,)).fetchone())
 
 

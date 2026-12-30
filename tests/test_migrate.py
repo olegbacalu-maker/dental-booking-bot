@@ -13,7 +13,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "bot"))
 from app import db as appdb  # noqa: E402 — только константы схем, не соединение
 
 from harness import (BOT, TZ, Client, Clock, Result, Server, add_appt,  # noqa: E402
-                     clinic_now, clinic_today, _rmtree_settled, shell_signal)
+                     clinic_now, clinic_today, new_patient, _rmtree_settled, shell_signal)
+from test_db_conn import folder  # noqa: E402
+from test_tel_key import check_cut  # noqa: E402
 
 
 def _slot(c: Client) -> str:
@@ -72,6 +74,15 @@ def _base_db(path: pathlib.Path) -> sqlite3.Connection:
         con.execute(sql)
     # заявки пациентов — тоже только шагом; их читает стирание пациента
     for sql in appdb.CERERI_DDL:
+        con.execute(sql)
+    # номер пациента для поиска — тоже только шагом; его заполняет и ведёт каждый старт
+    for sql in appdb.TEL_KEY_DDL:
+        con.execute(sql)
+    # журнал копии для телефонов — тоже только шагом; его состояние читает каждый старт
+    for sql in appdb.COPIE_DDL:
+        con.execute(sql)
+    # поручения с телефонов — тоже только шагом; их читают стирание пациента и карточка дня
+    for sql in appdb.PORUNCI_DDL:
         con.execute(sql)
     return con
 
@@ -1930,6 +1941,62 @@ def suite_v10_retry_crypt(res: Result) -> None:
     finally:
         _rmtree_settled(tmp)
 
+
+
+def suite_tel_step(res: Result) -> None:
+    """Шаг 19 (номер фиши): повтор по готовой колонке и обрыв перед каждым оператором, до и после записи версии."""
+    res.check("шаг 19 — колонка и индекс, без данных", appdb.MIGRATIONS[19],
+              ["ALTER TABLE patients ADD COLUMN tel_key TEXT",
+               "CREATE INDEX IF NOT EXISTS ix_patients_tel ON patients(tel_key)"])
+    work = pathlib.Path(tempfile.mkdtemp(prefix="dp_mig_tel_"))
+    try:
+        dbfile = work / "dental.db"
+        with Server(dir_=work) as s:
+            pid = new_patient(Client(s.url).login(), "Rusu Ana", "+373 69 100 200")
+        for tag, undo in (("повтор по готовой колонке", ()),
+                          ("колонка есть, индекса и триггеров нет", (
+                              "DROP INDEX ix_patients_tel", "DROP TRIGGER tr_patients_tel_ins",
+                              "DROP TRIGGER tr_patients_tel_upd", "UPDATE patients SET tel_key = NULL"))):
+            con = sqlite3.connect(str(dbfile))
+            try:
+                con.create_function("dp_phone", 1, appdb.phone_key, deterministic=True)
+                for sql in (*undo, "UPDATE schema_meta SET value = '18' WHERE key = 'version'"):
+                    con.execute(sql)
+                con.commit()
+            finally:
+                con.close()
+            with Server(dir_=work) as s:
+                r = Client(s.url).login().post_json("/api/patients", {"name": "Alt Nume", "phone": "0037369100200"})
+                res.check(f"{tag}: старт прошёл, номер находит ту же фишу", json.loads(r.body)["data"]["id"], pid)
+            con = sqlite3.connect(str(dbfile))
+            try:
+                res.check(f"{tag}: версия, номер, индекс и триггеры", (
+                    _meta(dbfile, "version"), con.execute("SELECT id, tel_key FROM patients").fetchall(),
+                    [x[0] for x in con.execute("SELECT name FROM sqlite_master WHERE name LIKE '%patients_tel%' ORDER BY name")]),
+                    (_VER, [(pid, "069100200")], ["ix_patients_tel", "tr_patients_tel_ins", "tr_patients_tel_upd"]))
+            finally:
+                con.close()
+    finally:
+        _rmtree_settled(work)
+    base = folder("telcut")
+    try:
+        check_cut(res, "открытая", base)
+    finally:
+        _rmtree_settled(base)
+
+
+def suite_tel_step_crypt(res: Result) -> None:
+    """Зашифрованная картотека (sqlcipher3): те же обрывы шага 19."""
+    from app.core import dbkey  # noqa: E402
+    base = folder("telcutc")
+    try:
+        if not dbkey.store(dbkey.generate(), base):
+            res.failed.append(("ключ не сохранился под DPAPI", "не Windows или DPAPI отказал"))
+            return
+        check_cut(res, "зашифрованная", base)
+        res.ok("база и правда зашифрована", not (base / "dental.db").read_bytes().startswith(b"SQLite format 3"), "")
+    finally:
+        _rmtree_settled(base)
 
 
 _APPT_ROOM_SQL = ("INSERT INTO appointments(patient_id, service, doctor, starts_at, "

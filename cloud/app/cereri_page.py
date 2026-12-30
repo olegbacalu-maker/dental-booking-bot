@@ -6,7 +6,7 @@ from calendar import monthrange
 from datetime import date, datetime, timedelta
 
 from . import catalog, config, sms, views
-from .catalog_page import CERERE_CSS, CERERE_JS, SEAL_JS, _near, _page, asset_url, both, esc, initials, say
+from .catalog_page import CERERE_CSS, CERERE_JS, SEAL_JS, _near, _page, asset_url, both, esc, initials, install, say
 
 DAYS = 5                        # плиток с открытыми днями
 AHEAD = 14                      # дальше этого открытый день для плитки не ищем
@@ -75,6 +75,9 @@ T = {
     "e_motiv": ("Alegeți motivul.", "Выберите причину."),
     "e_nume": ("Scrieți numele și prenumele.", "Напишите имя и фамилию."),
     "e_tel": ("Numărul pare incomplet — verificați-l.", "Номер неполный — проверьте."),
+    "pastrez": ("Păstrează vizitele la această clinică pe telefon.", "Хранить визиты в этой клинике на телефоне."),
+    "pastrez_t": ("Dacă clinica folosește „Vizitele mele”, ziua și ora apar la „Clinica mea” după ce vă programează.",
+                  "Если клиника пользуется «Моими визитами», день и час появятся на экране «Моя клиника» после записи."),
     "e_acord": ("Fără acordul dvs. clinica nu vă poate suna.", "Без вашего согласия клиника не сможет позвонить."),
     "sent": ("Cererea a fost trimisă", "Заявка отправлена"),
     "sent_t": ("{clinica} vă va suna în programul de lucru.", "{clinica} позвонит вам в часы работы."),
@@ -83,6 +86,9 @@ T = {
     "again": ("ați mai fost la această clinică", "вы уже бывали в этой клинике"),
     "state": ("Starea cererii", "Состояние заявки"),
     "silent": ("Nu v-a sunat până mâine? Sunați dvs.: {telefon}", "Не позвонили до завтра? Позвоните сами: {telefon}"),
+    "pune": ("Starea cererii și telefonul clinicii, la o atingere.", "Состояние заявки и телефон клиники — в одно касание."),
+    "aici": ("Starea cererii rămâne aici, în browser. O găsiți la „Clinica mea”.",
+             "Состояние заявки останется здесь, в браузере. Оно на экране «Моя клиника»."),
     "kept": ("Serverul DentPilot păstrează cererea criptată până o preia clinica, cel mult 14 zile, apoi o șterge.",
              "Сервер DentPilot хранит зашифрованную заявку, пока её не заберёт клиника, но не больше 14 дней, "
              "потом стирает."),
@@ -156,11 +162,13 @@ def _hm(a: str, b: str) -> str:
     return "–".join(t[:2] if t.endswith(":00") else t for t in (a, b))
 
 
-def _parts(opens: str, closes: str, after: str = "") -> list[str]:
+def _parts(day: list, after: str = "") -> list[str]:
     """Часы четырёх частей дня по часам клиники; '' — в эту часть она закрыта или та уже прошла (`after`)."""
-    opens = max(opens, after)
-    spans = ((opens, min(closes, NOON)), (max(opens, NOON), min(closes, AFTER)), (max(opens, AFTER), closes), (opens, closes))
-    return [_hm(a, b) if a < b else "" for a, b in spans]
+    out = []
+    for lo, hi in (("", NOON), (NOON, AFTER), (AFTER, "24:00"), ("", "24:00")):
+        cut = [(max(a, lo, after), min(b, hi)) for a, b in catalog.bits(day)]
+        out.append(", ".join(_hm(a, b) for a, b in cut if a < b))
+    return out
 
 
 def until(day: date) -> date:
@@ -178,7 +186,7 @@ def span(hours: list, now: datetime) -> list[dict]:
         if any(hours):
             open_ = hours[day.weekday()]
             # у начатого дня остались только следующие часы: заявку на прошедшее утро клиника не выполнит
-            parts = _parts(*open_, f"{at.hour + 1:02d}:00" if day == at.date() else "") if open_ else []
+            parts = _parts(open_, f"{at.hour + 1:02d}:00" if day == at.date() else "") if open_ else []
         out.append({"day": day, "parts": parts})
         day += timedelta(days=1)
     return out
@@ -263,7 +271,13 @@ def _calendar(hours: list, now: datetime) -> str:
             f"{tables}<p id='foaie-d'>{both(*map(esc, why))}</p><span id='inchis' hidden>{closed}</span></div></dialog>")
 
 
-def _form(crd: dict, now: datetime) -> str:
+def _keep(ios: bool) -> str:
+    """Галочка «хранить визиты»: пустая, открывает её `cerere.js` там, где телефон их удержит."""
+    return (f"<label class='agree' id='f-pastrez'{' data-ios' if ios else ''} hidden><input type='checkbox' id='pastrez'>"
+            f"<i>{_svg(_TICK, 16)}</i><span>{_say('pastrez')}<small>{_say('pastrez_t')}</small></span></label>")
+
+
+def _form(crd: dict, now: datetime, keep: str = "") -> str:
     open_days, shut = days(crd["hours"], now)
     tiles = ""
     for d in open_days:
@@ -299,7 +313,7 @@ def _form(crd: dict, now: datetime) -> str:
               f"<p class='under' id='h-tel'>{_say('tel_t')}</p>{_err('tel')}"
               "<div class='hp' aria-hidden='true'><input name='web' id='web' type='text' tabindex='-1' autocomplete='off'></div>"
               f"<label class='agree'><input type='checkbox' id='acord' aria-describedby='e-acord'>"
-              f"<i>{_svg(_TICK, 16)}</i><span>{acord}</span></label>{_err('acord')}"
+              f"<i>{_svg(_TICK, 16)}</i><span>{acord}</span></label>{_err('acord')}{keep}"
               f"<p class='warn'>{views._ic('clock', 20)}<span>{_say('inca')}</span></p>"
               f"<div class='refuz' id='refuz' role='alert' hidden>{refusals}</div>"
               f"<button class='btn yes send' id='trimite'>{_svg(_PLANE)}<span>{_say('send')}</span>"
@@ -333,28 +347,30 @@ def _sent(crd: dict) -> str:
             f"<div class='stline' role='status'><span>{_say('state')}</span>{chips}</div>{under}"
             f"<p class='silent' data-st='wait open' hidden>{silent}</p>"
             f"<div class='row2'><a class='btn sm' href='{esc(catalog.tel(crd['phone']))}'>{views._ic('call', 20)}{say('call')}</a></div>"
+            + f"<div data-st='wait open booked' hidden>{install(_say('pune'))}"
+              f"<p class='note' data-iphone hidden>{views._ic('phone', 20)}<span>{_say('aici')}</span></p></div>"
             + (f"<button type='button' class='btn yes send' id='noua' hidden>{_svg(_CAL)}{say('ask')}</button>"
                if crd["cereri"] else "")
             + f"<div class='note' data-st='wait' hidden>{_svg(_LOCK)}<p>{_say('kept')}</p></div></section>")
 
 
-def page(crd: dict, to: dict | None, mark: str, src: str, now: datetime) -> str:
-    """Форма клиники и состояние заявки; `to` пуст — клиника заявок не принимает: остаётся состояние и «Sună»."""
+def page(crd: dict, to: dict | None, mark: str, src: str, now: datetime, keep: bool = False, ios: bool = False) -> str:
+    """Форма клиники и состояние заявки; `to` пуст — заявок не принимает; `keep` — предложить хранить визиты, `ios` — и на iPhone."""
     bar = (f"<a class='back' href='/c/{esc(crd['code'])}'>{_svg(_BACK, 22)}<span>{esc(crd['name'])}</span></a>")
     head = (f"<div class='fhead'><span class='ava' aria-hidden='true'>{esc(initials(crd['name']))}</span><div>"
             f"<p class='fnm'>{esc(crd['name'])}</p><p class='ad'>{_near(crd)}</p></div></div>")
     call = (f"<a class='btn sm' href='{esc(catalog.tel(crd['phone']))}'>{views._ic('call', 20)}{say('call')}</a>")
     # без скрипта или шифрования форма осталась бы немой: слова об этом видны, пока скрипт их не спрячет
     if to:
-        body = (f"<div class='card late' id='fara'><p>{both(*map(esc, _NO_CRYPTO))}</p>{call}</div>" + _form(crd, now))
+        body = (f"<div class='card late' id='fara'><p>{both(*map(esc, _NO_CRYPTO))}</p>{call}</div>" + _form(crd, now, _keep(ios) if keep else ""))
         data = "".join(f" data-{k}='{esc(v)}'" for k, v in (
-            ("clinica", crd["code"]), ("clinic", to["clinic"]), ("kid", to["kid"]), ("pk", to["pk"]), ("form", mark), ("src", src),
+            ("clinica", crd["code"]), ("nume", crd["name"]), ("clinic", to["clinic"]), ("kid", to["kid"]), ("pk", to["pk"]), ("form", mark), ("src", src),
             # время заявки — от часов сервера: телефон со сбитой датой отправил бы «старую», программа её отвергнет
             ("now", str(int(now.timestamp() * 1000))),
             ("seal", asset_url(SEAL_JS))))
     else:
         body = f"<div class='card' id='fara'><p>{say('phone_only')}</p>{call}</div>"
-        data = f" data-clinica='{esc(crd['code'])}'"
+        data = f" data-clinica='{esc(crd['code'])}' data-nume='{esc(crd['name'])}'"
     return _page(T["title"][0], T["title"][1], bar, f"<div id='cap'>{head}</div>{body}{_sent(crd)}", "find", data,
                  f"<link rel='stylesheet' href='{asset_url(CERERE_CSS)}'>"
                  f"<script type='module' src='{asset_url(CERERE_JS)}'></script>")

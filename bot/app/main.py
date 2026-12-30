@@ -14,7 +14,7 @@ from .core import dbkey, demo, orders, pdf
 from .core import license as lic
 from .core import backup_loop
 from .core import notices
-from .core import app_loop, app_phones, cereri
+from .core import app_copy, app_loop, app_phones, cereri
 from .core import plink_loop
 from .core import sms_loop as sms
 from .core.auth import client_is_local, current_user, host_allowed, request_user, set_request_user
@@ -42,6 +42,7 @@ from .modules.schedule import gcal_link as schedule_gcal_link
 from .modules.schedule import offer as schedule_offer
 from .modules.schedule import plink as schedule_plink
 from .modules.schedule import routes as schedule
+from .modules.schedule import tel_orders as schedule_tel
 from .modules.settings import api as settings_api
 from .modules.settings import lan as settings_lan
 from .modules.settings import phones as settings_phones
@@ -241,6 +242,10 @@ async def startup() -> None:
     await cereri.startup()
     app_phones.attach()
     await app_phones.startup()
+    schedule_tel.attach()
+    await schedule_tel.startup()
+    app_copy.attach()
+    await app_copy.startup()
     await app_loop.startup()
     app_loop.start_async()
     # Свободное место SMS-ом (Premium): свой таймер волн; без права и галочки проход пуст.
@@ -326,7 +331,8 @@ STOP_TASKS_S = 3.0
 
 @app.on_event("shutdown")
 async def shutdown() -> None:
-    """Остановка: сперва фоновые задачи старта, потом база — с открытым соединением aiosqlite процесс не выйдет."""
+    """Остановка: последняя отправка телефонам, фоновые задачи старта, потом база — с открытым соединением aiosqlite процесс не выйдет."""
+    await app_copy.inchide()
     mine = asyncio.current_task()
     bg = [t for t in asyncio.all_tasks() if t is not mine and t not in _BEFORE_START]
     for t in bg:

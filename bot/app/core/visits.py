@@ -136,8 +136,10 @@ def hold_fields(r) -> dict:
         return {}
     interval = hold_interval(r["starts_at"], r["duration_min"])
     step = _HOLD_BUTTONS.get(r["status"])
+    put = r.get("created_at")
     return {"hold": {
         "id": r["id"], "by": r["rez_name"] or "", "interval": interval,
+        "at": f"{put.astimezone(eng.TZ):%d.%m, %H:%M}" if put else "",
         "actions": [{"to": step[0], "cls": step[1], "label": step[2],
                      "confirm": _ASK_HOLD[step[0]].format(interval=interval)}] if step else [],
     }}
@@ -200,9 +202,7 @@ def call_fields(r) -> dict:
     can = (r["status"] == "confirmed" and bool(r.get("patient_id"))
            and st.date() >= datetime.now(eng.TZ).date())
     out = {"call": call,
-           # Premium: отметку поставил пациент ссылкой из SMS — канал и когда нажал
-           # («pacientul a apăsat „Vin” în link · дд.мм, чч:мм»). Только из
-           # сохранённого: ни одного «сейчас», живое тело неподвижно
+           # отметку поставил сам пациент: канал и когда нажал — из сохранённого, живое тело неподвижно
            "call_via": via,
            "call_at": at.astimezone(eng.TZ).strftime("%d.%m, %H:%M") if hasattr(at, "astimezone") else "",
            "callable": can}
@@ -214,6 +214,21 @@ def call_fields(r) -> dict:
     if can and not wa_text.has_address((eng.CONFIG or {}).get("address")):
         out["wa_warn"] = msg_text("wa_no_address")
     return out
+
+
+async def with_late(rows: list) -> list:
+    """К строкам визитов — `late`: пациент предупредил, что опоздает к нынешнему часу, и стойка это не закрыла."""
+    got = await db.visit_late_open([r["id"] for r in rows if r["status"] == "confirmed" and r.get("patient_id")])
+    for r in rows:
+        if r["id"] in got:
+            r["late"] = got[r["id"]]
+    return rows
+
+
+def late_fields(r) -> dict:
+    """`late` — минуты и когда пациент нажал «Întârzii»; без предупреждения ключа нет."""
+    x = r.get("late")
+    return {"late": {"min": int(x["minutes"]), "at": x["at"].astimezone(eng.TZ).strftime("%d.%m, %H:%M")}} if x else {}
 
 
 _WD_FULL = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică")
@@ -269,7 +284,7 @@ def earlier_fields(r) -> dict:
     return out
 
 
-def wa_message(r, lang) -> dict | None:
+def wa_message(r, lang, link: str = "") -> dict | None:
     """Сообщение о визите для WhatsApp (`wa_text.message`) на языке фиши `lang`;
     None — визиту кнопка не положена. Кому она положена — то же `callable`, что
     у отметки звонка: «programată», с пациентом, сегодня или позже. Завершённому,
@@ -277,7 +292,7 @@ def wa_message(r, lang) -> dict | None:
     if not call_fields(r)["callable"]:
         return None
     return wa_text.message(lang, eng.CLINIC_NAME, (eng.CONFIG or {}).get("address"),
-                           eng.CLINIC_PHONE, r["starts_at"].astimezone(eng.TZ))
+                           eng.CLINIC_PHONE, r["starts_at"].astimezone(eng.TZ), link)
 
 
 def wa_late(r, lang, late: int) -> dict | None:
@@ -393,6 +408,7 @@ def _collect_cards(rows: list, labs: dict | None = None, docs: dict | None = Non
             # .get: не всякий вызывающий тянет флаг дневника из day_appointments
             "rec": bool(r.get("has_rec")),
             **call_fields(r),
+            **late_fields(r),
             # «Vrea mai devreme» — строкой под «Confirmare telefonică» окна визита
             **earlier_fields(r),
             # процедура и на что её можно сменить — тем же правилом,

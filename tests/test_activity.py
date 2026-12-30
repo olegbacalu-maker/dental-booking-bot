@@ -32,7 +32,7 @@ def _istoric(c: Client, pid: str) -> list[str]:
 def suite_words(res: Result) -> None:
     with Server() as s:
         c = Client(s.url).login()
-        c.post_json("/api/schedule/appointments", {"date": _d(1), "time": "09:00",
+        c.post_json("/api/schedule/appointments", {"date": _d(0), "time": "09:00",
                                                   "doctor": "d2", "service": "consult",
                                                   "name": "Cronica Test", "phone": "022919191"})
         pid = _pid(c, "022919191")
@@ -53,7 +53,7 @@ def suite_words(res: Result) -> None:
         c.post_json(f"/api/patients/{pid}/teeth/26", {"state": "obturatie", "doctor": "d2",
                                                      "surfaces": []})
 
-        aid = appt_id(c, _d(1))
+        aid = appt_id(c, _d(0))
         c.post_json(f"/api/schedule/appointments/{aid}/status", {"to": "noshow"})
 
         # машинная копия, а не страница: там ровно текст базы — совпадение не спишешь на разметку рядом

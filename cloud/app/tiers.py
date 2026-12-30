@@ -21,6 +21,8 @@ GCAL_TIERS = frozenset({PLUS, PREMIUM})      # связь с аккаунтом 
 GDOC_TIERS = frozenset({PREMIUM})            # календари врачей в Google (право gcal_doctor)
 LINK_TIERS = frozenset({PREMIUM})            # ответ пациента ссылкой из SMS (право sms_link)
 GIFT_TIERS = frozenset({PREMIUM})            # 80 SMS при первой оплате и имя отправителя в годовом периоде
+PERSOANE = {BASIC: 1, PLUS: 3, PREMIUM: 10}     # людей клиники с телефоном
+DIRECTOR, RECEPTIE = "director", "receptie"     # слова ролей программы
 
 
 def list_price(tier: str) -> int:
@@ -109,6 +111,14 @@ def link_until(sub: sqlite3.Row | None, end: datetime, now: datetime) -> datetim
     """Дата права sms_link для файла до `end`: Premium — `end`; ушедшая с Premium — тот же остаток, что у
     календарей врачей (`gdoc_until`: конец периода, шедшего при уходе), не дальше `end`; остальные — None."""
     return _right(current(sub) in LINK_TIERS, gdoc_left(sub), end, now)
+
+
+def persoane(sub: sqlite3.Row | None, now: datetime) -> int:
+    """Сколько людей клиники держат телефон: по варианту, а ушедшая с большего варианта — прежнее число до конца оплаченного."""
+    if sub is None:
+        return 0
+    kept = [PERSOANE[t] for t, until in ((PREMIUM, gdoc_left(sub)), (PLUS, sms_until(sub))) if until is not None and now < until]
+    return max([PERSOANE[current(sub)], *kept])
 
 
 def label(tier: str | None) -> str:

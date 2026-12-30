@@ -7,11 +7,12 @@ import type { DashData } from '../lab/lab'
 import type { Choice } from '../../components/confirm'
 import type { ServerNotice } from '../../components/Notice'
 import { api } from '../../services/api'
-import type { FormService, NewAppt, NewNote, NoteView, VisitCardView, VisitDoc } from './day'
-import type { CallMark, CallResult, Desk } from './desk'
+import type { FormService, HoldView, NewAppt, NewNote, NoteView, VisitCardView, VisitDoc } from './day'
+import type { CallMark, CallResult, Desk, VisitLate } from './desk'
 import { CONTROL, dragOf, type Drag, type Occupies, type Room } from './move'
 import type { Slot, SlotFormView } from './slot'
 import type { FillKey } from './tileFill'
+import { withWas, type Was } from './was'
 
 /** Полоска «закрыто» вместо срезанных крайних часов. */
 export interface DashBand {
@@ -39,12 +40,14 @@ interface BlockBase {
 
 export interface DashNote extends BlockBase {
   kind: 'note'
+  hold?: HoldView
   /** Полный текст (до 120): в блоке 40 знаков, в подсказке 80 — целиком его видит только диалог. */
   text: string
   /** Подпись в блоке, 40 знаков. Обрезает сервер (`live-contract` › 6e). */
   label: string
   /** Состояние — им спрашивается кнопка в `note_actions`. */
   status: string
+  room_id?: string
 }
 
 export interface DashAppt extends BlockBase {
@@ -73,6 +76,7 @@ export interface DashAppt extends BlockBase {
   /** `'sms'` — отметку поставил пациент ссылкой; `call_at` — когда нажал (`27.11, 10:04`). */
   call_via?: string
   call_at?: string
+  late?: VisitLate
   callable: boolean
   /** Процедура и можно ли её менять — `core.visits.service_fields`; списка услуг нет: блок едет в каждом конверте. */
   service_id: string
@@ -145,7 +149,8 @@ export interface DashAgendaItem {
   name: string
   service: string
   status: string
-  badge: { cls: string; label: string }
+  /** `by` — кто ответил, если это сам пациент: компактная строка повестки его не печатает. */
+  badge: { cls: string; label: string; by?: string }
   urgent: boolean
   bar: string
   /** `future` / `current` / `past`, и `null` в ЧУЖОМ дне: там «прошло»
@@ -167,12 +172,29 @@ export interface DashAgendaItem {
   /** плановый конец и вход в кабинет — HH:MM в поясе клиники ("" — не в кабинете) */
   end: string
   in_at: string
+  late?: VisitLate
+}
+
+/** Бронь без пациента строкой повестки: в `count` и на вкладки потока не входит. */
+export interface DashAgendaHold {
+  id: number
+  time: string
+  end: string
+  dur: number
+  name: string
+  state: DashAgendaItem['state']
+  doctor: string
+  doctor_id: string
+  start_ms: number
+  end_ms: number
+  hold: HoldView
 }
 
 export interface DashAgenda {
   count: number
   today: boolean
   items: DashAgendaItem[]
+  holds?: DashAgendaHold[]
 }
 
 /** Загрузка кресел дня — одно число для подзаголовка. */
@@ -340,6 +362,39 @@ export function canvasNote(c: DashCanvasModel | null | undefined, id: number): D
   return b && b.kind === 'note' ? b : null
 }
 
+/** Каким экран показывает визит, заметку или строку прошлых дней — для «было» команды. */
+export function seenOf(d: DashModel, id: number): Was {
+  const col = canvasColOf(d.canvas, id)
+  const b = canvasBlock(d.canvas, id)
+  if (b) return { date: d.date, time: b.time, ...(col?.id ? { doctor: col.id } : {}), status: b.status }
+  const past = d.desk.unclosed.items.find((x) => x.id === id)
+  return { date: past?.iso ?? d.date, time: past?.time ?? '', status: past?.status ?? '' }
+}
+
+/** Час брони для окна «Completează pacientul». */
+export interface HoldSlot extends Slot {
+  hold: HoldView & { dur: number }
+}
+
+/** Снимок брони в миг щелчка: набранное держится за него, что бы ни привёз канал; `null` — брони на канве нет. */
+export function canvasHold(c: DashCanvasModel | null | undefined, id: number): HoldSlot | null {
+  const n = canvasNote(c, id)
+  const col = canvasColOf(c, id)
+  if (!n?.hold || !col) return null
+  return { dk: col.id ?? '', name: col.name, hour: `${n.time.slice(0, 2)}:00`, minute: Number(n.time.slice(3)),
+    ...(n.room_id ? { room: n.room_id } : {}), hold: { ...n.hold, dur: n.dur } }
+}
+
+export function holdOf(s: Slot | HoldSlot): HoldSlot['hold'] | undefined {
+  return 'hold' in s ? s.hold : undefined
+}
+
+/** «Было» брони — по открытому окну, а не по свежей канве: в окне стоит час щелчка. */
+export function holdWas(date: string, s: Slot): Was {
+  return { date, time: `${s.hour.slice(0, 2)}:${String(s.minute ?? 0).padStart(2, '0')}`, ...(s.dk ? { doctor: s.dk } : {}),
+    status: 'confirmed' }
+}
+
 /** Адрес канала (без `/api`); `date` — день адреса как есть: подставленный день держал бы ночную вкладку во вчера. */
 export function livePath(date: string): string {
   return `/schedule/live?screen=panel${date ? `&date=${encodeURIComponent(date)}` : ''}`
@@ -354,15 +409,20 @@ export const dash = {
     api.post<void>(`/schedule/notes${cmdQuery(date)}`, body),
   /* тело переноса — как у дня, с датой: перенос бывает и на другой день, а маршрут один */
   move: (date: string, id: number,
-    body: { date: string; time: string; doctor: string; room?: string }) =>
-    api.post<void>(`/schedule/appointments/${id}/move${cmdQuery(date)}`, body),
+    body: { date: string; time: string; doctor: string; room?: string }, seen: Was) =>
+    withWas(id, seen, { date: body.date, time: body.time, doctor: body.doctor }, (was) =>
+      api.post<void>(`/schedule/appointments/${id}/move${cmdQuery(date)}`, { ...body, was })),
   room: (date: string, id: number, room: string) =>
     api.post<void>(`/schedule/appointments/${id}/room${cmdQuery(date)}`, { room }),
   comment: (date: string, id: number, text: string, was?: string) =>
     api.post<void>(`/schedule/appointments/${id}/comment${cmdQuery(date)}`,
       was === undefined ? { comment: text } : { comment: text, was }),
-  status: (date: string, id: number, to: string, by?: string) =>
-    api.post<void>(`/schedule/appointments/${id}/status${cmdQuery(date)}`, { to, ...(by ? { by } : {}) }),
+  status: (date: string, id: number, to: string, by: string | undefined, seen: Was) =>
+    withWas(id, seen, { status: to }, (was) =>
+      api.post<void>(`/schedule/appointments/${id}/status${cmdQuery(date)}`, { to, ...(by ? { by } : {}), was })),
+  hold: (date: string, id: number, to: string, seen: Was) =>
+    withWas(id, seen, { status: to }, (was) =>
+      api.post<void>(`/schedule/appointments/${id}/status${cmdQuery(date)}`, { to, hold: true, was })),
   /* смена процедуры: команда без состояния, как статус — длительность и подпись приезжают каналом */
   service: (date: string, id: number, serviceId: string) =>
     api.post<void>(`/schedule/appointments/${id}/service${cmdQuery(date)}`,
@@ -374,6 +434,9 @@ export const dash = {
   /* отметка звонка («De confirmat»): как статус — команда без состояния, экран спрашивает канал */
   call: (date: string, id: number, result: CallResult) =>
     api.post<void>(`/schedule/desk/call/${id}${cmdQuery(date)}`, { result }),
+  /* крестик «Am văzut»: минуты с экрана — пациент мог уже назвать другие, их стойка не видела */
+  lateSeen: (date: string, id: number, minutes: number) =>
+    api.post<void>(`/schedule/appointments/${id}/late/seen${cmdQuery(date)}`, { minutes }),
   /* «Vrea mai devreme» окна визита — как отметка звонка: команда, состояние едет каналом */
   earlier: (date: string, id: number, on: boolean) =>
     api.post<void>(`/schedule/appointments/${id}/earlier${cmdQuery(date)}`, { on }),

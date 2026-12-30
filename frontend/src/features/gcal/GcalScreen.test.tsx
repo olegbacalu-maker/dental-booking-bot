@@ -454,7 +454,7 @@ const WORDS: GcalGoogle['words'] = {
   waiting_title: 'Așteptăm răspunsul Google…', waiting_detail: 'Terminați conectarea în browser.',
   reopen: 'Deschide din nou pagina', cancel: 'Renunță',
   disconnect_ask: 'Deconectați contul Google?', disconnect_ok: 'Deconectează',
-  plus_lead: 'O porniți plătind varianta Plus în', details: 'Detalii:',
+  plus_lead: 'O porniți plătind varianta Plus sau Premium în', details: 'Detalii:',
 }
 
 function google(over: Partial<GcalGoogle> = {}): GcalGoogle {
@@ -478,7 +478,7 @@ const OFFLINE: GcalGoogle = { ...ON, why: { code: 'gc_g_offline', tone: 'warn', 
   at: '2026-11-22T12:30:00Z', when: '22.11.2026 14:30' } }
 const PLUS = google({
   state: 'plus', plus: { href: '/admin/license', label: 'Setări › Licența' },
-  why: { code: 'gc_g_plus', tone: 'warn', text: 'Conectarea la contul Google face parte din DentPilot Plus',
+  why: { code: 'gc_g_plus', tone: 'warn', text: 'Conectarea la contul Google face parte din DentPilot Plus și Premium',
     detail: 'În DentPilot Basic calendarul se încarcă din fișierul exportat din Google.' },
   can: { connect: false, calendar: false, check: false, disconnect: false },
 })
@@ -501,7 +501,7 @@ describe('GcalScreen: связь с аккаунтом Google', () => {
     await open(list({ google: PLUS }))
     expect(gl().dataset.gl).toBe('plus')
     expect(lines()).toEqual([
-      'Conectarea la contul Google face parte din DentPilot Plus. O porniți plătind varianta Plus în Setări › Licența ›',
+      'Conectarea la contul Google face parte din DentPilot Plus și Premium. O porniți plătind varianta Plus sau Premium în Setări › Licența ›',
       'În DentPilot Basic calendarul se încarcă din fișierul exportat din Google.',
     ])
     expect(within(strip() as HTMLElement).getByRole('link', { name: /Setări › Licența/ }).getAttribute('href'))
@@ -692,7 +692,7 @@ describe('GcalScreen: связь с аккаунтом Google', () => {
 
   it('Plus › Basic при живой связи: связь видна приглушённо, отключить можно, проверить — нет', async () => {
     await open(list({ google: { ...ON, state: 'plus', plus: PLUS.plus,
-      why: { code: 'gc_g_plus_off', tone: 'warn', text: 'Legătura este oprită: face parte din DentPilot Plus',
+      why: { code: 'gc_g_plus_off', tone: 'warn', text: 'Legătura este oprită: face parte din DentPilot Plus și Premium',
         detail: 'Contul rămâne conectat' }, can: { ...NO_CAN, disconnect: true } } }))
     expect(gl().querySelector('.gl-dim')?.textContent).toBe('Conectat: clinica@gmail.com · calendarul „Programări”')
     expect(stripButtons()).toEqual(['Deconectează'])

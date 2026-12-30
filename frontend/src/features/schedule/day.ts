@@ -3,7 +3,8 @@ import type { Choice } from '../../components/confirm'
 import type { ServerNotice } from '../../components/Notice'
 import { api, type ApiResult } from '../../services/api'
 import type { DashCanvasModel, DashMiniCal } from './dash'
-import type { CallMark, CallResult } from './desk'
+import type { CallMark, CallResult, VisitLate } from './desk'
+import { withWas, type Was } from './was'
 
 /* Сетка дня: колонки, часы, исход ячейки и цвет считает сервер. Колонки — список, ячейка ссылается на позицию:
    врачей бывает ноль, один или все, а выключенный остаётся колонкой, пока у него есть записи. */
@@ -42,8 +43,19 @@ export interface DayAppt {
   room?: string
 }
 
+/** Час, забронированный с телефона, пациента ещё нет (`core/visits.hold_fields`); вписан — это обычный визит. */
+export interface HoldView {
+  id: number
+  by: string
+  interval: string
+  at: string
+  /** Кнопка брони со своим вопросом: освободить или восстановить. */
+  actions: StatusAction[]
+}
+
 export interface DayNote {
   kind: 'note'
+  hold?: HoldView
   id: number
   time: string
   text: string
@@ -101,6 +113,7 @@ export interface VisitCardView {
   call_via?: string
   call_at?: string
   callable: boolean
+  late?: VisitLate
   /** Ключ процедуры (пусто у старой записи); списка услуг нет — он раздул бы каждый опрос главной, окно спросит само. */
   service_id: string
   service_edit: boolean
@@ -155,6 +168,7 @@ export interface DayCard {
   call_via?: string
   call_at?: string
   callable: boolean
+  late?: VisitLate
   /** Процедура и можно ли её менять — `core.visits.service_fields`. */
   service_id: string
   service_edit: boolean
@@ -239,6 +253,7 @@ export interface DayForm {
 export interface DayListRow {
   id: number
   is_note: boolean
+  hold?: HoldView
   time: string
   name: string
   age: number | null
@@ -411,6 +426,9 @@ export interface NewAppt {
   /** Заявка пациента, из которой запись: удача закрывает её, отказ оставляет открытой.
    *  `visit` — человек согласился на ещё один при этом, уже стоящем. */
   cerere?: { id: string; rev: number; visit?: number }
+  /** Бронь, чей час занимает запись: вписали, освободили или перенесли (`was` — какой её видели) — отказ. */
+  hold?: number
+  was?: Was
 }
 
 export interface NewNote {
@@ -456,8 +474,15 @@ export const day = {
   comment: (at: string, doctor: string, f: string, id: number, comment: string, was?: string) =>
     act(`/schedule/appointments/${id}/comment${screen(at, doctor, f)}`, was === undefined ? { comment } : { comment, was }),
 
-  status: (at: string, doctor: string, f: string, id: number, to: string, by?: string) =>
-    act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}) }),
+  /** `seen` — каким визит стоял на экране: в базе он уже другой — отказ, чужая правка цела. */
+  status: (at: string, doctor: string, f: string, id: number, to: string, by: string | undefined, seen: Was) =>
+    withWas(id, seen, { status: to }, (was) =>
+      act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, ...(by ? { by } : {}), was })),
+
+  /** `hold: true` — у часа, где уже есть пациент, сервер откажет, а не отменит визит. */
+  hold: (at: string, doctor: string, f: string, id: number, to: string, seen: Was) =>
+    withWas(id, seen, { status: to }, (was) =>
+      act(`/schedule/appointments/${id}/status${screen(at, doctor, f)}`, { to, hold: true, was })),
 
   /** На какие услуги можно сменить процедуру (`visits.service_refusal`); правду при смене говорит POST под замком. */
   serviceOptions: (id: number, signal?: AbortSignal) =>
@@ -477,12 +502,16 @@ export const day = {
     act(`/schedule/appointments/${id}/room${screen(at, doctor, f)}`, { room }),
 
   move: (at: string, doctor: string, f: string, id: number,
-         body: { date: string; time: string; doctor: string; room?: string }) =>
-    act(`/schedule/appointments/${id}/move${screen(at, doctor, f)}`, body),
+         body: { date: string; time: string; doctor: string; room?: string }, seen: Was) =>
+    withWas(id, seen, { date: body.date, time: body.time, doctor: body.doctor }, (was) =>
+      act(`/schedule/appointments/${id}/move${screen(at, doctor, f)}`, { ...body, was })),
 
   /** Отметка звонка из окна и меню — маршрут «De confirmat» главной; дню журнала он отвечает свежим днём. */
   call: (at: string, doctor: string, f: string, id: number, result: CallResult) =>
     act(`/schedule/desk/call/${id}${screen(at, doctor, f)}`, { result }),
+  /** Крестик «Am văzut» — на минутах с экрана (`dash.lateSeen`). */
+  lateSeen: (at: string, doctor: string, f: string, id: number, minutes: number) =>
+    act(`/schedule/appointments/${id}/late/seen${screen(at, doctor, f)}`, { minutes }),
   earlier: (at: string, doctor: string, f: string, id: number, on: boolean) =>
     act(`/schedule/appointments/${id}/earlier${screen(at, doctor, f)}`, { on }),
 }

@@ -50,7 +50,7 @@ OPEN_AGENDA = "try { localStorage.setItem('dp_fold:agenda', '1') } catch (e) {}"
 INSTR = r"""(() => {
   if (window.__mc) return 1;
   const M = window.__mc = { frames: [], samples: [], muts: [], res: [], shifts: [], runs: [], ends: [], waapi: [], img: null,
-    on: false, sample: null };
+    on: false, sample: null, cut: -1 };
   const sel = (n) => {
     if (!n) return 'null';
     if (n.nodeType === 3) return '#text<' + (n.parentElement ? sel(n.parentElement) : '') + '>';
@@ -62,7 +62,11 @@ INSTR = r"""(() => {
     return s.slice(0, 80);
   };
   M.reset = () => { M.frames = []; M.samples = []; M.muts = []; M.res = []; M.shifts = []; M.runs = []; M.ends = [];
-    M.waapi = []; M.on = true; };
+    M.waapi = []; M.cut = -1; M.on = true; };
+  // съёмка включается раньше, чем приходит щелчок: `cut` — сколько кадров успело до него
+  const hit = (e) => { if (M.on && e.isTrusted && M.cut < 0) M.cut = M.samples.length; };
+  window.addEventListener('click', hit, true);
+  window.addEventListener('contextmenu', hit, true);
   // Web Animations блоков визита (метка `tile`): у них нет событий запуска — считаем вызовы
   const animate = Element.prototype.animate;
   Element.prototype.animate = function (frames, opts) {
@@ -372,6 +376,18 @@ def is_new(r: dict) -> bool:
     return r["off"] and r["name"] == "opacity"     # затухание выключенной кнопки
 
 
+# Слово чипа — по надписи, которую видит человек: класс у «fără link» и «Nu s-a copiat» один.
+WA_SAID = ("(w) => { const t = Array.from(w.children).filter((c) => getComputedStyle(c).visibility === 'visible')"
+           ".map((c) => c.textContent.trim()).join('|');"
+           " return {'Copiat — lipiți în WhatsApp': 'ok', 'Copiat fără link': 'bare', 'Nu s-a copiat': 'fail',"
+           " 'Copiază pentru WhatsApp': w.disabled ? 'off' : 'on'}[t] ?? t; }")
+# ответ программы «ссылка есть»: живого сервера ссылок у стенда нет
+WA_LINKED = ("(() => { const real = window.fetch; window.fetch = (u, o) => /\\/appointments\\/\\d+\\/link$/.test(String(u))"
+             " ? Promise.resolve(new Response(JSON.stringify({ok: true, code: 'ok', tone: 'ok', text: '',"
+             " data: {link: true, why: '', text: 'Proba https://exemplu.test/v/1', lang: 'ro'}}),"
+             " {status: 200, headers: {'Content-Type': 'application/json'}})) : real(u, o); return 1; })()")
+
+
 class Run:
     """Одна страница главной на одном сервере; собирает утверждения."""
 
@@ -426,9 +442,9 @@ class Run:
         time.sleep(1.2)
 
     def tap(self, finder: str, wait: float, sample: str = "", button: str = "left", *, scroll: bool = True,
-            before: bool = False) -> dict:
-        """Настоящий щелчок по центру элемента; всё, что случилось за `wait` секунд. `scroll=False` — без
-        прокрутки к элементу: там, где мерят место на экране, прокрутка стенда сама сдвинула бы страницу."""
+            before: bool = False, after: bool = False) -> dict:
+        """Настоящий щелчок и всё за `wait` секунд; `after=True` — кадры только после него (не дошёл — кадров нет)."""
+        # где мерят место на экране, прокрутка стенда сама сдвинула бы страницу: там `scroll=False`
         if scroll:
             self.js(f"(() => {{ const el = {finder}; if (el) el.scrollIntoView({{block: 'center'}}); }})()")
         time.sleep(0.3)
@@ -442,12 +458,15 @@ class Run:
         m("Input.dispatchMouseEvent", type="mousePressed", x=x, y=y, button=button, clickCount=1)
         m("Input.dispatchMouseEvent", type="mouseReleased", x=x, y=y, button=button, clickCount=1)
         self.cdp.drain(wait)
-        return self.take()
+        d = self.take()
+        if after:
+            d["samples"] = d["samples"][d["cut"]:] if d["cut"] >= 0 else []
+        return d
 
     def take(self) -> dict:
         return json.loads(self.js("(() => { __mc.on = false; return JSON.stringify({samples: __mc.samples,"
                                   " muts: __mc.muts, res: __mc.res, shifts: __mc.shifts, runs: __mc.runs, ends: __mc.ends,"
-                                  " waapi: __mc.waapi,"
+                                  " waapi: __mc.waapi, cut: __mc.cut,"
                                   " frames: __mc.frames.length}) })()"))
 
     def esc(self) -> None:
@@ -1435,7 +1454,7 @@ class Run:
                 "«Nu pot veni»: плашка висит и через 9 с")
         word = self.js(f"(() => {{ const w = document.querySelector('.gappt[data-appt=\"{no}\"] .stat');"
                        " return w ? w.className + '|' + w.textContent : ''; })()")
-        self.ok(word == "stat s-cant|nu poate veni", f"«Nu pot veni»: слово на блоке цветом предупреждения ({word!r})")
+        self.ok(word == "stat said s-cant|nu poate veni · pacient", f"«Nu pot veni»: слово на блоке цветом предупреждения ({word!r})")
         self.home()
         self.js("__mc.sample = null; __mc.reset(); 1")
         first = self.js("(() => { const r = document.querySelector('[data-fold=\"desk:confirm_today\"] .dk-row');"
@@ -2182,8 +2201,7 @@ class Run:
         time.sleep(0.6)
 
     def wa(self) -> None:
-        """Чип «Copiază pentru WhatsApp»: с первого кадра окна в ряду, «Copiat» и обратно — ни чип, ни соседи,
-        ни окно не двигаются. Запись своя (`WA_OWN`): кнопка положена только «programată» с пациентом."""
+        """Чип WhatsApp: слово чипа без ссылки и со ссылкой, и от него не двигаются ни чип, ни соседи, ни окно."""
         aid = self.own_appt(WA_OWN, "wa")
         try:
             # буфер headless-Edge без разрешения отказывает, и чип ушёл бы на запасной путь
@@ -2195,7 +2213,7 @@ class Run:
                " const w = d.querySelector('.dp-card-wa');"
                " const row = w ? Array.from(w.parentElement.children).map((c) => [c.offsetLeft, c.offsetTop, c.offsetWidth]) : null;"
                " return [d.offsetTop, d.offsetHeight, JSON.stringify(row),"
-               " w ? (w.classList.contains('strong') ? 'ok' : w.classList.contains('bad') ? 'fail' : w.disabled ? 'off' : 'on') : '',"
+               f" w ? ({WA_SAID})(w) : '',"
                " !!d.querySelector('.dp-card-wa-txt')]; }")
         chip = "document.querySelector('dialog[open] .dp-card-wa')"
         d = self.tap(TILE.format(id=aid), 1.5, smp)
@@ -2211,15 +2229,19 @@ class Run:
                 "WhatsApp: пока текст в пути и когда пришёл — окно и чипы ряда на одном месте"
                 f" ({sorted({(s[0], s[1]) for s in seen})[:3]})")
         base = seen[-1] if seen else None
-        d = self.tap(chip, 3.8, smp, scroll=False)
-        seen = [s for s in d["samples"] if s]
-        said = [s[3] for s in seen]
-        self.ok("ok" in said and "fail" not in said and bool(said) and said[-1] == "on" and not any(s[4] for s in seen),
-                f"WhatsApp: щелчок — «Copiat», через три секунды подпись вернулась ({sorted(set(said))},"
-                f" в конце «{said[-1] if said else ''}»)")
-        self.ok(bool(seen) and base is not None and {(s[0], s[1], s[2]) for s in seen} == {(base[0], base[1], base[2])},
-                "WhatsApp: «Copiază» ↔ «Copiat» — ширина чипа, места чипов ряда, место и высота окна те же"
-                f" (видов {len({(s[0], s[1], s[2]) for s in seen})})")
+        for word, wait, what in (("bare", 6.8, "сервер ссылок не отвечает — «Copiat fără link»"),
+                                 ("ok", 3.8, "ссылка есть — «Copiat»")):
+            if word == "ok":
+                self.js(WA_LINKED)
+            d = self.tap(chip, wait, smp, scroll=False)
+            seen = [s for s in d["samples"] if s]
+            said = [s[3] for s in seen]
+            self.ok(set(said) == {word, "on"} and said[-1] == "on" and not any(s[4] for s in seen),
+                    f"WhatsApp: {what}, через три секунды подпись вернулась ({sorted(set(said))},"
+                    f" в конце «{said[-1] if said else ''}»)")
+            self.ok(bool(seen) and base is not None and {(s[0], s[1], s[2]) for s in seen} == {(base[0], base[1], base[2])},
+                    f"WhatsApp: {what} — ширина чипа, места чипов ряда, место и высота окна те же"
+                    f" (видов {len({(s[0], s[1], s[2]) for s in seen})})")
         self.esc()
         time.sleep(0.6)
 
@@ -3242,7 +3264,8 @@ class Run:
                 # 2. ступени задержки: задето разное число людей — высота окна и списка та же
                 by = {}
                 for m in (10, 60, 10, 60):
-                    got = [s for s in self.tap(step.format(dlg=dlg, m=m), 0.5, box, scroll=False)["samples"] if s]
+                    d = self.tap(step.format(dlg=dlg, m=m), 0.5, box, scroll=False, after=True)
+                    got = [s for s in d["samples"] if s]
                     by.setdefault(m, set()).update(s[6] for s in got)
                     seen += got
                 self.ok(len(by.get(10, ())) == 1 and len(by.get(60, ())) == 1 and by[10] != by[60],
@@ -3730,6 +3753,10 @@ PAIRS = [
     ("wa", "кнопка по содержимому, скрытые подписи сняты из потока",
      {"css": ".dp-react-root .dlg-form .dp-card-act.dp-card-wa{align-self:flex-start !important;width:auto !important}"
              ".dp-react-root .dp-card-wa > span[aria-hidden=\"true\"]{display:none !important}"}),
+    ("wa", "буфер отказывает", {"js": "if (navigator.clipboard) for (const k of ['write', 'writeText'])"
+                                      " Object.defineProperty(navigator.clipboard, k, {value: () => Promise.reject(new Error('no'))});"
+                                      " Document.prototype.execCommand = () => false;"}),
+    ("wa", "без ссылки сказано «Copiat»", {"js": WA_LINKED}),
     ("wa-noaddr", "строки «без адреса» нет в карточке визита", {"patch": (
         "app/core/visits.py", 'out["wa_warn"] = msg_text("wa_no_address")', 'pass')}),
     ("notices-row", "у ответа проверки нет места под две строки", {"css": ".dp-notice-test{min-height:0 !important}"}),
@@ -3775,10 +3802,12 @@ def run_tree(cdp: CDP, bot: pathlib.Path | None, label: str, names, polls: int, 
     """js — скрипт, который ломает КЛИЕНТ на каждой новой странице этого прогона (пара
     без копии дерева); снимается по выходе — сессия CDP одна на все прогоны."""
     answer = "answer" in names
-    env = {**(dict(KEY_ENV) if answer else {}), **({"DENTART_SHELL_TOKEN": SHELL_TOKEN} if "notices-row" in names else {}),
+    # без лицензии со ссылкой чип копирует сразу, и «сервер ссылок не отвечает» не наступает
+    linked = answer or "wa" in names
+    env = {**(dict(KEY_ENV) if linked else {}), **({"DENTART_SHELL_TOKEN": SHELL_TOKEN} if "notices-row" in names else {}),
            **(BELL_UPD if "bell" in names else {})}
     s1 = Server(keep_dir=True, **({"bot": bot} if bot else {}), **({"env": env} if env else {}))
-    if answer:
+    if linked:
         seed_link(s1)
     hook = None
     try:

@@ -97,7 +97,7 @@ HUB_LABEL = {"/admin/settings/system": "Stare sistem", "/admin/license": "Licen�
              "/admin/settings/registre": "Registre sanitare",
              "/admin/settings/lan": "Acces din rețea",
              "/admin/settings/sms": "SMS pentru pacienți", "/admin/google": "Google Calendar",
-             "/admin/settings/telefoane": "Telefoane pentru rezervări",
+             "/admin/settings/telefoane": "Acces de pe telefon",
              "/admin/settings/crypt": "Criptarea evidenței",
              "/admin/settings/backup": "Copie de rezervă", "/admin/patients/import": "Import pacienți",
              "/admin/settings/security": "Securitate și utilizatori",
@@ -265,7 +265,7 @@ def _hub_tiles() -> list[dict]:
                           if sms_loop.active() else [{"icon": "ban", "t": "oprit", "tone": "amber"}]))
     if app_phones.shown():
         tiles.append(tile("/admin/settings/telefoane", "phone", "g",
-                          [{"t": "rezervă ore în jurnalul clinicii, fără numele pacientului"}]))
+                          [{"t": "programările și fișele pe telefoanele echipei"}]))
     # Пункт меню появляется только после загрузки календаря; плитка — вход до неё.
     gc = db.gcal_menu()
     tiles.append(tile("/admin/google", "cal", "b",
@@ -412,7 +412,7 @@ async def settings_phones(request: Request, msg: str = ""):
         return deny
     if not app_phones.shown():
         return RedirectResponse("/admin/settings", status_code=303)
-    return _sec_react("settings_phones", request.url.path, "setări · telefoane pentru rezervări", msg)
+    return _sec_react("settings_phones", request.url.path, "setări · acces de pe telefon", msg)
 
 
 @router.get("/admin/settings/faq", response_class=HTMLResponse)

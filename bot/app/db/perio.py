@@ -1,9 +1,9 @@
 """Пародонтограмма: осмотры и точки."""
 from __future__ import annotations
 
-from .. import db
-from .conn import _execute, _fetch, _fetchval, _utcnow_iso
+from .conn import _execute, _fetch, _fetchval, _insert, _utcnow_iso
 from .events import log_event
+from .patients import patient_gone
 from .slots import _slot_lock
 
 
@@ -38,26 +38,24 @@ async def perio_rows(eid: int) -> list:
 async def perio_new(pid: int, doctor: str = "", note: str = "") -> int:
     """Новый (пустой) осмотр. Летопись пишется при СОХРАНЕНИИ измерений, а не
     здесь: пустой осмотр — это ещё не находка, а открытый лист."""
-    cur = await db._CONN.execute(
+    return await _insert(
         """INSERT INTO perio_exams(patient_id, doctor, note, created_at)
            VALUES(?, ?, ?, ?)""",
-        (pid, doctor, note, _utcnow_iso()))
-    await db._CONN.commit()
-    new_id = cur.lastrowid
-    await cur.close()
-    return int(new_id)
+        pid, doctor, note, _utcnow_iso())
 
 
 async def perio_save(pid: int, eid: int, rows: list, covers: set,
                      doctor: str | None = None,
-                     note: str | None = None) -> int:
-    """Записать измерения осмотра (число зубов); стирается только `covers` минус присланные — разбор в perio.md."""
+                     note: str | None = None) -> int | None:
+    """Записать измерения осмотра (число зубов; None — фишу обезличили); стирается только `covers` минус присланные — разбор в perio.md."""
     from ..modules.patients.perio import ledger_words
     # сообщать нечего — ни записи, ни строки летописи: пустое сохранение — промах по кнопке
     if not rows and not covers and doctor is None and note is None:
         return 0
     keep = {int(r["tooth"]) for r in rows}
     async with _slot_lock():
+        if await patient_gone(pid):
+            return None
         for tooth in sorted(covers - keep):
             await _execute(
                 "DELETE FROM perio_teeth WHERE exam_id = ? AND tooth = ?",
@@ -77,9 +75,9 @@ async def perio_save(pid: int, eid: int, rows: list, covers: set,
                           note = COALESCE(?, note)
                    WHERE id = ? AND patient_id = ?""",
                 doctor, note, eid, pid)
-    exam = await perio_exam(pid, eid)
-    when = exam["created_at"] if exam else None
-    await log_event(pid, "perio", ledger_words(await perio_rows(eid), when))
+        exam = await perio_exam(pid, eid)
+        when = exam["created_at"] if exam else None
+        await log_event(pid, "perio", ledger_words(await perio_rows(eid), when))
     return len(rows)
 
 

@@ -158,7 +158,7 @@ def suite_cabinet(res: Result) -> None:
                    and "<script>alert" not in r.body, f"{r.status} {r.headers}")
         inf = c.get("/cont/modele/informare").body
         res.ok("IDNO и телефон клиники подставлены",
-               f'data-k="idno">{MAIN["idno"]}<' in inf and f'data-k="phone">{MAIN["phone"]}<' in inf)
+               f'data-k="idno">{MAIN["idno"]}<' in inf and f'data-k="phone">+37322123456<' in inf)
         res.ok("SMS: счёта нет — галочка снята", 'id="sms-toggle" checked' not in inf)
         res.check("неизвестный образец — 404", c.get("/cont/modele/nu-exista").status, 404)
         res.check("путь вместо ключа — 404", c.get("/cont/modele/..%2F..%2Fmain.py").status, 404)

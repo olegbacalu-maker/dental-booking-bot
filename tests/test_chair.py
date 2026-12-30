@@ -119,10 +119,9 @@ def suite_rule(res: Result) -> None:
 
 
 def _monday() -> str:
-    """Рабочий понедельник через неделю: не «сегодня» (правило не должно
-    зависеть от часа прогона) и не выходной (журнал бы его не принял)."""
+    """Прошлый понедельник: рабочий, не зависит от часа прогона, и исход ему можно поставить."""
     t = clinic_today()
-    return (t + timedelta(days=7 - t.weekday() + 7)).isoformat()
+    return (t + timedelta(days=-7 - t.weekday())).isoformat()
 
 
 def suite_api(res: Result) -> None:

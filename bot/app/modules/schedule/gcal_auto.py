@@ -424,9 +424,7 @@ async def undo(key: str) -> tuple[str, dict | None]:
                     pids.add(int(r["move_pid"]))
         cards = 0
         for pid in sorted(pids):
-            if await db.erasure_kind(pid) == "delete" and await db.import_untouched(pid):
-                await db.delete_patient_fully(pid)
-                cards += 1
+            cards += await db.delete_untouched(pid)
         # событие, чья дата прошла, в список не попадает — его запись остаётся
         kept = max(0, max(len(rows), int(rec.get("n") or 0)) - removed - unlinked)
         if not removed and not unlinked:
@@ -490,7 +488,8 @@ async def follow(eid: int) -> str:
         begin, mins = gimport.round_slot(*slot)
         loc = begin.astimezone(eng.TZ)
         code = await sroutes._move_appt(row["appt_id"], loc.date().isoformat(), f"{loc:%H:%M}",
-                                        a["doctor_id"], keep_sms_skip=True, minutes=mins)
+                                        a["doctor_id"], keep_sms_skip=True, minutes=mins,
+                                        was={"starts_at": a["starts_at"], "doctor_id": a["doctor_id"]})
         if code not in sroutes.MOVE_OK:
             return code
         await _ack(row)
@@ -506,7 +505,8 @@ async def cancel_appt(eid: int) -> str:
         if not row["gstatus"] or touched(row, a):
             return "gc_a_touched"
         # событие сняли в календаре клиники — отменила клиника, пациенту счёт не портит
-        code = await sroutes._set_status(row["appt_id"], "cancelled", by=db.CANCEL_CLINIC)
+        code = await sroutes._set_status(row["appt_id"], "cancelled", by=db.CANCEL_CLINIC,
+                                          was={"starts_at": a["starts_at"]})
         if code:
             return code
         await _ack(row)

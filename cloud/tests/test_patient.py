@@ -28,7 +28,7 @@ ALWAYS = [["00:00", "23:59"]] * 7
 # сняты с прежнего кода опытом: манифест и sw.js(«x») до общего входа
 OLD_MANIFEST = "9ead89ea297c4396cc92d6031cf6111364ccd9524a54b12e970dc8f8deb6c619"
 OLD_SW = "0a46ca2f93cd9d05d20fff32b51558c227aea333f7004e617a30fe3a7a4df21e"
-PAGES = ("/app", "/app/clinici", "/c/ABCDEF", "/c/ABCDEF?s=qr", "/v1/catalog", "/app/pacient.css", "/app/pacient.js")
+PAGES = ("/app", "/app?mai=1", "/app/mea", "/app/mea.css", "/app/mea.js", "/app/clinici", "/c/ABCDEF", "/c/ABCDEF?s=qr", "/v1/catalog", "/app/pacient.css", "/app/pacient.js")
 
 
 def _put(s: Server, cid: str, code: str, plan: str = "standard", days: int = 200, **over) -> None:
@@ -161,6 +161,25 @@ def suite_hours(res: Result) -> None:
            "Sună de la 09:00" in call("2026-12-24T20:00") and "Sună de la" not in call("2026-12-24T10:00"))
 
 
+def suite_lunch(res: Result) -> None:
+    """Перерыв на страницах пациента; первый день набора — четверг, зимой UTC+2."""
+    lunch = [["09:00", "13:00", "14:00", "19:00"]] * 5 + [["09:00", "14:00"], []]
+    got = [(catalog.opening(lunch, _at(f"2026-12-{t}")), catalog.paused(lunch, _at(f"2026-12-{t}"))) for t in (
+        "24T10:59", "24T11:00", "24T11:59", "24T12:00", "24T17:00", "24T06:00", "26T12:30", "27T10:00")]
+    res.check("перерыв: закрыто с первой минуты до последней, до него и после — часы своего отрезка", got, [
+        ((True, 0, "13:00"), False), ((False, 0, "14:00"), True), ((False, 0, "14:00"), True), ((True, 0, "19:00"), False),
+        ((False, 1, "09:00"), False), ((False, 0, "09:00"), False), ((False, 2, "09:00"), False), ((False, 1, "09:00"), False)])
+    base = {"code": "ABCDEF", **{k: FORM.get(k, "") for k in catalog.FIELDS}, "hours": lunch, "edited_at": "2026-12-02T10:00:00Z", "cereri": True}
+    page = _Tree(catalog_page.clinic(base, _at("2026-12-24T11:30"), True)).root
+    ro, ru = _text(page, "ro"), _text(page, "ru")
+    res.ok("в перерыв: слово «перерыв», час и звонок с этого часа, на двух языках",
+           all(w in ro.replace("\xa0", " ") for w in ("Închis acum · pauză până la 14:00", "Sună de la 14:00", "Joi · azi09:00–13:00, 14:00–19:00"))
+           and all(w in ru.replace("\xa0", " ") for w in ("Сейчас закрыто · перерыв до 14:00", "Звонки с 14:00")), ro + ru)
+    res.ok("в списке — то же короче", "Închis · pauză până la 14:00" in _text(_Tree(catalog_page.listing([base], _at("2026-12-24T11:30"))).root).replace("\xa0", " "))
+    res.check("/v1/catalog: часы прежнего вида, перерыв рядом", [catalog.feed([base], _at("2026-12-24T11:30"))["clinics"][0][k][4:] for k in ("hours", "pauza")],
+              [[["09:00", "19:00"], ["09:00", "14:00"], []], [["13:00", "14:00"], [], []]])
+
+
 def suite_words(res: Result) -> None:
     res.check("телефон в адресе звонка: цифры и первый плюс",
               [catalog.tel(p) for p in ("+373 (69) 00-00-12", "022 000 012", "0+22 000 012")],
@@ -180,7 +199,9 @@ def suite_words(res: Result) -> None:
 
 
 def suite_pages(res: Result) -> None:
-    with _switched(True) as env, Server(env=env) as s:
+    # понедельник этой недели, не дата: сроки лицензий в `_put` считаются от настоящего «сейчас»
+    today = datetime.now(UTC).replace(hour=10, minute=0, second=0, microsecond=0)
+    with _switched(True, today - timedelta(days=today.weekday())) as env, Server(env=env) as s:
         _put(s, "c1", "AAAAAA", name="Zâmbet Dent", hours=ALWAYS, langs=["ro", "ru"], addr_ru="бул. Модел, 12",
              way="Etajul 1, din curte")
         _put(s, "c2", "BBBBBB", name="Șarm Dental", city="Bălți")
@@ -200,12 +221,12 @@ def suite_pages(res: Result) -> None:
         res.check("/v1/catalog: ровно поля спецификации",
                   (sorted(data), sorted({k for c in data["clinics"] for k in c}), data["clinics"][-1]),
                   (["at", "clinics", "v"],
-                   ["addr", "cereri", "city", "code", "dirs", "hours", "langs", "name", "phone", "sector"],
+                   ["addr", "cereri", "city", "code", "dirs", "hours", "langs", "name", "pauza", "phone", "sector"],
                    {"code": "AAAAAA", "name": "Zâmbet Dent", "city": "Chișinău", "sector": "Centru",
                     "addr": {"ro": "bd. Model 12", "ru": "бул. Модел, 12"}, "phone": "+373 00 000 012",
-                    "langs": ["ro", "ru"], "dirs": ["terapie"], "hours": ALWAYS, "cereri": False}))
+                    "langs": ["ro", "ru"], "dirs": ["terapie"], "hours": ALWAYS, "pauza": [[]] * 7, "cereri": False}))
 
-        got = {p: anon.get(p) for p in ("/app", "/app/clinici", "/c/AAAAAA", "/c/AAAAAA?s=qr", "/c/aaaaaa", "/c/ZZZZZZ")}
+        got = {p: anon.get(p) for p in ("/app", "/app/clinici", "/app/mea", "/c/AAAAAA", "/c/AAAAAA?s=qr", "/c/aaaaaa", "/c/ZZZZZZ")}
         res.check("страницы открываются без входа", {p: r.status for p, r in got.items()}, dict.fromkeys(got, 200))
         policy = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
                   "manifest-src 'self'; worker-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
@@ -229,9 +250,9 @@ def suite_pages(res: Result) -> None:
         ro, ru = _text(full.root), _text(full.root, "ru")
         res.ok("страница клиники: имя, адрес с городом, как пройти, направления, языки, телефон, дата правки",
                all(w in ro for w in ("Zâmbet Dent", "bd. Model 12, Chișinău", "Etajul 1, din curte", "Terapie", "Română · Русский",
-                                     "+373 00 000 012", "02.12.2026", "Luni00:00–23:59")), ro)
+                                     "+373 00 000 012", "02.12.2026", "Luni · azi00:00–23:59", "Marți00:00–23:59")), ro)
         res.ok("по-русски: русский адрес и направления", "бул. Модел, 12, Chișinău" in ru and "Терапия" in ru
-               and "Понедельник00:00–23:59" in ru and "bd. Model" not in ru, ru)
+               and "Понедельник · сегодня00:00–23:59" in ru and "Вторник00:00–23:59" in ru and "bd. Model" not in ru, ru)
         res.ok("вместо кнопки заявки — «sunați la clinică»", "Pentru programare, sunați la clinică." in ro
                and "/app/cerere" not in got["/c/AAAAAA"].body)
         calls = [n[1]["href"] for n in full.all if n[1].get("href", "").startswith("tel:")]
@@ -290,6 +311,12 @@ def suite_evil(res: Result) -> None:
                not any(n[0] == "b" for b in pages.values() for n in _Tree(b).all)
                and all(sum(n[0] == "script" for n in _Tree(b).all) == 1 for b in pages.values()))
         res.ok("и видно буквами", all("<script>alert(1)</script>'\"&" in _text(_Tree(b).root) for b in pages.values()))
+        page = anon.get("/app/mea").body
+        nodes = _Tree(page).all
+        res.check("«Clinica mea»: текст клиники — текст и в разметке, и в атрибуте для скрипта",
+                  (_loose(page), sum(n[0] == "script" for n in nodes), [n[1]["data-nume"] for n in nodes if "data-nume" in n[1]],
+                   [n[2] for n in nodes if n[1].get("class") == "nm" and n[2] and isinstance(n[2][0], str)]),
+                  ([], 2, [evil], [[evil]]))
 
 
 def suite_log(res: Result) -> None:
@@ -375,6 +402,34 @@ def suite_entry(res: Result) -> None:
         res.ok("/sw.js знает /app", 'startsWith("/app/")' in c.get("/sw.js").body)
 
 
+def suite_doors(res: Result) -> None:
+    """Вошедший в кабинет ходит по страницам пациента: в кабинет ведёт только «Lucrez într-o clinică»."""
+    with _switched(True) as env, Server(env=env) as s:
+        _put(s, "c1", "AAAAAA")
+        c = _enter(s, DIRECTOR)
+        cid = _register(s, c)
+        button = Client(s.url)
+        _open(button, _link(Client(s.url), _token_of(s, cid))[1])
+        before = _dump(s)
+        for who, cl in (("своей почтой", c), ("кнопкой программы", button)):
+            queue, seen, away = ["/app/clinici", "/c/AAAAAA?s=qr", "/app/cerere/AAAAAA", "/c/ZZZZZZ"], {}, {}
+            while queue:
+                at = queue.pop()
+                r = seen[at] = cl.get(at)
+                links = {n[1]["href"] for n in _Tree(r.body).all if n[0] == "a" and n[1].get("href", "").startswith("/")}
+                away |= {at: r.location or r.status} if r.status != 200 else {}
+                queue += [x for x in links if not x.startswith("/cont") and x not in seen and x not in queue]
+            res.check(f"вход {who}: ни одна ссылка страниц пациента не уводит в кабинет", away, {})
+            res.ok(f"вход {who}: «Mai mult» и логотип — экран с дверями", pwa.DOORS in seen
+                   and seen[pwa.DOORS].body == Client(s.url).get(pwa.DOORS).body and "Lucrez într-o clinică" in seen[pwa.DOORS].body)
+            res.check(f"вход {who}: «Lucrez într-o clinică» — кабинет без нового входа",
+                      [(r.status, "/cont/iesire" in r.body) for r in (cl.get("/cont"), cl.get("/cont?lang=ru"))], [(200, True)] * 2)
+            res.check(f"вход {who}: со значка — снова кабинет", cl.get("/app").location, "/cont")
+        res.ok("обход страниц пациента ничего не пишет", _dump(s) == before)
+    with _on():
+        res.ok("«нет сети» на странице пациента: логотип — тоже двери", f"b.href='{pwa.DOORS}'" in views.offline_page())
+
+
 def suite_off(res: Result) -> None:
     with _switched(False) as env, _on(False), Server(env=env) as s:
         _put(s, "c1", "ABCDEF")
@@ -402,7 +457,7 @@ def _node(res: Result, code: str, files: dict[str, str]) -> dict | None:
     try:
         return json.loads(p.stdout)
     except ValueError:
-        res.ok("node исполнил скрипт", False, (p.stdout + p.stderr)[-1500:])
+        res.ok("node исполнил скрипт", False, f"код {p.returncode}\n" + (p.stdout + p.stderr)[-1500:])
         return None
 
 
@@ -415,7 +470,7 @@ const caches = {match: (p) => Promise.resolve(p)};
 new Function("self", "caches", "fetch", src)(self, caches, () => Promise.reject(new Error("offline")));
 (async () => {
   const taken = {}, to = {};
-  for (const p of ["/cont", "/cont/sms", "/app", "/app/clinici", "/appx", "/contx", "/c/ABCDEF", "/admin", "/"]) {
+  for (const p of ["/cont", "/cont/sms", "/app", "/app/clinici", "/app?mai=1", "/appx", "/contx", "/c/ABCDEF", "/admin", "/"]) {
     let got = null;
     on.fetch({request: {mode: "navigate", method: "GET", url: O + p}, respondWith: (r) => { got = r; }});
     taken[p] = got && await got;
@@ -437,7 +492,7 @@ def suite_sw(res: Result) -> None:
         return
     off = pwa.OFFLINE_PATH
     res.check("без сети: своя страница у /cont и /app, остальное не перехвачено", out["taken"],
-              {"/cont": off, "/cont/sms": off, "/app": off, "/app/clinici": off, "/appx": None, "/contx": None,
+              {"/cont": off, "/cont/sms": off, "/app": off, "/app/clinici": off, "/app?mai=1": off, "/appx": None, "/contx": None,
                "/c/ABCDEF": None, "/admin": None, "/": None})
     res.check("уведомление ведёт на прежний адрес кабинета и на /app, чужое — на общий вход", out["to"],
               {"/cont?c=c1#plati": "/cont?c=c1#plati", "/app/rezervare": "/app/rezervare", "/app": "/app", "/appx": "/app",
@@ -446,6 +501,7 @@ def suite_sw(res: Result) -> None:
 
 # страница сервера, разобранная в дерево, и её же скрипт: браузера в прогоне нет
 _DOM = r"""
+let focused = "";
 const fs = require("fs"), src = fs.readFileSync("pacient.js", "utf8"), D = JSON.parse(fs.readFileSync("in.json", "utf8"));
 class El {
   constructor(n, up) {
@@ -463,6 +519,7 @@ class El {
   get textContent() { return this.kids.map((k) => typeof k === "string" ? k : k.textContent).join(""); }
   set textContent(v) { this.kids = [v]; }
   addEventListener(t, f) { (this.on[t] = this.on[t] || []).push(f); }
+  focus() { focused = this.a.id; }
   fire(t) { let stopped = false; (this.on[t] || []).forEach((f) => f({preventDefault() { stopped = true; }})); return stopped; }
   walk() { return this.kids.flatMap((k) => typeof k === "string" ? [] : [k, ...k.walk()]); }
   is(sel) {
@@ -479,18 +536,20 @@ class El {
 function open(tree, o) {
   const root = new El(tree, null), html = root.querySelector("html"), ev = {}, beacons = [], sw = [], reloads = [];
   const store = (m) => ({getItem(k) { if (o.closed) throw new Error("closed"); return k in m ? m[k] : null; },
-                         setItem(k, v) { if (o.closed) throw new Error("closed"); m[k] = v; }});
+                         removeItem(k) { delete m[k]; }, setItem(k, v) { if (o.closed) throw new Error("closed"); m[k] = v; }});
   const doc = {documentElement: html, body: root.querySelector("body"), visibilityState: "visible",
     addEventListener: (t, f) => { ev[t] = f; }, getElementById: (id) => root.walk().find((e) => e.a.id === id) || null,
     querySelector: (s) => root.querySelector(s), querySelectorAll: (s) => root.all(s)};
   const time = {now: 1000000};
-  new Function("document", "location", "localStorage", "sessionStorage", "history", "navigator", "matchMedia", "URLSearchParams", "Date", "fetch", src)(
+  new Function("document", "location", "localStorage", "sessionStorage", "history", "navigator", "matchMedia", "URLSearchParams", "Date", "fetch", "window", src)(
     doc, {hash: o.hash || "", pathname: "/x", search: "", reload: () => reloads.push(1)}, store(o.local), store(o.tab), {replaceState() {}},
     {sendBeacon: (u, b) => { beacons.push(u + "?" + b); return true; },
+     userAgent: o.ua || "Mozilla/5.0 (Linux; Android 14)", standalone: o.standalone, maxTouchPoints: 5,
      serviceWorker: {register: (u) => { sw.push(u); return Promise.resolve(); }}},
     () => ({matches: !!o.app}), URLSearchParams, {now: () => time.now},
-    () => ({then: (ok, no) => o.down ? no() : ok({ok: true})}));
+    () => ({then: (ok, no) => o.down ? no() : ok({ok: true})}), {addEventListener: (t, f) => { ev[t] = f; }});
   const early = html.a["data-l"];
+  if (o.early) ev.beforeinstallprompt(o.early);
   ev.DOMContentLoaded();
   const id = (x) => doc.getElementById(x), word = (el) => el.all("." + html.a["data-l"])[0].textContent;
   return {root, html, id, ev, beacons, sw, reloads, time, early,
@@ -520,9 +579,23 @@ out.rescan = open(D.scan, {local: S, tab: W}).beacons;
 p.time.now += 100000; p.ev.visibilitychange(); out.soon = p.reloads.length; p.time.now += 300000; p.ev.visibilitychange(); out.late = p.reloads.length;
 p = open(D.scan, {local: {}, tab: {}, down: true}); p.time.now += 400000; p.ev.visibilitychange(); out.down = p.reloads.length;
 p = open(D.list, {local: {}, tab: {}}); p.dir("chirurgie"); p.time.now += 400000; p.ev.visibilitychange(); out.busy = p.reloads.length;
-out.plain = open(D.clinic, {local: {}, tab: {}}).beacons;
+const K = {"dp-clinic": "BBBBBB", "dp-cereri": JSON.stringify([{id: "x", c: "CCCCCC", st: "open"}, {id: "y", c: "DDDDDD", st: "unsure"}])};
+const keep = (p) => ["pastr", "pastreaza", "pastrata"].map((x) => !p.id(x).hidden), codes = (m) => JSON.parse(m["dp-clinici"] || "null");
+p = open(D.clinic, {local: K, tab: {}}); out.plain = p.beacons; out.idle = [keep(p), codes(K)];
+p.id("pastreaza").fire("click"); out.pressed2 = [keep(p), codes(K), "dp-clinic" in K, focused];
+out.kept2 = keep(open(D.clinic, {local: K, tab: {}})); K["dp-clinici"] = "[]"; p.ev.pageshow({}); out.dropped = keep(p);
+out.noStore = keep(open(D.clinic, {local: {}, tab: {}, closed: true})); out.scanKeep = keep(open(D.scan, {local: {}, tab: {}}));
+const G = {}, N = {}; open(D.scan, {local: G, tab: N}); G["dp-clinici"] = "[]"; out.backToScan = [keep(open(D.scan, {local: G, tab: N})), codes(G)];
 p = open(D.list, {local: S, tab: {}}); out.mine = p.root.all(".mine").map((e) => !e.hidden);
 p = open(D.scan, {local: {}, tab: {}, closed: true, app: true}); out.closed = {l: p.early, sent: p.beacons.length, sw: p.sw};
+const ask = () => { const e = {held: 0, shown: 0, preventDefault() { e.held++; }, prompt() { e.shown++; }}; return e; };
+const box = (p) => !p.root.querySelector("[data-pune]").hidden, note = (o) => !open(D.sent, {local: {}, tab: {}, ...o}).root.querySelector("[data-iphone]").hidden;
+p = open(D.sent, {local: {}, tab: {}}); out.pune = [box(p)]; let e = ask(); p.ev.beforeinstallprompt(e); out.pune.push(box(p), e.held);
+p.root.querySelector("[data-pune]").querySelector("button").fire("click"); out.pune.push(e.shown, box(p));
+e = ask(); p.ev.beforeinstallprompt(e); out.pune.push(box(p)); p.ev.appinstalled({}); out.pune.push(box(p), e.shown);
+e = ask(); out.early2 = [box(open(D.sent, {local: {}, tab: {}, early: e})), e.held];
+out.quiet = [{app: true}, {ua: "Mozilla/5.0 (Windows NT 10.0)"}].map((o) => { e = ask(); return [box(open(D.sent, {local: {}, tab: {}, early: e, ...o})), e.held]; });
+out.iphone = [note({standalone: false}), note({standalone: true}), note({})];
 console.log(JSON.stringify(out));
 """
 
@@ -535,7 +608,8 @@ def suite_script(res: Result) -> None:
              {**base, "code": "CCCCCC", "name": "Studio Exemplu", "dirs": ["chirurgie"], "addr_ro": "str. Probă 3"},
              {**base, "code": "AAAAAA", "name": "Zâmbet Dent", "addr_ru": "бул. Модел, 12"}]
     trees = {"list": catalog_page.listing(cards, now), "scan": catalog_page.clinic(cards[2], now, True),
-             "clinic": catalog_page.clinic(cards[2], now, False)}
+             "clinic": catalog_page.clinic(cards[2], now, False),
+             "sent": f"<html><head><title>x</title></head><body>{catalog_page.install('x')}<p data-iphone hidden></p></body></html>"}
     out = _node(res, _DOM, {"pacient.js": catalog_page.asset(catalog_page.JS_PATH).decode(),
                             "in.json": json.dumps({k: _Tree(v).root for k, v in trees.items()})})
     if out is None:
@@ -558,11 +632,28 @@ def suite_script(res: Result) -> None:
     res.check("незнакомый город из памяти — первый; #ru открывает по-русски", (out["badCity"], out["hash"]), ("Chișinău", "ru"))
     res.check("скан уходит один раз за вкладку и без ?s=qr не уходит", (out["scan"], out["rescan"], out["plain"]),
               (["/app/api/scan?c=AAAAAA"], [], []))
-    res.check("«Clinica dvs.» — последняя отсканированная", (out["mem"], out["mine"]), ({"dp-clinic": "AAAAAA"}, [False, False, True]))
+    res.check("скан: клиника в телефоне, в каталоге — «Clinica dvs.», на странице — ссылка на «Clinica mea»",
+              (out["mem"], out["mine"], out["scanKeep"]),
+              ({"dp-lang": "ro", "dp-clinici": '[{"c":"AAAAAA","n":"Zâmbet Dent"}]'}, [False, False, True], [True, False, True]))
+    z = {"c": "AAAAAA", "n": "Zâmbet Dent"}
+    res.check("просто открытая из каталога в телефон не попадает: есть кнопка", out["idle"], [[True, True, False], None])
+    res.check("кнопка: клиника первой, прежняя отсканированная и клиника заявки — за ней, не дошедшая — нет", out["pressed2"],
+              [[True, False, True], [z, {"c": "BBBBBB", "n": ""}, {"c": "CCCCCC", "n": ""}], False, "pastrata"])
+    res.check("клинику убрали и «назад» на страницу после скана — она не вернулась", out["backToScan"], [[True, True, False], []])
+    res.check("вернулись на страницу: сохранена — ссылка, убрана — снова кнопка", (out["kept2"], out["dropped"]),
+              ([True, False, True], [True, True, False]))
+    res.check("телефон не запоминает — кнопка не обещает", out["noStore"][0], False)
     res.check("вернулись через пять минут — свежие часы; раньше, без связи и с отбором — страница на месте",
               [out[k] for k in ("soon", "late", "down", "busy")], [0, 1, 0, 0])
     res.check("память телефона закрыта — страница работает; sw.js — только в окне приложения", (out["closed"], out["sw"]),
               ({"l": "ro", "sent": 1, "sw": ["/sw.js"]}, []))
+
+
+    res.check("установка: карточка появляется с готовностью браузера, окно — раз на событие, после установки её нет", out["pune"],
+              [False, True, 1, 1, False, True, False, 0])
+    res.check("установка: событие раньше разметки не теряется", out["early2"], [True, 1])
+    res.check("установка: в самом значке и на компьютере — ни карточки, ни вмешательства", out["quiet"], [[False, 0], [False, 0]])
+    res.check("iPhone: строка «состояние здесь» — только во вкладке браузера", out["iphone"], [True, False, False])
 
 
 def suite_caddy(res: Result) -> None:
@@ -580,6 +671,7 @@ def suite_caddy(res: Result) -> None:
 
 SUITES = [
     ("Пациент: часы клиники и слова о них", suite_hours),
+    ("Пациент: перерыв дня", suite_lunch),
     ("Пациент: телефон, инициалы, счёт, два языка", suite_words),
     ("Пациент: экран /app, каталог, страница клиники, /v1/catalog, «недоступна»", suite_pages),
     ("Пациент: пустой каталог", suite_empty),
@@ -587,6 +679,7 @@ SUITES = [
     ("Пациент: код клиники мимо журнала доступа", suite_log),
     ("Пациент: счёт сканов", suite_scan),
     ("Пациент: общий вход /app и манифест", suite_entry),
+    ("Пациент: двери у вошедшего в кабинет", suite_doors),
     ("Пациент: раздел выключен — прежние ответы байт в байт", suite_off),
     ("Пациент: sw.js с общим входом, исполнением", suite_sw),
     ("Пациент: скрипт страницы, исполнением", suite_script),

@@ -16,9 +16,10 @@ from . import archive, db, revoke
 
 log = logging.getLogger("cloud.plicuri")
 
-CERERE, REZERVARE = "cerere", "rezervare"
-KINDS = (CERERE, REZERVARE)
-CT_CAP = {CERERE: 1536}         # виды, которые сервер принимает от телефонов; байт шифровки с меткой
+CERERE, PORUNCA = "cerere", "porunca"   # поручения сотрудников лежат в своей таблице (porunci.py)
+KINDS = (CERERE, PORUNCA)
+RASP = "rasp"                           # шифрует программа, вскрывает телефон сотрудника
+CT_CAP = {CERERE: 1536, PORUNCA: 4096, RASP: 4096}      # байт шифровки с меткой
 ENC_LEN = 65
 TAG_LEN = 16
 BODY_MAX = 64 * 1024
@@ -131,10 +132,10 @@ def purge(con: sqlite3.Connection, now: datetime) -> int:
 # ---------- программа ----------
 
 
-def key_of(con: sqlite3.Connection, clinic_id: str, kind: str = CERERE) -> sqlite3.Row | None:
-    """Ключ, которым сейчас шифруют посылки этого вида."""
+def key_of(con: sqlite3.Connection, clinic_id: str, kind: str | None = CERERE) -> sqlite3.Row | None:
+    """Ключ, которым сейчас шифруют посылки этого вида; `kind=None` — ключ клиники, что бы программа ни понимала."""
     row = con.execute("SELECT * FROM app_keys WHERE clinic_id=?", (clinic_id,)).fetchone()
-    return row if row is not None and kind in row["kinds"].split() else None
+    return row if row is not None and (kind is None or kind in row["kinds"].split()) else None
 
 
 def stops(con: sqlite3.Connection, clinic_id: str) -> tuple[str | None, str | None]:
@@ -199,8 +200,8 @@ def put_key(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dic
 
 
 def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, now: datetime,
-         cereri: dict) -> tuple[int, dict]:
-    """Посылки программе; пока ответа нет, посылка приходит снова. `cereri` — включён ли раздел у клиники."""
+         cereri: dict, most: int = TAKE_MAX) -> tuple[int, dict]:
+    """До `most` заявок программе; пока ответа нет, заявка приходит снова. `cereri` — включён ли раздел у клиники."""
     if _off(clinic):
         return answer("revoked")
     kid, kinds = body.get("kid"), _kinds(body.get("kinds"))
@@ -213,12 +214,12 @@ def take(con: sqlite3.Connection, clinic: sqlite3.Row, device: str, body: dict, 
     if kid and (key is None or key["kid"] != kid):
         return answer("bad_key")            # сервер этого ключа не знает: программа объявит его снова
     rows = []
-    if kid and kinds:
+    if kid and CERERE in kinds:
         # не прочитанная программой посылка не должна загородить собой следующие
-        rows = con.execute(f"SELECT * FROM app_in WHERE clinic_id=? AND kind IN ({','.join('?' * len(kinds))}) AND st=? "
-                           "AND kid=? AND at>? ORDER BY taken_at IS NOT NULL, seq LIMIT ?",
-                           (cid, *kinds, WAIT, kid, _ts(now - WAIT_FOR), TAKE_MAX + 1)).fetchall()
-    more, rows = len(rows) > TAKE_MAX, rows[:TAKE_MAX]
+        rows = con.execute("SELECT * FROM app_in WHERE clinic_id=? AND kind=? AND st=? AND kid=? AND at>? "
+                           "ORDER BY taken_at IS NOT NULL, seq LIMIT ?",
+                           (cid, CERERE, WAIT, kid, _ts(now - WAIT_FOR), most + 1)).fetchall()
+    more, rows = len(rows) > most, rows[:most]
     fresh = [(_ts(now), r["seq"]) for r in rows if r["taken_at"] is None]
     if fresh:
         con.executemany("UPDATE app_in SET taken_at=? WHERE seq=?", fresh)

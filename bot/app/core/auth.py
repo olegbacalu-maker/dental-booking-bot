@@ -19,6 +19,7 @@ from fastapi.responses import RedirectResponse
 from starlette.routing import Match
 
 from .. import db, privileged, relocate
+from .. import engine as eng
 from .storage import _data_dir
 
 # --- защита журнала ---
@@ -107,13 +108,12 @@ PERM_UPDATE = "update"
 PERM_CLINIC = "clinic"
 # заявки пациентов из приложения: имя, телефон и причина тех, кого ещё нет в журнале; врачу нет
 PERM_CERERI = "cereri"
-PERM_REZ = "rez"
 
 PERMS = {
     ROLE_DIRECTOR: {PERM_MONEY, PERM_SETTINGS, PERM_USERS, PERM_DOCTORS, PERM_SMS,
                     PERM_SCHEDULE_ALL, PERM_RECALL, PERM_IMPORT, PERM_LABS, PERM_STOCK,
                     PERM_TEMPLATES, PERM_PRICES, PERM_PLACES, PERM_UPDATE, PERM_CLINIC,
-                    PERM_CERERI, PERM_REZ},
+                    PERM_CERERI},
     # Регистратуре каталог врачей НУЖЕН: отметить отпуск, сузить часы приёма,
     # поправить услуги — операционка стойки, иначе любой чих требует директора.
     # SMS — тоже стойка: согласие пациента спрашивает тот, кто его записывает.
@@ -147,12 +147,6 @@ CLINIC_RECEPTIE = "receptie"
 CLINIC_ROLES = {CLINIC_DIRECTOR: frozenset(), CLINIC_RECEPTIE: frozenset({ROLE_RECEPTIE})}
 CLINIC_LABEL = {CLINIC_DIRECTOR: "Doar directorul", CLINIC_RECEPTIE: "Directorul și recepția"}
 
-REZ_KEY = "rez_by"
-REZ_DIRECTOR = "director"
-REZ_RECEPTIE = "receptie"
-REZ_ROLES = {REZ_DIRECTOR: frozenset(), REZ_RECEPTIE: frozenset({ROLE_RECEPTIE})}
-REZ_LABEL = {REZ_DIRECTOR: "Doar directorul", REZ_RECEPTIE: "Directorul și recepția"}
-
 
 def _chosen(key: str, table: dict, default: str) -> str:
     rec = _pin_rec()
@@ -170,20 +164,8 @@ def clinic_by() -> str:
     return _chosen(CLINIC_KEY, CLINIC_ROLES, CLINIC_DIRECTOR)
 
 
-def rez_by() -> str:
-    """Режим «кто бронирует с телефона»: не выбирали — и регистратура, файл не читается или режим незнаком — только директор."""
-    # умолчание открытое: телефон регистратуры и так подключает сам директор
-    return _rez_mode(_pin_rec())
-
-
-def _rez_mode(rec) -> str:
-    mode = rec.get(REZ_KEY, REZ_RECEPTIE) if isinstance(rec, dict) else None
-    return mode if isinstance(mode, str) and mode in REZ_ROLES else REZ_DIRECTOR
-
-
 # Права сверх роли — только по выбору директора: право → (чей выбор, таблица режимов).
-_GRANTED = {PERM_UPDATE: (update_by, UPD_ROLES), PERM_CLINIC: (clinic_by, CLINIC_ROLES),
-            PERM_REZ: (rez_by, REZ_ROLES)}
+_GRANTED = {PERM_UPDATE: (update_by, UPD_ROLES), PERM_CLINIC: (clinic_by, CLINIC_ROLES)}
 
 
 def can(user: dict | None, perm: str) -> bool:
@@ -525,7 +507,7 @@ def _note_plen(uid: str, n: int) -> None:
 # Ключи верхнего уровня, кроме учёток, которые каждая перезапись файла переносит как
 # есть: файл пишется целиком, и забытый ключ молча пропал бы при первом же входе с
 # переездом, смене PIN или правке учётки.
-_KEEP_TOP = (UPD_KEY, CLINIC_KEY, REZ_KEY)
+_KEEP_TOP = (UPD_KEY, CLINIC_KEY)
 
 
 def _save_users(users: list[dict], *, rotate: bool, top: dict | None = None) -> None:
@@ -555,14 +537,13 @@ def all_users() -> list[dict]:
     return [_as_user(u) for u in _users(_pin_rec())]
 
 
-def rez_people() -> list[dict] | None:
-    """Учётки, которым можно бронировать с телефона; None — файла нет или он сейчас не читается."""
-    # одним чтением: занятый на миг файл между списком и выбором директора навсегда снял бы телефоны регистратуры
+def phone_people() -> list[dict] | None:
+    """Кому можно телефон: директор, регистратура, врач со своей карточкой врача; None — файла нет или он сейчас не читается."""
     rec = _pin_rec()
     if not isinstance(rec, dict):
         return None
-    extra = REZ_ROLES[_rez_mode(rec)]
-    return [u for u in (_as_user(x) for x in _users(rec)) if PERM_REZ in PERMS.get(u["role"], ()) or u["role"] in extra]
+    return [u for u in map(_as_user, _users(rec)) if u["role"] in (ROLE_DIRECTOR, ROLE_RECEPTIE)
+            or u["role"] == ROLE_MEDIC and schedule_scope(u, eng.DOCTORS)]
 
 
 def login_people() -> list[dict]:
@@ -624,13 +605,6 @@ def set_clinic_by(mode: str) -> None:
     if mode not in CLINIC_ROLES:
         raise ValueError(mode)
     _save_users(_users(_pin_rec()), rotate=False, top={CLINIC_KEY: mode})
-
-
-def set_rez_by(mode: str) -> None:
-    """Записать выбор директора «кто бронирует с телефона» — как `set_update_by`."""
-    if mode not in REZ_ROLES:
-        raise ValueError(mode)
-    _save_users(_users(_pin_rec()), rotate=False, top={REZ_KEY: mode})
 
 
 def delete_user(uid: str) -> bool:
@@ -818,11 +792,17 @@ LOCAL_ONLY = frozenset({
     # кто ставит новую версию и кто меняет настройки клиники: выдача права живёт рядом с учётками
     "/api/settings/system/updaters",
     "/api/settings/security/clinic-by",
-    # телефоны для броней: чужой телефон, подключённый из сети, ставил бы брони в журнал клиники
+    # чужой телефон, подключённый из сети, открывал бы журнал и фиши; копию и её ключи — тоже отсюда
     "/api/settings/phones/link",
     "/api/settings/phones/link/end",
     "/api/settings/phones/{pid}/off",
-    "/api/settings/phones/rez-by",
+    "/api/settings/phones/{pid}/lost",
+    "/api/settings/phones/person/{om}/off",
+    "/api/settings/phones/all-off",
+    "/api/settings/phones/keep",
+    "/api/settings/phones/copy",
+    "/api/settings/phones/copy/check",
+    "/api/settings/phones/copy/keys",
     "/api/settings/app-here",
     # само обновление: программа закрывается посреди приёма у всей клиники
     "/admin/update/run",
