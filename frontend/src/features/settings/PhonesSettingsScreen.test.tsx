@@ -152,7 +152,7 @@ describe('PhonesSettingsScreen', () => {
     expect(post).toHaveBeenCalledWith('/settings/phones/keep', { om: ['o_2'] })
   })
 
-  it('режим чтения: открыты только отключения, слов о смене ключей и стирании сейчас нет', async () => {
+  it('режим чтения: открыты только отключения, оплаты ждут только карточки, слов о смене ключей нет', async () => {
     list = { ...DATA, readonly: true, n: 1, copy: { ...DATA.copy, stare: 'ramane', rekey: true, late: true },
       people: [{ ...WITH, phones: [ROW, { ...ROW, id: 't_2', label: 'iPhone', state: 'off_wait' }] }] }
     const asked = vi.spyOn(window, 'confirm').mockReturnValue(false)
@@ -161,17 +161,19 @@ describe('PhonesSettingsScreen', () => {
     const live = () => screen.getAllByRole('button').filter((b) => !(b as HTMLButtonElement).disabled).map((b) => b.getAttribute('aria-label') ?? b.textContent)
     expect(live()).toEqual(['Oprește accesul: Ana', 'Oprește telefonul: Samsung A54', 'Pierdut sau furat: iPhone', 'Oprește toate telefoanele', 'Oprește și șterge copia'])
     expect((screen.getByRole('switch') as HTMLInputElement).disabled).toBe(false)
-    expect(screen.getByText('oprit · pe server ajunge după plata abonamentului')).toBeTruthy()
-    expect(document.body.textContent).not.toMatch(/Cheile se schimbă|internetul|singură|la zi/)
+    expect(screen.getByText('oprit · se oprește pe server când revine internetul')).toBeTruthy()
+    expect(screen.getAllByText('așteaptă plata abonamentului')).toHaveLength(1)
+    expect(document.body.textContent).not.toMatch(/Cheile se schimbă|așteaptă internetul|singură|la zi|șterge[^.]*plata/)
     for (const name of ['Oprește accesul: Ana', 'Oprește telefonul: Samsung A54', 'Oprește și șterge copia']) fireEvent.click(screen.getByRole('button', { name }))
     await waitFor(() => expect(asked).toHaveBeenCalledTimes(3))
     const said = asked.mock.calls.map((c) => String(c[0]))
     expect(said.slice(0, 2).join(' ')).not.toContain('cheile')
-    expect(said[2]).toContain('după plata abonamentului')
+    expect(said[2]).toContain('copia se șterge de pe server. În program')
+    expect(said.join(' ')).not.toContain('plata')
     cleanup()
     list = { ...DATA, readonly: true, copy: { ...DATA.copy, on: false, stare: 'se_sterge', at: null } }
     open()
-    expect(await screen.findByText('Copia este oprită. De pe server se șterge după plata abonamentului.')).toBeTruthy()
+    expect(await screen.findByText('Copia se șterge de pe server.')).toBeTruthy()
     expect((screen.getByRole('switch') as HTMLInputElement).disabled).toBe(true)
   })
 

@@ -15,7 +15,7 @@ from . import config, db, sms
 log = logging.getLogger("cloud.contracts")
 
 MAX_BYTES = 10 * 1024 * 1024
-CONTRACT, DPA, DECLARATION = "contract", "dpa", "declaratie"
+CONTRACT, DPA, DECLARATION, COPIE = "contract", "dpa", "declaratie", "copie"
 # документы раздела по порядку показа; env — имя переменной, по которой находится файл (значение
 # читается из config при каждом запросе — тесты и поставщик меняют его без перезапуска)
 DOCS = {
@@ -25,9 +25,12 @@ DOCS = {
           "what": "ce date ajung la furnizor și în ce scop (Legea 195/2024), semnat de furnizor"},
     DECLARATION: {"title": "Declarația furnizorului (Legea 195/2024)", "env": "DECLARATION",
                   "file": "Declaratie-furnizor-DentPilot-Legea-195",
-                  "what": "fișele pacienților rămân pe calculatorul clinicii, semnată de furnizor"},
+                  "what": "unde stau fișele pacienților și ce ajunge la furnizor, semnată de furnizor"},
+    COPIE: {"title": "Acord privind copia pe server", "env": "ACORD_COPIE", "file": "Acord-copie-server-DentPilot",
+            "what": "pentru programările și fișele pe telefonul echipei: ce stă pe server, cum este criptat și când se "
+                    "șterge, semnat de furnizor"},
 }
-UPLOAD_DOCS = (CONTRACT, DPA)        # что клиника может загрузить со своей подписью
+UPLOAD_DOCS = (CONTRACT, DPA, COPIE)        # что клиника может загрузить со своей подписью
 _DATE = (re.compile(r"(20\d{2})-(\d{2})-(\d{2})"), re.compile(r"(\d{2})\.(\d{2})\.(20\d{2})"),
          re.compile(r"(20\d{2})(\d{2})(\d{2})"))
 
@@ -90,8 +93,9 @@ def status(doc: str) -> dict:
             "ok": provider_pdf(doc) is not None, "filename": filename(doc)}
 
 
-def statuses() -> list[dict]:
-    return [status(d) for d in DOCS]
+def statuses(copie: bool = False) -> list[dict]:
+    """Строки раздела; `copie` — показывать ли приложение о копии: пока телефоны закрыты, о нём ни слова."""
+    return [status(d) for d in DOCS if copie or d != COPIE]
 
 
 def check_lines() -> list[tuple[bool, str]]:

@@ -14,7 +14,7 @@ from test_catalog import NOW, _clinic, _mem, _row, _switched  # noqa: E402
 from test_cereri import CT, ENC, K1, K2, KINDS, PC1, PC2, _id, _open, _post, _prog  # noqa: E402
 from test_lock import _quiet, waits  # noqa: E402
 from test_patient import _dump  # noqa: E402
-from test_phones import b64, code_of, link, link_http, om_nou, on, ready, switched, take  # noqa: E402
+from test_phones import b64, code_of, link, link_http, om_nou, on, optiune_srv, ready, switched, take  # noqa: E402
 from test_push import Stand, _decrypt, _phone, _sub_json, _wire  # noqa: E402
 
 BODY = b64(b"\x09" * 528)       # 512 байт с меткой
@@ -512,9 +512,10 @@ def suite_cereri(res: Result) -> None:
         res.check("лишнее поле заявке не мешает, телефоны закрыты", _post(Client(s.url), "/v1/app/answer", EXTRA, _prog(PC2)), (200, {"ok": True, "done": nr(9), "gone": []}))
     with switched() as env, Server(env=env) as s:
         _open(s)
+        optiune_srv(s, "basic")
         _post(Client(s.url), "/v1/app/key", key, _prog())
         at = _seed(s, now)
-        res.check("телефоны открыты: иначе сказано только о них", _talk(s), _said(at, {"on": True, "roles": ["director", "receptie", "medic"], "max": 3}))
+        res.check("телефоны открыты: иначе сказано только о них", _talk(s), _said(at, {"on": True, "roles": ["director", "receptie", "medic"], "max": 1}))
         _sql(s, "UPDATE app_in SET kid=?", K2["kid"])
         res.check("лишнее поле заявке не мешает, телефоны открыты", _post(Client(s.url), "/v1/app/answer", EXTRA, _prog(PC2)), (200, {"ok": True, "done": nr(9), "gone": []}))
     with _mem() as con, on(cereri=False):
@@ -571,7 +572,7 @@ def suite_server(res: Result) -> None:
         with switched(more=more) as env, Server(env=env, log_level="info") as s:
             _open(s)
             _open(s, "c2", "ABCDEG")
-            _sql(s, "UPDATE subscriptions SET tier='premium'")
+            optiune_srv(s)
             prog, tel, other = Client(s.url), Client(s.url), Client(s.url)
             h, h2 = _prog(), _prog("d_" + "c" * 12, "tok-c2")
             for x in (h, h2):
@@ -593,14 +594,13 @@ def suite_server(res: Result) -> None:
             res.check("чужому телефону — ни строки, ни чужим номером", [_tel(other, "porunci/stare", b)[1].get("code") or _tel(other, "porunci/stare", b)[1]["lipsa"] for b in (ask, {**ask, "tel": far})],
                       ["phone_lipsa", nr(1)])
             before = _dump(s)
-            got = [tel.get(p).status for p in (f"/app/api/copy/cur?tel={pid}", f"/app/api/chei?tel={pid}", "/app/api/phone/keep", "/app/api/link/x", "/health")]
+            got = [tel.get(p).status for p in (f"/app/api/copy/cur?tel={pid}", f"/app/api/chei?tel={pid}", "/app/api/link/x", "/health")]
             res.ok("ни один GET телефона не пишет", got[0] == 200 and _dump(s) == before, str(got))
             most = {"tel": pid, "am": [[_id(1), ""]] + [[_id(n), "0" * 8] for n in range(1000, 1199)]}
             got = _tel(tel, "porunci/stare", most)
             res.check("двести номеров проходят, вопрос ничего не пишет", (got[0], [r["st"] for r in got[1]["rand"]], len(got[1]["lipsa"]), _dump(s) == before), (200, ["trimis"], 199, True))
             res.check("вопрос ровно в 16 КиБ проходит", _tel(tel, "porunci/stare", json.dumps(most).encode().ljust(16384))[0], 200)
             res.check("предел вопроса — 16 КиБ, поручения — 8", [_tel(tel, p, b"[" * n)[1]["code"] for p, n in (("porunci/stare", 16385), ("porunci", 8193))], ["too_big"] * 2)
-            res.check("подписка телефону нужна", json.loads(tel.get("/app/api/phone/keep").body)["keep"], True)
             health = tel.get("/health").body
             res.ok("на /health ничего о телефонах", not any(x in health for x in ("phone", "rez", "tel", "porunc")), health)
             data = _post(prog, "/v1/app/take", {"kid": K1["kid"], "kinds": KINDS}, h)[1]
@@ -645,6 +645,7 @@ def suite_lock(res: Result) -> None:
     with switched(more=more) as env, Server(env=env) as s:
         _open(s)
         prog, tel = Client(s.url), Client(s.url)
+        optiune_srv(s)
         _post(prog, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
         _post(prog, "/v1/app/copy/stare", {"kid": K1["kid"], "stare": "prima", "n": 0, "total": 0}, _prog())
         pid = link_http(prog, tel)

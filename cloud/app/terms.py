@@ -17,15 +17,18 @@ CURRENT = "27.12.2026"                   # = license.TERMS_VERSION програ�
 # уведомление о новых условиях ждёт, пока хоть один компьютер клиники на таком (`jobs.terms_pass`). Новая
 # версия CURRENT без своей строки здесь красная (test_push.suite_events).
 PROGRAM_AFTER = {"03.12.2026": "2.27.1", "27.12.2026": "2.34.0"}
-SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM, SRC_CARD = "trial", "verify", "pay", "program", "card"
-SOURCES = (SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM, SRC_CARD)
+SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM, SRC_CARD, SRC_COPIE = "trial", "verify", "pay", "program", "card", "copie"
+SOURCES = (SRC_TRIAL, SRC_VERIFY, SRC_PAY, SRC_PROGRAM, SRC_CARD, SRC_COPIE)
 SOURCE_RO = {SRC_TRIAL: "cererea de perioadă de probă, din program",
              SRC_VERIFY: "activarea programului pe un calculator nou",
              SRC_PAY: "pagina de plată", SRC_PROGRAM: "din program, la actualizarea termenilor",
-             SRC_CARD: "contul clinicii, la afișarea în aplicație"}
+             SRC_CARD: "contul clinicii, la afișarea în aplicație",
+             SRC_COPIE: "contul clinicii, acordul privind copia pe server"}
 SOURCE_RU = {SRC_TRIAL: "заявка на пробный из программы", SRC_VERIFY: "активация кодом на новом ПК",
              SRC_PAY: "страница оплаты", SRC_PROGRAM: "из программы (новая версия условий)",
-             SRC_CARD: "кабинет: показ клиники в приложении"}
+             SRC_CARD: "кабинет: показ клиники в приложении",
+             SRC_COPIE: "кабинет: приложение о копии на сервере"}
+COPIE_TICK = "Am citit și accept Acordul privind copia pe serverul DentPilot"      # этими словами её цитирует приложение
 ACTOR_MAX = 60
 VERSION_RE = re.compile(r"^(\d{2})\.(\d{2})\.(\d{4})$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -80,7 +83,8 @@ def record(con: sqlite3.Connection, clinic_id: str, version: str, actor: str, so
                 "source, terms_sha256) VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (aid, clinic_id, version, actor[:ACTOR_MAX], db.now_iso(), ip[:64], (ident.get("id") or "")[:32],
                  (ident.get("version") or "")[:32], source, sha256 if SHA_RE.match(sha256 or "") else ""))
-    db.audit(con, who, "terms_accept", clinic_id, f"условия {version}, {actor[:ACTOR_MAX] or '—'}, "
+    what = "приложение о копии" if source == SRC_COPIE else "условия"
+    db.audit(con, who, "terms_accept", clinic_id, f"{what} {version}, {actor[:ACTOR_MAX] or '—'}, "
                                                    f"{SOURCE_RU[source]}, {ip}")
     return get(con, clinic_id, aid)
 
@@ -98,8 +102,9 @@ def of_clinic(con: sqlite3.Connection, clinic_id: str) -> list:
 
 
 def latest(con: sqlite3.Connection, clinic_id: str) -> str:
-    """Старшая принятая версия клиники (по дате версии, не по времени акта) или ''."""
-    rows = con.execute("SELECT DISTINCT version FROM terms_acceptances WHERE clinic_id=?", (clinic_id,)).fetchall()
+    """Старшая принятая версия условий клиники (по дате версии, не по времени акта) или ''."""
+    # акт приложения о копии — не об условиях: его дата новее, и просьба принять новые условия молча пропала бы
+    rows = con.execute("SELECT DISTINCT version FROM terms_acceptances WHERE clinic_id=? AND source<>?", (clinic_id, SRC_COPIE)).fetchall()
     return max((r["version"] for r in rows), key=version_key, default="")
 
 
@@ -133,6 +138,11 @@ def _ro(s: str) -> str:
     return f"{s[8:10]}.{s[5:7]}.{s[0:4]}" if s and len(s) >= 10 else "—"
 
 
+def _despre(row: sqlite3.Row, words: str) -> str:
+    """О каком документе акт: об условиях — ничего, о приложении — словами."""
+    return f" <span class='muted'>· {words}</span>" if row["source"] == SRC_COPIE else ""
+
+
 def cont_fragment(con: sqlite3.Connection, clinic: sqlite3.Row, q: str = "") -> str:
     """Блок кабинета «Acceptarea Termenilor»: акты со ссылкой на печать; без актов — совет принять из программы."""
     rows = of_clinic(con, clinic["id"])
@@ -141,22 +151,25 @@ def cont_fragment(con: sqlite3.Connection, clinic: sqlite3.Row, q: str = "") -> 
             f"<a href='{esc(site)}/termeni.html' target='_blank' rel='noopener'>Termenii și condițiile</a> "
             f"publicate pe site, acceptate la activarea programului. Fiecare acceptare este un act cu versiunea "
             f"termenilor, data, ora și persoana care a acceptat — exemplarul clinicii.</p>")
-    if not rows:
-        return head + (f"<p><b>Acceptarea a fost înregistrată local, la activarea programului</b> (înainte de "
+    if all(r["source"] == SRC_COPIE for r in rows):
+        head += (f"<p><b>Acceptarea a fost înregistrată local, la activarea programului</b> (înainte de "
                        f"29.10.2026 actul nu ajungea pe server). Pentru un act și aici: deschideți "
                        f"<b>Setări › Licența</b> în program și acceptați versiunea curentă a termenilor "
                        f"({esc(CURRENT)}).</p>")
     trs = "".join(
-        f"<tr><td><b>{esc(r['version'])}</b></td><td>{esc(r['actor'] or '—')}</td><td>{esc(_dt(r['at']))}</td>"
+        f"<tr><td><b>{esc(r['version'])}</b>{_despre(r, 'acordul privind copia pe server')}</td>"
+        f"<td>{esc(r['actor'] or '—')}</td><td>{esc(_dt(r['at']))}</td>"
         f"<td>{esc(SOURCE_RO.get(r['source'], r['source']))}</td>"
         f"<td><a href='{PAGE}/{esc(r['id'])}{esc(q)}'>Actul</a></td></tr>" for r in rows)
+    if not rows:
+        return head
     return (head + f"<div class='tscroll'><table><tr><th>Versiunea termenilor</th><th>Acceptat de</th>"
                    f"<th>Data și ora</th><th>Unde</th><th></th></tr>{trs}</table></div>")
 
 
 def cont_list_page(acc, clinic: sqlite3.Row, con: sqlite3.Connection, msg: str = "", multi: bool = False) -> str:
     """Страница кабинета `/cont/acceptari`: тот же блок страницей (пока раздел «Documente» не сшит)."""
-    from . import views   # разметка кабинета; views сам terms не импортирует
+    from . import views   # views импортирует terms на уровне модуля — здесь, не вверху
     q = f"?c={clinic['id']}" if multi else ""
     inner = (f"<div class='card'>{views._chead('file', 'Acceptarea Termenilor și condițiilor', esc(clinic['name']))}"
              f"{cont_fragment(con, clinic, q)}</div>")
@@ -184,16 +197,22 @@ def cont_act_page(acc, clinic: sqlite3.Row, row: sqlite3.Row, multi: bool = Fals
     clinic_more = " · ".join(x for x in ((f"IDNO {clinic['idno']}" if clinic["idno"] else ""), clinic["address"],
                                          clinic["email"]) if x)
     site = config.SITE_URL.rstrip("/")
-    body = (f"<div class='card act'><h2>Act de acceptare a Termenilor și condițiilor</h2>"
+    if row["source"] == SRC_COPIE:
+        title, doc, tick = "Act de acceptare a acordului privind copia pe server", "Acordul privind copia pe server", COPIE_TICK
+        where = f"amprenta textului (SHA-256): {row['terms_sha256'] or '—'}"
+    else:
+        title, doc, tick = "Act de acceptare a Termenilor și condițiilor", "Termenii și condițiile DentPilot", "Am citit și accept Termenii și condițiile"
+        where = f"{site}/termeni.html"
+    body = (f"<div class='card act'><h2>{title}</h2>"
             f"<p class='sub'>DentPilot — program pentru evidența clinicii stomatologice · nr. "
             f"<span class='mono'>{esc(row['id'])}</span></p>"
             f"<dl><dt>Furnizor</dt><dd>{esc(seller or 'DentPilot')}<br><span class='mono'>{esc(seller_more)}</span></dd>"
             f"<dt>Clinica</dt><dd>{esc(clinic['name'])}<br><span class='mono'>{esc(clinic_more)}</span></dd>"
-            f"<dt>Documentul acceptat</dt><dd>Termenii și condițiile DentPilot, versiunea din "
-            f"<b>{esc(row['version'])}</b><br><span class='mono'>{esc(site)}/termeni.html</span></dd>"
+            f"<dt>Documentul acceptat</dt><dd>{doc}, versiunea din "
+            f"<b>{esc(row['version'])}</b><br><span class='mono' style='overflow-wrap:anywhere'>{esc(where)}</span></dd>"
             f"<dt>Data și ora acceptării</dt><dd>{esc(_dt(row['at']))}</dd>"
             f"<dt>Acceptat de</dt><dd>{esc(row['actor'] or '—')}</dd>"
-            f"<dt>Modul acceptării</dt><dd>bifă „Am citit și accept Termenii și condițiile” — "
+            f"<dt>Modul acceptării</dt><dd>bifă „{tick}” — "
             f"{esc(SOURCE_RO.get(row['source'], row['source']))}</dd>"
             f"<dt>Identificatorul actului</dt><dd class='mono'>{esc(row['id'])}</dd></dl>"
             f"<p class='sign'>Acceptarea prin bifă este o semnătură electronică simplă (Legea nr. 124/2022). "
@@ -209,7 +228,7 @@ def cont_act_page(acc, clinic: sqlite3.Row, row: sqlite3.Row, multi: bool = Fals
 def admin_fragment(rows: list) -> str:
     """Карточка клиники › «Лицензия»: акты акцепта (версия, кто, когда, откуда, ПК и программа)."""
     trs = "".join(
-        f"<tr><td><b>{esc(r['version'])}</b></td><td>{esc(r['actor'] or '—')}</td>"
+        f"<tr><td><b>{esc(r['version'])}</b>{_despre(r, 'приложение о копии')}</td><td>{esc(r['actor'] or '—')}</td>"
         f"<td class='mono'>{esc(r['at'][:16].replace('T', ' '))}</td><td>{esc(SOURCE_RU.get(r['source'], r['source']))}</td>"
         f"<td class='mono'>{esc(r['device'] or '—')}{(' · ' + esc(r['app_version'])) if r['app_version'] else ''}</td>"
         f"<td class='mono'>{esc(r['ip'] or '—')}</td></tr>" for r in rows

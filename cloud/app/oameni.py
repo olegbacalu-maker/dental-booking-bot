@@ -204,6 +204,12 @@ def scrie(con: sqlite3.Connection, clinic_id: str, kid: str, gen: int, got: dict
     return kept
 
 
+def purge(con: sqlite3.Connection, before: datetime) -> int:
+    """Стереть номера людей, убранных до `before`, на которых не ссылается ни телефон, ни поручение."""
+    return con.execute("DELETE FROM oameni WHERE off_at<=? AND NOT EXISTS(SELECT 1 FROM phones p WHERE p.clinic_id=oameni.clinic_id AND p.om=oameni.om) "
+                       "AND NOT EXISTS(SELECT 1 FROM porunci r WHERE r.clinic_id=oameni.clinic_id AND r.om=oameni.om)", (_ts(before),)).rowcount
+
+
 def se_verifica(con: sqlite3.Connection, clinic_id: str) -> bool:
     """Базу сервера вернули из копии, а полного списка людей ещё нет."""
     row = rand(con, clinic_id)

@@ -64,6 +64,7 @@ class CopyStand(tap.PhoneStand):
     def __init__(self):
         super().__init__()
         self.put_mode, self.stare_mode, self.take_n, self.refuz = "ok", "ok", None, set()
+        self.on, self.shut = True, None     # shut: чем отвечает закрытый раздел; 404 — и поля `copie` в заборе нет
         self.lay: dict[str, dict] = {}          # что лежит: номер → карточка
         self.pulses: dict[str, dict] = {}
         self.at: dict[str, float] = {}          # когда карточка легла
@@ -87,6 +88,8 @@ class CopyStand(tap.PhoneStand):
 
     def copy_put(self, b: dict):
         self.puts.append(b)
+        if self.shut:
+            return self.shut
         if self.put_mode in ("down", "absent"):
             return 503 if self.put_mode == "down" else 404, None
         if b["kid"] not in self.open:
@@ -129,15 +132,21 @@ class CopyStand(tap.PhoneStand):
     def op_take(self, b: dict, dev: str):
         st, body = super().op_take(b, dev)
         live = b.get("kid") in self.open
-        return st, {**body, "copie": {"on": True, "stare": self.stare if live else "oprita", "acord": True, "gen": self.gen,
+        if self.shut and self.shut[0] == 404:
+            return st, {k: v for k, v in body.items() if k != "copie"}
+        return st, {**body, "copie": {"on": self.on, "stare": self.stare if live else "oprita", "acord": True, "gen": self.gen,
                                       "cur": self.cur if live else 0, "epoca": self.epoca if live else ""}} if st == 200 else body
 
     def copy_stare(self, b: dict):
+        if self.shut:
+            return self.shut
         if self.stare_mode == "down":
             return 503, None
         if self.stare_mode != "ok":
             return self._no(403, self.stare_mode)
         self.states.append((b["stare"], b["n"], b["total"]))
+        if b["stare"] == "se_sterge" and not self.open and not self.lay:
+            return 200, {"ok": True, "stare": "oprita"}     # как настоящий: стирать уже нечего
         self.stare = b["stare"]
         if b["stare"] == "prima":
             self.open.add(b["kid"])
@@ -176,6 +185,14 @@ class World(tc.World):
             await self.up()
         self.check("включилась", await self.copy.porneste("Dir Popa"), "copie_pornita")
         await self.drain()
+
+    def expire(self, days: int) -> None:
+        """Файл лицензии со сроком через `days`; меньше нуля — и льгота вышла."""
+        until, z = tc._now() + timedelta(days=days), lambda t: t.strftime(tp.lr.TS)
+        claim = dict(tp.lr.gen.CLAIMS["valid"], seq=9, issued_at=z(tc._now() - timedelta(days=90)), valid_until=z(until),
+                     grace_until=z(until + timedelta(days=5)), renew={"url": self.stand.url, "token": ts.TOKEN}, features={})
+        payload = tp.lr.gen.claim_bytes(claim)
+        (self.d / "license.json").write_text(tp.lr.gen.envelope(payload, tp.lr.gen.sign(payload, tp.lr.gen.load_key())), encoding="utf-8")
 
     async def drain(self, most: int = 60) -> None:
         """Проходы до тишины: очередь пуста и сверка кончилась."""
@@ -632,6 +649,81 @@ async def _s_switch(w: World) -> None:
     w.check("файл ключей пропал, включили снова — прежних карточек нет", (len(ids), len(w.stand.lay), ids & set(w.stand.lay)), (8, 8, set()))
 
 
+async def _s_shut(w: World) -> None:
+    """Раздел на сервере закрыт или право кончилось: одно `on: false` не снимает ни триггеров, ни пометок, ни просьбы стереть."""
+    await w.up()
+    await w.appt("Proba Unu", 1)
+    await w.on()
+    w.check("якорь: копия на сервере, триггеры стоят", (len(w.stand.lay), len(await w.triggers())), (5, 31))
+    for n, (name, shut) in enumerate((("одно `on: false`", None), ("503 opt_inchis", (503, {"ok": False, "code": "opt_inchis"})), ("404, поля в заборе нет", (404, None)))):
+        w.stand.on, w.stand.shut, w.stand.put_mode, had = False, shut, "down", len(w.stand.lay)
+        w.copy._run["until"] = 0.0
+        await w.appt("Proba Doi", 2 + n)
+        for _ in range(3):
+            await w.loop.tick()
+            w.copy._run["until"] = 0.0
+        w.check(f"{name}: триггеры, пометки и ключи целы", (len(await w.triggers()), bool(await w.dirty()), w.keys.pornita(), w.copy.status()["on"], len(w.stand.lay)),
+                (31, True, True, True, had))
+        w.stand.on, w.stand.shut, w.stand.put_mode = True, None, "ok"
+        w.copy._run["until"] = 0.0
+        await w.drain()
+        w.check(f"{name}: открыли — правка доехала без новой отправки", (bool(await w.dirty()), w.copy.status()["stare"], w.names(2 + n), [s for s, *_ in w.stand.states].count("prima")),
+                (False, "la_zi", ["Proba Doi"], 1))
+
+    for shut in ((503, {"ok": False, "code": "opt_inchis"}), (404, None)):
+        w.stand.on, w.stand.shut = False, shut
+        w.check(f"{shut[0]}: просьба стереть ждёт", await w.copy.opreste("Dir Popa"), "copie_se_sterge")
+        for _ in range(2):
+            await w.loop.tick()
+        await w.down()
+        await w.up()
+        await w.loop.tick()
+        w.check(f"{shut[0]}: и после перезапуска, а стёртой её не называют", (len(w.stand.lay) > 0, w.copy.status()["stare"], await w.db.get_meta(w.copy.STEARSA) or ""), (True, "se_sterge", ""))
+        w.stand.on, w.stand.shut = True, None
+        await w.loop.tick()
+        w.check(f"{shut[0]}: открыли — стёрта", (w.stand.lay, w.copy.status()["stare"]), ({}, "oprita"))
+        await w.copy.porneste("Dir Popa")
+        await w.drain()
+
+
+async def _s_late(w: World) -> None:
+    """Режим чтения: стереть копию и отключить телефон можно, карточки не едут; лицензия кончилась совсем — то же."""
+    await w.up()
+    await w.appt("Proba Unu", 1)
+    await w.on()
+    w.stand.told["tel1"] = "on"
+    await w.db.app_phone_add("tel1", uid="u1", role="director", name="Dir Popa", pk="pk", kid="k", label="Android", by="Dir Popa", om="om1")
+    w.check("якорь: копия на сервере", (len(w.stand.lay) > 0, w.copy.status()["stare"]), (True, "la_zi"))
+
+    w.expire(-20)
+    await w.lic.refresh()
+    w.check("якорь: режим чтения", (w.loop.target(), w.loop.target(late=True) is not None), (None, True))
+    puts, states, calls = len(w.stand.puts), len(w.stand.states), len(w.stand.calls)
+    await w.appt("Proba Doi", 2)
+    await w.loop.tick()
+    w.check("правка ждёт: ни карточки, ни слова серверу", (len(w.stand.puts) - puts, len(w.stand.states) - states, len(w.stand.calls) - calls,
+                                                           bool(await w.dirty())), (0, 0, 0, True))
+
+    await w.db.app_phone_off("tel1")
+    await w.loop.tick()
+    await w.loop.tick()
+    w.check("телефон отключён на сервере, один раз; копия цела", (w.stand.offs, len(w.stand.lay) > 0), (["tel1"], True))
+
+    w.stand.stare_mode = "down"
+    w.check("«выключить» в режиме чтения", await w.copy.opreste("Dir Popa"), "copie_se_sterge")
+    await w.loop.tick()
+    w.check("связи нет — просьба ждёт", (len(w.stand.lay) > 0, w.copy.status()["stare"]), (True, "se_sterge"))
+    w.stand.stare_mode = "ok"
+    await w.loop.tick()
+    w.check("сервер стёр, карточек не слали", (w.stand.lay, w.copy.status()["stare"], [s for s, *_ in w.stand.states[states:]],
+                                               len(w.stand.puts) - puts), ({}, "oprita", ["se_sterge"], 0))
+    w.check("сервер стирает, но «стёрта» ещё не сказал — программа тоже", await w.db.get_meta(w.copy.STEARSA), "")
+    await w.loop.tick()
+    w.check("спросила ещё раз, услышала «копии нет» и записала когда", (len(w.stand.states) - states, bool(await w.db.get_meta(w.copy.STEARSA))), (2, True))
+    await w.loop.tick()
+    w.check("дальше не спрашивает", (len(w.stand.states) - states, w.stand.offs), (2, ["tel1"]))
+
+
 async def _s_damaged(w: World) -> None:
     """Файл ключей испорчен: включённая копия остаётся включённой, выключенная — выключенной."""
     file = w.d / "app-copy.json"
@@ -880,7 +972,7 @@ async def _s_keys(w: World) -> None:
 
 
 SCENES = {"off": _s_off, "flow": _s_flow, "day": _s_day, "receipt": _s_receipt, "broken": _s_broken, "switch": _s_switch,
-          "marks": _s_marks, "watch": _s_watch, "keys": _s_keys, "damaged": _s_damaged}
+          "marks": _s_marks, "watch": _s_watch, "keys": _s_keys, "damaged": _s_damaged, "late": _s_late, "shut": _s_shut}
 
 
 def _env(base: pathlib.Path) -> dict:
@@ -949,7 +1041,8 @@ def _scene(name: str, scenes: dict | None = None, file: str = __file__):
 
 
 suite_off, suite_flow, suite_day, suite_receipt, suite_broken = (_scene(n) for n in ("off", "flow", "day", "receipt", "broken"))
-suite_switch, suite_marks, suite_watch, suite_keys, suite_damaged = (_scene(n) for n in ("switch", "marks", "watch", "keys", "damaged"))
+suite_switch, suite_marks, suite_watch, suite_keys, suite_damaged, suite_late, suite_shut = (
+    _scene(n) for n in ("switch", "marks", "watch", "keys", "damaged", "late", "shut"))
 
 
 # ---------- живая программа ----------

@@ -12,7 +12,6 @@ const T = {
   account: 'Deschide contul',
   first: 'Se trimite prima copie: {n} din {total} fișe. Puteți lucra în program. Telefoanele se leagă după ce se termină.',
   erasing: 'Copia se șterge de pe server.',
-  erasingPaid: 'Copia este oprită. De pe server se șterge după plata abonamentului.',
   erased: 'Copia a fost ștearsă de pe server la {zi}, {ora}.',
   checking: 'Se compară cu programul',
   rekey: 'Cheile se schimbă. Telefoanele rămase lucrează mai departe.',
@@ -32,7 +31,6 @@ const T = {
   keysAsk: 'Schimbați toate cheile? Copia se criptează din nou și se trimite întreagă. Telefoanele rămân legate.',
   stopTitle: 'Oprirea copiei',
   stopText: 'Telefoanele nu mai deschid nimic, iar copia se șterge de pe server. În program nu se schimbă nimic.',
-  stopPaid: 'Telefoanele nu mai deschid nimic, iar copia se șterge de pe server după plata abonamentului. În program nu se schimbă nimic.',
   stop: 'Oprește și șterge copia',
 } as const
 
@@ -96,7 +94,7 @@ export function CopySwitch({ copy, locked, readonly, refusal, account, onSwitch,
           <small className="dp-muted">{T.about}</small>
         </span>
         <input type="checkbox" role="switch" aria-checked={copy.on} aria-label={T.title} checked={copy.on} disabled={locked || (readonly && !copy.on)}
-          onChange={() => { if (copy.on) void stopCopy(readonly, () => onSwitch(false)); else onSwitch(true) }} />
+          onChange={() => { if (copy.on) void stopCopy(() => onSwitch(false)); else onSwitch(true) }} />
       </label>
       {said && (
         <div style={{ marginTop: 12 }}>
@@ -106,7 +104,7 @@ export function CopySwitch({ copy, locked, readonly, refusal, account, onSwitch,
           )}
         </div>
       )}
-      {copy.stare === 'se_sterge' && <p className="dp-bk-last" role="status">{readonly ? T.erasingPaid : T.erasing}</p>}
+      {copy.stare === 'se_sterge' && <p className="dp-bk-last" role="status">{T.erasing}</p>}
       {copy.erased && <p className="dp-bk-last">{T.erased.replace('{zi}', copy.erased.zi).replace('{ora}', copy.erased.ora)}</p>}
       {copy.stare === 'prima' && !readonly && (
         <div role="status">
@@ -144,19 +142,19 @@ export function CopySwitch({ copy, locked, readonly, refusal, account, onSwitch,
 }
 
 /** Выключение — одним вопросом, откуда бы его ни позвали. */
-async function stopCopy(readonly: boolean, go: () => void) {
-  if (await ask({ title: T.stopTitle, text: readonly ? T.stopPaid : T.stopText, ok: T.stop, danger: true })) go()
+async function stopCopy(go: () => void) {
+  if (await ask({ title: T.stopTitle, text: T.stopText, ok: T.stop, danger: true })) go()
 }
 
 /** Карточка «Oprirea copiei» внизу экрана. */
-export function CopyStop({ locked, readonly, onStop }: { locked: boolean; readonly: boolean; onStop: () => void }) {
+export function CopyStop({ locked, onStop }: { locked: boolean; onStop: () => void }) {
   return (
     <div className="pcard dp-bk-top" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
       <div style={{ flex: '1 1 320px' }}>
         <h3>{T.stopTitle}</h3>
-        <p className="hint" style={{ margin: 0 }}>{readonly ? T.stopPaid : T.stopText}</p>
+        <p className="hint" style={{ margin: 0 }}>{T.stopText}</p>
       </div>
-      <button type="button" className="dp-btn" style={{ width: 'auto', color: 'var(--red-t)' }} disabled={locked} onClick={() => { void stopCopy(readonly, onStop) }}>{T.stop}</button>
+      <button type="button" className="dp-btn" style={{ width: 'auto', color: 'var(--red-t)' }} disabled={locked} onClick={() => { void stopCopy(onStop) }}>{T.stop}</button>
     </div>
   )
 }

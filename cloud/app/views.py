@@ -10,7 +10,7 @@ import html
 import json
 from datetime import datetime, timedelta, timezone
 
-from . import ads, catalog, config, contracts, license, maib, mail, modele, phones, push, pwa, renounce, sms, sms_guide, tiers, trial
+from . import ads, catalog, config, contracts, db, license, maib, mail, modele, phones, push, pwa, renounce, sms, sms_guide, terms, tiers, trial
 from . import entry_text as et
 from . import emailconf
 from . import payments as pay  # не `payments`: так зовётся параметр карточки клиники
@@ -144,6 +144,11 @@ MSG = {
                  + " или " + tiers.NAME[tiers.TIERS[-1]]),
     "tier_trial": ("err", "Пробный — всегда Plus: вариант клиника выберет при оплате"),
     "tier_no_sub": ("err", "У клиники нет подписки — сперва выдайте файл"),
+    "copie_set": ("ok", "Доступ с телефона изменён — строка в журнале; программа узнает при ближайшей связи"),
+    "copie_trial": ("err", "Пробный — доступ с телефона уже входит, до трёх человек: число выберут при оплате"),
+    "copie_pair": ("err", "Такого числа людей у этого варианта нет"),
+    "copie_reason": ("err", "Снять доступ с телефона — только с причиной: она остаётся в журнале"),
+    "copie_none": ("err", "Доступа с телефона у клиники нет — снимать нечего"),
     "tier_not_sold": ("err", "У варианта нет цены (DP_PRICE_* в cloud.env) — впишите сумму руками или выберите другой"),
 }
 
@@ -578,7 +583,7 @@ def trial_page(msg: str = "", values: dict | None = None) -> str:
              f"se activează fără plată și fără obligații. Descărcați programul de pe "
              f"<a href='{esc(site)}/descarca.html'>dentpilot.md</a> și, la prima pornire, introduceți aceleași "
              f"date și codul pe care îl trimitem pe acest e-mail — așa se activează programul. "
-             f"Instalăm împreună, la telefon, dacă doriți. Fișele pacienților rămân pe calculatorul clinicii.</p>"
+             f"Instalăm împreună, la telefon, dacă doriți. Programul lucrează pe calculatorul clinicii; acolo stau și fișele pacienților.</p>"
              f"{err}<form method='post' action='/proba'>"
              f"<label>Denumirea clinicii *</label><input name='name' value='{v['name']}' required maxlength='{trial.NAME_MAX}'>"
              f"<label>IDNO (13 cifre, opțional pentru probă)</label><input name='idno' value='{v['idno']}' maxlength='13' inputmode='numeric'>"
@@ -1307,7 +1312,8 @@ AUDIT_RU = {
     "card_link": ("ссылка на карту", "pay"), "card_failed": ("карта: отказ", "pay"),
     "card_mismatch": ("карта: сумма или валюта не те — не подтверждено", "pay"),
     "paylink_new": ("ссылка оплаты из программы", "pay"), "reminder": ("напоминание о сроке", "pay"),
-    "tier_set": ("вариант вручную", "pay"),
+    "tier_set": ("вариант вручную", "pay"), "copie_set": ("телефон сотрудника вручную", "pay"),
+    "copie_stearsa": ("копия на сервере стёрта по сроку", "adm"),
     "issue": ("файл выдан", "lic"), "trial_request": ("заявка на пробный", "lic"),
     "trial_declined": ("заявка скрыта", "lic"), "trial_duplicate": ("повторная заявка", "lic"),
     "trial_no_key": ("пробный не выдан", "lic"), "add_no_key": ("файл новой клинике не выдан", "lic"),
@@ -1506,7 +1512,7 @@ def _cereri_board(b: dict | None) -> str:
 
 
 def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | None, now: datetime,
-                 crd: dict | None = None) -> list[str]:
+                 crd: dict | None = None, copie: dict | None = None) -> list[str]:
     """Обзор › «Ждёт вас»: то, что требует администратора или говорит, что что-то не так. Пусто — всё спокойно."""
     out = []
     pending = [p for p in payments if p["status"] == "pending"]
@@ -1526,6 +1532,10 @@ def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | 
                     f"Оплата <span class='mono'>{esc(p['reference'])}</span> ({p['amount']} {esc(p['currency'])}) "
                     f"пришла при отозванной лицензии: срок не продлён — вернуть деньги или «Вернуть лицензию»",
                     "<a href='#lic'>Лицензия</a>"))
+        paid = max((i for i in issues if i["seq"] < (c["revoked_seq"] or 0)), key=lambda i: i["seq"], default=None)
+        if copie is not None and paid is not None and paid["plan"] != "trial" and paid["valid_until"] > rv:
+            out.append(_todo_li(f"Лицензия отозвана среди срока: оплачено до {_d(paid['valid_until'])} — вернуть деньги за остаток "
+                                f"или «Вернуть лицензию»", "<a href='#lic'>Лицензия</a>"))
     elif st == "none":
         out.append(_todo_li("Файл лицензии не выдан: программа клиники не активирована", "<a href='#lic'>Выдать</a>"))
     elif renounce.since(sub):
@@ -1555,6 +1565,12 @@ def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | 
                 and not smsinfo.get("name_from")):
             out.append(_todo_li(f"{name}: {YEAR_RU[sms.Y_UNPAID]} — одобренное без оплаты имя не работает",
                                 "<a href='#sms'>SMS</a>"))
+    if copie is not None and copie["scoasa"] and not _revoked(c) and vu is not None and vu > now:
+        out.append(_todo_li(f"Доступ с телефона снят вами, а оплачен до {_d(sub['valid_until'])}: вернуть деньги за остаток, если "
+                            f"причина не в клинике (причина — в журнале)", "<a href='#pay'>Оплата</a>"))
+    if copie is not None and copie["fara_adresa"]:
+        out.append(_todo_li("Копию на сервере пора стирать, а письмо о дне стирания послать некуда: e-mail у клиники нет. Без письма "
+                            "копия не стирается", "<a href='#profile'>Вписать</a>"))
     if crd is not None and crd["waits"]:
         out.append(_card_wait_li(crd["card"]["name"], "<a href='#catalog'>Каталог</a>"))
     if not c["email"]:
@@ -1609,7 +1625,42 @@ def _clinic_tiles(c, sub, st: str, issues: list, devices: list, accounts: list, 
     return f"<div class='tiles'>{lic}{prog}{sms_t}{cab}</div>"
 
 
-def _pay_pane(c, sub, st: str, payments: list, reminders: list, now: datetime) -> str:
+COPIE_RU = {"nu_e": ("mute", "нет"), "platita": ("ok", "действует"), "gratie": ("warn", "льгота"),
+            "suspendata": ("bad", "закрыт, копия лежит"), "stearsa": ("mute", "кончился, копия стёрта")}
+
+
+def _copie_ru(v: dict) -> str:
+    """Плитка «Доступ с телефона»: сколько людей, срок, копия."""
+    tone, word = COPIE_RU[v["st"]]
+    sub = f"<span class='tag {tone}'>{word}</span>"
+    if v["st"] in ("platita", "gratie"):
+        sub += f" · оплачен до {v['pana_la']:%Y-%m-%d}" if v["pana_la"] else ""
+        sub += f" · закроется {v['inchis_la']:%Y-%m-%d}"
+        sub += "" if v["acord"] is not None else " · приложение не принято"
+    if v["st"] == "suspendata":
+        sub += f" · копию стереть не раньше {v['sterge_la']:%Y-%m-%d}"
+    if v["pornita"]:
+        sub += f" · копия {v['bytes'] / 1024 / 1024:.1f} МБ"
+    elif v["st"] in ("platita", "gratie"):
+        sub += " · копия не включена"
+    return _stat("Доступ с телефона", f"до {v['n']} чел." if v["n"] and v["st"] in ("platita", "gratie") else "нет", sub)
+
+
+def _copie_forms(cid: str, v: dict, tier: str) -> str:
+    """Поставить или снять опцию вручную — у оплаченного абонемента: пробному её даёт пробный."""
+    nums = "".join(f"<option value='{n}'{' selected' if n == v['copie'] else ''}>до {n} чел.</option>" for n in tiers.LOCURI[tier])
+    put = (f"<form method='post' action='/admin/clinics/{cid}/copie' class='actions'><select name='n' style='width:auto'>{nums}</select>"
+           f"<button>Поставить</button></form>")
+    off = (f"<form method='post' action='/admin/clinics/{cid}/copie' class='actions' style='margin-top:10px'><input type='hidden' name='n' value='0'>"
+           f"<input name='why' placeholder='причина' required maxlength='200'><button class='danger'>Снять сейчас</button></form>"
+           if v["st"] in ("platita", "gratie") else "")
+    return _drop("Доступ с телефона вручную",
+                 f"<p class='muted'>Без ноты и оплаты, строкой в журнале. Число действует сразу, прежний остаток стирается. Приложение о копии "
+                 f"принимает директор в кабинете: без него копию не включить. Снять — телефоны закроются сразу, копия сотрётся через месяц, "
+                 f"после письма.</p>{put}{off}")
+
+
+def _pay_pane(c, sub, st: str, payments: list, reminders: list, now: datetime, copie: dict | None = None) -> str:
     """Вкладка «Оплата»: срок, что ждёт оплаты, тариф; «Выставить ноту» за кнопкой; ноты; напоминания."""
     cid = esc(c["id"])
     cur = tiers.current(sub)
@@ -1682,8 +1733,10 @@ def _pay_pane(c, sub, st: str, payments: list, reminders: list, now: datetime) -
                        f"<button>Сменить вариант</button></form>"
                        f"<p class='muted' style='margin:8px 0 0'>Цена — прайс варианта; разовая скидка — суммой "
                        f"ноты в «Выставить ноту».</p>")
+        if copie is not None:
+            manual += _copie_forms(cid, copie, cur)
     quiet = renounce.since(sub)
-    return (f"<div class='tiles'>{term}{wait}{tariff}</div>"
+    return (f"<div class='tiles'>{term}{wait}{tariff}{_copie_ru(copie) if copie is not None else ''}</div>"
             f"<div class='acts'>{_drop('Выставить ноту', form, primary=True)}{manual}"
             f"{_renounce_form(c) if sub is not None and sub['valid_until'] and not quiet else ''}</div>"
             f"{_renounced_card(c, quiet) if quiet else ''}{table}")
@@ -1884,7 +1937,7 @@ def documents_block(c, rows: list) -> str:
     docs = "".join(
         f"<li>{esc(d['title'])}: " + (f"версия {esc(d['version'])}" if d["ok"] else
                                       "<span class='tag warn'>не выложен</span> — путь в cloud.env (DP_"
-                                      f"{esc(contracts.DOCS[d['key']]['env'])})") + "</li>" for d in contracts.statuses())
+                                      f"{esc(contracts.DOCS[d['key']]['env'])})") + "</li>" for d in contracts.statuses(phones.ON))
     trs = "".join(
         f"<tr><td>{esc(contracts.DOCS[r['doc']]['title'])}</td><td class='mono'>{esc(r['version'] or '—')}</td>"
         f"<td>{esc(r['uploaded_at'][:16].replace('T', ' '))}</td><td>{esc(r['who'])}</td>"
@@ -1913,13 +1966,13 @@ def clinic_page(c, sub, issues: list, audit: list, user: str, msg: str = "",
                 payments: list = (), pending: int = 0, reminders: list = (), accounts: list = (),
                 devices: list = (), smsinfo: dict | None = None, names: int = 0,
                 log: str = "", log_counts: dict | None = None, cabinet: list = (), active: int = 0,
-                terms_html: str = "", docs: list = (), crd: dict | None = None) -> str:
+                terms_html: str = "", docs: list = (), crd: dict | None = None, copie: dict | None = None) -> str:
     """`terms_html` — акты акцепта под вкладкой «Лицензия»; `docs` — экземпляры, подписанные клиникой, там же."""
     now = datetime.now(timezone.utc)
     issues, payments, accounts, devices, audit = list(issues), list(payments), list(accounts), list(devices), list(audit)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
     cid = esc(c["id"])
-    todo = _clinic_todo(c, sub, st, issues, payments, smsinfo, now, crd)
+    todo = _clinic_todo(c, sub, st, issues, payments, smsinfo, now, crd, copie)
     todo_html = (f"<div class='card alert'>{_chead('bell', 'Ждёт вас', 'ожидающие ноты, заявки и то, что не так')}"
                  f"<ul class='todo'>{''.join(todo)}</ul></div>" if todo
                  else "<div class='calm'>Ничего не ждёт: ожидающих нот, заявок и тревог нет</div>")
@@ -1967,7 +2020,7 @@ def clinic_page(c, sub, issues: list, audit: list, user: str, msg: str = "",
             log_counts[a["what"]] = log_counts.get(a["what"], 0) + 1
     count = {"overview": len(todo), "pay": sum(1 for p in payments if p["status"] == "pending"),
              "sms": 1 if smsinfo and smsinfo["sender_state"] in ("requested", "submitted") else 0}
-    panes = {"overview": overview, "pay": _pay_pane(c, sub, st, payments, list(reminders), now),
+    panes = {"overview": overview, "pay": _pay_pane(c, sub, st, payments, list(reminders), now, copie),
              "lic": _lic_pane(c, issues, devices) + terms_html + documents_block(c, list(docs)),
              "sms": sms_block(c, smsinfo, _module_word(sub, now)), "access": dev_html + acc_html,
              "profile": edit, "log": _log_pane(cid, audit, log, log_counts)}
@@ -2141,6 +2194,11 @@ CONT_MSG = {
     # documente (contracts.py)
     "doc_ok": "Exemplarul semnat de clinică a fost primit și păstrat în contul clinicii.",
     "doc_kind": "Alegeți documentul: contractul de licență sau acordul de prelucrare a datelor.",
+    # accesul de pe telefon (optiune.py)
+    "acord_ok": "Acordul privind copia pe server este acceptat. Actul rămâne în fila „Documente”.",
+    "acord_vechi": "Acordul a fost actualizat între timp. Citiți versiunea nouă și acceptați-o.",
+    "acord_lipsa": "Acordul privind copia pe server nu este încă publicat — reveniți mai târziu sau scrieți-ne.",
+    "acord_bifa": "Bifați că ați citit și acceptați acordul privind copia pe server.",
     "doc_empty": "Alegeți fișierul PDF al exemplarului semnat.",
     "doc_pdf": "Fișierul nu este PDF. Încărcați exemplarul semnat ca PDF (semnat electronic sau scanat).",
     "doc_big": f"Fișierul este prea mare: exemplarul semnat se încarcă PDF, până la {contracts.MAX_BYTES // (1024 * 1024)} MB.",
@@ -2149,7 +2207,7 @@ CONT_MSG = {
 # вкладка «Abonament și plăți» отозванной клиники: ни формы ноты, ни карты (revoke.py)
 _CONT_REVOKED_PAY = ("<p class='lic' style='margin:0'>Licența clinicii a fost retrasă de DentPilot — plata abonamentului "
                      f"nu este disponibilă. Pentru detalii scrieți-ne la {esc(config.SUPPORT_EMAIL)}.</p>")
-_CONT_OK = {"logged_out", "phone_off", "access_removed", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "card_saved", "cereri_on", "cereri_off", "note_created", "note_exists",
+_CONT_OK = {"acord_ok", "logged_out", "phone_off", "access_removed", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "card_saved", "cereri_on", "cereri_off", "note_created", "note_exists",
             "note_replaced", "card_paid", "clinic_added", "clinic_added_wait", "group_created",
             "group_replaced", "group_cancelled",
             "linked", "sms_requested", "sms_requested_data", "sms_paper_ok", "sms_paper_pay", "doc_ok", "sms_note_created", "sms_note_exists",
@@ -3386,7 +3444,8 @@ def _cont_modele(q: str = "", with_sms: bool = False) -> str:
     rows = "".join(
         f"<li><b>{esc(m['title'])}</b> <span class='muted'>· modelul din {esc(m['version'])}</span> — "
         f"<a href='/cont/modele/{k}{q}' target='_blank' rel='noopener'>{_ic('file', 14)} Deschide</a>"
-        f"<br><span class='muted'>{esc(m['what'])}</span></li>" for k, m in modele.MODELE.items())
+        f"<br><span class='muted'>{esc(m['what'])}</span></li>" for k, m in modele.MODELE.items()
+        if phones.ON or k != "impact")
     about = ("<p class='muted' style='margin:0 0 12px'>Se deschid în browser cu <b>denumirea, IDNO, adresa și "
              "telefonul clinicii</b> deja completate. Câmpurile galbene rămase le completați direct în pagină, apoi "
              "<b>Ctrl+P</b> — tipăriți sau salvați ca PDF. Pagina nu păstrează nimic din ce scrieți. Hârtiile semnate "
@@ -3395,6 +3454,89 @@ def _cont_modele(q: str = "", with_sms: bool = False) -> str:
                 "cu secțiunile despre memento-uri incluse (bifa din capul paginii le poate scoate).</p>") if with_sms else ""
     return (f"<div class='card'>{_chead('list', 'Modele pentru clinică', 'Legea 195/2024 · de completat și de tipărit')}"
             f"{about}<ul class='steps' style='margin:0'>{rows}</ul>{sms_line}</div>")
+
+
+def _pers(n: int) -> str:
+    return "o persoană" if n == 1 else f"{n} persoane"
+
+
+# (цвет, слово) у состояния опции; фразу рядом с ним даёт `_copie_stare`
+_COPIE_ST = {"oprit": "mute", "pornit": "ok", "neplătit": "warn", "suspendat": "bad"}
+
+
+def _copie_stare(v: dict) -> tuple[str, str, str]:
+    """Состояние опции → (слово, фраза рядом с ним, что сказать ниже)."""
+    pana, start = _ro(_iso(v["pana_la"])), "Porniți copia în program: Setări › Acces de pe telefon."
+    if v["st"] == "suspendata":
+        why = ("Accesul de pe telefon s-a închis împreună cu licența, iar telefoanele nu mai deschid copia." if v["inchisa"] else
+               "Opțiunea nu este plătită, iar telefoanele nu mai deschid copia. Dacă plătiți până atunci, telefoanele merg din nou, "
+               "fără să fie legate din nou.")
+        return "suspendat", f"Copia se șterge la {_ro(_iso(v['sterge_la']))}", f"{why} Datele clinicii rămân întregi în program."
+    if v["st"] == "gratie" and v["pornita"]:
+        return "neplătit", f"Telefoanele merg până la {_ro(_iso(v['inchis_la']))}", ""
+    if v["st"] == "gratie":
+        return "neplătit", "", ""
+    said = [f"Inclus în perioada de probă, până la {pana}, pentru cel mult {tiers.PROBA_LOCURI} persoane."] if v["proba"] else []
+    if not v["proba"] and not v["copie"]:
+        said.append(f"Opțiunea este plătită până la {pana}. Pentru perioada următoare nu se mai oferă.")
+    if v["pornita"]:
+        return "pornit", "", " ".join(said)
+    if v["acord"] is None:
+        said.append("Acceptați acordul, apoi porniți copia în program." if v["proba"] else "Mai întâi acceptați acordul privind copia pe server.")
+    elif v["proba"]:
+        said.append(start)
+    elif v["a_fost"]:
+        return "oprit", "", f"Plătit până la {pana}: până atunci o puteți porni din nou fără altă plată."
+    elif v["copie"]:
+        return "oprit", f"Plătit până la {pana}, dar nepornit", start
+    else:
+        said.append(start)
+    return "oprit", "", " ".join(said)
+
+
+def _iso(at: datetime | None) -> str:
+    return at.strftime(db.TS) if at is not None else ""
+
+
+def _cont_copie(v: dict, tier: str, q: str, scoped: bool) -> str:
+    """Раздел «Acces de pe telefon» во вкладке «Abonament și plăți»: состояние, люди, приложение о копии."""
+    word, till, said = _copie_stare(v)
+    locuri = f"<p style='margin:0 0 4px'><b>{'1 persoană' if v['n'] == 1 else 'până la ' + _pers(v['n'])}</b></p>" if v["n"] else ""
+    if v["jos"] and v["st"] == "platita":
+        day, after = v["jos"]
+        locuri += (f"<p style='margin:0 0 4px'>Până la {_ro(_iso(day))} pot intra {_pers(v['n'])}, după aceea — {_pers(after)}. "
+                   f"Dacă sunt mai multe, directorul alege cine rămâne, în program.</p>")
+    if v["peste_la"] is not None and v["st"] in ("platita", "gratie"):
+        locuri += (f"<p class='warnbox' style='margin:8px 0'>Alegeți în program cine rămâne cu acces de pe telefon: "
+                   f"sunt mai multe persoane decât locuri.</p>")
+    locuri += ("<p class='muted' style='margin:0'>Se numără oamenii care intră de pe telefon. În programul din clinică nu există limită."
+               + (f" Pentru mai mult de {max(tiers.LOCURI[tier])} persoane este nevoie de Premium." if max(tiers.LOCURI[tier]) < max(map(max, tiers.LOCURI.values())) else "") + "</p>")
+    state = (f"<p style='margin:0 0 8px'><span class='tag {_COPIE_ST[word]}'>{word}</span>{' ' + till if till else ''}</p>"
+             + (f"<p style='margin:0 0 12px'>{said}</p>" if said else ""))
+    return (f"<div class='card'>{_chead('phone', 'Acces de pe telefon', 'opțiune la abonament: programările și fișele pe telefonul echipei')}"
+            f"{state}{locuri}{_copie_acord(v, q, scoped) if v['st'] in ('platita', 'gratie') or v['acord'] is not None else ''}</div>")
+
+
+def _copie_acord(v: dict, q: str, scoped: bool) -> str:
+    """Приложение о копии: принятое — строкой с актом, иначе — что сделать до включения и форма."""
+    act, doc = v["acord"], v["doc"]
+    if act is not None:
+        return (f"<p class='okline' style='margin:14px 0 0'>{_CHECK}<span>Acordul privind copia pe server, versiunea {esc(act['version'])}, este "
+                f"acceptat la {_ro(act['at'])}. <a href='/cont/acceptari/{esc(act['id'])}{q}'>Actul</a></span></p>")
+    before = ("<p style='margin:16px 0 6px'><b>Înainte de pornire, clinica:</b></p><ul class='steps' style='margin:0 0 12px'>"
+              "<li>Spune pacienților că o copie criptată a fișelor stă pe server.</li>"
+              "<li>Trece copia în registrul de prelucrare și notează evaluarea riscurilor.</li>"
+              "<li>Modelele sunt în fila <a href='#documente'>„Documente”</a>.</li></ul>")
+    if not doc["ok"]:
+        return before + "<p class='muted' style='margin:0'>Acordul privind copia pe server nu este încă publicat de furnizor.</p>"
+    pdf = f"<a href='/cont/documente/{contracts.COPIE}.pdf{q}' target='_blank' rel='noopener'>PDF</a>"
+    if scoped:
+        return (before + f"<p class='muted' style='margin:0'>Acordul privind copia pe server ({pdf}) îl acceptă directorul, după "
+                f"<a href='/cont/login'>intrarea cu Google sau cu codul pe e-mail</a>.</p>")
+    return (before + f"<form method='post' action='/cont/telefon/acord{q}'><input type='hidden' name='versiune' value='{esc(doc['version'])}'>"
+            f"<label class='chk'><input type='checkbox' name='acord' value='1' required> <span>{terms.COPIE_TICK} ({pdf}).</span></label>"
+            f"<p class='hint' style='margin:4px 0 12px'>Îl acceptă directorul. Actul de acceptare rămâne în fila „Documente”.</p>"
+            f"<button class='primary'>Acceptă acordul</button></form>")
 
 
 def _cont_docs_body(c, docs: list, mine: list, fragment: str = "", q: str = "", with_sms: bool = False) -> str:
@@ -3411,7 +3553,8 @@ def _cont_docs_body(c, docs: list, mine: list, fragment: str = "", q: str = "", 
                         "activarea programului și la fiecare plată; istoricul acceptărilor va apărea aici.</p>")
     all_acts = f"<a class='btn second sm' href='/cont/acceptari{q}'>Toate actele</a>" if fragment else ""
     accept = f"<div class='card'>{_chead('shield', 'Acceptarea termenilor', 'cine și când a acceptat condițiile, în numele clinicii', all_acts)}{acts}</div>"
-    opts = "".join(f"<option value='{k}'>{esc(contracts.DOCS[k]['title'])}</option>" for k in contracts.UPLOAD_DOCS)
+    opts = "".join(f"<option value='{k}'>{esc(contracts.DOCS[k]['title'])}</option>" for k in contracts.UPLOAD_DOCS
+                   if phones.ON or k != contracts.COPIE)
     form = (f"<form method='post' action='/cont/documente/incarca{q}' enctype='multipart/form-data' style='margin:6px 0 0'>"
             f"<div class='grid'><div><label>Documentul</label><select name='doc'>{opts}</select></div>"
             f"<div><label>Fișierul PDF (până la {contracts.MAX_BYTES // (1024 * 1024)} MB)</label>"
@@ -3548,20 +3691,12 @@ _PWA_LATE_JS = (
     "document.addEventListener('visibilitychange',function(){if(document.hidden){hid=Date.now();return}"
     "if(hid&&!dirty&&Date.now()-hid>=60000)location.reload()})})();" + _PUSH_JS)
 
-# у кабинета и брони подписка браузера одна: пока она нужна брони, страница её не снимает
-_DROP = "function drop(cb){var done=false;"
-_DROP_KEEP = ("function drop(cb){var asked=false;function on(keep){if(!asked){asked=true;keep?cb():unsub(cb)}}"
-              "setTimeout(function(){on(true)},2000);fetch('/app/api/phone/keep',{credentials:'same-origin'})"
-              ".then(function(r){return r.json()}).then(function(k){on(k.keep===true)}).catch(function(){on(false)})}"
-              "function unsub(cb){var done=false;")
-
-
 _ASK = "x.getAttribute('data-phone'));d.hidden=false"
 _ASK_REZ = "x.getAttribute('data-phone'));if(x.hasAttribute('data-ask'))d.querySelector('.q').textContent=x.getAttribute('data-ask');d.hidden=false"
 
 
 def _late_js() -> str:
-    return _PWA_LATE_JS.replace(_DROP, _DROP_KEEP).replace(_ASK, _ASK_REZ) if phones.ON else _PWA_LATE_JS
+    return _PWA_LATE_JS.replace(_ASK, _ASK_REZ) if phones.ON else _PWA_LATE_JS
 
 
 _PWA_CSS = """
@@ -3649,12 +3784,12 @@ PWA_T = {
     "phones_title": "Telefoane conectate",
     "phones_sub": "unde acest cont este deschis ca aplicație",
     "phones_here": "acest telefon",
-    "phones_rez": "pentru rezervări",
+    "phones_rez": "acces de pe telefon",
     "phones_row": "conectat la {} · ultima deschidere {}",
     "phones_off": "Deconectează",
     "phones_empty": "Niciun telefon conectat. Puneți DentPilot pe telefon — mai sus.",
-    "rez_empty": "Niciun telefon pentru rezervări. Se leagă din program: Setări › Telefoane pentru rezervări.",
-    "rez_dlg": "Deconectați acest telefon de la rezervări? Rezervările făcute rămân în jurnal.",
+    "rez_empty": "Niciun telefon al echipei. Se leagă din program: Setări › Acces de pe telefon.",
+    "rez_dlg": "Opriți telefonul „{}”? Se oprește imediat; programul schimbă cheile când are legătură.",
     "phones_foot": f"Pe telefon contul rămâne deschis {pwa.APP_DAYS} de zile de la ultima deschidere; apoi cere din "
                    f"nou intrarea. Ați pierdut telefonul? Deconectați-l de aici.",
     "dlg_other": "Deconectați telefonul „{}”? Contul se închide pe el, iar notificările nu mai vin acolo.",
@@ -3771,7 +3906,7 @@ def _pwa_phones(phones: list, q: str = "") -> str:
         rez = p.get("rez")          # подключён кодом с компьютера: почты у него нет, а вход в кабинет он не держит
         tag = ((f"<span class='tag mute'>{PWA_T['phones_rez']}</span>" if rez else "")
                + (f"<span class='tag ok'>{PWA_T['phones_here']}</span>" if p["own"] else ""))
-        ask = f" data-ask='{esc(PWA_T['rez_dlg'])}'" if rez else ""
+        ask = f" data-ask='{esc(PWA_T['rez_dlg'].format(p['label']))}'" if rez else ""
         mail = "" if rez else f"<div class='em'>{esc(p['email'])}</div>"
         rows += (f"<li><span class='pico'>{_ic('phone', 18)}</span><div><div class='nm'>{esc(p['label'])}{tag}</div>"
                  f"{mail}"
@@ -4460,7 +4595,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
               branch: bool = False, docs: list = (), docs_mine: list = (), docs_fragment: str = "",
               tab: str = "", modele_sms: bool = False, smsshop: dict | None = None,
               phone: dict | None = None, access: list = (), stats: dict | None = None, gone: str = "",
-              crd: dict | None = None, qr: dict | None = None) -> str:
+              crd: dict | None = None, qr: dict | None = None, copie: dict | None = None) -> str:
     """Дашборд клиники в кабинете по вкладкам; что видит вход кнопкой программы (`scoped`) — cloud-entry.md."""
     now = datetime.now(timezone.utc)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
@@ -4549,7 +4684,8 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     chip = (f"<span class='price'>perioada de probă · {tiers.NAME[cur]}</span>" if sub is None or sub["plan"] == "trial"
             else f"<span class='price'>{tiers.NAME[cur]} · {_mdl(tiers.price(sub, cur))} MDL / lună</span>")
     pays = (f"<div class='card'>{_chead('card', 'Abonament și plăți', 'abonamentul acestei clinici' if multi else 'un singur abonament pentru toată clinica', chip)}"
-            f"{_CONT_REVOKED_PAY if _revoked(c) else _cont_payments(c, sub, payments, q, group, group_link=not scoped, sms_tab=smsshop is not None)}</div>")
+            f"{_CONT_REVOKED_PAY if _revoked(c) else _cont_payments(c, sub, payments, q, group, group_link=not scoped, sms_tab=smsshop is not None)}</div>"
+            f"{_cont_copie(copie, tiers.current(sub), q, scoped) if copie is not None else ''}")
     data = (f"<div class='card'>{_chead('building', DATA_CARD, 'apar în nota de plată și în licență')}"
             f"<form method='post' action='/cont/date{q}'><div class='grid'>"
             f"<div><label>Denumirea clinicii *</label><input name='name' value='{esc(c['name'])}' required maxlength='{trial.NAME_MAX}'></div>"

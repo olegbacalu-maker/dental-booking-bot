@@ -1081,7 +1081,7 @@ async def _s_ecran(w) -> None:
 
 
 async def _s_citire(w) -> None:
-    """Режим чтения: закрыть доступ и выключить копию можно, остальное закрыто; на сервер уходит после оплаты."""
+    """Режим чтения: закрыть доступ и выключить копию можно, остальное закрыто; сервер узнаёт сразу, оплаты не ждут."""
     await w.staffed()
     w.auth.save_user("u3", name="Med", role="medic", doctor_id=next(iter(w.eng.DOCTORS)))
     w.stand.rez["max"] = 5
@@ -1115,7 +1115,7 @@ async def _s_citire(w) -> None:
     model = (await ask("GET", root, DESK, boss))[3]
     w.check("экран знает о режиме чтения", (w.lic.current().state, model["readonly"], model["copy"]["on"], model["copy"]["late"]), ("readonly", True, True, True))
     w.stand.calls.clear()
-    states, gen = len(w.stand.states), w.keys.gen()
+    states, puts, gen = len(w.stand.states), len(w.stand.puts), w.keys.gen()
     shut = [("/copy/check", {}), ("/copy/keys", {"yes": True}), ("/link", {"uid": "u1", "ack": model["ack"]}), ("/link/end", {"id": "x", "yes": True}),
             ("/keep", {"om": []})]
     w.check("остальное закрыто", [(await post(root + p, js))[:2] for p, js in shut] + [(await post("/api/settings/app-here"))[:2]],
@@ -1132,11 +1132,22 @@ async def _s_citire(w) -> None:
     got = await post(f"{root}/all-off")
     w.check("«Oprește toate telefoanele»", (got[0], got[1], await left()), (200, "phone_all_out", []))
     got = await post(root + "/copy", {"on": False})
-    w.check("копия выключена, и сказано, что на сервере она до оплаты", (got[0], got[1], got[2], got[3]["copy"]["on"], got[3]["copy"]["stare"], got[3]["copy"]["erased"]),
-            (200, "copie_dupa_plata", "Copia a fost oprită. De pe server se șterge după plata abonamentului.", False, "se_sterge", None))
+    w.check("копия выключена, и сказано, что она стирается с сервера, без слов об оплате", (got[0], got[1], got[2], got[3]["copy"]["on"], got[3]["copy"]["stare"], got[3]["copy"]["erased"]),
+            (200, "copie_se_sterge", "Copia se șterge de pe server", False, "se_sterge", None))
     w.check("триггеров нет, а что копия на сервере, база помнит", (await w.triggers(), await w.db.copy_get(w.db.COPY_HERE), w.keys.pornita()), ([], "1", False))
+    phones = lambda m: sorted((p["id"], p["state"]) for p in [*m["others"], *(p for o in m["people"] for p in o["phones"])])      # noqa: E731
+    m = (await ask("GET", root, DESK, boss))[3]
+    w.check("связи ещё не было — сервер о телефонах не знает, и экран так и говорит", (phones(m), w.stand.offs), (sorted((x, "off_wait") for x in (a, b, c, d)), []))
     await w.loop.tick()
-    w.check("на сервер ничего не ушло", (len(w.stand.states), len(w.stand.lay) > 0, w.stand.calls), (states, True, []))
+    w.check("оплаты не ждали: сервер отключил четыре телефона и стёр копию, карточек не слали",
+            (sorted(w.stand.offs), [x for x, *_ in w.stand.states[states:]], w.stand.lay, len(w.stand.puts) - puts), (sorted([a, b, c, d]), ["se_sterge"], {}, 0))
+    await w.loop.tick()
+    m = (await ask("GET", root, DESK, boss))[3]
+    w.check("директор видит это до оплаты", (m["readonly"], phones(m), m["copy"]["stare"], m["copy"]["erased"] is not None),
+            (True, sorted((x, "off") for x in (a, b, c, d)), "oprita", True))
+    n = len(w.stand.calls)
+    await w.loop.tick()
+    w.check("сделано — сервер больше не трогают", len(w.stand.calls), n)
     w.check("включить нельзя", (await post(root + "/copy", {"on": True}))[:2], (409, "license_readonly"))
     await w.down()
     await w.up()
@@ -1147,7 +1158,7 @@ async def _s_citire(w) -> None:
         await w.loop.tick()
     m = (await ask("GET", root, DESK, boss))[3]
     w.check("оплатили — копия стёрта, телефоны погашены на сервере",
-            (w.stand.lay, m["readonly"], m["copy"]["stare"], m["copy"]["erased"] is not None, sorted((p["id"], p["state"]) for p in [*m["others"], *(p for o in m["people"] for p in o["phones"])])),
+            (w.stand.lay, m["readonly"], m["copy"]["stare"], m["copy"]["erased"] is not None, phones(m)),
             ({}, False, "oprita", True, sorted((x, "off") for x in (a, b, c, d))))
 
     await lic(8, -40)

@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from . import (account, ads, auth, cabinet, catalog, cereri, config, contlink, contracts, db, download, emailconf, entry_text, fleet, jobs,
                maib, mail,
-               modele, payments, paylink, phones, plink, push, pwa, qrsticker, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
+               modele, optiune, payments, paylink, phones, plink, push, pwa, qrsticker, receipts, revoke, sms, sms_guide, sms_paper, smsreport, terms, tiers,
                trial, views, web)
 from . import login as elogin  # не `login`: так зовётся маршрут входа админки (routes_admin)
 
@@ -146,6 +146,10 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
         docs_mine = contracts.of_clinic(con, cl["id"])
         docs_fragment = contracts.terms_fragment(con, cl, q)
         modele_sms = modele.sms_on(sa)
+        # раздел опции: только у кого право есть или копия ещё лежит
+        copie = optiune.vedere(con, cl, datetime.now(timezone.utc)) if phones.ON else None
+        if copie is not None and copie["st"] not in (*optiune.DESCHISE, optiune.SUSPENDATA):
+            copie = None
         # вкладка «Telefon»: у сессии кнопки программы её нет (contlink.DENY)
         phone = None
         access = [] if scoped else account.access_of(con, cl["id"])
@@ -158,7 +162,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
             sms_any = any(sms.offered(con.execute("SELECT * FROM sms_accounts WHERE clinic_id=?",
                                                   (m["id"],)).fetchone()) for m in mine)
             phone = {"app": pwa.is_app(acc), "phones": pwa.phones(con, cl["id"], acc["sid"])
-                     + phones.cabinet(con, cl["id"], auth.phone_secret(request), datetime.now(timezone.utc)),
+                     + phones.cabinet(con, cl["id"], datetime.now(timezone.utc)),
                      "push": {"key": push.public_key(), "on": ps is not None, "sms": sms_any,
                               "events": push.choices_of(ps["events"] if ps else push.fresh()),
                               "test": push.last_test(con, ps["id"]) if ps else None}}
@@ -166,9 +170,9 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
     resp = HTMLResponse(views.cont_page(acc, cl, sub, issue, pays, download.latest(), msg, devices=devices,
                                         smsinfo=smsinfo, smsshop=smsshop, cab=cab, group=group, scoped=scoped,
                                         branch=branch,
-                                        docs=contracts.statuses(), docs_mine=docs_mine, docs_fragment=docs_fragment,
+                                        docs=contracts.statuses(phones.ON), docs_mine=docs_mine, docs_fragment=docs_fragment,
                                         tab=tab, modele_sms=modele_sms, phone=phone, access=access, stats=stats,
-                                        gone=gone, crd=crd, qr=qr))
+                                        gone=gone, crd=crd, qr=qr, copie=copie))
     if ttl:
         _set_login(resp, acc["id"], acc["sid"], ttl)
     return resp
@@ -399,6 +403,23 @@ def cont_phone_app(request: Request, touch: str = Form("0")) -> Response:
     return resp
 
 
+@router.post("/cont/telefon/acord")
+def cont_copie_acord(request: Request, acord: str = Form(""), versiune: str = Form(""), c: str = "") -> Response:
+    """Приложение о копии на сервере: принимает вошедший в кабинет целиком, сессии кнопки программы адрес закрыт."""
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    if not phones.ON:
+        return Response(status_code=404)
+    with db.connect(immediate=True) as con:
+        acc, cl = _cont_clinic(request, con, c)
+        if cl is None or account.scoped(acc):
+            return _cont_deny(acc)
+        code = (optiune.accepta(con, cl, versiune, cl["contact_name"] or acc["name"] or acc["email"], web.ip(request), acc["email"])
+                if acord == "1" else "acord_bifa")
+        back = _cont_to(con, acc, cl["id"], code) + "#plati"
+    return RedirectResponse(back, status_code=303)
+
+
 @router.post("/cont/telefon/{key}/deconecteaza")
 def cont_phone_off(request: Request, key: str, c: str = "") -> Response:
     """«Deconectează» в списке «Telefoane conectate»: телефон записи с входом в ЭТУ клинику — сессия и
@@ -503,9 +524,6 @@ def _push_save(request: Request, data: dict) -> Response:
             return JSONResponse({"on": False}, status_code=409)
         row = con.execute("SELECT label FROM cont_sessions WHERE id=?", (acc["sid"],)).fetchone()
         on = push.subscribe(con, acc["id"], acc["sid"], *sub, row["label"] if row else "", auto=data.get("auto") is True)
-        if phones.ON:
-            # подписка браузера у кабинета и брони одна: новый адрес нужен обоим
-            phones.subscribe(con, auth.phone_secret(request), *sub, datetime.now(timezone.utc), known=True)
     return JSONResponse({"on": on}, status_code=200 if on else 404)
 
 
@@ -1128,7 +1146,7 @@ def cont_document_pdf(request: Request, doc: str) -> Response:
     with db.connect() as con:
         if _current_account(con, request) is None:
             return _cont_login_redirect()
-    data = contracts.provider_pdf(doc) if doc in contracts.DOCS else None
+    data = contracts.provider_pdf(doc) if doc in contracts.DOCS and (phones.ON or doc != contracts.COPIE) else None
     if data is None:
         return Response(status_code=404)
     return Response(data, media_type="application/pdf",
@@ -1179,6 +1197,8 @@ def _cont_docs_save(request: Request, doc: str, body: bytes) -> str:
             return "login"
         if cl is None:
             return "pick_clinic"
+        if doc == contracts.COPIE and not phones.ON:
+            return "doc_kind"
         return contracts.attach(con, cl["id"], doc, body, acc["email"]) or "doc_ok"
 
 

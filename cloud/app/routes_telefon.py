@@ -130,13 +130,6 @@ async def tel_porunca_seen(request: Request) -> Response:
 # ---------- телефон ----------
 
 
-@router.get("/app/api/phone/keep")
-def tel_keep(request: Request) -> Response:
-    """Нужна ли брони подписка браузера: кабинет спрашивает, прежде чем снять её у себя."""
-    with db.connect() as con:
-        return _json((200, {"ok": True, "keep": phones.subscribed(con, auth.phone_secret(request), _now())}))
-
-
 @router.post("/app/api/phone/push")
 async def tel_push(request: Request) -> Response:
     """{endpoint, keys:{p256dh, auth}, auto}: подписка всем клиникам телефона; `auto` — сверка, выключенное не включает."""

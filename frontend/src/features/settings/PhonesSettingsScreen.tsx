@@ -23,8 +23,7 @@ const T = {
   over: 'nu deschide nimic: abonamentul permite mai puține persoane',
   staff: 'nu se poate folosi acum',
   offWait: 'oprit · se oprește pe server când revine internetul',
-  offPaid: 'oprit · pe server ajunge după plata abonamentului',
-  readonly: 'Programul este în regim de citire: aici puteți doar opri accesul și copia. Pe server schimbările ajung după plata abonamentului.',
+  readonly: 'Programul este în regim de citire: aici puteți doar opri accesul și copia. Modificările din fișe și programări se trimit după plata abonamentului.',
   off: 'oprit la {d}. Datele se șterg de pe el când se deschide cu internet.',
   relink: 'trebuie legat din nou',
   remove: 'Oprește telefonul',
@@ -52,13 +51,13 @@ const FAST_MS = 3000
 const SLOW_MS = 20_000
 
 /** Строка о телефоне словами. */
-function mark(p: PhoneRow, readonly: boolean): string {
+function mark(p: PhoneRow): string {
   switch (p.state) {
     case 'on': return T.linked.replace('{d}', p.linked)
     case 'over': return T.over
     case 'staff': return T.staff
     case 'relink': return T.relink
-    case 'off_wait': return readonly ? T.offPaid : T.offWait
+    case 'off_wait': return T.offWait
     case 'off': return T.off.replace('{d}', p.off)
   }
 }
@@ -154,7 +153,7 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
     <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
       <Icon name={isOff(p) ? 'phone-off' : 'mobile'} />
       <span style={{ flex: '1 1 auto', minWidth: 0, opacity: isOff(p) ? 0.7 : 1 }}>
-        {p.label}{whose && <> · {whose}</>}<br /><small className="dp-muted" data-state={p.state}>{mark(p, data.readonly)}</small>
+        {p.label}{whose && <> · {whose}</>}<br /><small className="dp-muted" data-state={p.state}>{mark(p)}</small>
       </span>
       {!remote && (isOff(p) ? (
         <button type="button" className="dp-btn ghost" style={{ width: 'auto' }} disabled={busy} aria-label={`${T.lost}: ${p.label}`}
@@ -237,7 +236,7 @@ export function PhonesSettingsScreen({ navigate = defaultNavigate }: { navigate?
         )}
       </div>
 
-      {(data.copy.on || data.copy.left) && !remote && <CopyStop locked={locked} readonly={data.readonly} onStop={() => { void run(() => phonesApi.copy(false)) }} />}
+      {(data.copy.on || data.copy.left) && !remote && <CopyStop locked={locked} onStop={() => { void run(() => phonesApi.copy(false)) }} />}
       {adding && (
         <PhoneLinkDialog data={data} onDone={done} onClose={() => setAdding(false)} onSignedOut={leaveIfSignedOut} />
       )}
