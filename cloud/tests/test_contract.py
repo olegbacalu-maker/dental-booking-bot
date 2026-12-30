@@ -1218,6 +1218,22 @@ def suite_copie(res: Result) -> None:
                               "декларация, п. 3": _part(d["декларация"], "copia pe serverul DentPilot — dacă", "</li>"),
                               "оценка": _part(_flat(models / "evaluare-impact.html"), "<h2>4.", "<h2>5.")}.items()
                if "(medic, recepție sau director)" not in t], [])
+    flows = d["Anexa 2"]
+    sent = {"политика": pol, "декларация, п. 3": _part(d["декларация"], "copia pe serverul DentPilot — dacă", "</li>"),
+            "Anexa 2": _part(flows, "<b>Copia pe serverul DentPilot: telefoanele personalului</b>", "</tr>")}
+    res.check("копия: кто сохраняет доступ при нехватке мест, сервер видит открыто — бумаги это говорят",
+              [k for k, t in sent.items() if "locurile sunt mai puține decât persoanele" not in t], [])
+    res.check("копия: номер ушедшего человека живёт не дольше отключённого телефона — срок назван",
+              [k for k, t, w in (("политика", pol, "— tot"), ("Anexa 2", sent["Anexa 2"], "— tot"), ("декларация", item, "se păstrează"))
+               if f"numărul aleatoriu al persoanei căreia i s-a închis accesul {w} cel mult {off // 30} luni" not in t], [])
+    res.ok("копия: с телефона уходит и отметка заявки — Anexa 2 и политика её называют",
+           "starea cererilor de programare" in _part(flows, "<b>Copia pe serverul DentPilot: modificările scrise pe telefon</b>", "</tr>")
+           and "să răspundă la cererile de programare" in pol)
+    res.ok("акт о принятии: имя, дата, версия и адрес IP названы — Anexa 2 и политика",
+           all(w in _part(flows, "actele de acceptare a Termenilor", "; jurnalul operațiilor")
+               for w in ("privind copia", "persoana care a acceptat, data, versiunea textului", "adresa IP"))
+           and all(w in _part(d["политика"], "<li><b>Adresa IP:</b>", "</li>")
+                   for w in ("privind copia", "în actul de acceptare", "numele persoanei care a acceptat, data și versiunea textului")))
     res.check("копия: телефон стирает своё, когда открывают приложение, а не когда поймал сеть",
               [k for k, t, w in (("политика", d["политика"], "prima încercare de a deschide aplicația"),
                                  ("приложение", clause["2.5"], "când aplicația se deschide cu internet"))
@@ -1276,6 +1292,15 @@ def suite_copie_plata(res: Result) -> None:
     res.check("копия, оплата: копия стирается через одни и те же дни после пробного и после оплаченного",
               num(at["10.9"], r"după încă (\d+) de zile copia se șterge"),
               num(at["10.3"], r"după încă (\d+) de zile copia se șterge"))
+    texts = _papers()
+    res.check("копия, оплата: без оплаты копия стирается через те же дни — декларация, политика и Anexa 2",
+              {k: num(texts[k], r"nu este plătită ori contractul încetează, copia se șterge după cel puțin (\d+) de zile de la "
+                                 r"închiderea accesului de pe telefoane și numai după un anunț pe e-mail")
+               for k in ("декларация", "политика", "Anexa 2")},
+              dict.fromkeys(("декларация", "политика", "Anexa 2"), num(at["10.3"], r"după încă (\d+) de zile copia se șterge")))
+    res.check("оплата картой: описание платежа — и что оплачено, а не только клиника",
+              [k for k, n in (("политика", 1), ("Anexa 2", 2))
+               if len(re.findall(r"descrierea plății (?:\(|cu )referința, ce se plătește și denumirea clinicii", texts[k])) != n], [])
     res.ok("копия, оплата: п. 10.3 с оговоркой о пробном — у него свои дни, п. 10.9",
            at["10.3"].strip().startswith("Cu excepția clauzei 10.9, dacă opțiunea nu este plătită"))
     res.ok("копия, оплата: возврат за оставшиеся дни — причина не в клинике или уход по 7.4 и 13.3",

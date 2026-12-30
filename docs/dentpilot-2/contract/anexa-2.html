@@ -202,12 +202,12 @@ cea a serverului furnizorului.</p>
   <td>cererea unui link de plată: fără alte date decât identitatea tehnică;
   programul deschide apoi linkul în browserul calculatorului</td>
   <td>linkul (valabil o zi); pe pagină clinica alege varianta și perioada și
-  bifează Termenii și condițiile — serverul reține alegerea, data acceptării
-  și nota de plată emisă, iar după plată — starea, suma și metoda de plată
+  bifează Termenii și condițiile — serverul reține alegerea, data acceptării,
+  adresa IP și nota de plată emisă, iar după plată — starea, suma și metoda de plată
   confirmate de bancă</td>
   <td>numai la plata online, pe pagina băncii (cu cardul sau cu altă metodă
   afișată acolo — Anexa 1, secțiunea 4): maib primește suma, moneda,
-  descrierea plății (referința și denumirea clinicii), e-mailul clinicii și
+  descrierea plății (referința, ce se plătește și denumirea clinicii), e-mailul clinicii și
   adresa IP a browserului; numărul cardului, termenul lui și codul CVV se
   introduc numai pe pagina băncii și nu ajung la furnizor; IDNO nu se
   transmite băncii. Banca confirmă furnizorului plata; confirmarea poate
@@ -537,7 +537,9 @@ cea a serverului furnizorului.</p>
   mărimea și ordinea lor; identitatea tehnică</td>
   <td>copia criptată, pe un server separat; serverul nu poate citi datele
   stocate. Numai ultima formă a fiecărei părți, cât timp opțiunea este
-  pornită; copia nu intră în copiile de rezervă ale serverului</td>
+  pornită; dacă opțiunea nu este plătită ori contractul încetează, copia se
+  șterge după cel puțin 30 de zile de la închiderea accesului de pe telefoane
+  și numai după un anunț pe e-mail; copia nu intră în copiile de rezervă ale serverului</td>
   <td>Contabo GmbH, care găzduiește serverul</td>
 </tr>
 <tr>
@@ -559,7 +561,8 @@ cea a serverului furnizorului.</p>
   cheia publică, data conectării și a ultimei deschideri, dacă are cod PIN și
   câte încercări greșite au fost, partea de cheie ținută pe server, abonarea
   la notificări, ce părți a descărcat și când; după oprire — numai datele
-  conectării, fără chei, cel mult 12 luni după oprire; în jurnalul tehnic — adresa IP</td>
+  conectării, fără chei, cel mult 12 luni după oprire, iar numărul aleatoriu al persoanei căreia
+  i s-a închis accesul — tot cel mult 12 luni; în jurnalul tehnic — adresa IP</td>
   <td>Contabo GmbH, care găzduiește serverul; serviciul de notificări al
   telefonului, dacă notificările sunt pornite, fără date ale pacientului</td>
 </tr>
@@ -570,7 +573,7 @@ cea a serverului furnizorului.</p>
   <td>când angajatul scrie pe telefon; programul le preia periodic, cât
   rulează și are internet</td>
   <td>de pe telefon, criptate: programarea nouă, mutarea, anularea, starea
-  vizitei, notița, răspunsurile și însemnarea despre fișa deschisă. Din
+  vizitei, notița, răspunsul la confirmare, starea cererilor de programare și însemnarea despre fișa deschisă. Din
   program: răspunsul criptat și, necriptat, dacă modificarea a fost înscrisă;
   identitatea tehnică</td>
   <td>modificarea și răspunsul, criptate, — cel mult 14 zile, iar în copiile
@@ -829,7 +832,11 @@ de la primire, și numerele aleatorii ale dispozitivelor oprite, 90 de zile;
 pentru laborator,
 dacă versiunea instalată a programului o are, — codurile, numărul și termenul
 comenzii, răspunsurile și momentul lor, până la 3 zile după închiderea
-codului; jurnalul operațiilor cu adresa IP la cererea de probă,
+codului; actele de acceptare a Termenilor și condițiilor și, dacă versiunea
+instalată a programului o are, a acordului separat privind copia pe serverul
+DentPilot — persoana care a acceptat, data, versiunea textului, de unde s-a
+acceptat și adresa IP, iar la acceptarea din program — și calculatorul;
+jurnalul operațiilor cu adresa IP la cererea de probă,
 la coduri, la schimbarea adresei de e-mail, la intrarea în cont din program
 (cu browserul) și la descărcarea programului; jurnalul e-mailurilor trimise
 clinicii. Copii de rezervă ale bazei serverului se fac zilnic, pe server și pe un
@@ -858,8 +865,8 @@ Gmail (e-mailurile către clinică și notificările interne ale furnizorului;
 Google OAuth numai la intrarea în cont din browser cu un cont Google) ·
 Rock Soft S.R.L. / SMS.MD (numărul și textul memento-urilor, cu linkul, dacă
 există, al SMS-urilor despre locurile eliberate și despre mutare; cererea pentru
-numele expeditorului) · maib (suma, descrierea plății cu denumirea
-clinicii, e-mailul, adresa IP a browserului — numai la plata online, pe
+numele expeditorului) · maib (suma, descrierea plății cu referința, ce se
+plătește și denumirea clinicii, e-mailul, adresa IP a browserului — numai la plata online, pe
 pagina băncii) · serviciul de notificări al browserului telefonului — Google,
 Apple sau Mozilla (numai dacă pe telefon sunt pornite notificările: mesajul
 pleacă criptat cu cheile telefonului și serviciul nu îl poate citi; vede

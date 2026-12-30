@@ -348,8 +348,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     programul trimite pe serverul furnizorului o copie criptată a
     programărilor și a fișelor pacienților (inclusiv date privind sănătatea,
     plățile pacienților și cererile de programare), pentru ca personalul
-    clinicii să le vadă pe telefoanele conectate de director și să scrie de
-    acolo programările. Programul criptează copia pe calculatorul clinicii,
+    clinicii să le vadă pe telefoanele conectate de director, să scrie de
+    acolo programările și să răspundă la cererile de programare. Programul criptează copia pe calculatorul clinicii,
     iar telefonul — modificările scrise pe el; cheile se află la clinică și,
     în partea la care are dreptul, pe fiecare telefon conectat. Serverul nu
     poate citi datele stocate. Pagina care le decriptează pe telefon este
@@ -358,7 +358,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     Serverul vede clinica, un număr aleatoriu pentru fiecare persoană cu
     acces, dreptul ales pentru ea la conectare (medic, recepție sau director),
     grupurile de drepturi din care face parte, fără denumirea lor, câte fișe
-    poate descărca și câte a descărcat într-o zi, telefoanele ei (tipul
+    poate descărca și câte a descărcat într-o zi, dacă își păstrează accesul
+    când locurile sunt mai puține decât persoanele, telefoanele ei (tipul
     telefonului și browserul, cheia publică, data
     conectării și a ultimei deschideri, dacă au cod PIN și câte încercări
     greșite au fost, partea de cheie ținută pe server, abonarea la
@@ -370,13 +371,16 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     IP; nu și numele, e-mailul sau numărul de telefon al angajatului. Notificările nu
     conțin date ale pacienților.<br>
     Copia se păstrează cât timp opțiunea este pornită și se șterge după
-    oprirea ei; ea nu intră în copiile de rezervă ale serverului. Modificările
+    oprirea ei; dacă opțiunea nu este plătită ori contractul încetează, copia se
+    șterge după cel puțin 30 de zile de la închiderea accesului de pe telefoane
+    și numai după un anunț pe e-mail; ea nu intră în copiile de rezervă ale serverului. Modificările
     scrise pe telefon se păstrează criptate cel mult 14 zile, iar datele
     necriptate despre ele (numărul aleatoriu, telefonul, ora și rezultatul) —
     cel mult 30 de zile; în copiile
     de rezervă ale serverului ele mai rămân încă cel mult 30 de zile. Despre un telefon
     oprit serverul mai păstrează, fără chei, datele conectării lui, cel mult 12
-    luni după oprire. Datele descărcate rămân pe
+    luni după oprire, iar numărul aleatoriu al persoanei căreia i s-a închis
+    accesul — tot cel mult 12 luni. Datele descărcate rămân pe
     telefon, criptate, până la prima încercare de a deschide aplicația pe
     telefonul oprit, când el are internet, sau până când sunt șterse din
     aplicație; scoaterea pictogramei de pe ecran nu este de ajuns.<br>
@@ -392,7 +396,11 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     cerere. La trimiterea cererii de probă (din program, prin formular sau din
     cont), la activarea cu cod, la intrarea în cont și la descărcarea
     programului ea se păstrează împreună cu cererea, pentru a limita
-    abuzurile; în rest apare doar în jurnalele tehnice ale serverului, care se
+    abuzurile. La acceptarea Termenilor și condițiilor sau, dacă versiunea
+    instalată a programului are această opțiune, a acordului separat privind
+    copia pe serverul DentPilot, ea se păstrează în actul de acceptare,
+    împreună cu numele persoanei care a acceptat, data și versiunea textului.
+    În rest apare doar în jurnalele tehnice ale serverului, care se
     șterg automat.</li>
     <li><b>Cine le vede:</b> doar furnizorul, cu excepția fișei din catalog,
     care este publică dacă clinica o afișează. Datele nu se transmit terților,
@@ -404,7 +412,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     exemplu, cererea de probă ajunge la furnizor prin e-mail, cu datele de
     contact și adresa IP), care le prelucrează doar pentru a presta aceste
     servicii; la plata cu cardul, a băncii maib (BC „MAIB” SA), care
-    primește suma, descrierea plății (referința și denumirea clinicii),
+    primește suma, descrierea plății (referința, ce se plătește și denumirea clinicii),
     e-mailul clinicii și adresa IP a browserului. Plata — cu card Visa sau
     Mastercard, cu Google Pay sau cu Apple Pay — se face pe pagina băncii:
     numărul cardului, termenul lui și codul CVV nu ajung la furnizor. Banca
