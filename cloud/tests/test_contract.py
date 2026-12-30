@@ -356,6 +356,9 @@ def suite(res: Result) -> None:
            and mail.CARD_WAYS in views._buttons(True) and mail.CARD_SAFE in views._buttons(True)
            and mail.CARD_WAYS not in views._buttons(False, "Transfer bancar")
            and "pe pagina băncii maib" in views._steps(True) and "chiar aici" not in views._steps(True))
+    pay = _part(flat_privacy, "la plata online, a băncii maib", "se face pe pagina băncii")
+    res.ok("политика § 5: MIA названа, как на странице оплаты, и оставлено место другому способу",
+           "MIA" in mail.CARD_WAYS and "cu MIA sau cu altă metodă afișată acolo" in pay)
     # Что приходит обратно от банка: номер, срок и CVV — никогда; имя плательщика и номер с маской
     # могут быть в уведомлении, сервер их не хранит (routes_pay._maib_callback читает один checkoutId)
     back = ("codul CVV", "nu ajung la furnizor", "numărul mascat al cardului")
