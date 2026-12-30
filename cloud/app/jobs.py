@@ -141,7 +141,8 @@ def _one(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str, rep
             pay["clinics"] = [ln["name"] for ln in lines]
     _push_term(con, row, kind, valid, grace, period)
     subject, body = mail.reminder_letter(kind, row["name"], row["plan"], valid, grace,
-                                         int(row["grace_days"]), pay, card_on=maib.enabled(), phones=payments.trebuie_ales(con, row["id"], row))
+                                         int(row["grace_days"]), pay, card_on=maib.enabled(),
+                                         phones=payments.trebuie_ales(con, row["id"], row))
     # строка журнала после отправки: «<kind>, период до <дата>, на <ящик> (<куда>)»
     return mail.Letter(row["email"], subject, body, row["id"], who, f"{kind}, период до {period[:10]},",
                        f"напоминание {kind} клинике {row['id']}", code="reminder",
@@ -397,8 +398,8 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
     try:
         with db.connect(immediate=True) as con:
             rep.purged = purge_audit(con, now)
-            vizite.purge(con, now)
             payments.rest_expirate(con, now, who)
+            vizite.purge(con, now)
             rep.links = plink.purge(con, now)       # коды ответа пациента: через LINK_KEEP_DAYS после визита
             rep.sessions = pwa.purge(con, now)      # сессии кабинета с истёкшим сроком: кука без строки не пускает
             rep.push_old = push.purge(con, now)
