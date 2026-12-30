@@ -208,3 +208,5 @@ def _zi_rank(predmet: str) -> int:
 
 kind("clinica", _clinica, (), _clinica_plan, lambda _p: 0)
 kind("zi", _zi, ZI_TABLES, _zi_plan, _zi_rank)
+
+from . import app_cards_cereri  # noqa: E402, F401 — вид заводит себя сам и берёт отсюда `kind`

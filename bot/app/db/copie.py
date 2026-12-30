@@ -18,7 +18,7 @@ COPIE_DDL = ["""CREATE TABLE IF NOT EXISTS copy_dirty(
 
 _COPY_DAY = "{r}.starts_at || '|' || COALESCE({r}.doctor_id, '')"
 
-# Таблица → что она задевает: p — пациент, a — день врача, m — день кассы. {r} — OLD или NEW.
+# Таблица → что она задевает: p — пациент, a — день врача, m — день кассы, q — заявки. {r} — OLD или NEW.
 # Отсюда же берут таблицы сборщики карточек: читать таблицу, которой здесь нет, им нельзя.
 COPY_MARKS: dict[str, tuple[tuple[str, str], ...]] = {
     "patients": (("p", "{r}.id"),),
@@ -32,6 +32,7 @@ COPY_MARKS: dict[str, tuple[tuple[str, str], ...]] = {
     "appointments": (("p", "{r}.patient_id"), ("a", _COPY_DAY)),
     "appt_calls": (("a", "(SELECT " + _COPY_DAY.replace("{r}", "x")
                     + " FROM appointments x WHERE x.id = {r}.appointment_id)"),),
+    "cereri": (("q", "''"),),
 }
 COPY_OPS = {"ins": "INSERT", "upd": "UPDATE", "del": "DELETE"}
 COPY_ALL = "*"                  # пометка «сверить всё»
