@@ -222,6 +222,7 @@ SNAPSHOT = [
     ("GET", "/app/fisa.js", "tel_file"),
     ("GET", "/app/scrie.js", "tel_file"),
     ("GET", "/app/cer.js", "tel_file"),
+    ("GET", "/app/notif.js", "tel_file"),
     ("POST", "/admin/cereri", "cereri_stop"),
     ("POST", "/v1/link/new", "link_new"),
     ("GET", "/v1/link/inbox", "link_inbox"),

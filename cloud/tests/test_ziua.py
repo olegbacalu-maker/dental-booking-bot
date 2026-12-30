@@ -281,7 +281,7 @@ _WANT = {
     "одна: форма слова, касса без оплат — ноль": ["1 vizită azi", "22,5 ore libere azi", "0 MDL încasat azi", "0 nu au venit"],
     "пусто, не прислано, не на телефоне, слишком давно — четыре разных слова": ["Nicio programare în această zi.", "neprimit!", "lipsa!", "departe!"],
     "не ответил один врач — назван он, «записей нет» не говорим": "I. Model neprimit!",
-    "старая карточка: и день, и слово": "A. Exemplu neprimit! | 11:40 Pacient P1 A. Exemplu · Consultație",
+    "старая карточка: и день, и слово": "Toate · 1 De confirmat · 1 | A. Exemplu neprimit! | 11:40 Pacient P1 A. Exemplu · Consultație",
     "день не приехал — свободных окон не обещаем": 0,
     "никто не работает; не работает сам врач": ["Zi liberă — clinica este închisă", "Nu lucrează"],
     "пока отвечают не все — «записей нет» не сказано": [False, True],

@@ -111,7 +111,7 @@ async def _s_server(w) -> None:
     n = len(w.stand.states)
     await w.loop.tick()
     await w.drain()
-    w.check("файл завели новый — всё уехало снова", (await w.diverg(), len(w.stand.lay)), ([], 7))
+    w.check("файл завели новый — всё уехало снова", (await w.diverg(), len(w.stand.lay)), ([], 8))
     w.check("и снова «готово»: без него сервер так и считал бы, что копия догоняет", (w.stand.states[-1][0], w.stand.stare), ("la_zi", "la_zi"))
     w.check("заново копию не начинали", ("prima", 0, 0) in w.stand.states[n:], False)
 

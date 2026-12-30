@@ -13,6 +13,7 @@ import test_branches  # noqa: E402
 import test_admin  # noqa: E402
 import test_archive  # noqa: E402
 import test_catalog  # noqa: E402
+import test_cer  # noqa: E402
 import test_cereri  # noqa: E402
 import test_copii  # noqa: E402
 import test_depozit  # noqa: E402
@@ -346,6 +347,7 @@ SUITES = [
     *test_phones.SUITES,
     *test_porunci.SUITES,
     *test_scrie.SUITES,
+    *test_cer.SUITES,
     *test_telpage.SUITES,
     *test_fisatel.SUITES,
     *test_ziua.SUITES,

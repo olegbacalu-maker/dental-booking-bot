@@ -22,7 +22,7 @@ from harness import BOT, PYTHON, Client, Result, Server, _rmtree_settled, add_ap
 
 # свой список, не из программы: таблица, выпавшая из `COPY_MARKS`, обязана покраснеть здесь
 TABLES = ("patients", "patient_alerts", "anamneza", "teeth", "bridges", "visit_records", "plan_items", "payments",
-          "appointments", "appt_calls")
+          "appointments", "appt_calls", "cereri")
 BANNED = ("2001122334455", "str. Ascunsă 7", "proba@exemplu.test", "CNAM-778", "gender-x")
 
 
@@ -316,10 +316,10 @@ async def _s_flow(w: World) -> None:
     w.check("триггеры: по три на таблицу и предел", sorted(await w.triggers()),
             sorted([f"copy_{t}_{op}" for t in TABLES for op in ("ins", "upd", "del")] + ["copy_dirty_cap"]))
     await w.drain()
-    w.check("сперва «prima», в конце «la_zi»", (w.stand.states[0][0], w.stand.states[-1]), ("prima", ("la_zi", 5, 5)))
+    w.check("сперва «prima», в конце «la_zi»", (w.stand.states[0][0], w.stand.states[-1]), ("prima", ("la_zi", 6, 6)))
     w.check("пометок не осталось", await w.dirty(), [])
     st = w.copy.status()
-    w.check("экрану", (st["on"], st["stare"], st["n"], st["total"], st["at"] is not None), (True, "la_zi", 5, 5, True))
+    w.check("экрану", (st["on"], st["stare"], st["n"], st["total"], st["at"] is not None), (True, "la_zi", 6, 6, True))
 
     zi = w.zi(1)
     v = zi["viz"][0]
@@ -464,7 +464,7 @@ async def _s_broken(w: World) -> None:
         await w.drain()
         s = w.copy.status()
         w.check("второй день ушёл, первый — нет", (w.zi(1), w.names(2)), (None, ["Proba Doi"]))
-        w.check("готова, несобранное названо", (s["stare"], s["n"], s["total"], s["nu_s_au_strans"]), ("la_zi", 6, 7, [f"zi|{bad}"]))
+        w.check("готова, несобранное названо", (s["stare"], s["n"], s["total"], s["nu_s_au_strans"]), ("la_zi", 7, 8, [f"zi|{bad}"]))
         w.check("пометка стоит", await w.dirty(), [("*", "")])
         w.check("оглавление её не называет", [r[0] for r in w.body("zi:d2", "puls")["r"]], [f"zi|{w.day(2)}"])
         said = [x for x in w.log.said if x.startswith("copy")]
@@ -571,7 +571,7 @@ async def _s_switch(w: World) -> None:
     w.stand.stare_mode = "ok"
     await w.copy.porneste("Dir Popa")
     await w.drain()
-    w.check("якорь: копия на сервере", len(w.stand.lay), 5)
+    w.check("якорь: копия на сервере", len(w.stand.lay), 6)
     w.check("задача, которая замечает правку, запущена", w.copy._task is not None and not w.copy._task.done(), True)
     w.check("второе нажатие — то же слово, без новой отправки", (await w.copy.porneste("Dir Popa"), w.copy.status()["stare"]),
             ("copie_pornita", "la_zi"))
@@ -580,7 +580,7 @@ async def _s_switch(w: World) -> None:
     w.check("выключена без связи", await w.copy.opreste("Dir Popa"), "copie_se_sterge")
     w.check("триггеров и пометок нет сразу", (await w.triggers(), await w.dirty(), w.copy._task), ([], [], None))
     await w.loop.tick()
-    w.check("сервер ещё не знает", (len(w.stand.lay), w.copy.status()["stare"]), (5, "se_sterge"))
+    w.check("сервер ещё не знает", (len(w.stand.lay), w.copy.status()["stare"]), (6, "se_sterge"))
     await w.down()
     w.stand.stare_mode = "ok"
     await w.up()
@@ -599,7 +599,7 @@ async def _s_switch(w: World) -> None:
     await w.appt("Proba Doi", 2)
     await w.loop.tick()
     w.check("не оплачено — триггеры и пометки остались", (len(await w.triggers()), bool(await w.dirty()), w.copy.status()["stare"]),
-            (31, True, "opt_neplatit"))
+            (34, True, "opt_neplatit"))
     n = len(w.stand.puts)
     await w.loop.tick()
     w.check("и до срока не стучится", len(w.stand.puts), n)
@@ -627,13 +627,13 @@ async def _s_switch(w: World) -> None:
     w.stand.stare_mode = "ok"
     w.check("включена снова", await w.copy.porneste("Dir Popa"), "copie_pornita")
     await w.drain()
-    w.check("стёртое, пока копия была выключена, на сервере не осталось", (w.names(1), w.zi(2), len(w.stand.lay)), (["Proba Unu"], None, 8))
+    w.check("стёртое, пока копия была выключена, на сервере не осталось", (w.names(1), w.zi(2), len(w.stand.lay)), (["Proba Unu"], None, 9))
 
     await w.down()
     (w.d / "app-copy.json").unlink()
     await w.up()
     await w.loop.tick()
-    w.check("файл ключей пропал — само ничего не стирается", (w.copy.status()["stare"], len(w.stand.lay)), ("oprita", 8))
+    w.check("файл ключей пропал — само ничего не стирается", (w.copy.status()["stare"], len(w.stand.lay)), ("oprita", 9))
     await w.copy.opreste("Dir Popa")
     await w.loop.tick()
     w.check("а нажали «выключить» — сервер стёр", (w.copy.status()["stare"], w.stand.lay), ("oprita", {}))
@@ -646,7 +646,7 @@ async def _s_switch(w: World) -> None:
     await w.up()
     await w.copy.porneste("Dir Popa")
     await w.drain()
-    w.check("файл ключей пропал, включили снова — прежних карточек нет", (len(ids), len(w.stand.lay), ids & set(w.stand.lay)), (8, 8, set()))
+    w.check("файл ключей пропал, включили снова — прежних карточек нет", (len(ids), len(w.stand.lay), ids & set(w.stand.lay)), (9, 9, set()))
 
 
 async def _s_shut(w: World) -> None:
@@ -746,7 +746,7 @@ async def _s_damaged(w: World) -> None:
     await w.appt("Proba Doi", 2)
     await w.drain()
     w.check("файл заведён заново — копия включена и едет", (w.keys.pornita(), w.names(1), w.names(2), len(await w.triggers()), w.copy.status()["stare"]),
-            (True, ["Proba Unu"], ["Proba Doi"], 31, "la_zi"))
+            (True, ["Proba Unu"], ["Proba Doi"], 34, "la_zi"))
     await w.down()
     await w.up()
     await w.drain()
@@ -811,6 +811,12 @@ async def _s_marks(w: World) -> None:
     await did(t, "upd", f"UPDATE {t} SET patient_id = ?", p2)
     await did(t, "del", f"DELETE FROM {t}")
     w.check(t, [got[t, op] for op in ("ins", "upd", "del")], [[P1], sorted([P1, P2]), [P2]])
+
+    t = "cereri"
+    await row_of(t)
+    await did(t, "upd", f"UPDATE {t} SET rev = rev + 1")
+    await did(t, "del", f"DELETE FROM {t}")
+    w.check(t, [got[t, op] for op in ("ins", "upd", "del")], [[("q", "")]] * 3)
 
     t, m1, m2 = "payments", "2026-12-01T08:00:00+00:00", "2026-12-02T08:00:00+00:00"
     await row_of(t, patient_id=p1, at=m1)
@@ -918,7 +924,7 @@ async def _s_keys(w: World) -> None:
     ids, image, file = set(w.stand.lay), (w.d / "app-copy.json").read_bytes(), w.d / "app-copy.json"
     w.keys.revoke("", "t_1", w.keys.nume_chei())
     await w.drain()
-    w.check("у всех карточек новый номер, прежние стёрты", (len(set(w.stand.lay) - ids), len(ids & set(w.stand.lay)), w.names(1)), (7, 0, ["Proba Unu"]))
+    w.check("у всех карточек новый номер, прежние стёрты", (len(set(w.stand.lay) - ids), len(ids & set(w.stand.lay)), w.names(1)), (8, 0, ["Proba Unu"]))
     w.check("`gen` назван", w.stand.puts[-1]["gen"], w.keys.gen())
 
     w.stand.gen += 100
@@ -935,11 +941,11 @@ async def _s_keys(w: World) -> None:
     await w.up()
     await w.loop.tick()
     w.check("файл ключей откатили — своё слово экрану, карточки не едут",
-            (w.copy.status()["stare"], w.copy.status()["on"], len(w.stand.puts), len(await w.triggers())), ("stale_g", True, n, 31))
+            (w.copy.status()["stare"], w.copy.status()["on"], len(w.stand.puts), len(await w.triggers())), ("stale_g", True, n, 34))
     ids = set(w.stand.lay)
     w.keys.cheile_noi()
     await w.drain()
-    w.check("ключи сменили — копия пошла", (w.copy.status()["stare"], len(set(w.stand.lay) - ids), w.names(1)), ("la_zi", 7, ["Proba Unu"]))
+    w.check("ключи сменили — копия пошла", (w.copy.status()["stare"], len(set(w.stand.lay) - ids), w.names(1)), ("la_zi", 8, ["Proba Unu"]))
 
     n = len(w.stand.states)
     w.check("перевод, когда приём уже здесь", await w.loop.take_over("Dir Popa"), "app_here")
@@ -952,7 +958,7 @@ async def _s_keys(w: World) -> None:
     await w.drain()
     w.check("новому ключу копию начали заново, она не выключилась", (w.stand.states[n][0], w.stand.states[-1][0], w.keys.pornita()),
             ("prima", "la_zi", True))
-    w.check("карточки уехали под новыми ключами", (len(set(w.stand.lay) - ids), w.names(1)), (7, ["Proba Unu"]))
+    w.check("карточки уехали под новыми ключами", (len(set(w.stand.lay) - ids), w.names(1)), (8, ["Proba Unu"]))
 
     # часы второго компьютера спешат на сутки: корень, рождённый при переводе, отстаёт от сервера
     ahead = w.stand.gen = w.keys.gen() + 86400
@@ -963,7 +969,7 @@ async def _s_keys(w: World) -> None:
     w.check("корень родился ещё раз — на экране «готово», а не «файл откатили»", (w.copy.status()["stare"], w.keys.intors()), ("la_zi", False))
     w.check("переслано всё и под поколением новее серверного",
             (len(set(w.stand.lay) - ids), w.names(1), w.names(2), min(p["gen"] for p in w.stand.puts[n:]) > ahead),
-            (7, ["Proba Unu"], ["Proba Doi"], True))
+            (8, ["Proba Unu"], ["Proba Doi"], True))
     w.check("копию начали один раз", w.stand.states[m:].count(("prima", 0, 0)), 1)
     n = len(w.stand.puts)
     await w.appt("Proba Trei", 3)

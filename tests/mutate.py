@@ -1484,7 +1484,7 @@ MUTATIONS = [
     ("маршруты заявок закрыты правом", "app/modules/schedule/api.py",
      ("api_require(request, PERM_CERERI)) is not None:\n        return deny\n    r = await cereri.una", "api_guard(request)) is not None:\n        return deny\n    r = await cereri.una")),
     ("маршруты заявок закрыты правом", "app/modules/schedule/api.py",
-     ("        if (deny := api_require(request, PERM_CERERI)) is not None:\n            return deny\n        code, stands = await _record_cerere", "        code, stands = await _record_cerere")),
+     ("            if (deny := api_require(request, PERM_CERERI)) is not None:\n                return deny\n            code, stands = await _record_cerere", "            code, stands = await _record_cerere")),
     ("визит из заявки создаётся только внутри", "app/modules/schedule/api.py",
      ("    async with cereri.booking(c[\"id\"], c[\"rev\"]) as b:\n", "    await _record(body, hold)\n    async with cereri.booking(c[\"id\"], c[\"rev\"]) as b:\n")),
     ("кнопка перевода приёма видна там же", "app/modules/cereri/api.py", (" and client_is_local(request)\n", "\n")),
