@@ -169,6 +169,7 @@ MSG_BANNER = {
                                  "verificați cererea și programați din nou."),
     "cerere_visit": ("err", "Pentru această cerere există deja o programare."),
     "ok_cerere_open": ("ok", "Cererea este din nou deschisă"),
+    "por_rezolvat": ("err", "Întrebarea a fost deja rezolvată de pe telefon."),
     "cerere_gone": ("err", "Cererea nu mai există — reîmprospătați pagina"),
     "app_here": ("ok", "Acest calculator primește acum cererile și rezervările. Legați din nou telefoanele."),
     "cereri_here": ("ok", "Acest calculator primește acum cererile."),

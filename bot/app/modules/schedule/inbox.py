@@ -21,7 +21,6 @@ from . import tel_orders as tel
 OFFLINE = timedelta(minutes=15)     # дольше ждали — связи не было: прошлое поручение того же телефона ждут до десяти минут
 SHOWN = 50                          # строк в конверте; счётчик называет все
 RENUNTA, ALEGE, RAMANE, MUTA, ANULEAZA, INTELES = "renunta", "alege", "ramane", "muta", "anuleaza", "inteles"
-DONE_THERE = "Întrebarea a fost deja rezolvată de pe telefon."
 DONE_HERE = "Rezolvat la clinică."
 
 _desk = asyncio.Lock()              # ответы за компьютером идут по одному: два нажатия на двух ПК не дадут двух визитов
@@ -241,7 +240,8 @@ async def refusal(id: str) -> JSONResponse | None:
         return msg_json(False, "other_doctor" if o else "", status=403 if o else 404)
     if o["st"] == db.POR_ASTEAPTA:
         return None
-    return msg_json(False, "", text=DONE_THERE if (o["inchis_de"] or "").endswith(tel.SUFFIX) else DONE_HERE, status=409)
+    there = (o["inchis_de"] or "").endswith(tel.SUFFIX)
+    return msg_json(False, "por_rezolvat" if there else "", text="" if there else DONE_HERE, status=409)
 
 
 async def close(id: str) -> bool:
