@@ -33,3 +33,13 @@ HTML-листы «Modele pentru clinică» вкладки «Documente» каби
 `design\pwa\tools\icons.py` корня проекта. `qr-cont.svg` — код QR адреса `https://cloud.dentpilot.md/cont`
 (коррекция M, рамка 1 модуль): вкладка «Telefon» вставляет его в страницу разметкой. Размеры и тип цвета держит
 `tests/test_pwa.py`.
+
+# Знаки способов оплаты (`pay/`)
+
+Ряд под кнопкой «Plătește cu cardul» (`app/payways.py`, `/pay/semne/{key}`). Файлы владельцев знаков, без правки:
+maib, Visa, Mastercard, Google Pay, Apple Pay — те же, что в подвале dentpilot.md. `mia.svg` — контуры и цвета
+со с. 8 гида НБМ «MIA identity Guideline for business» (июль 2024,
+https://mia.bnm.md/sites/default/files/2024-07/MIA%20-identity_Guideline%20-%20for%20-business.pdf), сдвинуто только
+начало координат. По гиду: не ниже 24 px (с. 13), свободное поле — высота одного «miar» (с. 14), не перекрашивать,
+не обрезать, без тени (с. 16), на вид не меньше соседних знаков (с. 37). Смена файла = холст в `payways.MARKS`
+(держит `tests/test_payways.py`).

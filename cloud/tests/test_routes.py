@@ -71,6 +71,7 @@ SNAPSHOT = [
     ("POST", "/admin/payments/{pid}/check", "payment_check"),
     ("POST", "/admin/payments/{pid}/link", "payment_link"),
     ("POST", "/v1/maib/callback", "maib_callback"),
+    ("GET", "/pay/semne/{key}", "pay_mark"),
     ("GET", "/pay/ok", "pay_ok"),
     ("GET", "/pay/fail", "pay_fail"),
     ("GET", "/admin/payments/{pid}/cont.pdf", "payment_receipt"),

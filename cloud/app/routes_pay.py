@@ -8,11 +8,20 @@ from fastapi import APIRouter, Form, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import account, auth, db, maib, payments, paylink, tiers, trial, views, web
+from . import account, auth, db, maib, payments, paylink, payways, tiers, trial, views, web
 from . import terms as terms_mod  # `terms` здесь — поле формы (галочка условий)
 
 log = logging.getLogger("cloud")
 router = APIRouter()
+
+
+@router.get(payways.PATH + "/{key}")
+def pay_mark(key: str) -> Response:
+    """Знак способа оплаты; адрес несёт отпечаток файла, прежний можно хранить."""
+    if key not in payways.MARKS:
+        return Response(status_code=404)
+    return Response(payways.data(key), media_type=payways.MEDIA[payways.MARKS[key][0][-4:]],
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @router.get(paylink.PATH + "/{pid}", response_class=HTMLResponse)
