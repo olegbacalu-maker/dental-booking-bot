@@ -131,7 +131,7 @@ export function TelInbox({ m, busy, rail, onAct, onClose }: Props) {
       <header className="tel-h">
         <span className="tel-t"><b>{title}</b>{span && <small>{span}</small>}</span>
         {wait && <span className="tel-n">{roCount(m.n_open, OPEN)}</span>}
-        <button type="button" className="tel-x" aria-label={T.close} title={T.close} onClick={onClose}><Icon name="close" /></button>
+        <button type="button" className="tel-x" aria-label={T.close} title={T.close} onClick={() => { onClose(); toMark() }}><Icon name="close" /></button>
       </header>
       <Rows open={m.open} busy={busy} today={today} onAct={onAct} />
       {m.n_done > 0 && (
@@ -251,6 +251,11 @@ function useBeside(rail: RefObject<HTMLElement | null>): RefObject<HTMLElement |
   return box
 }
 
+/** Закрыли сами — фокус на значке, а не в начале страницы. */
+function toMark(): void {
+  document.querySelector<HTMLElement>(`[aria-controls="${LIST_ID}"]`)?.focus()
+}
+
 /** Esc — последним слоем: окно, меню и поле ввода забирают его себе; захват — чтобы спросить о них, пока они открыты. */
 function useEscClose(onClose: () => void): void {
   const close = useRef(onClose)
@@ -262,7 +267,7 @@ function useEscClose(onClose: () => void): void {
       if (t instanceof HTMLElement && t.matches('input, textarea, select, [contenteditable="true"]')) return
       e.preventDefault()
       close.current()
-      document.querySelector<HTMLElement>(`[aria-controls="${LIST_ID}"]`)?.focus()
+      toMark()
     }
     window.addEventListener('keydown', key, true)
     return () => window.removeEventListener('keydown', key, true)

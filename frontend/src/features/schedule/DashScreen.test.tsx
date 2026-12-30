@@ -2292,6 +2292,7 @@ describe('«пришло с телефона» на панели', () => {
     expect(list()).toBeNull()
     toggle()
     fireEvent.click(document.querySelector('.tel-x') as HTMLElement)
+    expect(document.activeElement).toBe(document.querySelector('.dp-dmark'))
     expect(list()).toBeNull()
   })
 
