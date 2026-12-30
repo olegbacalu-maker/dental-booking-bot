@@ -13,7 +13,7 @@ from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
-    config, db, depozit, jobs, license, mail, maib, optiune, payments, pdf, phones, receipts, revoke, sms, tiers, views, web)
+    config, copii, db, depozit, jobs, license, mail, maib, optiune, payments, pdf, phones, receipts, revoke, sms, tiers, views, web)
 from test_contlink import _link, _open as _intra, _token_of  # noqa: E402
 from test_branches import DIRECTOR, _add, _enter, _letters, _register, _sql  # noqa: E402
 from test_catalog import _msg, _row  # noqa: E402
@@ -1082,10 +1082,9 @@ def suite_un_leu(res: Result) -> None:
             nota = lambda **kw: _msg(admin.post(way, **{"months": "copie", "amount": "1", "send": "", "tier": "plus", "copie": "5", **kw}))      # noqa: E731
             copie = lambda: _sql(s, "SELECT tier, copie FROM subscriptions WHERE clinic_id=?", cid)[0]      # noqa: E731
             _pe(s, cid, 75, tier="plus")
-            res.check("без приложения ноты нет", (nota(), nota(months="1"), _open(s, cid, "copie"), _open(s, cid, "license")), ("opt_acord", "opt_acord", (), ()))
-            _sql(s, "INSERT INTO terms_acceptances(id, clinic_id, version, actor, at, ip, source) VALUES('a1',?,?,'Director','2026-12-28T00:00:00Z','','copie')",
-                 cid, optiune.ACORD_DIN)
-            _sql(s, "INSERT INTO copie_opt(clinic_id, acord_id) VALUES(?,'a1')", cid)
+            res.check("без галочки пробы ноты без приложения нет", (nota(), nota(months="1"), _open(s, cid, "copie"), _open(s, cid, "license")), ("opt_proba", "opt_proba", (), ()))
+            res.ok("галочка в форме есть и не отмечена", re.search(r"name='proba' value='1'>", admin.get(f"/admin/clinics/{cid}").body) is not None, "")
+            plain, nota = nota, lambda **kw: plain(**{"proba": "1", **kw})
             res.check("отказы остатка: ноль, минус, не число, без суммы и без цены, чужая пара, вариант ниже",
                       [nota(**kw) for kw in ({"amount": "0"}, {"amount": "-1"}, {"amount": "x"}, {"amount": ""}, {"copie": "10"}, {"copie": ""}, {"tier": "basic"})],
                       ["bad_amount"] * 3 + ["tier_not_sold"] + ["copie_pair"] * 3)
@@ -1096,6 +1095,8 @@ def suite_un_leu(res: Result) -> None:
             res.check("остаток на 1 лей переводом", (nota(send="1"), _open(s, cid, "copie")[1:4]), ("payment_created_mailed", (1, 5, "transfer")))
             res.check("вторую не выставить", nota(), "note_pending")
             ref, *_, pid = _open(s, cid, "copie")
+            line = lambda ref: _sql(s, "SELECT detail FROM audit WHERE what='payment_new' AND detail LIKE ?", ref + ":%")[0][0]      # noqa: E731
+            res.ok("в журнале у этой ноты — «без приложения»", line(ref).endswith("; без приложения, проба"), line(ref))
             home = cab.get("/cont").body
             res.check("кабинет клиники опцию не предлагает: видна только строка выставленной ноты",
                       ([w for w in ("<h2>Acces de pe telefon</h2>", "/cont/telefon/nota", "name='copie'") if w in home], ref in home), ([], True))
@@ -1113,6 +1114,7 @@ def suite_un_leu(res: Result) -> None:
 
             _pe(s, cid, 10, tier="plus")
             res.check("продление с опцией на 1 лей", (nota(months="1", send="1"), _open(s, cid, "license")[1:3]), ("payment_created_mailed", (1, 5)))
+            res.ok("и у ноты продления", line(_open(s, cid, "license")[0]).endswith("; без приложения, проба"), line(_open(s, cid, "license")[0]))
             url = re.search(r"/plata/[\w.\-]+", [x for x in _letters(s) if "/plata/" in x[2]][-1][2]).group(0)
             r = anon.post(url, months="1", tier="plus", terms="1", method="card")
             res.check("карта со страницы оплаты: та же нота, тот же лей", (r.location.startswith("https://checkout.maib.md/"), fake.bodies[-1]["amount"]), (True, 1.0))
@@ -1120,12 +1122,50 @@ def suite_un_leu(res: Result) -> None:
             fake.set_status(pay_id, "Completed")
             fake.post(anon, pay_id)
             res.check("оплачено: опция на новый срок", copie(), ("plus", 5))
+            words = ("acces de pe telefon", "opțiune", "copia pe server", "name='copie'")
+            seen = {k: [w for w in words if w in x.lower()] for k, x in (("кабинет", re.sub(r"<tr.*?</tr>", "", cab.get("/cont").body, flags=re.S)), ("/plata", anon.get(url).body))}
+            res.check("оплачено, раздел закрыт: ни слова об опции, кроме строк самих нот", seen, {"кабинет": [], "/plata": []})
+            res.check("и следующую ноту клиника получает без неё", (_msg(cab.post("/cont/nota", months="1", tier="plus", terms="1")), _open(s, cid, "license")[1:3]), ("note_created", (PLUS, 0)))
+            off = f"/admin/clinics/{cid}/copie"
+            res.check("после пробы: поставить вручную нельзя, снять можно", (admin.post(off, n="5").status, _msg(admin.post(off, n="0", why="проба")), copie()), (404, "copie_set", ("plus", 0)))
+            admin.post(f"/admin/clinics/{cid}/tier", tier="basic")
+            day = f"{_now() + 3 * DAY:%Y-%m-%d}"
+            code = _msg(admin.post(f"/admin/clinics/{cid}/issue", kind="dates", valid_until=day, grace_days="14", reason="после пробы"))
+            res.check("и вариант, и прежний день возвращаются вручную", (code, _sql(s, "SELECT tier, copie, substr(valid_until, 1, 10) FROM subscriptions WHERE clinic_id=?", cid)[0]),
+                      ("issued", ("basic", 0, day)))
             _pe(s, cid, 75, plan="trial")
             res.check("пробному остаток не выставить", nota(), "copie_trial")
             log = s.log()
             res.ok("в логе ни трейсбека", "Traceback" not in log, log[-2000:])
     finally:
         fake.close()
+
+
+def suite_fara_acord(res: Result) -> None:
+    """Нота без приложения: проба — только в админке и только при закрытом разделе; копию она не открывает и после открытия."""
+    with _cloud() as con:
+        now = datetime.now(timezone.utc)
+        for cid in ("c1", "c2", "c3"):
+            _clinica(con, cid, days=75, acord=False)
+        con.execute("UPDATE subscriptions SET valid_until=? WHERE clinic_id='c2'", (_z(_now() + 10 * DAY),))
+        rest_ = lambda cid, proba: payments.rest_admin(con, _row(con, cid), "plus", 5, 1, "olga", proba)      # noqa: E731
+        prel = lambda cid, proba: payments.copie_nota(con, _row(con, cid), _s(con, cid), "plus", 5, admin=True, proba=proba)      # noqa: E731
+        res.check("раздел открыт: приложение обязательно и администратору, галочка не помогает",
+                  [_refuz(rest_, "c1", x) for x in (False, True)] + [_refuz(prel, "c2", x) for x in (False, True)], ["opt_acord"] * 4)
+        phones.ON = False
+        try:
+            res.check("раздел закрыт: без галочки — отказ, с ней — можно", (_refuz(rest_, "c1", False), _refuz(prel, "c2", False), prel("c2", True)), ("opt_proba", "opt_proba", 5))
+            res.check("клиника и с галочкой не купит", _refuz(payments.copie_nota, con, _row(con, "c2"), _s(con, "c2"), "plus", 5, proba=True), "opt_nu")
+            payments.confirm(con, rest_("c1", True), "olga")
+            res.check("оплачено, раздел закрыт: люди записаны, копия закрыта", (_la(con, 0), copii._right(con, _row(con), now)), ([5], copii.refuse("opt_inchis")))
+        finally:
+            phones.ON = True
+        res.check("раздел открыли: без приложения копия закрыта", copii._right(con, _row(con), now), copii.refuse("no_acord"))
+        page = views._cont_copie(optiune.vedere(con, _row(con), now), "plus", "", False, payments.forma(con, _row(con), "plus"))
+        res.ok("кабинет предлагает принять приложение, а не платить ещё раз", "action='/cont/telefon/acord'" in page and "/cont/telefon/nota" not in page
+               and "până la 5 persoane ·" not in page, page)
+        optiune_da(con, "c1", 5)
+        res.check("приняли — открыта", copii._right(con, _row(con), now), None)
 
 
 def suite_buton(res: Result) -> None:
@@ -1231,6 +1271,7 @@ SUITES = [
     ("Деньги опции: страница оплаты и карта", suite_plata),
     ("Деньги опции: что видит банк", suite_banca),
     ("Деньги опции: проба на 1 лей при закрытом разделе", suite_un_leu),
+    ("Деньги опции: нота без приложения", suite_fara_acord),
     ("Деньги опции: кабинет из кнопки программы", suite_buton),
     ("Деньги опции: раздел закрыт", suite_inchis),
     ("Деньги опции: весь путь от остатка до стирания", suite_drum),

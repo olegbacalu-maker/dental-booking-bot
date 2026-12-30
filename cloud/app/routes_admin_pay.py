@@ -52,7 +52,7 @@ def payments_pending(request: Request, msg: str = "", month: str = "") -> Respon
                                             month=month, months=months[:12], rejected=rejected, names=names))
 
 
-def _nota_noua(con, c, tier: str, sub, months: str, amount: str, copie: str, who: str) -> tuple:
+def _nota_noua(con, c, tier: str, sub, months: str, amount: str, copie: str, who: str, proba: bool) -> tuple:
     """→ (нота, ждала ли она уже); ValueError — код ?msg=. Срок `copie` — нота остатка, остальное — нота абонемента."""
     try:
         if months == payments.COPIE:
@@ -65,10 +65,10 @@ def _nota_noua(con, c, tier: str, sub, months: str, amount: str, copie: str, who
     except ValueError:
         raise ValueError("bad_amount") from None
     if months == payments.COPIE:
-        return payments.rest_admin(con, c, tier, web.oameni(copie) or 0, suma, who), False
+        return payments.rest_admin(con, c, tier, web.oameni(copie) or 0, suma, who, proba), False
     n = 0
     if payments.debt_of(con, c["id"]) is None:
-        n = payments.copie_nota(con, c, sub, tier, web.oameni(copie), admin=True)
+        n = payments.copie_nota(con, c, sub, tier, web.oameni(copie), admin=True, proba=proba)
         if n and not amount.strip():
             a = payments.amount_for(sub, tier, m, n)
     if a <= 0 and not amount.strip():
@@ -79,7 +79,7 @@ def _nota_noua(con, c, tier: str, sub, months: str, amount: str, copie: str, who
     if (p := payments.debt_of(con, c["id"])) is not None:
         return p, True
     try:
-        return payments.create(con, c, m, a, who, tier=tier, copie=n), False
+        return payments.create(con, c, m, a, who, tier=tier, copie=n, note=payments.fara_acord(con, c["id"]) if n else ""), False
     except ValueError as e:
         raise ValueError(f"bad_{e}") from None
 
@@ -87,7 +87,7 @@ def _nota_noua(con, c, tier: str, sub, months: str, amount: str, copie: str, who
 @router.post("/admin/clinics/{cid}/payments")
 def payment_new(request: Request, cid: str, months: str = Form("1"), amount: str = Form(""),
                 send: str = Form(""), method: str = Form(payments.TRANSFER), tier: str = Form(""),
-                copie: str = Form("")) -> Response:
+                copie: str = Form(""), proba: str = Form("")) -> Response:
     """Нота переводом или картой: вариант — из формы или текущий, сумма пусто — по прайсу; maib — после commit."""
     # maib не в транзакции: иначе замок записи держался бы до 2 × maib.TIMEOUT и падали бы callback-и;
     # maib не ответил — нота остаётся переводом, админ видит maib_failed и позже жмёт «Ссылка на карту»
@@ -111,7 +111,7 @@ def payment_new(request: Request, cid: str, months: str = Form("1"), amount: str
         if t not in tiers.TIERS:
             return RedirectResponse(f"/admin/clinics/{cid}?msg=tier_not_sold", status_code=303)
         try:
-            p, waits = _nota_noua(con, c, t, sub, months, amount, copie, who)
+            p, waits = _nota_noua(con, c, t, sub, months, amount, copie, who, proba == "1")
         except ValueError as e:
             return RedirectResponse(f"/admin/clinics/{cid}?msg={e}", status_code=303)
         code = "note_pending" if waits else "payment_created"

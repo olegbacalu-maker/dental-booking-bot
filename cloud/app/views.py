@@ -155,6 +155,7 @@ MSG = {
     "opt_alege": ("err", "Доступ с телефона: выберите, с ним нота или без — молчание здесь ничего не значит. Нота не выставлена"),
     "opt_nu": ("err", "Доступ с телефона: такого числа людей с этим вариантом в продаже нет. Нота не выставлена"),
     "opt_acord": ("err", "Доступ с телефона: директор ещё не принял приложение о копии в кабинете. Нота не выставлена"),
+    "opt_proba": ("err", "Приложение о копии не принято. Пока раздел закрыт, ноту без него — только с галочкой «без приложения, проба». Нота не выставлена"),
     "opt_rest": ("err", "Больше людей, а до конца срока больше 14 дней: сперва клиника доплачивает за остаток в кабинете, потом продление. "
                         "Нота не выставлена"),
     "payment_confirmed_copie": ("ok", "Оплата записана: доступ с телефона действует, что именно — строкой в журнале"),
@@ -1692,7 +1693,7 @@ def _copie_forms(cid: str, v: dict, tier: str) -> str:
     """Поставить или снять опцию вручную — у оплаченного абонемента: пробному её даёт пробный."""
     nums = "".join(f"<option value='{n}'{' selected' if n == v['copie'] else ''}>до {n} чел.</option>" for n in tiers.LOCURI[tier])
     put = (f"<form method='post' action='/admin/clinics/{cid}/copie' class='actions'><select name='n' style='width:auto'>{nums}</select>"
-           f"<button>Поставить</button></form>")
+           f"<button>Поставить</button></form>") if phones.ON else ""
     off = (f"<form method='post' action='/admin/clinics/{cid}/copie' class='actions' style='margin-top:10px'><input type='hidden' name='n' value='0'>"
            f"<input name='why' placeholder='причина' required maxlength='200'><button class='danger'>Снять сейчас</button></form>"
            if v["st"] in ("platita", "gratie") else "")
@@ -1734,9 +1735,10 @@ def _pay_pane(c, sub, st: str, payments: list, reminders: list, now: datetime, c
         price = {(t, n): f"{tiers.copie_price(t, n)} MDL / мес." if tiers.copie_price(t, n) else "без цены" for t in tiers.TIERS for n in tiers.LOCURI[t]}
         rows = "".join(f"<option value='{n}'>до {n} чел. — {'; '.join(f'{_short(t)} {word}' for (t, k), word in price.items() if k == n)}</option>"
                        for n in sorted({n for _, n in price}))
-        tel = (f"<div><label>Доступ с телефона</label><select name='copie'><option value=''>как в подписке; у пробного с копией — выберите</option>"
+        tel = (f"<div><label>Доступ с телефона</label><select name='copie'>{'<option value="">как в подписке; у пробного с копией — выберите</option>' if phones.ON else ''}"
                f"<option value='0'>без него</option>{rows}</select>"
-               + ("" if phones.ON else "<div class='muted'>раздел закрыт: клиника его не видит, ноту с ним выставляете только вы</div>") + "</div>")
+               + ("" if phones.ON else "<div class='muted'>раздел закрыт: клиника его не видит, ноту с ним выставляете только вы</div>"
+                  + ("<label class='chk'><input type='checkbox' name='proba' value='1'> без приложения, проба</label>" if copie["acord"] is None else "")) + "</div>")
     if maib.enabled():
         method = ("<div><label>Как платит клиника</label><select name='method'>"
                   "<option value='transfer'>Переводом — реквизиты и reference в письме</option>"
@@ -1784,7 +1786,7 @@ def _pay_pane(c, sub, st: str, payments: list, reminders: list, now: datetime, c
                        f"<button>Сменить вариант</button></form>"
                        f"<p class='muted' style='margin:8px 0 0'>Цена — прайс варианта; разовая скидка — суммой "
                        f"ноты в «Выставить ноту».</p>")
-        if copie is not None and phones.ON:
+        if copie is not None and (phones.ON or copie["st"] in ("platita", "gratie")):
             manual += _copie_forms(cid, copie, cur)
     quiet = renounce.since(sub)
     return (f"<div class='tiles'>{term}{wait}{tariff}{_copie_ru(copie) if copie is not None and (phones.ON or copie['st'] != 'nu_e') else ''}</div>"

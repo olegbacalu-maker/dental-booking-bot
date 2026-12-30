@@ -270,6 +270,7 @@ def _group(con: sqlite3.Connection, payer: sqlite3.Row, rows: list, who: str, te
 
 # ValueError: почему ноты с опцией нет
 OPT_ALEGE, OPT_NU, OPT_ACORD, OPT_REST, OPT_ADD = OPT_CODES = ("opt_alege", "opt_nu", "opt_acord", "opt_rest", "opt_add")
+OPT_PROBA, FARA_ACORD = "opt_proba", "без приложения, проба"     # админке: нужна галочка пробы · хвост строки журнала
 FARA_DREPT, INTORS = "copie_inapoi", "copie_intors"      # строки журнала: деньги пришли, а права не прибавили · администратор их вернул
 GRATIS = "gratis"                                        # исход choose_rest: доплаты нет, дано сразу
 
@@ -281,6 +282,17 @@ def _oameni(n: int) -> str:
 def _deschis() -> bool:
     from . import phones     # phones → trial → payments: наверху файла импорт замкнул бы круг
     return phones.ON
+
+
+def _cere_acord(con: sqlite3.Connection, clinic_id: str, proba: bool) -> None:
+    """Опция — только при принятом приложении; пока раздел закрыт, принять его негде, и администратор отмечает пробу."""
+    if optiune.acord(con, clinic_id) is None and (_deschis() or not proba):
+        raise ValueError(OPT_ACORD if _deschis() else OPT_PROBA)
+
+
+def fara_acord(con: sqlite3.Connection, clinic_id: str) -> str:
+    """Хвост строки журнала о ноте с опцией, выставленной без приложения; '' — оно принято или раздел открыт."""
+    return "" if _deschis() or optiune.acord(con, clinic_id) is not None else FARA_ACORD
 
 
 def _urca(cur: str, tier: str) -> bool:
@@ -302,6 +314,8 @@ def _linie(con: sqlite3.Connection, clinic_id: str) -> sqlite3.Row | None:
 
 def pastrat(con: sqlite3.Connection, clinic_id: str, sub: sqlite3.Row | None, tier: str) -> int | None:
     """Сколько людей взять, когда форма об опции не спросила: из открытой ноты, а нет её — из подписки; None — без выбора клиники нельзя."""
+    if not _deschis():
+        return 0
     trial = sub is None or sub["plan"] == "trial"
     line = _linie(con, clinic_id)
     if line is None and trial:
@@ -318,7 +332,8 @@ def trebuie_ales(con: sqlite3.Connection, clinic_id: str, sub: sqlite3.Row | Non
     return (sub is None or sub["plan"] == "trial") and _deschis() and pornita(con, clinic_id) and any(tiers.copie_sold(t) for t in tiers.offered(sub))
 
 
-def copie_nota(con: sqlite3.Connection, clinic: sqlite3.Row, sub: sqlite3.Row | None, tier: str, copie: int | None, admin: bool = False) -> int:
+def copie_nota(con: sqlite3.Connection, clinic: sqlite3.Row, sub: sqlite3.Row | None, tier: str, copie: int | None, admin: bool = False,
+               proba: bool = False) -> int:
     """Сколько людей войдёт в ноту продления; ValueError(OPT_*) — почему такой ноты нет. `admin` — можно и ступень без цены, и пока раздел закрыт."""
     now = datetime.now(timezone.utc)
     n = pastrat(con, clinic["id"], sub, tier) if copie is None else copie
@@ -328,10 +343,10 @@ def copie_nota(con: sqlite3.Connection, clinic: sqlite3.Row, sub: sqlite3.Row | 
         return 0
     trial = sub is None or sub["plan"] == "trial"
     added = trial or not tiers.copie_la(sub, now) and not tiers.copie(sub)
-    if n not in (tiers.LOCURI[tier] if admin else tiers.copie_sold(tier)) or added and not (admin or _deschis()):
+    if n not in (tiers.LOCURI[tier] if admin else tiers.copie_sold(tier)) or not (admin or _deschis()):
         raise ValueError(OPT_NU)
-    if added and optiune.acord(con, clinic["id"]) is None:
-        raise ValueError(OPT_ACORD)
+    if added or not _deschis():
+        _cere_acord(con, clinic["id"], proba)
     # новое число действует с оплаты и до конца нового срока: оплаченное заранее, оно дало бы весь идущий срок даром
     if n > tiers.copie(sub) and mai_mult_de_14(sub, now):
         raise ValueError(OPT_REST)
@@ -496,18 +511,18 @@ def choose_rest(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int,
 
 
 def _rest_nou(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, amount: int, until: str, who: str, terms: bool = False,
-              old: sqlite3.Row | None = None) -> sqlite3.Row:
+              old: sqlite3.Row | None = None, note: str = "") -> sqlite3.Row:
     ref = next_reference(con, datetime.now(timezone.utc))
     con.execute("""INSERT INTO payments(clinic_id, amount, currency, method, status, reference, months, kind, tier, copie, copie_to,
                                         terms_at, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (clinic["id"], amount, "MDL", TRANSFER, PENDING, ref, 0, COPIE, tier, n, until,
                  db.now_iso() if terms else None, db.now_iso()))
     db.audit(con, who, "payment_new", clinic["id"], f"{ref}: {amount} MDL, остаток опции до {until[:10]}, {tiers.NAME[tier]}{_oameni(n)}, перевод"
-             + (", условия приняты" if terms else "") + (f"; взамен {old['reference']}" if old is not None else ""))
+             + (", условия приняты" if terms else "") + (f"; взамен {old['reference']}" if old is not None else "") + (f"; {note}" if note else ""))
     return con.execute("SELECT * FROM payments WHERE reference=?", (ref,)).fetchone()
 
 
-def rest_admin(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, suma: int | None, who: str) -> sqlite3.Row:
+def rest_admin(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, suma: int | None, who: str, proba: bool = False) -> sqlite3.Row:
     """Админка: нота остатка на любую сумму, None — по прайсу; раздел может быть ещё закрыт. ValueError — код ?msg=."""
     now, sub = datetime.now(timezone.utc).replace(microsecond=0), con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone()
     if sub is None or sub["plan"] == "trial":
@@ -517,8 +532,7 @@ def rest_admin(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, 
         raise ValueError("copie_pair")
     if end is None or end <= now or tier == cur and _platit_pana(sub, n, now, end):
         raise ValueError("copie_platit")
-    if optiune.acord(con, clinic["id"]) is None:
-        raise ValueError(OPT_ACORD)
+    _cere_acord(con, clinic["id"], proba)
     if open_of(con, clinic["id"], COPIE) is not None:
         raise ValueError("note_pending")
     if suma is None:
@@ -528,7 +542,7 @@ def rest_admin(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, 
         suma = r.amount
     if suma <= 0:
         raise ValueError("bad_amount")
-    return _rest_nou(con, clinic, tier, n, suma, end.strftime(db.TS), who)
+    return _rest_nou(con, clinic, tier, n, suma, end.strftime(db.TS), who, note=fara_acord(con, clinic["id"]))
 
 
 def rest_de_platit(con: sqlite3.Connection, clinic: sqlite3.Row, note: sqlite3.Row, who: str) -> tuple[sqlite3.Row | None, str]:

@@ -726,7 +726,7 @@ def clinic_copie(request: Request, cid: str, n: str = Form(""), why: str = Form(
         return deny
     if not auth.same_origin_post(request):
         return Response(status_code=403)
-    if not phones.ON:
+    if not phones.ON and n != "0":
         return Response(status_code=404)
     with db.connect(immediate=True) as con:
         if web.clinic(con, cid) is None:

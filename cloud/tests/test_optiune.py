@@ -618,8 +618,8 @@ def suite_inchis(res: Result) -> None:
             words = ("Acces de pe telefon", "acces de pe telefon", "copia pe server", "copie.pdf", "value='copie'", "modele/impact", "telefonul echipei")
             res.check("кабинет о ней молчит", [w for w in words if w in home], [])
             page = admin.get(f"/admin/clinics/{cid}").body
-            res.check("в карточке админки ручной формы нет, а поле ноты говорит, что раздел закрыт",
-                      ([w for w in ("/copie'", "copie.pdf") if w in page], "раздел закрыт: клиника его не видит" in page), ([], True))
+            res.check("в карточке админки вручную — только снять, а поле ноты говорит, что раздел закрыт",
+                      ([w for w in ("Поставить</button>", "copie.pdf") if w in page], "Снять сейчас" in page, "раздел закрыт: клиника его не видит" in page), ([], True, True))
             res.check("двери закрыты", (cab.post(WAY, acord="1", versiune="27.12.2026").status, admin.post(f"/admin/clinics/{cid}/copie", n="5").status,
                                         cab.get("/cont/documente/copie.pdf").status), (404, 404, 404))
             res.check("и загрузить под неё нечего", _sql(s, "SELECT count(*) FROM clinic_contracts") if _upload(cab, _pdf("X"), doc="copie") else None, [(0,)])
