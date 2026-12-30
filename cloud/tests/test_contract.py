@@ -361,9 +361,10 @@ def suite(res: Result) -> None:
            "MIA" in mail.CARD_WAYS and "cu MIA sau cu altă metodă afișată acolo" in pay)
     # Что приходит обратно от банка: номер, срок и CVV — никогда; имя плательщика и номер с маской
     # могут быть в уведомлении, сервер их не хранит (routes_pay._maib_callback читает один checkoutId)
-    back = ("codul CVV", "nu ajung la furnizor", "numărul mascat al cardului")
-    res.ok("политика § 5 и Anexa 2: номер, срок и CVV не приходят; маска и имя из уведомления банка не хранятся",
+    back = ("codul CVV", "nu ajung la furnizor", "numărul mascat al cardului sau numărul contului")
+    res.ok("политика § 5 и Anexa 2: номер, срок и CVV не приходят; маска, счёт и имя из уведомления банка не хранятся",
            all(x in flat_privacy for x in back) and all(x in flows for x in back))
+    res.ok("DPA 6.3: maib — вся оплата онлайн, а не только карта", "maib (plata online)" in dpa and "maib (plata cu cardul)" not in dpa)
     # maib: у платежа MIA в ответе senderIban, и документация не говорит, что он скрыт
     bank = maib.ours({"id": "c", "status": "Completed", "payer": {"name": "PLATITOR", "phone": "PLATITOR"},
                       "payment": {"status": "Executed", "paymentMethod": "MiaQr", "senderName": "PLATITOR", "senderIban": "PLATITOR"}})
