@@ -222,7 +222,7 @@ describe('SmsSettingsScreen', () => {
     expect(name?.textContent).toContain('Nota de plată DP-8 — numele de expeditor, un an: 200 MDL · în așteptare')
     // карта — только у ноты со страницей оплаты; фраза о способах — слово в слово страницы оплаты
     expect(screen.getAllByRole('link', { name: 'Plătește cu cardul' })).toHaveLength(1)
-    expect(screen.getByText(/pagina securizată a băncii maib: card Visa sau Mastercard, Google Pay sau Apple Pay\. Datele cardului nu ajung la DentPilot\./)).toBeTruthy()
+    expect(screen.getByText(/Plata online se face pe pagina securizată a băncii maib: card Visa sau Mastercard, Google Pay, Apple Pay sau MIA\. Datele cardului nu ajung la DentPilot\./)).toBeTruthy()
     expect(screen.getByText(/^Sau prin transfer bancar: .* SMS-urile se adaugă automat\.$/)).toBeTruthy()
     expect(screen.getByText(/^Prin transfer bancar: .* anul numelui se înregistrează automat\.$/)).toBeTruthy()
     // пакеты остаются в продаже рядом с нотой

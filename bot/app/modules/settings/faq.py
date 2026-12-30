@@ -625,7 +625,7 @@ def entries() -> list[dict]:
            f"{p}<b>Transfer bancar</b> — primiți nota de plată pe e-mail, cu referința ei "
            f"(DP-…), pe care o treceți în ordinul de plată.{end}"
            f"{p}<b>Cu cardul</b> — butonul <b>Plătește cu cardul</b> deschide pagina "
-           f"securizată a băncii maib: card Visa sau Mastercard, Google Pay sau Apple Pay. "
+           f"securizată a băncii maib: card Visa sau Mastercard, Google Pay, Apple Pay sau MIA. "
            f"Datele cardului nu ajung la DentPilot.{end}"
            f"{p}Termenul nou ajunge în program singur: după «Plătește acum» programul "
            f"verifică plata la fiecare minut timp de {pay_hours} ore, apoi o dată pe zi. "
