@@ -11,6 +11,9 @@ const FEW = 12;                             // часов на экране, п�
 const TICK = 15000, SLOWLY = 20;            // как у дня: шаг, с которым спрашиваем не приехавшее; после отказа сервера — реже
 const SOON = ["se_pregateste", "lipsa", "neprimit"];
 const TEL_MIN = 6, TEL_MAX = 15;            // цифр в номере: столько берёт программа
+const cuvant = (x) => String(x).normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** Причина заявки → начало названия услуги; не нашлось — выбирает человек. */
+const MOTIV = { consultatie: ["consult"], igienizare: ["igieniz"], control: ["control"], durere: ["urgen", "consult"] };
 const TOTAL = 24 * 60, NEAR = 15;           // на сколько минут сдвигаем час, нажатый в дне, до ближайшего свободного
 
 // ---------- слова о поручении ----------
@@ -31,7 +34,7 @@ const pill = (t, s) => h("span", { class: "pl " + (KIND[s.k] ?? "astept") }, vor
 
 /** Что просили: «Mută · Vineri 15 ian., 16:00 · Dr. Exemplu». */
 function ce(ctx, o) {
-  const t = ctx.t, what = { programeaza: "", muta: t["V3/3"], anuleaza: t["V3/4"], stare: t[ST[o.nou?.st]], nota: t.V4, suna: t.V3, cerere: t.M1 }[o.op];
+  const t = ctx.t, what = { programeaza: "", muta: t["V3/3"], anuleaza: t["V3/4"], stare: t[ST[o.nou?.st]], nota: t.V4, suna: t.V3, cerere: [t.M1, t[`cer/${o.nou?.cer}/m`]].filter(Boolean).join(" · ") }[o.op];
   const la = o.nou?.la || o.vezi.la, med = o.nou?.med || o.vezi.med;
   return [what, la && cand(la), docName(ctx, med)].filter(Boolean).join(" · ");
 }
@@ -98,8 +101,8 @@ function primaZi(ctx, med, zi) {
   return zi;
 }
 
-/** Полоса недель и свободные часы. `f` — {med, dur, zi, m}, правится здесь; `viz` — переносимый визит; `fara` — своё поручение, вместо которого выбирают. */
-function orar(ctx, f, { viz = null, fara = "", ales }) {
+/** Полоса недель и свободные часы. `f` — {med, dur, zi, m}, правится здесь; `viz` — переносимый визит; `fara` — своё поручение, вместо которого выбирают; `parte()` — {zi, de, la, text}, часть дня, которую просили. */
+function orar(ctx, f, { viz = null, fara = "", parte = () => null, ales }) {
   const t = ctx.t, strip = h("div", { class: "wks" }), box = h("div", { "aria-live": "polite" }), sus = antet(t, t.Z1, open), el = h("div", {}, sus.el, strip, box);
   let got = null, turn = 0, all = false, dead = false, drawn = "", soft = f.m !== null, weeks1 = null, inchide = null, beat = 0;
   const acum = () => local(Date.now(), ctx.clinic?.fus);
@@ -158,9 +161,10 @@ function orar(ctx, f, { viz = null, fara = "", ales }) {
     // из дня приходит начало окна, а часы предлагаем с шагом программы
     if (f.m !== null && !list.includes(f.m)) f.m = (soft ? list.find((m) => m >= was && m - was < NEAR) : null) ?? null;
     if (known) soft = false;
-    const at = ctx.line()?.at, some = all || list.length <= FEW || list.indexOf(f.m) >= FEW ? list : list.slice(0, FEW);
+    const at = ctx.line()?.at, want = parte(), asked = want && want.zi === f.zi ? list.filter((m) => m >= want.de && m < want.la) : [], mine = asked.length > 0 && !all && (f.m === null || asked.includes(f.m));
+    const some = mine ? asked : all || list.length <= FEW || list.indexOf(f.m) >= FEW ? list : list.slice(0, FEW);
     const pick = (m) => { f.m = m; draw(); };
-    box.replaceChildren(...[!known && warn("clock", "", ctx.word(got.cod, "zi")), known && list.length > 0 && h("h2", { class: "ur" }, t.N3),
+    box.replaceChildren(...[!known && warn("clock", "", ctx.word(got.cod, "zi")), known && list.length > 0 && h("h2", { class: "ur" }, mine ? `${t.N3} · ${want.text}` : t.N3),
       known && !list.length && h("p", { class: "card gol", role: "status" }, w?.length === 0 ? cap(t.D5) : say(t.N5, { n: f.dur })),
       list.length > 0 && h("div", { class: "os" }, some.map((m) => h("button", { type: "button", "aria-pressed": String(m === f.m), onclick: () => pick(m) }, h("b", {}, hm(m))))),
       some.length < list.length && btn(t["N3/2"], () => { all = true; draw(); }, "w"),
@@ -217,30 +221,43 @@ export function numar(text, prefix = "") {
 
 // ---------- новая запись ----------
 
-/** `ctx.arg`: {pac} — пациент из картотеки, {nume} — новый, {med, zi, m} — окно дня, {din} — невошедшее поручение, которое меняют. */
+/** `ctx.arg`: {pac} — пациент из картотеки, {nume} — новый, {med, zi, m} — окно дня, {din} — невошедшее поручение, которое меняют, {cer} — заявка пациента. */
 export function mount(root, ctx) {
-  const t = ctx.t;
-  ctx.head({ title: t.N1, sub: ctx.me.med ? ctx.me.nume : "", back: ctx.back });
+  const t = ctx.t, sus = (sub) => ctx.head({ title: ctx.arg?.cer ? t.C1 : t.N1, sub, back: ctx.back });
+  sus(ctx.me.med ? ctx.me.nume : "");
   return gata(root, ctx, (form) => {
-    const a = ctx.arg || {}, din = a.din && ctx.sent.get(a.din), was = din?.nou || {}, today = ctx.today();
+    const arg = ctx.arg || {}, din = arg.din && ctx.sent.get(arg.din), was = din?.nou || {}, today = ctx.today(), from = arg.cer || din?.ob.cer, cer = from ? ctx.cerere(from, drawCer) : null, sigur = arg.cer && cer.fise().sigur;
+    const a = arg.cer ? { zi: arg.cer.zi, ...(sigur ? { pac: sigur.id } : { nume: arg.cer.nume, tel: arg.cer.tel }) } : arg;
     let docs = medici(ctx);
     const wanted = was.med || a.med || ctx.me.med, zi0 = was.la?.slice(0, 10) || a.zi || today;
     const f = { pac: din?.ob.pac?.id ?? a.pac ?? null, nou: !!din?.ob.nou_pac || !!a.nume, med: docs.some((m) => m.id === wanted) ? wanted : docs.length === 1 ? docs[0].id : "",
       serv: was.serv || "", dur: was.dur || 0, zi: zi0 < today ? today : zi0, m: was.la ? null : a.m ?? null };
     if (!a.zi && !was.la && f.med) f.zi = primaZi(ctx, f.med, f.zi);
     const old = din?.ob.nou_pac || {}, inp = (attrs) => h("input", { class: "in s", autocomplete: "off", ...attrs });
-    const nume = inp({ maxlength: NUME_MAX, autocapitalize: "words", value: old.nume || a.nume || "" }), tel = inp({ type: "tel", inputmode: "tel", maxlength: 24, value: old.tel ? phone(old.tel, ctx.clinic.prefix) : "" });
+    const nume = inp({ maxlength: NUME_MAX, autocapitalize: "words", value: old.nume || a.nume || "" }), tel = inp({ type: "tel", inputmode: "tel", maxlength: 24, value: phone(old.tel || a.tel, ctx.clinic.prefix) });
     const dn = inp({ type: "date", min: "1900-01-01", max: today, value: old.dn || "" }), nota = h("textarea", { class: "in s", rows: 2, maxlength: NOTA_MAX, "aria-label": t.V4 });
     // не ребёнком: `h` вставляет в текст невидимые знаки переноса, и они уехали бы в журнал
     nota.value = was.nota || "";
     const check = (text, on) => { const box = h("input", { type: "checkbox", checked: on }); return [box, h("label", { class: "ck" }, box, text)]; };
     const [fara, faraEl] = check(t["N2/5"], !!din?.ob.nou_pac && !old.tel), [sms, smsEl] = check(t["N2/7"], was.sms !== false);
-    const who = h("div"), doctors = h("div"), service = h("div"), err = h("p", { class: "err", role: "alert" }), go = h("div", { class: "jos" }), d = {};
+    const banda = h("div"), marks = h("div"), who = h("div"), doctors = h("div"), service = h("div"), err = h("p", { class: "err", role: "alert" }), go = h("div", { class: "jos" }), d = {};
     let busy = false, dead = false;
     const field = (text, el) => h("label", { class: "fl" }, h("span", {}, text), el);
     const free = () => { tel.disabled = fara.checked; };
     fara.addEventListener("change", free);
     free();
+
+    /** Что просили, чьи фиши с этим номером и четыре отметки: заявка могла смениться, пока записывают. */
+    function drawCer() {
+      if (dead) return;
+      if (arg.cer) sus(cer.sub);
+      banda.replaceChildren(...[cer.sus()].filter(Boolean));
+      marks.replaceChildren(...(arg.cer ? cer.jos() : []));
+      drawWho();
+      ore.draw();
+    }
+    const aleFisei = () => (cer && f.pac === null ? cer.fise().all : []).map((p) => h("button", { type: "button", class: "card alr", onclick: () => { Object.assign(f, { pac: p.id, nou: false }); drawWho(); } },
+      icon("user", 22), h("div", { class: "m" }, h("small", {}, t.C18), h("b", {}, [p.n, p.nr && say(t.dosar, { n: p.nr }), p.arh && t.F8].filter(Boolean).join(" · "))), icon("go", 18)));
 
     function drawWho() {
       const p = f.pac !== null && ctx.patient(f.pac);
@@ -255,13 +272,15 @@ export function mount(root, ctx) {
         Object.assign(f, { pac: id, nou: false });
         drawWho();
       } }, icon("search", 20), h("span", {}, t.F1));
-      who.replaceChildren(...(f.nou ? [h("h2", { class: "ur" }, t.F6), h("section", { class: "card frm" }, field(t["N2/8"], nume), field(t["N2/4"], tel), h("div", { class: "cks" }, faraEl, !ctx.me.med && smsEl), field(t["N2/6"], dn)), search]
+      who.replaceChildren(...aleFisei(), ...(f.nou ? [h("h2", { class: "ur" }, t.F6), h("section", { class: "card frm" }, field(t["N2/8"], nume), field(t["N2/4"], tel), h("div", { class: "cks" }, faraEl, !ctx.me.med && smsEl), field(t["N2/6"], dn)), search]
         : [search, btn(t.F6, () => { f.nou = true; drawWho(); nume.focus(); }, "w", "button", "plus")]));
     }
     const servicii = () => (ctx.clinic.serv || []).filter((x) => !x.med || x.med.includes(f.med));
     function drawChoice() {
       const mine = servicii();
       if (!mine.some((x) => x.id === f.serv)) f.serv = "";
+      const hit = !f.serv && cer && mine.find((x) => (MOTIV[cer.motiv()] || []).some((w) => cuvant(x.nume).startsWith(w)));
+      if (hit) setServ(hit.id, false);
       if (!f.serv && mine.length === 1) setServ(mine[0].id, false);
       doctors.replaceChildren(...(docs.length > 1 ? [h("h2", { class: "ur" }, t.N2), chips(docs, f.med, (id) => { f.med = id; if (!wins(ctx, id, f.zi)?.length) f.zi = primaZi(ctx, id, f.zi); drawChoice(); ore.read(); })] : []));
       const durs = [...new Set([...DURATIONS, f.dur])].filter(durOk).sort((x, y) => x - y), min = (n) => say(t.D3.split(" · ")[1], { n });
@@ -274,12 +293,12 @@ export function mount(root, ctx) {
       if (redraw) { drawChoice(); ore.read(true); }
     }
     let shown = "";
-    const ore = orar(ctx, f, { fara: a.din, ales: () => {
+    const ore = orar(ctx, f, { fara: arg.din, parte: () => cer?.parte, ales: () => {
       // тот же час: кнопку и заметку под рукой не трогаем
       const now = f.serv && f.m !== null ? laOf(f.zi, f.m) : "";
       if (now === shown) return;
       shown = now;
-      go.replaceChildren(...(now ? [h("h2", { class: "ur" }, t.V4), nota, err, btn(say(t.N7, { zi: plain(f.zi), ora: hm(f.m) }), trimite)] : []));
+      go.replaceChildren(...(now ? [h("h2", { class: "ur" }, t.V4), nota, err, btn(say(t.N7, { zi: plain(f.zi), ora: hm(f.m) }), trimite), cer && h("p", { class: "fine c" }, t.C3)].filter(Boolean) : []));
     } });
 
     function lipsa() {
@@ -294,15 +313,15 @@ export function mount(root, ctx) {
       if (bad || busy) return;
       busy = true;
       const p = f.pac !== null && ctx.patient(f.pac), name = p ? p.n : nume.value.trim().replace(/\s+/g, " "), number = !p && !fara.checked && numar(tel.value, ctx.clinic.prefix);
-      const ob = { ...(p ? { pac: { id: p.id, c: p.c } } : { nou_pac: { nume: name, ...(number && { tel: number }), ...(dn.value && { dn: dn.value }) } }), ...(din?.ob.cer && { cer: din.ob.cer }) };
+      const ob = { ...(p ? { pac: { id: p.id, c: p.c } } : { nou_pac: { nume: name, ...(number && { tel: number }), ...(dn.value && { dn: dn.value }) } }), ...(cer && { cer: cer.ob }) };
       const text = nota.value.trim(), nou = { la: laOf(f.zi, f.m), med: f.med, serv: f.serv, dur: f.dur, ...(text && { nota: text }), ...(!p && !ctx.me.med && { sms: sms.checked }) };
       const vezi = { n: name, p: p ? p.id : null, t: p ? p.t : number || "", sn: servicii().find((x) => x.id === f.serv)?.nume || "", d: f.dur };
       await pleaca(ctx, din, Object.assign(d, { op: "programeaza", ob, nou, vezi }), err);
       busy = false;
     }
-    form.append(who, doctors, service, ore.el, go);
-    drawWho();
+    form.append(banda, who, doctors, service, ore.el, go, marks);
     drawChoice();
+    if (cer) drawCer(); else drawWho();
     ore.read();
     const drept = () => {
       docs = medici(ctx);
@@ -310,7 +329,7 @@ export function mount(root, ctx) {
       drawChoice();
       ore.read(true);
     };
-    return { drept, update: (what) => { if (what.some((x) => x.vid === "clinica")) drawChoice(); ore.update(what); }, close: () => { dead = true; ore.close(); } };
+    return { drept, update: (what) => { if (what.some((x) => x.vid === "clinica")) drawChoice(); ore.update(what); cer?.update(what); }, close: () => { dead = true; cer?.close(); ore.close(); } };
   });
 }
 

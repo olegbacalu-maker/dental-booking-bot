@@ -3,7 +3,7 @@ const D = document.body.dataset, T = JSON.parse(D.t);
 const [db, ui, cards, pin, leaga] = await Promise.all([D.store, D.ui, D.cards, D.pin, D.leaga].map((x) => import(x)));
 const { h, icon, btn, link, big, end, warn, screen, tile, api, say, local, hm, long, short, cap, many, addDays, back } = ui;
 const DAY_SCREENS = Object.fromEntries(await Promise.all(["zi", "fisa", "scrie", "cer"].map(async (k) => [k, await import(D[k])])));
-const { coada, netrimise } = await import(D.porunci);
+const [{ coada, netrimise }, notif] = await Promise.all([D.porunci, D.notif].map((x) => import(x)));
 
 const POLL = 20000, IDLE = 5 * 60000, AWAY = 60000, WATCH = 5000, LOAD = 30000;
 // код сервера → [заголовок, текст]; «стереть» — только своя клиника; `sters` — стирает сам человек
@@ -135,12 +135,25 @@ async function open(p, box, held, note = "") {
   s.timers.push(setInterval(tick, POLL), setInterval(watch, WATCH));
   tick();
   if (ui.standalone()) keep();
+  numara(s);
+  // адрес подписки у браузера меняется сам: сервер узнаёт новый, выключенное не включается
+  notif.stare(s.p).catch(() => {});
 }
 
 /** Не дать браузеру вытеснить копию. Просим только из значка: вкладке Samsung отказывает; отказ ничего не меняет. */
 async function keep() {
   try { if (!await navigator.storage.persisted()) await navigator.storage.persist(); } catch { /* не умеет — живём без этого */ }
 }
+
+/** Новые заявки: в памяти только их номера, число на значке считается заново при каждой смене. */
+async function numara(s) {
+  const got = s.copy.names().includes("cereri") ? await s.copy.card("cereri").catch(() => null) : null;
+  if (ses !== s) return;
+  s.noi = DAY_SCREENS.cer.noi(got?.body);
+  paint();
+}
+/** Отмеченная с этого телефона новой уже не считается. */
+const cereri = (s) => (s.noi || []).filter((id) => !s.coada.lista().some((x) => x.o.ob.cer?.id === id && (x.astept || x.s.k === "intrat"))).length;
 
 /** Понимает ли программа клиники поручения. Пока она не сказала ни разу — считаем, что да: без связи иначе не записать. */
 const poate = (s) => s.p.porunci === undefined || s.p.porunci >= 1;
@@ -285,7 +298,7 @@ function paint() {
   if (lost.length && top !== "trimise") list.push(h("div", { class: "wa", role: "status" }, icon("warn", 23), h("div", {}, h("b", {}, T[lost.some((x) => x.s.luat) ? "S22" : "S18"]),
     btn(T["M1/2"], () => go("trimise"), "w"))));
   el.band.replaceChildren(...list);
-  const cur = { fisa: "pacienti", vizita: "zi", muta: "zi", asteapta: "zi", trimise: "mai" }[top] || top, open1 = ses.coada.deschise();
+  const cur = { fisa: "pacienti", vizita: "zi", muta: "zi", asteapta: "zi", trimise: "mai", cer: "mai", cerere: "mai", notif: "mai" }[top] || top, open1 = ses.coada.deschise() + cereri(ses);
   el.nav.replaceChildren(...NAV.map(([name, pic, word]) => h("button", { type: "button", class: cur === name ? "on" : "",
     "aria-current": top === name ? "page" : null, onclick: () => go(name) }, h("i", {}, icon(pic, 22), name === "mai" && open1 > 0 && h("em", { class: "nr" }, String(open1))), T[word])));
 }
@@ -295,6 +308,7 @@ const closable = (text, act) => h("div", { class: "wa", role: "status" }, icon("
 const rights = (s) => s.copy.names().join() + poate(s);
 function fresh(what) {
   const s = ses, may = rights(s);
+  if (may !== s.may || what.some((x) => x.vid === "cereri")) numara(s);
   paint();
   if (s.turning) return;
   // права пришли или сменились, программа обновилась: экран рисовал себя без них; поиску хватит обновления, в нём печатают
@@ -364,6 +378,9 @@ function goBack() {
 
 SCREENS.vizita = DAY_SCREENS.zi.vizita;
 for (const k of ["muta", "asteapta", "trimise"]) SCREENS[k] = DAY_SCREENS.scrie[k];
+SCREENS.notif = { mount: (box, c) => notif.mount(box, c, ses.p) };
+// запись из заявки — то же окно; её вернёт «Назад» к списку
+SCREENS.cerere = DAY_SCREENS.scrie;
 
 // строка телефона лежит на диске открыто: в неё идут только слова из этого списка
 const LOOKS = { vedere: ["lista", "medic", "grila"] };
@@ -392,7 +409,7 @@ const ctx = (arg) => {
     again: async (id, cu) => { const o = await s.coada.dinNou(id, cu).catch(() => null); if (ses !== s) return false; if (o) { s.ultim = o.id; sendNow(s); } return !!o; },
     drop: async (id) => { await s.coada.retrage(id).catch(() => {}); if (ses === s) sendNow(s); },
     close: async (id) => { await s.coada.inchide(id).catch(() => {}); if (ses === s) sendNow(s); },
-    sent: s.coada, get last() { return s.ultim; }, set last(v) { s.ultim = v; }, poate: () => poate(s), fapte: (...a) => DAY_SCREENS.scrie.fapte(...a), vorba: (x) => DAY_SCREENS.scrie.vorba(T, x),
+    sent: s.coada, get last() { return s.ultim; }, set last(v) { s.ultim = v; }, poate: () => poate(s), fapte: (...a) => DAY_SCREENS.scrie.fapte(...a), vorba: (x) => DAY_SCREENS.scrie.vorba(T, x), cerere(...a) { return DAY_SCREENS.cer.cerere(this, ...a); },
     vazut: (x) => { s.coada.vazut(x).catch(() => {}); }, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head,
     /** Без сети: дальше этих дней телефон ничего не держит. */
     departe: (zi) => !s.copy.state.net && zi > addDays(today(), cards.DAYS_ON), go, back: () => history.back(), peste: (off) => peste(s, off),
@@ -421,11 +438,12 @@ function more(box, c) {
     s.note = T.P12;
     paint();
   };
-  const fingers = h("li"), sent = item("list", T["M1/2"], () => go("trimise"));
-  const count = () => { const n = s.coada.deschise(); sent.querySelector(".nr")?.remove(); if (n) sent.querySelector(".m").append(h("em", { class: "nr" }, String(n))); };
+  const fingers = h("li"), sent = item("list", T["M1/2"], () => go("trimise")), cer = c.me.drept.includes("cereri") && item("inbox", T.M1, () => go("cer"));
+  const badge = (el, n) => { el.querySelector(".nr")?.remove(); if (n) el.querySelector(".m").append(h("em", { class: "nr" }, String(n))); };
+  const count = () => { badge(sent, s.coada.deschise()); if (cer) badge(cer, cereri(s)); };
   count();
   box.append(...[h("ul", { class: "menu" },
-    c.me.drept.includes("cereri") && DAY_SCREENS.cer.ready && item("inbox", T.M1, () => go("cer")), item("plus", T.M13, another), sent,
+    cer, notif.are() && item("bell", T["M1/3"], () => go("notif")), item("plus", T.M13, another), sent,
     item("key", T["M1/4"], () => turn(pin.change)), fingers,
     item("lock", T["M1/6"], lock)),
   c.me.drept.includes("bani") && h("ul", { class: "menu" }, h("li", {}, h("a", { href: D.cont, target: "_blank", rel: "noopener" }, icon("building", 22), h("span", { class: "m" }, h("b", {}, T.M12), h("small", {}, T["M12/2"])), icon("go", 18)))),
@@ -440,7 +458,8 @@ async function erase(p, box, stay) {
   const s = ses, lostN = await unsent(p.id);
   const go1 = btn(T.M2, async () => {
     go1.disabled = true;
-    await api("phone/off", { phone: p.id });
+    const off = await api("phone/off", { phone: p.id });
+    if (off.ok && !off.data?.keep) await notif.scoate().catch(() => {});
     if (ses === s) await refused(p, "sters");
   }, "red");
   box.replaceChildren(h("div", { class: "card ask2" }, h("p", {}, T.M3), lostN > 0 && h("p", { class: "err" }, say(T.M4, { n: many(lostN) })), go1, btn(T["Z14/3"], stay, "w")));
