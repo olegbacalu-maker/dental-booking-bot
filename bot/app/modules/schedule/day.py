@@ -128,6 +128,12 @@ def services_list() -> list[dict]:
 
 # ниже своих правил нет — только сборка ответа из вынесенных функций
 
+def tel_fields(r) -> dict:
+    """`tel` — визит сегодня поставили с телефона сотрудника: кто и когда нажал; прочим ключа нет."""
+    o = r.get("tel")
+    return {"tel": {"by": o["by_name"] or "", "at": (o["apasat"] or o["done_at"]).astimezone(eng.TZ).strftime("%Y-%m-%dT%H:%M")}} if o else {}
+
+
 def appt_view(r, dk: str, cards: dict | None, colors) -> dict:
     """Одна запись глазами канвы (геометрию добавляет `canvas.blocks`): то же, что показывает карточка."""
     st = r["starts_at"].astimezone(eng.TZ)
@@ -162,6 +168,7 @@ def appt_view(r, dk: str, cards: dict | None, colors) -> dict:
         # отметка звонка и «можно ли её ставить» — тем же правилом, что у карточки дня
         **call_fields(r),
         **late_fields(r),
+        **tel_fields(r),
         **fill_fields(r),
         # «Vrea mai devreme»: будильник у имени на плитке, строка окна визита
         **earlier_fields(r),

@@ -2,7 +2,7 @@ import { DashLab } from '../lab/DashLab'
 import { DashStock } from '../stock/DashStock'
 import { layerOpen } from '../../app/layer'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { AppLink } from '../../components/AppLink'
 import { Icon } from '../../components/Icon'
 import { Notice } from '../../components/Notice'
@@ -24,11 +24,13 @@ import { NextVisit } from './NextVisit'
 import { NoteDialog } from './NoteDialog'
 import { Reschedule } from './Reschedule'
 import { SlotDialog } from './SlotDialog'
+import { DayMarks } from './DayMarks'
+import { hasTel, TEL_HASH, TelBadge, TelInbox, TelWindow } from './TelInbox'
 import { clinicNow, clinicTz, useClockTick } from './dashFx'
 import {
   canvasAppt, canvasBlocks, canvasColName, canvasColOf, canvasDrag, canvasHold, canvasNote, canvasOpenHours, canvasOthers,
   canvasRooms, canvasRoomsOf, controlSlot, dash, holdOf, holdWas, livePath, seenOf,
-  type DashAppt, type DashModel, type DashNote, type HoldSlot,
+  type DashAppt, type DashModel, type DashNote, type HoldSlot, type TelAct, type TelRow,
 } from './dash'
 import type { Slot } from './slot'
 import { dayShort } from './when'
@@ -138,6 +140,10 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   const [resched, setResched] = useState<Drag | null>(null)
   /* следующий визит: что окно завершённого визита отдало по кнопке блока */
   const [nextAsk, setNextAsk] = useState<NextAsk | null>(null)
+  /* список «пришло с телефона»: открывает его только человек — значком или строкой колокольчика */
+  const [telOpen, setTelOpen] = useState(false)
+  /* «Alege altă oră» списка: строка, какой её видели при нажатии */
+  const [tel, setTel] = useState<TelRow | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
   const [busy, setBusy] = useState(false)
   /* «команда в полёте» — рефом, синхронно: состояние доехало бы до предиката кадром позже */
@@ -153,10 +159,24 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     setDrag(d)
   }, [])
   /* повод колокольчика «loc liber» ведёт сюда якорем: раздел мест раскрывается сам */
-  const { hash } = useLocation()
+  const { hash, key: visit } = useLocation()
+  const how = useNavigationType()
   const { state, retry, refresh } = useLive<DashModel>(
     livePath(at), version,
     { hold: () => flying.current || dragging.current, seed })
+  /* щелчок по строке колокольчика — новый ключ перехода, даже при том же адресе; F5 и «назад» (`POP`) списка не открывают */
+  const [telVisit, setTelVisit] = useState('')
+  if (hash === TEL_HASH && how !== 'POP' && visit !== telVisit) {
+    setTelVisit(visit)
+    setTelOpen(true)
+  }
+  /* в новом конверте ничего нет — закрыт: иначе следующее поручение открыло бы список само */
+  const [telData, setTelData] = useState(state.data)
+  if (telData !== state.data) {
+    setTelData(state.data)
+    if (state.data && !hasTel(state.data.inbox)) setTelOpen(false)
+  }
+  useEffect(() => { if (telVisit) refresh() }, [telVisit, refresh])
   /* лоток «De mutat» — состояние компьютера: в канал не едет, сервер спрашивается с каждым новым конвертом */
   const tray = useTray(state.data ?? null, (text) => setToast({ tone: 'err', text }))
   const dock = useTrayDock(tray.items.length)
@@ -184,6 +204,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       setMove(null)
       setResched(null)
       setNextAsk(null)
+      setTel(null)
     }
   }
   /* Плашка ответа про визит другого дня (завтра): адрес уже сменён, окно открывается, когда
@@ -289,6 +310,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   const moveL = useLingering(move)
   const reschedL = useLingering(resched)
   const nextL = useLingering(nextAsk)
+  const telL = useLingering(tel)
   /* по живому `card`, не по уходящему окну: запись, отменённая этим окном, успела бы стать «nu mai există» */
   const found = card === null ? null : findAppt(state.data, card.id)
   /* уходит — с тем, что было в последнем открытом кадре (после «Finalizat» это уже
@@ -476,8 +498,22 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       : () => dash.move(d.date, what.id, where, fromOf(what, d.date))
     void act(run, fail).then((ok) => { if (ok && key) tray.remove(key) })
   }
+  /* ответ на невошедшее с телефона: визит правят те же команды, `por` закрывает вопрос вместе с удачей */
+  const answerTel = (a: TelAct, r: TelRow) => {
+    if (a === 'alege') { setTel(r); return }
+    if (!r.viz || (a !== 'muta' && a !== 'anuleaza')) { void act(() => dash.telClose(r.id)); return }
+    const { id, la, dk, st } = r.viz
+    const was = { date: la.slice(0, 10), time: la.slice(11, 16), ...(dk ? { doctor: dk } : {}), status: st }
+    void act(a === 'anuleaza'
+      ? () => dash.status(d.date, id, 'cancelled', r.ask.cine, was, r.id)
+      : () => dash.move(d.date, id, { date: r.ask.la.slice(0, 10), time: r.ask.la.slice(11, 16), doctor: r.ask.dk, por: r.id }, was))
+  }
+  const seeDay = (on: string) => {
+    if (on !== d.date) setToast((t) => t && { ...t, link: { href: `/admin?date=${on}`, label: T.see } })
+  }
   return (
     <section className="dp-react-root">
+      {hasTel(d.inbox) && <DayMarks><TelBadge m={d.inbox} open={telOpen} onToggle={() => setTelOpen((x) => !x)} /></DayMarks>}
       {navNode()}
       {subNode(d)}
       {/* учётка врача без привязки: пустая панель и слова сервера */}
@@ -511,6 +547,10 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             onPlaces={refresh} placesHash={hash} placesAsk={placesAsk} />
         </div>
       </div>
+      {/* после колонки: место списка меряется по ней, а её `ref` ставится раньше только стоящему ниже */}
+      {telOpen && hasTel(d.inbox) && (
+        <TelInbox m={d.inbox} busy={busy} rail={rail} onAct={answerTel} onClose={() => setTelOpen(false)} />
+      )}
       <TrayShelf tray={tray} dock={dock} today={d.slotform.birth_max} busy={busy} canTake={canTake}
         onDrag={(what) => { startDrag(what); if (!what) setHover('') }} onTake={takeDrag}
         onNote={trayNote} onRefuse={(text) => setToast({ tone: 'err', text })} />
@@ -654,6 +694,22 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             if (ok && b.date !== d.date) {
               setToast((t) => t && { ...t, link: { href: `/admin?date=${b.date}`, label: T.see } })
             }
+            return ok
+          }} />
+      )}
+      {telL.shown && (
+        <TelWindow key={telL.shown.id} open={!telL.leaving} row={telL.shown} busy={busy}
+          today={d.slotform.birth_max} step={d.slotform.step}
+          onClose={() => setTel(null)}
+          onFail={(text) => { setToast({ tone: 'err', text }); refresh() }}
+          onAdd={async (b, fail) => {
+            const ok = await act(() => dash.add(d.date, b), fail)
+            if (ok) seeDay(b.date)
+            return ok
+          }}
+          onMove={async (what, from, body, fail) => {
+            const ok = await act(() => dash.move(d.date, what.id, { ...body, por: telL.shown!.id }, fromOf(what, from)), fail)
+            if (ok) seeDay(body.date)
             return ok
           }} />
       )}

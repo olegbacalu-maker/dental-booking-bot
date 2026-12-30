@@ -154,6 +154,8 @@ SNAPSHOT = frozenset((
     # колокольчик в шапке: отметки «прочитано» и ответы пациентов
     "NOTICE_DDL", "_READS", "notice_reads_load", "notice_reads", "notice_read_mark", "notice_cant_answers",
     "notice_holds", "notice_lates",
+    "notice_orders", "_INBOX_SQL", "_INBOX_COLS", "_INBOX_ROW", "_inbox_row", "inbox_any", "inbox_waiting", "inbox_entered", "inbox_order",
+    "inbox_visits", "inbox_people",
     # «Vrea mai devreme»: места, которые освободились, и переносы на них
     "WAITLIST_DDL", "OFFER_OPEN", "OFFER_FILLED", "OFFER_TAKEN", "OFFER_PASSED", "OFFER_DROPPED", "OFFER_STATES",
     "OFFER_CAUSES", "INVITE_WON", "INVITE_LOST", "MOVED_DESK", "MOVED_AUTO", "WAITLIST_KEEP_DAYS", "_OFFER_COLS",

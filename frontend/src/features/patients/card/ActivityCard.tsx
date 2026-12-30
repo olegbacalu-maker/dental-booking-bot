@@ -13,6 +13,7 @@ const T = {
   hideViews: 'ascunde accesările',
   all: 'Toate evenimentele',
   empty: '— încă fără evenimente —',
+  viewTel: 'Fișa deschisă de pe telefon',
 } as const
 
 /** Тон кружка по значку события сервера — цвет смысла, не темы. */
@@ -30,6 +31,14 @@ export function squash(items: ActivityItem[]): (ActivityItem & { n: number })[] 
     else out.push({ ...it, n: 1 })
   }
   return out
+}
+
+/** Подпись летописи у сделанного с телефона сотрудника. */
+const TEL = ' · telefon'
+
+/** Открытие фиши с телефона называется прямо; прочие события — как записаны. */
+export function said(it: Pick<ActivityItem, 'kind' | 'text' | 'who'>): { text: string; who: string } {
+  return it.kind === 'view' && it.who.endsWith(TEL) ? { text: T.viewTel, who: it.who.slice(0, -TEL.length) } : it
 }
 
 interface Props {
@@ -56,7 +65,7 @@ export function ActivityCard({ activity, onViews }: Props) {
           {items.map((it) => (
             <li key={it.id} className="acti">
               <span className={`ai ${TONE[it.icon] ?? 'mute'}`}>{it.icon ? <Icon name={iconName(it.icon)} /> : '•'}</span>
-              <div className="ab"><b>{it.text}{it.n > 1 && <span className="ai-n"> ×{it.n}</span>}</b><small>{it.when} · {it.who}</small></div>
+              <div className="ab"><b>{said(it).text}{it.n > 1 && <span className="ai-n"> ×{it.n}</span>}</b><small>{it.when} · {said(it).who}</small></div>
               <span className="at num">{it.hhmm}</span>
             </li>
           ))}

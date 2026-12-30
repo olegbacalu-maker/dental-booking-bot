@@ -27,6 +27,7 @@ from . import canvas as pcanvas
 from . import chair as pchair
 from . import day as pday
 from . import desk as pdesk
+from . import inbox as pinbox
 from . import panel as ppanel
 from . import talon as ptalon
 from . import waitlist as pwait
@@ -186,8 +187,8 @@ async def _day_model(d: date, doctor: str = "", f: str = "",
                      scope: str | None = None) -> dict | None:
     """День «Programări»: все врачи или один `doctor` (с легаси-строками по снимку имени); None — врача нет."""
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
-    rows = await with_late([r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
-                            if mine(r, scope)])
+    rows = pinbox.mark(await with_late([r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
+                                        if mine(r, scope)]), await pinbox.today(datetime.now(eng.TZ)))
     one = _only(scope, doctor)      # чей это день: ключ врача или никого
     if scope == "":
         # учётка врача без привязки: ни колонок, ни формы — на экране `notice`
@@ -341,8 +342,10 @@ async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:
     day_start = datetime(d.year, d.month, d.day, tzinfo=eng.TZ)
     # выборка одна не ради скорости: два запроса подряд — два разных дня, если между ними записались
     # со второго места, и канал отдал бы состояние, которого не было ни на одном экране
-    rows = await with_late([r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
-                            if mine(r, scope)])
+    entered = await pinbox.today(now)
+    rows = pinbox.mark(await with_late([r for r in await db.day_appointments(day_start, day_start + timedelta(days=1))
+                                        if mine(r, scope)]), entered)
+    inbox = await pinbox.model(now, scope, entered)
     cards = _collect_cards(rows, _visit_labs(d, rows, await _day_orders(rows), _only(scope)), await _visit_docs(rows))
     # ёмкость загрузки — кресла, которые человек видит: все активные, своё
     # или ни одного (иначе врач видел бы «3% ocupare» на свой полный день)
@@ -380,6 +383,8 @@ async def _panel_live(d: date, now: datetime, scope: str | None = None) -> dict:
         "stock": await cstock.dash_model(request_user(), now.date()),
         # подсказка учётки без врача — состоянием, в том же конверте
         "notice": _notice(scope),
+        # пришедшее с телефонов сотрудников; не приходило ничего — нет и ключа
+        **({"inbox": inbox} if inbox else {}),
     }
 
 
