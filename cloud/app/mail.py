@@ -169,8 +169,9 @@ def after_paid(kind: str = "license") -> tuple[str, str]:
 
 # ссылки maib в письме нет: она живёт минуты и рождается по кнопке после галочки условий; способы оплаты —
 # одна фраза на письмо и страницу, словами условий § 4.3 (держит test_contract)
-CARD_WAYS = "card Visa sau Mastercard, Google Pay sau Apple Pay"
+CARD_WAYS = "card Visa sau Mastercard, Google Pay, Apple Pay sau MIA"
 CARD_SAFE = "Datele cardului nu ajung la DentPilot."
+CARD_LINE = f"Plata online se face pe pagina securizată a băncii maib: {CARD_WAYS}. {CARD_SAFE}"
 CARD_NOTE = "Plata cu cardul — pe pagina de plată DentPilot (bifați Termenii și condițiile, apoi „Plătește cu cardul”):"
 
 
@@ -443,8 +444,7 @@ def how_to_pay(pay: dict | None, card_on: bool = False) -> str:
     """Абзац «как продолжить»: нота абонемента (`pay`) или, пробному, варианты с ценой; карта — при `card_on`."""
     if pay is None:
         # пробной клинике: сперва программа и кабинет (сама выбирает вариант и платит), потом «напишите нам»
-        ways = (f"o plătiți cu cardul sau prin transfer bancar cu referința din notă. Plata cu cardul se face pe "
-                f"pagina securizată a băncii maib: {CARD_WAYS}. {CARD_SAFE} Termenul se prelungește singur în "
+        ways = (f"o plătiți cu cardul sau prin transfer bancar cu referința din notă. {CARD_LINE} Termenul se prelungește singur în "
                 f"program: după plata cu cardul — în câteva minute, după transfer — când banii ajung în contul "
                 f"furnizorului." if card_on else
                 "o plătiți prin transfer bancar cu referința din notă, iar după confirmare termenul se "

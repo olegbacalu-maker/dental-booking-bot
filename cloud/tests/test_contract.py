@@ -319,6 +319,9 @@ def suite(res: Result) -> None:
     for where, text in (("условия § 4", s4), ("политика § 5", flat_privacy), ("FAQ программы", faq)):
         res.check(f"оплата картой: {where} называет те же способы, что письмо и страница оплаты",
                   [b for b in known if b in text], named)
+    # MIA названа на странице, в письме и в программе; условия держат её словами «altă metodă» — без них её обещать нельзя
+    res.ok("MIA: названа среди способов, а условия § 4.3 оставляют место способу со страницы банка",
+           mail.CARD_WAYS.endswith(" sau MIA") and "ori cu altă metodă afișată pe pagina băncii" in s4)
     res.ok("оплата картой: FAQ программы — фразой mail.CARD_WAYS и mail.CARD_SAFE",
            mail.CARD_WAYS in faq and mail.CARD_SAFE in faq)
     res.ok("условия § 4.3: страница банка, три двери, «не получает и не хранит», оговорки «dacă pagina oferă» нет",
@@ -358,7 +361,7 @@ def suite(res: Result) -> None:
            all(x in flat_privacy for x in back) and all(x in flows for x in back))
     # Подписанные документы кошельков не называют: способ появился или снят — подпись не трогаем
     res.ok("договор, Anexa 2 и DPA: кошельки не названы — «altă metodă afișată», отсылка к Anexa 1",
-           not any(b in t for b in ("Google Pay", "Apple Pay") for t in (c, dpa, flows))
+           not any(b in t for b in ("Google Pay", "Apple Pay", "MIA") for t in (c, dpa, flows))
            and "altă metodă afișată" in c and "altă metodă afișată" in flows
            and "dacă pagina oferă" not in c and "dacă pagina o oferă" not in flows)
     res.ok("Anexa 2: бота Telegram и записи пациентами в программе нет — «oprite» не обещает обратного",

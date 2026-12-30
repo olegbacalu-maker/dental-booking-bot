@@ -26,7 +26,7 @@ SKIP = shutil.ignore_patterns(".venv", "__pycache__", "*.pyc", ".pytest_cache")
 MUTATIONS = [
     # --- знаки способов оплаты (payways, views._buttons) ---
     ("знаки оплаты: под кнопкой карты ряда нет",
-     "app/views.py", 'return (f"{payways.row()}<p class=\'muted\'', 'return (f"<p class=\'muted\'',
+     "app/views.py", 'return f"{payways.row()}<p class=\'muted\'', 'return f"<p class=\'muted\'',
      ["test_payways.suite_pages"], "у каждой оплаты картой — ровно один ряд"),
     ("знаки оплаты: ряд и без карты",
      "app/views.py", "{_card_hint() if online else ''}", "{_card_hint()}",
@@ -38,6 +38,9 @@ MUTATIONS = [
     ("знаки оплаты: знак Google вдвое мельче соседей",
      "app/payways.py", "(1094, 742), (170.7, 170, 752, 400)", "(1094, 742), None",
      ["test_payways.suite_files"], "все знаки одной высоты"),
+    ("знаки оплаты: MIA в ряду есть, в строке нет",
+     "app/mail.py", "Google Pay, Apple Pay sau MIA", "Google Pay sau Apple Pay",
+     ["test_payways.suite_files"], "строка, которая называет каждый его знак"),
     ("знаки оплаты: MIA мельче, чем разрешает гид",
      "app/payways.py", "HEIGHT = 24", "HEIGHT = 20",
      ["test_payways.suite_files"], "все знаки одной высоты"),

@@ -2902,9 +2902,8 @@ def _online(card_on: bool) -> list[tuple[str, str]]:
 
 
 def _card_hint() -> str:
-    """Под кнопками оплаты онлайн: ряд знаков и строка, где проходит оплата и чем (`mail.CARD_WAYS`)."""
-    return (f"{payways.row()}<p class='muted' style='margin:0'>Plata cu cardul se face pe pagina securizată a băncii "
-            f"maib: {esc(mail.CARD_WAYS)}. {esc(mail.CARD_SAFE)}</p>")
+    """Под кнопками оплаты онлайн: ряд знаков и строка, где проходит оплата и чем (`mail.CARD_LINE`)."""
+    return f"{payways.row()}<p class='muted' style='margin:0'>{esc(mail.CARD_LINE)}</p>"
 
 
 def _buttons(card_on: bool, transfer: str = "", online_prefix: str = "") -> str:

@@ -6,7 +6,7 @@ import sys
 from harness import CLOUD, Client, Result
 
 sys.path.insert(0, str(CLOUD))
-from app import payways, views  # noqa: E402
+from app import mail, payways, views  # noqa: E402
 from test_branches import DIRECTOR, _add, _enter, _letters, _register  # noqa: E402
 from test_maib import FakeMaib  # noqa: E402
 from test_plata_copie import _pe, _srv  # noqa: E402
@@ -58,6 +58,8 @@ def suite_files(res: Result) -> None:
     res.ok("карта включена — ряд под кнопками, выключена — ряда нет",
            views._buttons(True, "Transfer bancar").count(ROW) == 1 and views._buttons(True).index(CARD) < views._buttons(True).index(ROW)
            and ROW not in views._buttons(False, "Transfer bancar"))
+    res.check("под рядом — строка, которая называет каждый его знак", [n for n in NAMES if n not in mail.CARD_LINE], [])
+    res.ok("строка стоит сразу под рядом", f"</p><p class='muted' style='margin:0'>{mail.CARD_LINE}</p>" in views._buttons(True))
     src = {p.name: p.read_text(encoding="utf-8") for p in (CLOUD / "app").glob("*.py")}
     res.ok("якорь: кнопка оплаты картой в исходниках нашлась", '"Plătește cu cardul"' in src["views.py"] and "<button class=" in src["views.py"])
     res.check("кнопки оплаты картой рисует только views._buttons", _strays(src), [])
