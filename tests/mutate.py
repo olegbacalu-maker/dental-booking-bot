@@ -1443,7 +1443,7 @@ MUTATIONS = [
     ("заявки видят директор и регистратура", "app/core/auth.py", ("ROLE_MEDIC: set(),", "ROLE_MEDIC: {PERM_CERERI},")),
     ("заявки видят директор и регистратура", "app/core/auth.py", ("PERM_PLACES, PERM_CERERI}", "PERM_PLACES}")),
     ("таблицу заявок пишет db/cereri.py", "app/modules/schedule/tel_orders.py",
-     ("        async with cereri._desk:\n            yield None\n", "        yield None\n")),
+     ("            async with cereri._desk:\n                yield None\n", "            yield None\n")),
     ("таблицу заявок пишет db/cereri.py", "app/db/erasure.py",
      "\nasync def _mut():\n    await _execute('DELETE FROM cereri')\n"),
     ("таблицу заявок пишет db/cereri.py", "app/core/notices.py",

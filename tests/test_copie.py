@@ -654,7 +654,7 @@ async def _s_shut(w: World) -> None:
     await w.up()
     await w.appt("Proba Unu", 1)
     await w.on()
-    w.check("якорь: копия на сервере, триггеры стоят", (len(w.stand.lay), len(await w.triggers())), (5, 31))
+    w.check("якорь: копия на сервере, триггеры стоят", (len(w.stand.lay), len(await w.triggers())), (6, 34))
     for n, (name, shut) in enumerate((("одно `on: false`", None), ("503 opt_inchis", (503, {"ok": False, "code": "opt_inchis"})), ("404, поля в заборе нет", (404, None)))):
         w.stand.on, w.stand.shut, w.stand.put_mode, had = False, shut, "down", len(w.stand.lay)
         w.copy._run["until"] = 0.0
@@ -663,7 +663,7 @@ async def _s_shut(w: World) -> None:
             await w.loop.tick()
             w.copy._run["until"] = 0.0
         w.check(f"{name}: триггеры, пометки и ключи целы", (len(await w.triggers()), bool(await w.dirty()), w.keys.pornita(), w.copy.status()["on"], len(w.stand.lay)),
-                (31, True, True, True, had))
+                (34, True, True, True, had))
         w.stand.on, w.stand.shut, w.stand.put_mode = True, None, "ok"
         w.copy._run["until"] = 0.0
         await w.drain()
