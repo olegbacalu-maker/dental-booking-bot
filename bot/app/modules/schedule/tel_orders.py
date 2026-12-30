@@ -498,7 +498,7 @@ def _state(op: str, body: dict, cod: str) -> str:
 async def _held(o: Order | None):
     """До часов журнала заняты вопрос, на который отвечают, и заявка поручения — в том же порядке, что у стойки."""
     cer = o.ob("cer") if o is not None else None
-    async with desk if o is not None and "in_loc" in o.body else contextlib.nullcontext():
+    async with desk if o is not None and (o.op in ("gata", "renunta") or "in_loc" in o.body) else contextlib.nullcontext():
         if cer is None:
             yield None
         elif o.op == "programeaza":
@@ -733,9 +733,12 @@ async def _owed() -> list[dict]:
 
 
 async def _settled(done: list[dict], gone: set) -> None:
-    # закрыли, пока прежний ответ был в пути: новый ещё не ушёл
-    late = [a["id"] for a in done if a["st"] != wire.ST_INCHIS and ((await db.porunca_get(a["id"])) or {}).get("inchis_la")]
-    await db.porunci_trimise([a["id"] for a in done if a["id"] not in late] + sorted(gone))
+    await db.porunci_trimise([a["id"] for a in done] + sorted(gone))
+    # закрыли, пока прежний ответ был в пути: новый ещё не ушёл; спрашивают после отметки, иначе она накрыла бы и его
+    for a in done:
+        row = await db.porunca_get(a["id"]) if a["st"] != wire.ST_INCHIS else None
+        if row is not None and row["inchis_la"] and not row["sters"]:
+            await db.porunca_iar(a["id"])
 
 
 async def _work(link: app_loop.Link) -> None:

@@ -280,6 +280,45 @@ async def _s_inloc(w: World) -> None:
     w.stand.op_answer = real_answer
     w.check("закрыли, пока отказ был в пути: автор узнаёт и об этом", (shut, rec.cod(m)), ([True], "inchis"))
 
+    q, sent, shut = await refused("programeaza", {"nou_pac": {"nume": "Rita Proba", "tel": "069210003"}}, _nou(t)), w.db.porunci_trimise, []
+    await w.db.porunca_iar(q)
+
+    async def between(ids) -> None:
+        if q in ids and not shut:
+            shut.append(await w.box.close(q))
+        await sent(ids)
+    with mock.patch.object(w.db, "porunci_trimise", between):
+        await w.loop.tick()
+        await w.loop.tick()
+    w.check("закрыли, пока принятый ответ отмечали: автор узнаёт и об этом", (shut, rec.cod(q)), ([True], "inchis"))
+
+    for what in ("«Renunță» с другого компьютера", "отзыв с телефона"):
+        r = await refused("programeaza", ob, _nou(t))
+        p = (await w.door("u2", "api_inbox", r))[1]["data"]["preset"]
+        body, gave = {**{k: p[k] for k in ("date", "time", "doctor", "service", "name", "phone", "duration")}, "por": r}, []
+
+        async def both(id: str, r=r, what=what, gave=gave) -> bool:
+            if not gave:
+                if "телефон" in what:
+                    rec.send("renunta", {"por": r}, {})
+                gave.append(asyncio.create_task(w.loop.tick() if "телефон" in what else w.door("u1", "api_inbox_close", r)))
+                await asyncio.wait(gave, timeout=1)
+            return await real(id)
+        said = await w.count("activity", "kind = 'telefon'")
+        with mock.patch.object(w.box, "close", both):
+            w.check(f"якорь: {what}, пока стойка пишет визит", (await w.door("u2", "api_add", body=body))[0], 200)
+            await asyncio.gather(*gave)
+        o = (await w.orders(r))[0]
+        w.check(f"{what}, пока стойка пишет визит: закрыла стойка, отказа в летописи нет",
+                (o["inchis_de"], await w.count("activity", "kind = 'telefon'")), (w.auth.find_user("u2")["name"], said))
+
+    k = await refused("programeaza", {"nou_pac": {"nume": "Rita Proba", "tel": "069210003"}}, _nou(t))
+    await w.door("u2", "api_inbox_close", k)
+    await w.db._execute(w.db.porunci._porunci_forget_sql([k])[0])
+    await w.db._execute("UPDATE phone_orders SET sters = 2 WHERE id = ?", k)
+    await w.loop.tick()
+    w.check("закрыли, а пациента стёрли: ответ уходит один раз", (await w.orders(k))[0]["sent"], 1)
+
     k = await refused("programeaza", {"nou_pac": {"nume": "Rita Proba", "tel": "069210003"}}, _nou(t))
     seen = len(w.stand.replies[k])
     await w.db._execute("UPDATE app_phones SET kid = 'alta-cheie' WHERE id = ?", rec.tel)

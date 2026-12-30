@@ -254,8 +254,9 @@ async def close(id: str) -> bool:
 
 async def give_up(id: str) -> bool:
     """Закрыть, ничего не меняя в журнале: в летописи остаётся, кто так решил."""
-    if not await close(id):
-        return False
+    async with tel.desk:
+        if not await close(id):
+            return False
     o = await db.inbox_order(id)
     ob, nou = _parts(o)
     v = await _visit(o, ob)
