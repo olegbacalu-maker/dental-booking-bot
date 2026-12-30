@@ -109,7 +109,9 @@ S["кому звонить"] = async () => {
 S["звонить некому"] = async () => {
   const c = await clin({ rights: POL, zi: { ana: { [MAI]: [VIZ(5, 600, { ap: { r: "ok", at: real.now() } })] } } }); const d = await until(() => [...app().walk()].find((e) => (e.a["data-zi"] || "") === MAI)); await d.fire("click"); await calm(); await press("De confirmat"); await calm(); out["всех обзвонили — сказано"] = [text().includes(W.D13), document.querySelectorAll(".cf").length]; void c;
 };
-S["меню открыто"] = async () => { const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"))]); await mai(); const was = clean(find(W.M1)); await cereri(c, [CER(A("a1")), CER(A("a2"))]); out["меню открыто — число растёт вместе со значком"] = [was, clean(find(W.M1)), badge()]; };
+S["меню открыто"] = async () => { const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"))]); await mai(); const was = clean(find(W.M1)), tabs = document.querySelector(".tabs"), put = tabs.replaceChildren, seen = [];
+  // сразу за сменой значка: следующий опрос подтянул бы число и сам
+  tabs.replaceChildren = function (...k) { put.apply(this, k); if (badge() === "2") queueMicrotask(() => seen.push(clean(find(W.M1)))); }; await cereri(c, [CER(A("a1")), CER(A("a2"))]); out["меню открыто — число растёт вместе со значком"] = [was, seen[0], badge()]; };
 S["печатают имя"] = async () => {
   const c = await clin({ rights: POL }), nou = CER(A("a1"), { nume: "Nou Exemplu", tel: "+37369000009", fise: undefined }); await cereri(c, [nou]); await cerList(); await press(W.C12); await calm(); typeIn(W["N2/8"], "Nou Exe");
   let el = input(W["N2/8"]), moved1 = 0; while (el && !el.kids.some((k) => clean(k).includes(W["N2/4"]))) el = el.parentElement; const own = el.parentElement, put = own.replaceChildren; own.replaceChildren = function (...k) { moved1 += 1; return put.apply(this, k); };
