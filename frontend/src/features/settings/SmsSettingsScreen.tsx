@@ -118,14 +118,14 @@ const T = {
     + 'pe pagina de plată, sau prin transfer bancar. Nota vine și pe e-mail.',
   packNone: 'Pachetele nu sunt încă disponibile.',
   // Ожидающая нота: способы оплаты картой — фразой условий § 4.3, той же, что на странице оплаты и
-  // в письме (cloud mail.CARD_WAYS / CARD_SAFE; согласие держит cloud/tests/test_sms_cabinet.py)
+  // в письме (cloud mail.CARD_LINE; согласие держит cloud/tests/test_sms_cabinet.py)
   note: 'Nota de plată {ref}',
   notePack: 'pachet {units} SMS',
   noteName: 'numele de expeditor, un an',
   noteWaiting: 'în așteptare',
   notePay: 'Plătește cu cardul',
-  notePayHint: 'Plata cu cardul se face pe pagina securizată a băncii maib: card Visa sau Mastercard, '
-    + 'Google Pay sau Apple Pay. Datele cardului nu ajung la DentPilot.',
+  notePayHint: 'Plata online se face pe pagina securizată a băncii maib: card Visa sau Mastercard, '
+    + 'Google Pay, Apple Pay sau MIA. Datele cardului nu ajung la DentPilot.',
   noteTransfer: 'Prin transfer bancar: datele și referința sunt în e-mailul cu nota de plată.',
   noteTransferOr: 'Sau prin transfer bancar: datele și referința sunt în e-mailul cu nota de plată.',
   noteAfterPack: 'După confirmarea plății SMS-urile se adaugă automat.',

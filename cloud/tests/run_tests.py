@@ -52,6 +52,7 @@ import test_plata_copie  # noqa: E402
 import test_vizite  # noqa: E402
 import test_patient  # noqa: E402
 import test_paylink  # noqa: E402
+import test_payways  # noqa: E402
 import test_update  # noqa: E402
 import test_pure  # noqa: E402
 import test_proba  # noqa: E402
@@ -232,6 +233,8 @@ SUITES = [
     ("Кабинет: вход кодом на e-mail — без Google, лимиты, регистрация, известная клиника", test_account.suite_email_login),
     ("Оплата из программы: ссылка по токену, страница /plata, нота, карта через стенд maib, IDNO, срок", test_paylink.suite_paylink),
     ("Лимиты в памяти: ключи ушедших адресов выметаются, лимит в час прежний", test_paylink.suite_hits_sweep),
+    ("Оплата картой: знаки способов — файлы, размеры, одна дверь для кнопки", test_payways.suite_files),
+    ("Оплата картой: ряд знаков у каждой оплаты, без карты его нет", test_payways.suite_pages),
     ("Сервер обновлений: /v1/update — каналы, файлы, кэш, GitHub лёг; провод программы", test_update.suite_update),
     ("Сервер обновлений: описание выпуска — как есть, в пределах, у каждого канала своё", test_update.suite_notes),
     ("Кабинет: регистрация, файл, нота, продление, админка, отвязка, вход по ящику", test_account.suite_cabinet),

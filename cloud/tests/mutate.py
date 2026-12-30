@@ -24,6 +24,29 @@ SKIP = shutil.ignore_patterns(".venv", "__pycache__", "*.pyc", ".pytest_cache")
 # (что ломается, файл в cloud/, было, стало, наборы, кусок названия проверки, которая обязана покраснеть);
 # «было» — точный текст, ровно один раз: сдвинутое место — поправить строку пары, а не удалять её
 MUTATIONS = [
+    # --- знаки способов оплаты (payways, views._buttons) ---
+    ("знаки оплаты: над кнопкой карты ряда нет",
+     "app/views.py", "{payways.row() if online else ''}<p class='btns'>", "<p class='btns'>",
+     ["test_payways.suite_pages"], "у каждой оплаты картой — ровно один ряд"),
+    ("знаки оплаты: ряд после кнопок",
+     "app/views.py", "{payways.row() if online else ''}<p class='btns'>{out}</p>", "<p class='btns'>{out}</p>{payways.row() if online else ''}",
+     ["test_payways.suite_files"], "порядок: знаки, кнопка карты"),
+    ("знаки оплаты: ряд и без карты",
+     "app/views.py", "{payways.row() if online else ''}<p class='btns'>", "{payways.row()}<p class='btns'>",
+     ["test_payways.suite_pages"], "карта выключена — ни кнопки, ни ряда"),
+    ("знаки оплаты: кнопка карты мимо _buttons",
+     "app/views.py", '{_terms_box()}{_buttons(card_on, NAME_TRANSFER)}</form>")',
+     '{_terms_box()}<button class=\'primary\' name=\'method\' value=\'card\'>Plătește cu cardul</button></form>")',
+     ["test_payways.suite_files"], "кнопки оплаты картой рисует только"),
+    ("знаки оплаты: знак Google вдвое мельче соседей",
+     "app/payways.py", "(1094, 742), (170.7, 170, 752, 400)", "(1094, 742), None",
+     ["test_payways.suite_files"], "все знаки одной высоты"),
+    ("знаки оплаты: MIA в ряду есть, в строке нет",
+     "app/mail.py", "Google Pay, Apple Pay sau MIA", "Google Pay sau Apple Pay",
+     ["test_payways.suite_files"], "называет каждый знак ряда"),
+    ("знаки оплаты: MIA мельче, чем разрешает гид",
+     "app/payways.py", "HEIGHT = 24", "HEIGHT = 20",
+     ["test_payways.suite_files"], "все знаки одной высоты"),
     # --- описание заказа maib — назначение платежа MIA QR (test_maib.suite_wire) ---
     ("maib: описание уходит с диакритикой и тире — QR в других банках не проводится",
      "app/maib.py", '"description": plain(description)}', '"description": description[:DESCRIPTION_MAX]}',

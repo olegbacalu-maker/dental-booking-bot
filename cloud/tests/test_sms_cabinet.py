@@ -86,9 +86,8 @@ def _words(res: Result) -> None:
     # страница оплаты и письмо: копия в клиенте — под сторожем, как ответ FAQ программы (test_contract)
     tsx_path = ROOT / "frontend" / "src" / "features" / "settings" / "SmsSettingsScreen.tsx"
     tsx = " ".join(tsx_path.read_text(encoding="utf-8").replace("'\n    + '", "").split()) if tsx_path.exists() else ""
-    res.ok("экран SMS программы нашёлся и называет способы оплаты фразой mail.CARD_WAYS и mail.CARD_SAFE",
-           "notePayHint" in tsx and mail.CARD_WAYS in tsx and mail.CARD_SAFE in tsx
-           and "pe pagina securizată a băncii maib" in tsx, tsx[:200])
+    res.ok("экран SMS программы нашёлся и под кнопкой карты говорит той же строкой mail.CARD_LINE, что страница оплаты",
+           "notePayHint" in tsx and mail.CARD_LINE in tsx, tsx[:200])
     for kind, letter in (("sms", mail.sms_pack_note_letter("Clinica X", "DP-2026-000002", 50, 100, url)),
                          ("sms_name", mail.sms_name_note_letter("Clinica X", "DP-2026-000003", 77, "Zambet", url))):
         body = letter[1]
