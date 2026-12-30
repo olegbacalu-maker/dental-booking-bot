@@ -187,6 +187,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       setMove(null)
       setResched(null)
       setNextAsk(null)
+      setTel(null)
     }
   }
   /* Плашка ответа про визит другого дня (завтра): адрес уже сменён, окно открывается, когда

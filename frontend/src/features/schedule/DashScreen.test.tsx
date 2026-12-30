@@ -2314,6 +2314,13 @@ describe('полоса «пришло с телефона» на панели', 
     await waitFor(() => expect(document.querySelector('dialog')).toBeNull())
   })
 
+  it('визит тем временем ушёл с дня — слово о переносе, а не «программа молчит»; окна нет', async () => {
+    await start(row({ acts: ['ramane', 'alege'], why: { cod: 'ocupat' }, viz: { ...VIZ, id: 777 } }))
+    press('Alege altă oră')
+    await waitFor(() => expect(document.querySelector('.toastbox')?.textContent).toContain('Vizita a fost mutată la clinică'))
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
   it('«Alege altă oră» у переноса: окно переноса на дне визита, отказ остаётся в нём', async () => {
     const { sent } = await start(row({ acts: ['ramane', 'alege'], why: { cod: 'ocupat' } }),
       () => cmdReply('conflict', 'Intervalul este deja ocupat la acest medic', 409))

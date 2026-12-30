@@ -199,7 +199,7 @@ export function TelWindow({ open, row, busy, today, step, onClose, onFail, onAdd
     const ctl = new AbortController()
     const giveUp = (text: string) => { cb.current.onFail(text); cb.current.onClose() }
     load(ask.current, ctl.signal).then(
-      (x) => { if (!ctl.signal.aborted) { if (x) setGot(x); else giveUp(T.offline) } },
+      (x) => { if (!ctl.signal.aborted) { if (x) setGot(x); else giveUp(WHY.schimbat ?? '') } },
       (e: unknown) => { if (!ctl.signal.aborted) giveUp(asApiError(e).text || T.offline) },
     )
     return () => ctl.abort()
