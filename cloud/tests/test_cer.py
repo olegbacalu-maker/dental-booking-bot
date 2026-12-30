@@ -17,6 +17,8 @@ const cereri = async (c, rand, n = 0, more = {}) => { const had = N.log.length; 
 const mai = async () => { await (await until(() => [...app().walk()].find((e) => e.tag === "button" && clean(e).endsWith(W["Z1/4"])), "«Mai mult»")).fire("click"); await calm(); };
 const cerList = async () => { await mai(); await press(W.M1); await calm(); }, cards1 = () => document.querySelectorAll(".cer").map(clean), badge = () => clean(document.querySelector(".tabs")).match(/\d+/)?.[0] || "";
 const menuBtn = (id) => [...app().walk()].find((e) => e.a["data-k"] === "p." + id), openMenu = async (id) => { await menuBtn(id).fire("click"); await calm(); }, last = async (c, n) => { const b = await one(c, n); return { ...b }; };
+/** Ответ программы, принятый с первого опроса: второй прыжок часов съел бы пять минут, пока телефон верит ответу больше, чем карточке. */
+const raspuns = async (c, id, rasp) => { await c.n.ia(); await c.n.spune(id, rasp); const k = c.n.log.length; ahead += 5 * P60 + 1000; await until(() => { N.every[20000](); return c.n.log.slice(k).some(([p]) => p === "porunci/stare"); }, "ответ спрошен"); await calm(); };
 const seg = () => document.querySelectorAll(".seg").flatMap((s) => s.querySelectorAll("button")).map((b) => clean(b) + (b.a["aria-pressed"] === "true" ? " *" : "")), fresh1 = 1800000900000;
 """
 
@@ -36,10 +38,10 @@ S["отметка"] = async () => {
   const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"), { rev: 3 })]); await cerList(); await openMenu(A("a1")); const four = document.querySelector(".mk").querySelectorAll("button").map((b) => clean(b.querySelector("b")));
   const b1 = find(W["cer/sunat/m"]); b1.fire("click"); b1.fire("click"); const b = await one(c, 1); await calm(); out["отметка: четыре кнопки; тело — образец; два нажатия — одно поручение"] = [four, like(b, "cerere"), b.ob, b.nou, sentN(c)];
   out["ждёт ответа: слово вместо состояния, кнопок нет, новой уже не считается"] = [cards1()[0].includes(W["S2/2"]), has(W.C12), !!menuBtn(A("a1")), badge()];
-  await answer(c, b.id, { cod: "ok" }); out["программа ответила, а карточка прежняя — состояние уже новое"] = [cards1()[0].includes(W["cer/sunat"]), cards1()[0].includes(W["cer/noua"]), has(W.C12)];
+  await raspuns(c, b.id, { cod: "ok" }); out["программа ответила, а карточка прежняя — состояние уже новое"] = [cards1()[0].includes(W["cer/sunat"]), cards1()[0].includes(W["cer/noua"]), has(W.C12)];
   await cereri(c, [CER(A("a1"), { rev: 4, st: "sunat" })], fresh1); await openMenu(A("a1")); await press(W["cer/fals/m"]); out["«falsă» переспрашивает"] = [sentN(c), text().includes(W.C15)];
   await press(W["Z14/3"]); const no = sentN(c); await press(W["cer/fals/m"]); await press(W["cer/fals/m"]); const f = await one(c, 2); out["передумал — ничего не ушло; подтвердил — ушло с новой правкой"] = [no, f.ob, f.nou];
-  await answer(c, f.id, { cod: "cerere_alta", acum: { cer: "programat" } }); await sentList(); await says(W.S14); out["решили в клинике — отказ назван и сказано, что с ней сейчас"] = [text().includes("programat")];
+  await raspuns(c, f.id, { cod: "cerere_alta", acum: { cer: "programat" } }); await sentList(); await says(W.S14); out["решили в клинике — отказ назван и сказано, что с ней сейчас"] = [text().includes("programat")];
 };
 S["запись из заявки"] = async () => {
   const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"), { rev: 5 })]); await cerList(); await press(W.C12); await says(W.C1); await calm();
@@ -47,11 +49,11 @@ S["запись из заявки"] = async () => {
   const hours = [...document.querySelector(".os").walk()].filter((e) => e.tag === "button").map(clean); out["окно знает заявку: пациент, день, услуга и только нужные часы"] = [band.startsWith(W.C2.split("{")[0]), band.includes("dimineața (09–12)"), sub, text().includes("Ștefan Probă"), hours[0], hours.at(-1), has(W["N3/2"])];
   await press("10:30"); const go = await until(() => find("Programează · ")); out["под кнопкой сказано, что заявка закроется"] = [text().includes(W.C3)]; go.fire("click"); go.fire("click"); const b = await one(c, 1); await calm();
   out["запись по заявке — одно поручение: визит и заявка в нём вместе"] = [sentN(c), b.op, b.ob, b.nou.la, b.nou.med]; await cerList(); out["в списке она ждёт, второй раз не записать"] = [cards1()[0].includes(W["S2/2"]), has(W.C12)];
-  await answer(c, b.id, { cod: "ok", viz: { id: 540, c: "0c11d2e3" } }); out["записано — заявка уже среди закрытых"] = seg();
+  await raspuns(c, b.id, { cod: "ok", viz: { id: 540, c: "0c11d2e3" } }); out["записано — заявка уже среди закрытых"] = seg();
 };
 S["вошли не с первого раза"] = async () => {
   const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"), { rev: 5 })]); await cerList(); await press(W.C12); await press("Dr. Ana"); await until(() => document.querySelector(".os")); await press("10:30"); await press("Programează · "); const b = await one(c, 1);
-  await answer(c, b.id, { cod: "ocupat", ore: [{ la: MAI + "T11:00", med: "ana" }] }); await cereri(c, [CER(A("a1"), { rev: 6, st: "sunat" })]); await sentList(); await press("11:00"); const b2 = await one(c, 2);
+  await raspuns(c, b.id, { cod: "ocupat", ore: [{ la: MAI + "T11:00", med: "ana" }] }); await cereri(c, [CER(A("a1"), { rev: 6, st: "sunat" })]); await sentList(); await press("11:00"); const b2 = await one(c, 2);
   out["час занят — новое поручение несёт ту же заявку"] = [b2.op, b2.ob.cer?.id, b2.in_loc === b.id];
 };
 S["новый пациент по заявке"] = async () => {
@@ -74,7 +76,7 @@ S["кому звонить"] = async () => {
   out["кому звонить: порядок программы, только ждущие визиты"] = [s1, seg()[1], names()]; out["почему он наверху — сказано"] = rows().map((e) => { const x = e.querySelector(".atent") || e.querySelector(".bine"); return x ? clean(x) : ""; }).map((x) => x.replace(/\d\d:\d\d/, "HH:MM"));
   const row = (n) => rows().find((e) => clean(e).includes(n + " Proba")), call = row("Unu").querySelector(".sn"); const tel = call.a.href; call.fire("click"); await calm(); out["«Sună» — звонок телефона; ответ спрашивают только после него"] = [tel, sentN(c), clean(row("Unu")).includes(W.D14), rows().filter((e) => clean(e).includes(W.D15)).length];
   const y = row("Unu").querySelectorAll("button").find((x) => clean(x) === W.D15); y.fire("click"); y.fire("click"); const b = await one(c, 1); await calm(); out["ответ: тело — образец, одно поручение"] = [like(b, "suna: ok"), b.ob, b.era, b.nou, sentN(c)];
-  out["ждёт программу: строка внизу, счёт меньше"] = [names(), seg()[1], clean(row("Unu")).includes(W["S2/2"])]; await answer(c, b.id, { cod: "ok" }); out["карточка дня прежняя — ответ уже виден"] = [names(), clean(row("Unu")).includes(W["por/intrat"])];
+  out["ждёт программу: строка внизу, счёт меньше"] = [names(), seg()[1], clean(row("Unu")).includes(W["S2/2"])]; await raspuns(c, b.id, { cod: "ok" }); out["карточка дня прежняя — ответ уже виден"] = [names(), clean(row("Unu")).includes(W["por/intrat"])];
   await row("Patru").querySelectorAll("button").find((x) => clean(x) === W["D15/3"]).fire("click"); const b2 = await one(c, 2); out["«Anulează bifa» — пустой ответ"] = [b2.nou, b2.ob.viz.id];
   row("Cinci").querySelector(".sn").fire("click"); await calm(); ahead += 61000; for (const f of on.visibilitychange) { doc.hidden = true; f(); } ahead += 120000; mono += 120000; doc.hidden = false; for (const f of on.visibilitychange) f(); await says(W.P8); const hid = text().includes("Proba"); await typed("402917"); await calm();
   out["звонок дольше минуты: замок, а после PIN вопрос на месте"] = [hid, clean(row("Cinci")).includes(W.D14), seg()[1].endsWith("*")];
