@@ -3,6 +3,7 @@ import contextlib
 import json
 import pathlib
 import re
+import sqlite3
 import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
@@ -12,7 +13,7 @@ from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
-    config, db, depozit, jobs, license, mail, maib, optiune, payments, phones, receipts, revoke, sms, tiers, views, web)
+    config, db, depozit, jobs, license, mail, maib, optiune, payments, pdf, phones, receipts, revoke, sms, tiers, views, web)
 from test_branches import DIRECTOR, _add, _enter, _letters, _register, _sql  # noqa: E402
 from test_catalog import _msg, _row  # noqa: E402
 from test_copii import base  # noqa: E402
@@ -248,6 +249,12 @@ def suite_prelungire(res: Result) -> None:
             if d == 14:
                 payments.reject(con, payments.open_of(con, "c6"), "проба", "olga")
 
+        _clinica(con, "c9", copie=1)
+        public = [payments.trepte(con, _row(con, "c9"), t, public=True) for t in ("plus", "premium")]
+        con.execute("UPDATE subscriptions SET valid_until=? WHERE clinic_id='c9'", (_z(_now() + 10 * DAY),))
+        res.check("страница оплаты: Premium с десятью — только у конца срока, раньше его отвергла бы сама нота",
+                  (public, payments.trepte(con, _row(con, "c9"), "premium", public=True)), ([[1], []], [10]))
+
         p, _ = _nota(con, 5, cid="c1", months=12)
         res.check("год вперёд с той же опцией — можно: числа не прибавилось", p["amount"], 11 * (PLUS + P5))
         res.check("форма об опции не спросила — как в открытой ноте", (_nota(con, None, months=12), _nota(con, None, months=1)[0]["copie"]), ((p, payments.EXISTS), 5))
@@ -259,7 +266,7 @@ def suite_prelungire(res: Result) -> None:
         was = dict(config.PRICES_COPIE)
         try:
             config.PRICES_COPIE["plus", 5] = 0
-            res.check("ступень сняли с продажи: выставленная нота платится как есть", (_nota(con, 5)[1], _nota(con, None)[1]), (payments.EXISTS,) * 2)
+            res.check("ступень сняли с продажи: выставленная нота платится как есть", [_refuz(_nota, con, n) or _nota(con, n)[1] for n in (5, None)], [payments.EXISTS] * 2)
             res.check("новой такой нет", _refuz(_nota, con, 5, months=12), "opt_nu")
             res.check("оплаченное работает до конца", _la(con, 0, 20), [5, 5])
         finally:
@@ -308,6 +315,16 @@ def suite_proba(res: Result) -> None:
         p, _ = _nota(con, 1, cid="c2")
         _bani(con, p["reference"], CARD)
         res.check("с опцией на одного: до конца пробного трое, дальше один", _la(con, 0, 19, 21, cid="c2"), [3, 3, 1])
+
+        _clinica(con, "c3", plan="trial", days=20, grace=3)
+        _copia(con, "c3")
+        was = dict(config.PRICES_COPIE)
+        try:
+            config.PRICES_COPIE.update(dict.fromkeys(was, 0))
+            res.check("ни одна ступень не продаётся: выбора в форме нет, и нота выходит без него",
+                      (payments.forma(con, _row(con, "c3"), "plus"), _refuz(_nota, con, None, cid="c3") or _nota(con, None, cid="c3")[0]["amount"]), (None, PLUS))
+        finally:
+            config.PRICES_COPIE.update(was)
 
         # счёт первой ноты нового филиала опции не несёт
         import inspect
@@ -449,8 +466,8 @@ def suite_nota_rest(res: Result) -> None:
         _clinica(con, "c4", days=75)
         con.execute("UPDATE subscriptions SET copie_rest=?, copie_gratie=3 WHERE clinic_id='c4'", (json.dumps([[3, _z(_now() + 20 * DAY)]]),))
         end = db.parse_ts(_s(con, "c4")["valid_until"])
-        p, _ = _rest(con, 5, cid="c4")
-        res.check("дни пробного даром: счёт — с их конца", p["amount"], _de_verificat(P5, _now() + 20 * DAY, end, False, end.day))
+        offer = {(o.tier, o.copie): o.amount for o in payments.rest_oferte(con, _row(con, "c4"), datetime.now(timezone.utc))}
+        res.check("дни пробного даром: счёт — с их конца", offer.get(("plus", 5)), _de_verificat(P5, _now() + 20 * DAY, end, False, end.day))
         _clinica(con, "c5", copie=5, days=75)
         _bani(con, _nota(con, 0, cid="c5")[0]["reference"], BANK)
         end = db.parse_ts(_s(con, "c5")["valid_until"])
@@ -521,6 +538,24 @@ def suite_ambele(res: Result) -> None:
             new = payments.open_of(con, "c6")
             res.check(say("переход среди срока: продление — уже на Premium с десятью"), (new["tier"], new["copie"], new["amount"]), ("premium", 10, PREMIUM + X10))
 
+            # подписка сменилась — открытая нота остатка со старой суммой не ждёт
+            _clinica(con, "c7", days=75)
+            a, _ = _rest(con, 5, cid="c7")
+            con.execute("UPDATE payments SET created_at=? WHERE id=?", (_z(_now() - 8 * DAY), a["id"]))
+            b, how = _rest(con, 5, cid="c7")
+            _bani(con, a["reference"], way)
+            res.check(say("деньги пришли по заменённой ноте остатка: опция дана, новая нота закрыта"),
+                      (how, _la(con, 0, cid="c7"), _p(con, b["reference"])["status"]), (payments.REPLACED, [5], "rejected"))
+            _clinica(con, "c8", days=75)
+            r, _ = _rest(con, 10, "premium", "c8")
+            _bani(con, _nota(con, 0, "premium", cid="c8")[0]["reference"], way)
+            res.check(say("продлена на Premium без опции: нота перехода закрыта, разница вариантов дважды не берётся"),
+                      (_s(con, "c8")["tier"], _p(con, r["reference"])["status"]), ("premium", "rejected"))
+            for cid, word, put in (("c9", "число людей", lambda: payments.set_copie(con, "c9", 5, "olga")), ("c10", "вариант", lambda: payments.set_tier(con, "c10", "premium", "olga"))):
+                _clinica(con, cid, days=75)
+                r, _ = _rest(con, 5, cid=cid)
+                res.check(say(f"{word} — вручную: нота остатка закрыта"), (put(), _p(con, r["reference"])["status"]), ("", "rejected"))
+
 
 def suite_bani(res: Result) -> None:
     """Поздние и двойные деньги, отзыв, снятие: что с опцией и что видит администратор."""
@@ -586,6 +621,8 @@ def suite_bani(res: Result) -> None:
             res.check(say("письма о действующей лицензии нет"), payments.notify_paid(con, _p(con, lic["reference"]), "olga"), [])
             res.check(say("и доплату отозванной не предлагают"), (payments.rest_oferte(con, _row(con, "c4"), datetime.now(timezone.utc)), payments.forma(con, _row(con, "c4"), "plus")),
                       ([], None))
+            con.execute("UPDATE subscriptions SET valid_until=? WHERE clinic_id='c4'", (_z(end),))
+            res.check(say("даже если срок в подписке остался: доплату отозванной не предлагают"), payments.rest_oferte(con, _row(con, "c4"), datetime.now(timezone.utc)), [])
 
     with _cloud() as con:
         _clinica(con, "c1", copie=5, plan="trial", days=30)
@@ -650,7 +687,7 @@ def suite_atomic(res: Result) -> None:
                         raise LookupError
                 except LookupError:
                     continue
-                except _Rupt:
+                except (_Rupt, sqlite3.OperationalError):
                     seen.append((word, name))
                 finally:
                     setattr(where, name, real)
@@ -672,6 +709,27 @@ def suite_texte(res: Result) -> None:
         _texte(res)
     finally:
         config.BANK.update(was)
+
+
+def _jos(con, copie: int) -> float:
+    """Нижняя строка cont de plată общей ноты на шесть клиник."""
+    ys, real = [], pdf.Document.text
+
+    def text(self, x, y, *a, **kw):
+        ys.append(y)
+        return real(self, x, y, *a, **kw)
+    ids = [f"c{40 + copie * 10 + i}" for i in range(6)]
+    for cid in ids:
+        _clinica(con, cid, days=10, copie=copie)
+        con.execute("UPDATE clinics SET address='str. Independenței 12, Chișinău' WHERE id=?", (cid,))
+    g, _ = payments.create_group(con, _row(con, ids[0]), [(_row(con, cid), "plus", 1, copie) for cid in ids], "kab")
+    payments.confirm(con, g, "olga")
+    pdf.Document.text = text
+    try:
+        receipts.render(receipts.get(con, g["id"]))
+    finally:
+        pdf.Document.text = real
+    return max(ys)
 
 
 def _texte(res: Result) -> None:
@@ -723,6 +781,9 @@ def _texte(res: Result) -> None:
         letter = payments.notify_paid(con, _p(con, p["reference"]), "olga")[0][1]
         res.ok("письмо о продлении — и об опции", f"Opțiunea „Acces de pe telefon” este plătită până la {mail.ro_date(_s(con, 'c2')['valid_until'])}. Porniți copia" in letter.body, letter.body)
 
+        jos = {n: _jos(con, n) for n in (0, 5)}
+        res.ok("общая нота на шесть клиник с опцией — на одном листе и не длиннее, чем без неё", jos[5] <= min(jos[0], pdf.A4[1] - 12), repr(jos))
+
         # напоминания пробному, у которого телефоны подключены
         end = now + 3 * DAY
         on_, off = (mail.reminder_letter("expiring", "T", "trial", end, end + 3 * DAY, 3, None, phones=x)[1] for x in (True, False))
@@ -742,9 +803,9 @@ def _tel(html: str) -> str:
 @contextlib.contextmanager
 def _srv(**more):
     with tempfile.TemporaryDirectory(prefix="dp_plata_") as d, switched() as env:
-        pdf = pathlib.Path(d) / PDF
-        pdf.write_bytes(_pdf("ACORD"))
-        with Server(env={**env, **BANK_ENV, "DP_ACORD_COPIE": str(pdf), "DP_TRIAL_MODE": "auto", "DP_TRIAL_NOTIFY": "o@exemplu.test", **more}) as s:
+        file = pathlib.Path(d) / PDF
+        file.write_bytes(_pdf("ACORD"))
+        with Server(env={**env, **BANK_ENV, "DP_ACORD_COPIE": str(file), "DP_TRIAL_MODE": "auto", "DP_TRIAL_NOTIFY": "o@exemplu.test", **more}) as s:
             yield s
 
 
@@ -927,6 +988,28 @@ def suite_plata(res: Result) -> None:
                       ([("paid",)], [(5,)]))
             log = s.log()
             res.ok("в логе ни трейсбека", "Traceback" not in log, log[-2000:])
+
+        # доплата нулевая: нота продления заменяется молча только в базе, клинике — письмо с новой
+        with _srv(**fake.env, DP_PRICE_COPIE_PLUS_5="900") as s:
+            cab, anon = _enter(s, DIRECTOR), Client(s.url)
+            cid = _register(s, cab)
+            cab.post("/cont/telefon/acord", acord="1", versiune="27.12.2026")
+            for door in ("кабинет", "/plata"):
+                _sql(s, "UPDATE payments SET status='rejected' WHERE status='pending'")
+                _pe(s, cid, 75, copie=5, tier="plus")
+                cab.post("/cont/nota", months="1", tier="plus", terms="1", copie="5")
+                old, n = _open(s, cid, "license")[0], len(_letters(s))
+                if door == "кабинет":
+                    r = cab.post("/cont/telefon/nota", ce="premium:10", terms="1")
+                else:
+                    url = re.search(r"/plata/[\w.\-]+", [x for x in _letters(s) if "/plata/" in x[2]][-1][2]).group(0)
+                    _sql(s, "INSERT INTO payments(clinic_id, amount, currency, method, status, reference, months, kind, tier, copie, copie_to, created_at) "
+                            "SELECT clinic_id, 1, 'MDL', 'transfer', 'pending', 'DP-2019-000001', 0, 'copie', 'premium', 10, valid_until, ? FROM subscriptions "
+                            "WHERE clinic_id=?", _z(_now() - 8 * DAY), cid)
+                    r = anon.post(url, ref="DP-2019-000001", terms="1", method="card")
+                new = _open(s, cid, "license")
+                res.check(f"доплаты нет [{door}]: дано сразу, продление заменено", (_msg(r), new[0] != old, new[2]), ("opt_gratis", True, 10))
+                res.ok(f"доплаты нет [{door}]: письмо с новой нотой — клинике", any(new[0] in x[1] for x in _letters(s)[n:]), repr(_letters(s)[n:])[:900])
     finally:
         fake.close()
 

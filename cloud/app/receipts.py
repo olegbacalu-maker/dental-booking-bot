@@ -83,7 +83,7 @@ def line_item(clinic: sqlite3.Row, line: sqlite3.Row, period: tuple[datetime, da
         detail += (f", perioada {sms.local(period[0]).strftime('%d.%m.%Y')} – "
                    f"{sms.local(period[1]).strftime('%d.%m.%Y')}")
     return {"title": _titlu(tier, int(line["copie"])), "detail": detail,
-            "amount": int(line["amount"])}
+            "amount": int(line["amount"]), **({"copie": int(line["copie"])} if line["copie"] else {})}
 
 
 def _group_items(con: sqlite3.Connection, payment_id: int) -> list[dict]:
@@ -216,17 +216,19 @@ def render(row: sqlite3.Row) -> bytes:
     amount = money(d["amount"])
     # строки: общая нота кабинета — по клинике на строку, иначе одна
     rows = d.get("items") or [{"title": it["title"], "detail": it["detail"], "amount": d["amount"]}]
+    # имя опции удлиняет строку: мельче и плотнее, чтобы нота с ней занимала не больше места, чем без неё
+    big, small, lead, gap = (8.5, 8, 1.25, 13) if len(rows) > 1 and any(x.get("copie") for x in rows) else (10, 9, 1.4, 18)
     for n, x in enumerate(rows, 1):
         each = money(x["amount"])
         doc.text(L + 4, y, str(n), 10, color=INK)
         doc.text(qty_r, y, "1", 10, color=INK, align="right")
         doc.text(price_r, y, each, 10, color=INK, align="right")
         doc.text(sum_r, y, each, 10, bold=True, color=INK, align="right")
-        y = doc.paragraph(name_x, y, x["title"], 10, name_end - name_x, bold=True, color=INK)
-        y = doc.paragraph(name_x, y, x["detail"], 9, name_end - name_x, color=GREY)
+        y = doc.paragraph(name_x, y, x["title"], big, name_end - name_x, bold=True, color=INK, leading=big * lead)
+        y = doc.paragraph(name_x, y, x["detail"], small, name_end - name_x, color=GREY, leading=small * lead)
         y += 4
         doc.line(L, y, R, y, 0.6, (0.8, 0.82, 0.85))
-        y += 18 if n < len(rows) else 0
+        y += gap if n < len(rows) else 0
     y += 22
     total = f"{amount} {d['currency']}"
     doc.text(sum_r, y, total, 13, bold=True, color=INK, align="right")

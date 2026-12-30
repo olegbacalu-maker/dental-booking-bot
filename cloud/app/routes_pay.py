@@ -71,12 +71,14 @@ def pay_link_submit(request: Request, pid: str, months: str = Form("1"), method:
             if note["kind"] in (payments.SMS, payments.SMS_NAME):
                 paid = "sms_card_paid"             # у ноты SMS срока нет — свои слова «уже оплачено»
             if note["kind"] == payments.COPIE:
-                paid = "copie_paid"
+                paid, debt = "copie_paid", payments.debt_of(con, c["id"])
                 note, outcome = payments.rest_de_platit(con, c, note, "program")
                 if outcome != payments.EXISTS:
                     # сумма другая: клиника сперва её видит, потом платит
                     if note is not None:
                         box.add([(True, web.payment_letter(con, c, note, "program"))])
+                    if outcome == payments.GRATIS:
+                        box.add(web.nota_inlocuita(con, c, debt, "program"))
                     said = {payments.REPLACED: "opt_nou", payments.GRATIS: "opt_gratis"}.get(outcome, "note_gone")
                     return RedirectResponse(f"{back}?msg={said}", status_code=303)
             # галочка стоит перед оплатой ЭТОЙ ноты: время — и в её terms_at (нота SMS из программы

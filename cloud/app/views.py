@@ -2158,7 +2158,8 @@ CONT_MSG = {
                 "apoi prelungiți abonamentul.",
     "opt_add": "Opțiunea „Acces de pe telefon” se adaugă din contul clinicii.",
     "opt_nou": "Suma s-a calculat din nou, la ziua de azi: verificați nota nouă, apoi plătiți. Nota veche nu se mai plătește.",
-    "opt_gratis": "Gata: accesul de pe telefon este mărit, fără plată până la sfârșitul perioadei.",
+    "opt_gratis": "Gata: accesul de pe telefon este mărit, fără plată până la sfârșitul perioadei. "
+                  "Dacă aveați o notă pentru perioada următoare, am înlocuit-o: nota nouă vine pe e-mail, cea veche nu se mai plătește.",
     "copie_paid": "Banca a confirmat deja plata cu cardul: opțiunea se activează în câteva minute, iar confirmarea vine pe e-mail.",
     "need_idno": "Pentru abonament completați mai întâi IDNO-ul clinicii (13 cifre), în datele clinicii.",
     "maib_failed": "Pagina de plată cu cardul nu a putut fi creată acum — încercați din nou sau alegeți "

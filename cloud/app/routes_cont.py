@@ -1240,7 +1240,7 @@ def cont_copie_note(request: Request, ce: str = Form(""), ref: str = Form(""), m
             return _cont_deny(acc)
         why = ("need_terms" if terms != "1" else "revoked" if revoke.is_revoked(cl) else "need_idno" if len(cl["idno"] or "") != 13 else
                "no_card" if ref and not card else "")
-        note, outcome, said = None, "", ""
+        note, outcome, said, debt = None, "", "", payments.debt_of(con, cl["id"])
         if not why and ref:
             note = con.execute("SELECT * FROM payments WHERE reference=? AND clinic_id=? AND status=? AND kind=?",
                                (ref, cl["id"], payments.PENDING, payments.COPIE)).fetchone()
@@ -1257,6 +1257,8 @@ def cont_copie_note(request: Request, ce: str = Form(""), ref: str = Form(""), m
                 why = web.nota_refuz(e)
             if outcome == payments.GRATIS:
                 why = "opt_gratis"
+        if outcome == payments.GRATIS:
+            box.add(web.nota_inlocuita(con, cl, debt, acc["email"]))
         if why:
             return RedirectResponse(_cont_to(con, acc, cl["id"], why) + "#plati", status_code=303)
         fresh = outcome != payments.EXISTS

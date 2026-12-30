@@ -314,7 +314,8 @@ def pastrat(con: sqlite3.Connection, clinic_id: str, sub: sqlite3.Row | None, ti
 
 def trebuie_ales(con: sqlite3.Connection, clinic_id: str, sub: sqlite3.Row | None) -> bool:
     """Пробный с включённой копией: с телефонами дальше или без — клиника говорит сама, молчание ничего не значит."""
-    return (sub is None or sub["plan"] == "trial") and _deschis() and pornita(con, clinic_id)
+    # нечего купить — нечего и спрашивать: формы выбора тогда не показывают
+    return (sub is None or sub["plan"] == "trial") and _deschis() and pornita(con, clinic_id) and any(tiers.copie_sold(t) for t in tiers.offered(sub))
 
 
 def copie_nota(con: sqlite3.Connection, clinic: sqlite3.Row, sub: sqlite3.Row | None, tier: str, copie: int | None) -> int:
@@ -344,12 +345,14 @@ def trepte(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, public: bool
     if trebuie_ales(con, clinic["id"], sub):
         return sold
     have, line = 0 if trial else tiers.copie(sub), _linie(con, clinic["id"])
+    if mai_mult_de_14(sub, datetime.now(timezone.utc)):
+        sold = [n for n in sold if n <= have]
     if public:
         base = max(have, int(line["copie"]) if line is not None else 0)
         return [n for n in sold if base and (n <= base or n == min(tiers.LOCURI[tier]))]
     if not have and optiune.acord(con, clinic["id"]) is None:
         return []
-    return [n for n in sold if n <= have] if mai_mult_de_14(sub, datetime.now(timezone.utc)) else sold
+    return sold
 
 
 def forma(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, public: bool = False) -> dict | None:
@@ -525,6 +528,13 @@ def _rest_de_prisos(con: sqlite3.Connection, clinic_id: str, n: int, ref: str, w
         reject(con, p, f"не нужна: опция вошла в ноту {ref}", who)
 
 
+def _rest_vechi(con: sqlite3.Connection, clinic_id: str, why: str, who: str) -> None:
+    """Подписка сменилась, а сумма открытой ноты остатка посчитана по прежней: отклонить."""
+    p = open_of(con, clinic_id, COPIE)
+    if p is not None:
+        reject(con, p, why, who)
+
+
 def _platit_pana(sub: sqlite3.Row, n: int, now: datetime, until: datetime) -> bool:
     """Оплачены ли `n` человек уже сейчас на каждый день до `until`."""
     days = [now, *(d for _, d in tiers.copie_rest(sub) if now < d < until)]
@@ -600,6 +610,7 @@ def _rest_platit(con: sqlite3.Connection, clinic: sqlite3.Row, payment: sqlite3.
     else:
         if _da_rest(con, clinic, payment["tier"], n, until, who, now) and payment["tier"] in tiers.GIFT_TIERS:
             sms.premium_bonus(con, clinic["id"], who)
+        _rest_vechi(con, clinic["id"], f"опция куплена нотой {payment['reference']}", who)
         return
     db.audit(con, who, FARA_DREPT, clinic["id"], f"{payment['reference']}: {payment['amount']} MDL — {why}; прав не прибавили, вернуть клинике")
 
@@ -1046,7 +1057,7 @@ def _prolong(con: sqlite3.Connection, clinic: sqlite3.Row, line: sqlite3.Row, pa
     # считается по подписке ДО оплаты: прежнее число людей живёт до конца прежнего срока
     _scrie_copie(con, clinic["id"], tiers.copie_dupa(sub, int(line["copie"]), now))
     old = open_of(con, clinic["id"], COPIE)
-    if old is not None and (_urca(tier, old["tier"]) or int(line["copie"]) >= int(old["copie"])):
+    if old is not None and (_urca(tier, old["tier"]) or tier != tiers.current(sub) or int(line["copie"]) >= int(old["copie"])):
         reject(con, old, f"абонемент продлён нотой {payment['reference']}", who)
     if tier in tiers.GIFT_TIERS:
         # подарки Premium: SMS_PREMIUM_UNITS один раз на клинику — при первой оплате Premium;
@@ -1146,6 +1157,7 @@ def set_tier(con: sqlite3.Connection, clinic_id: str, tier: str, who: str) -> st
         con.execute("UPDATE subscriptions SET copie=?, copie_rest='[]', copie_gratie=0 WHERE clinic_id=?", (fit, clinic_id))
     con.execute("UPDATE subscriptions SET tier=?, price=?, sms_until=NULL, gdoc_until=NULL, updated_at=? "
                 "WHERE clinic_id=?", (tier, p, db.now_iso(), clinic_id))
+    _rest_vechi(con, clinic_id, f"вариант поставлен вручную: {tiers.NAME[tier]}", who)
     clinic = con.execute("SELECT * FROM clinics WHERE id=?", (clinic_id,)).fetchone()
     seq = reissue(con, clinic, "вариант вручную", who)
     db.audit(con, who, "tier_set", clinic_id,
@@ -1182,6 +1194,7 @@ def set_copie(con: sqlite3.Connection, clinic_id: str, n: int, who: str, why: st
                     (json.dumps([[old, now.strftime(db.TS)]]), db.now_iso(), clinic_id))
     else:
         return "copie_none"
+    _rest_vechi(con, clinic_id, f"число людей поставлено вручную: {n}", who)
     paid = f"; было оплачено до {until:%Y-%m-%d}" if not n and until > now else ""
     db.audit(con, who, "copie_set", clinic_id, f"вручную: {old} → {n} чел." + (f"; причина: {why}" if why else "") + paid)
     return ""

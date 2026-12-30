@@ -209,6 +209,12 @@ def nota_refuz(e: ValueError) -> str:
     return "in_group" if str(e) == payments.HELD else str(e) if str(e) in payments.OPT_CODES else "tier_not_sold"
 
 
+def nota_inlocuita(con, c, old, who: str) -> list:
+    """Доплаты не было, а нота продления `old` заменена такой же с опцией: письмо с новой — `[(True, письмо)]` или пусто."""
+    new = payments.debt_of(con, c["id"])
+    return [(True, payment_letter(con, c, new, who))] if old is not None and new is not None and new["id"] != old["id"] else []
+
+
 def copie_note_letter(con, c, p, who: str) -> mail.Letter | str:
     """Письмо с нотой остатка опции: собрать в транзакции, отправить после commit. Код отказа: bad_email, no_bank."""
     if not c["email"]:
