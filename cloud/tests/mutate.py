@@ -2498,7 +2498,7 @@ MUTATIONS = [
      ["test_contract.suite_app_pagina"], "что остаётся в телефоне"),
     ("договор: дата вписана внизу, а вверху пустое место",
      "../docs/dentpilot-2/contract/dpa.html",
-     "<p>Versiunea documentului: ____________</p>",
+     "<p>Versiunea documentului: 31.12.2026</p>",
      "<p>Versiunea documentului: 15.01.2027</p>",
      ["test_contract.suite"], "одна «Versiunea documentului»"),
     ("документы, «Vizitele mele»: русская часть: прошедший визит виден дольше кода",
