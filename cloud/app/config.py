@@ -52,6 +52,7 @@ DECLARATION = env("DP_DECLARATION")
 # файла, иначе дата изменения. Пусто или не PDF — «документ ещё не выложен», и `tools check` предупреждает.
 CONTRACT = env("DP_CONTRACT")
 DPA = env("DP_DPA")
+ACORD_COPIE = env("DP_ACORD_COPIE")
 # Кабинет клиники: вход через Google, OAuth-клиент «Web application», redirect URI = DP_BASE_URL/auth/google/callback
 # (DEPLOY.md § 3). Оба пусты = кабинет закрыт: /cont говорит об этом словами.
 GOOGLE_CLIENT_ID = env("DP_GOOGLE_CLIENT_ID")

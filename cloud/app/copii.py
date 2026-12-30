@@ -10,7 +10,7 @@ import sqlite3
 import time
 from datetime import datetime
 
-from . import db, depozit, fleet, oameni, phones, plicuri
+from . import db, depozit, fleet, oameni, optiune, phones, plicuri
 
 log = logging.getLogger("cloud.copii")
 
@@ -29,7 +29,7 @@ ASKS, MINUTE = 60, 60
 _INT = 4_000_000_000                # `g` и `gen` — секунды; больше не назовёт и программа, а запомненное закрыло бы копию навсегда
 _TEL = re.compile(re.escape(phones.PREFIX) + r"[0-9a-f]{16}")
 
-HTTP = {"opt_off": 403, "opt_neplatit": 403, "prea_multi": 403, "depozit_off": 503, "quota": 413, "stale_g": 409,
+HTTP = {"opt_off": 403, "opt_neplatit": 403, "no_acord": 403, "opt_inchis": 503, "prea_multi": 403, "depozit_off": 503, "quota": 413, "stale_g": 409,
         "phone_off": 401, "phone_lipsa": 401, "license_off": 403, "ios_off": 403, "key_changed": 409, "slow_down": 429,
         "too_big": 413, "unknown": 400, "se_verifica": 503, "prea_multe_fise": 429}
 _WHY = {"rez_off": "opt_off", "rez_limit": "prea_multi", "old_program": ""}     # отказ брони → отказ копии
@@ -72,8 +72,9 @@ def _live(row: sqlite3.Row | None, kid: str) -> bool:
 
 
 def permis(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict:
-    """Право на копию; своей опции ещё нет — право даёт общий выключатель, число телефонов — тариф."""
-    return {"on": phones.ON, "acord": True, "max": phones.mode(con, clinic, now)["max"]}
+    """Поле программе: открыто ли право на копию, принято ли приложение, скольким людям положены телефоны."""
+    on = phones.ON and phones.licensed(con, clinic, now) and not optiune.refuz(con, clinic, now)
+    return {"on": on, "acord": optiune.acord(con, clinic["id"]) is not None, "max": phones.mode(con, clinic, now)["max"]}
 
 
 def metki(con: sqlite3.Connection, phone: sqlite3.Row) -> frozenset[str]:
@@ -123,9 +124,13 @@ def _owner(con: sqlite3.Connection, clinic: sqlite3.Row | None, kid) -> tuple[in
 def _right(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> tuple[int, dict] | None:
     if phones.closed(clinic):
         return plicuri.answer("revoked")
+    if not phones.ON:
+        return refuse("opt_inchis")         # не `opt_off`: по нему программа сняла бы пометки, а копия лежит
     if not phones.licensed(con, clinic, now):
         return refuse("opt_neplatit")
-    return None if permis(con, clinic, now)["on"] else refuse("opt_off")
+    if why := optiune.refuz(con, clinic, now):
+        return refuse(why)
+    return None if optiune.acord(con, clinic["id"]) is not None else refuse("no_acord")
 
 
 def voie(con: sqlite3.Connection, clinic: sqlite3.Row | None, kid, now: datetime, gen: int | None = None) -> tuple[sqlite3.Row | None, tuple[int, dict] | None]:
@@ -149,7 +154,11 @@ def stare(con: sqlite3.Connection, clinic: sqlite3.Row | None, body: dict, now: 
     if (no := _owner(con, clinic, body.get("kid"))) is not None:
         return no
     if want == SE_STERGE:
-        return 200, {"ok": True, "stare": SE_STERGE if sterge(con, clinic["id"]) else OPRITA}
+        if not sterge(con, clinic["id"]):
+            return 200, {"ok": True, "stare": OPRITA}
+        # смены ключей это не стоит: шифровки, которые ими открывались, стираются
+        phones.opreste_tot(con, clinic["id"], now, "program", phones.VECHI)
+        return 200, {"ok": True, "stare": SE_STERGE}
     if (no := _right(con, clinic, now)) is not None:
         return no
     row, cid, kid = _row(con, clinic["id"]), clinic["id"], body["kid"]
@@ -160,6 +169,7 @@ def stare(con: sqlite3.Connection, clinic: sqlite3.Row | None, body: dict, now: 
         con.execute("INSERT INTO copii(clinic_id, loc, kid, stare) VALUES(?,?,?,?) ON CONFLICT(clinic_id) DO UPDATE SET "
                     "loc=excluded.loc, kid=excluded.kid, stare=excluded.stare, "
                     "v='{}', bytes=0, cur=0, epoca='', puls=0, put_at=NULL, gata_at=NULL", (cid, depozit.new_loc(), kid, PRIMA))
+        optiune.pornita(con, cid, now)
     con.execute("UPDATE copii SET stare=?, n=?, total=?, gata_at=CASE WHEN ?=? THEN COALESCE(gata_at, ?) ELSE gata_at END WHERE clinic_id=?",
                 (want, n, total, want, LA_ZI, phones.ts(now), cid))
     return 200, {"ok": True, "stare": want}

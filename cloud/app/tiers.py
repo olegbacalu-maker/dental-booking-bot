@@ -1,6 +1,7 @@
 """Варианты абонемента Basic / Plus / Premium — только на сервере: новый план в файле программа сочла бы негодным."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime
 
@@ -21,7 +22,8 @@ GCAL_TIERS = frozenset({PLUS, PREMIUM})      # связь с аккаунтом 
 GDOC_TIERS = frozenset({PREMIUM})            # календари врачей в Google (право gcal_doctor)
 LINK_TIERS = frozenset({PREMIUM})            # ответ пациента ссылкой из SMS (право sms_link)
 GIFT_TIERS = frozenset({PREMIUM})            # 80 SMS при первой оплате и имя отправителя в годовом периоде
-PERSOANE = {BASIC: 1, PLUS: 3, PREMIUM: 10}     # людей клиники с телефоном
+LOCURI = {BASIC: (1, 5), PLUS: (1, 5), PREMIUM: (10,)}      # сколько людей с телефоном продаётся с вариантом; других пар нет
+PROBA_COPIE, PROBA_LOCURI = True, 3                         # пробный даёт копию для телефонов — и скольким людям
 DIRECTOR, RECEPTIE = "director", "receptie"     # слова ролей программы
 
 
@@ -113,12 +115,53 @@ def link_until(sub: sqlite3.Row | None, end: datetime, now: datetime) -> datetim
     return _right(current(sub) in LINK_TIERS, gdoc_left(sub), end, now)
 
 
-def persoane(sub: sqlite3.Row | None, now: datetime) -> int:
-    """Сколько людей клиники держат телефон: по варианту, а ушедшая с большего варианта — прежнее число до конца оплаченного."""
+def copie(sub: sqlite3.Row | None) -> int:
+    """Сколько людей с телефоном идёт с нынешним сроком подписки: оплачено или дано пробным; 0 — опции нет."""
     if sub is None:
         return 0
-    kept = [PERSOANE[t] for t, until in ((PREMIUM, gdoc_left(sub)), (PLUS, sms_until(sub))) if until is not None and now < until]
-    return max([PERSOANE[current(sub)], *kept])
+    if sub["plan"] == "trial":
+        return PROBA_LOCURI if PROBA_COPIE else 0
+    return int(sub["copie"])
+
+
+def copie_rest(sub: sqlite3.Row | None) -> list[tuple[int, datetime]]:
+    """Прежние числа людей, оплаченные дальше нынешнего: [(сколько, до какого дня)], по дням."""
+    if sub is None:
+        return []
+    return sorted(((int(n), db.parse_ts(until)) for n, until in json.loads(sub["copie_rest"])), key=lambda x: x[1])
+
+
+def persoane(sub: sqlite3.Row | None, now: datetime) -> int:
+    """Сколько людей клиники держат телефон: нынешнее число или прежнее большее, пока его срок не вышел."""
+    rest = copie_rest(sub)
+    live = [n for n, until in rest if now < until]
+    # опция кончилась, но идёт льгота: работают те же, кто работал в последний оплаченный день
+    return max([copie(sub), *live]) or (rest[-1][0] if rest else 0)
+
+
+def copie_pana(sub: sqlite3.Row | None) -> datetime | None:
+    """До какого дня клиника вправе держать копию, без льготы; None — опции не было."""
+    if sub is None:
+        return None
+    end, rest = db.parse_ts(sub["valid_until"]), copie_rest(sub)
+    if copie(sub) or end is None:
+        return end
+    return min(rest[-1][1], end) if rest else None
+
+
+def copie_dupa(sub: sqlite3.Row | None, n: int, now: datetime) -> dict:
+    """Столбцы опции после оплаты срока с `n` людьми; `sub` — подписка до продления: прежнее большее число живёт до её конца."""
+    old, end = copie(sub), db.parse_ts(sub["valid_until"]) if sub is not None else None
+    rest, gratie = copie_rest(sub), int(sub["copie_gratie"]) if sub is not None else 0
+    if old > n and end is not None and (end > now or not n):
+        rest.append((old, end))
+        gratie = int(sub["grace_days"] or 0)
+    if n:
+        rest, gratie = [(k, until) for k, until in rest if k > n and until > now], 0
+    # меньшее число с более ранним днём ничего не прибавляет
+    kept = [(k, until) for i, (k, until) in enumerate(rest)
+            if not any((m, u) != (k, until) and m >= k and u >= until or (m, u) == (k, until) and j < i for j, (m, u) in enumerate(rest))]
+    return {"copie": n, "copie_rest": json.dumps([[k, until.strftime(db.TS)] for k, until in kept]), "copie_gratie": gratie}
 
 
 def label(tier: str | None) -> str:

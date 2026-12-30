@@ -61,6 +61,8 @@ class Hook:
     tidy: Callable[[], Awaitable[None]] | None = None
     # True — посылки вида забирать и в режиме чтения: `take` ответит на них отказом
     late: Callable[[], bool] | None = None
+    # режим чтения: стереть на сервере и отключить — ничего не присылая
+    late_work: Callable[[Link], Awaitable[None]] | None = None
     # True — посылки вида пока не забирать; серверу вид объявлен всё равно
     wait: Callable[[], bool] | None = None
 
@@ -258,15 +260,23 @@ def _far(outcome: str) -> float:
 
 
 async def _late() -> None:
-    """Режим чтения: крючкам с `late` — их посылки, остальные ждут на сервере. Ключ здесь не рождается и не объявляется."""
+    """Режим чтения: крючкам с `late` — их посылки, с `late_work` — связь для стирания. Ключ здесь не рождается и не объявляется."""
     names, t = [k for k in kinds() if (late := _hooks[k].late) is not None and late()], target(late=True)
-    if not names or t is None:
+    shut = [(k, h.late_work) for k, h in _hooks.items() if h.late_work is not None]
+    if not (names or shut) or t is None:
         return
     try:
         _, key = await asyncio.to_thread(app_key.read)
     except OSError:
         return
     if key is None:
+        return
+    for name, fn in shut:
+        try:
+            await fn(Link(t[0], t[1], t[2], key, {}))
+        except Exception as e:  # noqa: BLE001 — сбой одного не держит чужие посылки
+            log.warning("app: %s failed: %s", wire.word(name), type(e).__name__)
+    if not names:
         return
     outcome, body = await _net(wire.take, t[0], t[1], key.kid, names)
     if outcome == wire.OK:

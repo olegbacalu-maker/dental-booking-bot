@@ -75,9 +75,9 @@ def suite_rules(res: Result) -> None:
         res.ok("без даты в имени — день изменения файла, дд.мм.гггг",
                re.fullmatch(r"\d{2}\.\d{2}\.20\d{2}", contracts.version_of(f)) is not None, contracts.version_of(f))
     res.check("три документа раздела по порядку: договор, соглашение, декларация",
-              list(contracts.DOCS), [contracts.CONTRACT, contracts.DPA, contracts.DECLARATION])
+              list(contracts.DOCS), [contracts.CONTRACT, contracts.DPA, contracts.DECLARATION, contracts.COPIE])
     res.check("загрузить со своей подписью можно договор и соглашение, декларацию — нет",
-              contracts.UPLOAD_DOCS, (contracts.CONTRACT, contracts.DPA))
+              contracts.UPLOAD_DOCS, (contracts.CONTRACT, contracts.DPA, contracts.COPIE))
     res.ok("PDF — по сигнатуре в первом КБ, не по имени",
            contracts.is_pdf(b"%PDF-1.7 x") and contracts.is_pdf(b"\xef\xbb\xbf junk %PDF-1.4")
            and not contracts.is_pdf(b"<html>%PDF") and not contracts.is_pdf(b"PK\x03\x04"))
@@ -154,7 +154,7 @@ def suite_cabinet(res: Result) -> None:
             res.ok("/cont/documente — кабинет, открытый на вкладке «Documente» (адрес из писем и акта)",
                    "data-default='documente'" in page and "data-tab='licenta'" in page, page[:3000])
             res.ok("раздел: три документа, блок актов — фрагмент terms (актов нет: совет из программы), форма загрузки",
-                   all(contracts.DOCS[k]["title"] in page for k in contracts.DOCS)
+                   all((contracts.DOCS[k]["title"] in page) == (k != contracts.COPIE) for k in contracts.DOCS)
                    and "Acceptarea termenilor" in page and "Acceptarea a fost înregistrată local" in page
                    and f"href='/cont/acceptari'>Toate actele</a>" in page
                    and "înregistrată la activarea programului" not in page

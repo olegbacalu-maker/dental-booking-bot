@@ -10,7 +10,7 @@ from app import adresa, catalog_page, config, pwa, tel_page, tel_pwa, tel_text, 
 from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
 from test_catalog import _switched  # noqa: E402
 from test_patient import _node  # noqa: E402
-from test_phones import KINDS, K1, _post, _prog, link_http, on, switched  # noqa: E402
+from test_phones import KINDS, K1, _post, _prog, link_http, on, optiune_srv, switched  # noqa: E402
 
 PAGES = (tel_page.HOME, tel_page.LEAGA)
 SCRIPTS = (tel_page.TEL_JS, *tel_page.JS.values())
@@ -82,7 +82,7 @@ def suite_home(res: Result) -> None:
     with switched() as env, Server(env=env) as s:
         c = _enter(s, DIRECTOR)
         _register(s, c)
-        _sql(s, "UPDATE subscriptions SET tier='premium'")
+        optiune_srv(s)
         _sql(s, "UPDATE clinics SET renew_token='tok-c1'")
         anon, tel = Client(s.url), Client(s.url)
         _post(anon, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())

@@ -27,6 +27,10 @@ MODELE = {
     "verificare": {"file": "lista-verificare.html", "title": "Lista de verificare — Legea 195",
                    "what": "ce trebuie să aibă clinica: hârtiile, criptarea, copiile de rezervă; de bifat pe hârtie",
                    "version": "27.12.2026"},
+    "impact": {"file": "evaluare-impact.html", "title": "Evaluarea impactului — copia pe server",
+               "what": "se completează înainte de a porni „Copia pe serverul DentPilot”; sau actul intern de ce nu "
+                       "este necesară",
+               "version": "27.12.2026"},
 }
 FIELDS = ("name", "idno", "address", "phone")      # колонки clinics, которые лист знает по `data-k`
 _FILL = re.compile(r'(<span class="fill" data-k="(' + "|".join(FIELDS) + r')">)«[^<]*»(</span>)')

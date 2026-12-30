@@ -46,6 +46,7 @@ import test_modele  # noqa: E402
 import test_payments  # noqa: E402
 import test_plink  # noqa: E402
 import test_oameni  # noqa: E402
+import test_optiune  # noqa: E402
 import test_vizite  # noqa: E402
 import test_patient  # noqa: E402
 import test_paylink  # noqa: E402
@@ -352,6 +353,7 @@ SUITES = [
     *test_adresa.SUITES,
     *test_inel.SUITES,
     *test_oameni.SUITES,
+    *test_optiune.SUITES,
     *test_mea.SUITES,
     *test_vizite_page.SUITES,
     ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),

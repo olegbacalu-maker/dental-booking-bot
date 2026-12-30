@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 36
+SCHEMA_VERSION = 37
 TS = "%Y-%m-%dT%H:%M:%SZ"
 log = logging.getLogger("cloud.db")
 
@@ -56,27 +56,58 @@ def _add_people(con: sqlite3.Connection) -> None:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
 
 
-def _acts_from_card(con: sqlite3.Connection) -> None:
-    """Шаг 29: `terms_acceptances.source` принимает и 'card'. CHECK в SQLite меняет только пересборка таблицы."""
-    made = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='terms_acceptances'").fetchone()[0]
-    if "'card'" in made:
+def _rebuild(con: sqlite3.Connection, table: str, has: str, body: str, cols: str, index: str) -> None:
+    """Пересобрать таблицу с новым CHECK, строки — поимённо и с прежним rowid; `has` — слово, по которому видно, что уже сделано."""
+    # CHECK в SQLite меняет только пересборка таблицы
+    if has in con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]:
         return
+    con.execute(f"CREATE TABLE {table}_new({body})")
+    con.execute(f"INSERT INTO {table}_new({cols}) SELECT {cols} FROM {table} ORDER BY rowid")
+    lost = con.execute(f"SELECT count(*) FROM (SELECT {cols} FROM {table} EXCEPT SELECT {cols} FROM {table}_new)").fetchone()[0]
+    if lost:
+        raise RuntimeError(f"{table}: {lost} rows not copied")
+    con.execute(f"DROP TABLE {table}")
+    con.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
+    con.execute(index)
+
+
+def _acts(con: sqlite3.Connection, sources: str, has: str) -> None:
     # rowid копируется тоже: им `terms.of_clinic` различает акты одной секунды
-    cols = "rowid, id, clinic_id, version, actor, at, ip, device, app_version, source, terms_sha256"
-    con.execute("""CREATE TABLE terms_acceptances_new(
+    _rebuild(con, "terms_acceptances", has, f"""
             id TEXT PRIMARY KEY, clinic_id TEXT NOT NULL REFERENCES clinics(id),
             version TEXT NOT NULL, actor TEXT NOT NULL DEFAULT '', at TEXT NOT NULL,
             ip TEXT NOT NULL DEFAULT '', device TEXT NOT NULL DEFAULT '', app_version TEXT NOT NULL DEFAULT '',
-            source TEXT NOT NULL CHECK(source IN ('trial','verify','pay','program','card')),
-            terms_sha256 TEXT NOT NULL DEFAULT '')""")
-    con.execute(f"INSERT INTO terms_acceptances_new({cols}) SELECT {cols} FROM terms_acceptances ORDER BY rowid")
-    lost = con.execute(f"SELECT count(*) FROM (SELECT {cols} FROM terms_acceptances EXCEPT "
-                       f"SELECT {cols} FROM terms_acceptances_new)").fetchone()[0]
-    if lost:
-        raise RuntimeError(f"terms_acceptances: {lost} rows not copied")
-    con.execute("DROP TABLE terms_acceptances")
-    con.execute("ALTER TABLE terms_acceptances_new RENAME TO terms_acceptances")
-    con.execute("CREATE INDEX ix_terms_acceptances_clinic ON terms_acceptances(clinic_id, at)")
+            source TEXT NOT NULL CHECK(source IN ({sources})),
+            terms_sha256 TEXT NOT NULL DEFAULT ''""",
+             "rowid, id, clinic_id, version, actor, at, ip, device, app_version, source, terms_sha256",
+             "CREATE INDEX ix_terms_acceptances_clinic ON terms_acceptances(clinic_id, at)")
+
+
+def _acts_from_card(con: sqlite3.Connection) -> None:
+    """Шаг 29: `terms_acceptances.source` принимает и 'card'."""
+    _acts(con, "'trial','verify','pay','program','card'", "'card'")
+
+
+def _add_optiune(con: sqlite3.Connection) -> None:
+    """Шаг 37: число людей опции «телефон сотрудника» в подписке и нотах; акт и экземпляр приложения о копии."""
+    n = "INTEGER NOT NULL DEFAULT 0"
+    new = {"subscriptions": (("copie", n), ("copie_rest", "TEXT NOT NULL DEFAULT '[]'"), ("copie_gratie", n)),
+           "payments": (("copie", n), ("copie_to", "TEXT")),
+           "payment_lines": (("copie", n),)}
+    for table, cols in new.items():
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({table})")}
+        for col, ddl in cols:
+            if col not in have:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+    _acts(con, "'trial','verify','pay','program','card','copie'", "'copie'")
+    # номер строки — имя файла экземпляра на диске; строки не удаляются, поэтому счётчик после пересборки тот же
+    _rebuild(con, "clinic_contracts", "'copie'", """
+            id INTEGER PRIMARY KEY AUTOINCREMENT, clinic_id TEXT NOT NULL REFERENCES clinics(id),
+            doc TEXT NOT NULL CHECK(doc IN ('contract','dpa','copie')), version TEXT NOT NULL DEFAULT '',
+            file TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0,
+            uploaded_at TEXT NOT NULL, who TEXT NOT NULL""",
+             "id, clinic_id, doc, version, file, sha256, size, uploaded_at, who",
+             "CREATE INDEX ix_clinic_contracts_clinic ON clinic_contracts(clinic_id, id)")
 
 
 def _add_archived(con: sqlite3.Connection) -> None:
@@ -570,6 +601,13 @@ MIGRATIONS = {
         "CREATE INDEX IF NOT EXISTS ix_porunci_at ON porunci(at)",
         "DELETE FROM app_in WHERE kind='rezervare'",
         "DELETE FROM phone_snaps",
+    ],
+    # Опция «телефон сотрудника» (optiune.py): право считается из подписки, здесь — акт, первое включение, письмо и стирание
+    37: [
+        _add_optiune,
+        """CREATE TABLE IF NOT EXISTS copie_opt(
+            clinic_id TEXT PRIMARY KEY REFERENCES clinics(id), acord_id TEXT NOT NULL DEFAULT '', on_at TEXT,
+            warned_at TEXT, sters_at TEXT)""",
     ],
 }
 

@@ -15,7 +15,7 @@ from pathlib import Path
 from harness import CLOUD, ROOT, Client, Result, Server, load_by_path
 
 sys.path.insert(0, str(CLOUD))
-from app import archive, auth, catalog, config, db, logmask, phones, plicuri, porunci, views  # noqa: E402
+from app import archive, auth, catalog, config, db, logmask, optiune, phones, plicuri, porunci, views  # noqa: E402
 from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
 from test_catalog import ENV, NOW, _clinic, _mem, _row  # noqa: E402
 from test_cereri import K1, K2, KINDS, PC1, WIRE, _open, _post, _prog  # noqa: E402
@@ -68,10 +68,31 @@ def switched(cereri: bool = True, more: str = ""):
         yield {**ENV, "PYTHONPATH": d}
 
 
+LOCURI = {"basic": 1, "plus": 5, "premium": 10}
+
+
+def optiune_da(con, cid: str = "c1", n: int = 10) -> None:
+    """Опция поставлена и приложение принято — без кабинета и админки: набор не о них."""
+    con.execute("UPDATE subscriptions SET copie=?, copie_rest='[]', copie_gratie=0 WHERE clinic_id=?", (n, cid))
+    con.execute("INSERT INTO terms_acceptances(id, clinic_id, version, actor, at, ip, source) VALUES(?,?,?,'Director','2026-12-28T00:00:00Z','','copie')",
+                (f"a_{cid}", cid, optiune.ACORD_DIN))
+    con.execute("INSERT INTO copie_opt(clinic_id, acord_id) VALUES(?,?)", (cid, f"a_{cid}"))
+
+
+def optiune_srv(s: Server, tier: str = "premium") -> None:
+    """То же каждой клинике живого сервера."""
+    with closing(sqlite3.connect(s.dir / "cloud.db", timeout=10)) as con:
+        con.execute("UPDATE subscriptions SET tier=?", (tier,))
+        for (cid,) in con.execute("SELECT id FROM clinics").fetchall():
+            optiune_da(con, cid, LOCURI[tier])
+        con.commit()
+
+
 def ready(con, cid: str = "c1", tier: str = "premium", days: int = 400, key: dict = K1, kinds=KINDS):
     """Клиника с тарифом и ключом программы."""
     _clinic(con, cid, days=days)
     con.execute("UPDATE subscriptions SET tier=? WHERE clinic_id=?", (tier, cid))
+    optiune_da(con, cid, LOCURI[tier])
     porunci.put_key(con, _row(con, cid), PC1, {"kid": key["kid"], "pk": key["pk"], "kinds": kinds}, NOW, {})
 
 
@@ -148,7 +169,7 @@ def suite_wire(res: Result) -> None:
               (STEPS["step"], STEPS["phone_state"], STEPS["page"], STEPS["ttl_s"], STEPS["code"]))
     known = set(WIRE["codes"]["rez_server"])
     res.check("отказы телефону — все из общего файла, кроме шагов подключения",
-              (known - set(phones.HTTP), set(phones.HTTP) - known), ({"already_taken"}, {"bad_code", "bad_step", "gone", "prea_multi", "prea_multe_telefoane", "phone_lipsa", "se_verifica", "half_gone", "pin_gresit"}))
+              (known - set(phones.HTTP), set(phones.HTTP) - known), ({"already_taken"}, {"bad_code", "bad_step", "gone", "prea_multi", "prea_multe_telefoane", "phone_lipsa", "se_verifica", "half_gone", "pin_gresit", "opt_off", "opt_neplatit", "no_acord"}))
     res.check("двойники считают обязательство и цифры, как программа и телефон",
               (promise(SHAPE["lid"], K1["pk"], PKT, SHAPE["nt"]), digits(SHAPE["lid"], K1["pk"], PKT, SHAPE["nc"], SHAPE["nt"])),
               (SHAPE["com"], SHAPE["cod"]))
@@ -320,13 +341,13 @@ def suite_tariff(res: Result) -> None:
     subs = {"basic": ("standard", "basic"), "plus": ("standard", "plus"), "premium": ("standard", "premium"), "trial": ("trial", "basic")}
     with _mem() as con, on():
         ready(con)
-        sub = lambda p, t: con.execute("UPDATE subscriptions SET plan=?, tier=?", (p, t))      # noqa: E731
+        sub = lambda p, t: con.execute("UPDATE subscriptions SET plan=?, tier=?, copie=?", (p, t, 0 if p == "trial" else LOCURI[t]))      # noqa: E731
         got = {}
         for name, both in subs.items():
             sub(*both)
             got[name] = take(con)["rez"]
-        res.check("слова ролей — одни у всех, людей — по варианту", got,
-                  {k: {"on": True, "roles": ["director", "receptie", "medic"], "max": n} for k, n in {"basic": 1, "plus": 3, "premium": 10, "trial": 3}.items()})
+        res.check("слова ролей — одни у всех, людей — сколько оплачено", got,
+                  {k: {"on": True, "roles": ["director", "receptie", "medic"], "max": n} for k, n in {"basic": 1, "plus": 5, "premium": 10, "trial": 3}.items()})
         sub("standard", "basic")
         me = om_nou()
         a = link(con, om=me)[0]
@@ -404,7 +425,7 @@ def suite_purge(res: Result) -> None:
                   [(1, 1, 1), (0, 1, 1), (0, 1, 1), (0, 1, 0), (0, 1, 0), (0, 0, 0)])
 
 
-ADDR = (("GET", "/app/api/link/x"), ("GET", "/app/api/chei"), ("POST", "/v1/app/people"), *(("POST", f"/app/api/half/{x}") for x in ("set", "open", "drop")), ("GET", "/app/api/phone/keep"), ("GET", "/v1/app/link/x"),
+ADDR = (("GET", "/app/api/link/x"), ("GET", "/app/api/chei"), ("POST", "/v1/app/people"), *(("POST", f"/app/api/half/{x}") for x in ("set", "open", "drop")), ("GET", "/v1/app/link/x"),
         *(("POST", "/app/api/" + p) for p in ("link/start", "link/key", "link/open", "link/yes", "porunci", "porunci/stare", "porunci/seen",
                                               "phone/push", "phone/push/off", "phone/off")),
         *(("POST", "/v1/app/" + p) for p in ("again", "porunci/sterge", "link/new", "link/step", "link/end", "phone/off")))
@@ -440,16 +461,16 @@ def suite_off(res: Result) -> None:
 _KEEP_RUN = r"""
 const src = require("fs").readFileSync("late.js", "utf8"), out = {};
 (async () => {
-  for (const [name, answer] of [["нужна", {keep: true}], ["не нужна", {keep: false}], ["адреса нет", null]]) {
-    let off = 0, sent = 0;
+  for (const [name] of [["кабинет", null]]) {
+    let off = 0, sent = 0, asked = 0;
     const doc = {documentElement: {classList: {contains: () => false, add() {}, remove() {}}}, getElementById: () => null, querySelectorAll: () => []};
     const nav = {serviceWorker: {getRegistration: () => Promise.resolve({pushManager: {getSubscription: () => Promise.resolve({unsubscribe: () => { off++; }})}})}};
     const win = {PushManager: 1};
     const cut = src.slice(src.lastIndexOf("(function(){var h=document.documentElement,c="));
     new Function("document", "navigator", "window", "fetch", "setTimeout", "atob", cut)(
-      doc, nav, win, () => answer ? Promise.resolve({json: () => Promise.resolve(answer)}) : Promise.reject(new Error()), () => 0, () => "");
+      doc, nav, win, () => { asked++; return Promise.reject(new Error()); }, () => 0, () => "");
     await new Promise((r) => { win.dpPushOff(() => { sent++; r(); }); });
-    out[name] = [off, sent];
+    out[name] = [off, sent, asked];
   }
   console.log(JSON.stringify(out));
 })();
@@ -461,7 +482,7 @@ def suite_cabinet(res: Result) -> None:
     with switched() as env, Server(env=env, log_level="info") as s:
         c = _enter(s, DIRECTOR)
         cid = _register(s, c)
-        _sql(s, "UPDATE subscriptions SET tier='premium'")
+        optiune_srv(s)
         _sql(s, "UPDATE clinics SET renew_token='tok-c1'")
         anon, tel = Client(s.url), Client(s.url)
         _post(anon, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
@@ -470,9 +491,9 @@ def suite_cabinet(res: Result) -> None:
                   [views.PWA_T[k] in none for k in ("rez_empty", "phones_empty", "phones_foot")], [True] * 3)
         pid = link_http(anon, tel)
         page = c.get("/cont").body
-        ask = f"data-ask='{views.PWA_T['rez_dlg']}'"
+        ask = f"data-ask='{views.esc(views.PWA_T['rez_dlg'].format('Android · Chrome'))}'"
         res.check("телефон брони есть: свой вопрос у строки, «ни одного» нет", (page.count(ask), views.PWA_T["rez_empty"] in page), (1, False))
-        row = re.search(r"<li>(?:(?!</li>).)*pentru rezervări.*?</li>", page, re.S)
+        row = re.search(r"<li>(?:(?!</li>).)*acces de pe telefon.*?</li>", page, re.S)
         res.ok("строка с меткой, без почты и без «acest telefon»", row is not None and "class='em'" not in row.group(0)
                and "Android · Chrome" in row.group(0) and views.PWA_T["phones_here"] not in row.group(0).replace(ask, ""), page[-2500:])
         jar = lambda cl: {k.name for k in cl.jar}      # noqa: E731
@@ -502,14 +523,13 @@ def suite_cabinet(res: Result) -> None:
         told = _post(anon, "/v1/app/take", {"kid": K1["kid"], "kinds": KINDS}, _prog())[1]["phones"]
         res.check("программа узнаёт об этом забором", [p for p in told if p["id"] == pid],
                   [{"id": pid, "state": "off", "why": "cont"}])
-        res.ok("скрипт страницы спрашивает, нужна ли подписка брони", "/app/api/phone/keep" in c.get("/cont").body)
+        res.check("двери «нужна ли подписка» нет, и кабинет о ней не спрашивает", (tel.get("/app/api/phone/keep").status, "phone/keep" in c.get("/cont").body), (404, False))
         assert cid
     with on():
         late = views._late_js()
     res.ok("вопрос строки телефона брони доходит до окна", "if(x.hasAttribute('data-ask'))d.querySelector('.q').textContent=" in late)
     out = _node(res, _KEEP_RUN, {"late.js": late})
-    res.check("«Oprește» и «Ieșire»: нужную брони подписку не снимают, остальные — как раньше", out,
-              {"нужна": [0, 1], "не нужна": [1, 1], "адреса нет": [1, 1]})
+    res.check("«Oprește» и «Ieșire» снимают подписку кабинета, никого не спрашивая: у страницы телефона своя", out, {"кабинет": [1, 1, 0]})
 
 
 def link_http(prog: Client, tel: Client, role: str = "director", h: dict | None = None, om: str = "") -> str:
@@ -536,7 +556,7 @@ def suite_mask(res: Result) -> None:
     """Настоящий журнал доступа: подключение не оставляет в нём ни номера, ни кода, ни секрета попытки; прежние метки целы."""
     with switched() as env, Server(env=env, log_level="info") as s:
         _open(s)
-        _sql(s, "UPDATE subscriptions SET tier='premium'")
+        optiune_srv(s)
         prog, tel = Client(s.url), Client(s.url)
         _post(prog, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
         n = _post(prog, "/v1/app/link/new", {"kid": K1["kid"], "role": "director", "om": om_nou()}, _prog())[1]

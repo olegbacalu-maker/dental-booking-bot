@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import calendar
 import contextlib
+import json
 import logging
 import sqlite3
 from dataclasses import dataclass
@@ -689,6 +690,11 @@ def set_tier(con: sqlite3.Connection, clinic_id: str, tier: str, who: str) -> st
         return "no_key"
     before = tiers.current(sub)
     doc = tier in tiers.GDOC_TIERS or before in tiers.GDOC_TIERS or tiers.gdoc_left(sub) is not None
+    n = tiers.copie(sub)
+    if n:
+        # опция включена: число, которое у нового варианта есть, остаётся, иначе — наибольшее его
+        fit = n if n in tiers.LOCURI[tier] else max(tiers.LOCURI[tier])
+        con.execute("UPDATE subscriptions SET copie=?, copie_rest='[]', copie_gratie=0 WHERE clinic_id=?", (fit, clinic_id))
     con.execute("UPDATE subscriptions SET tier=?, price=?, sms_until=NULL, gdoc_until=NULL, updated_at=? "
                 "WHERE clinic_id=?", (tier, p, db.now_iso(), clinic_id))
     clinic = con.execute("SELECT * FROM clinics WHERE id=?", (clinic_id,)).fetchone()
@@ -699,7 +705,36 @@ def set_tier(con: sqlite3.Connection, clinic_id: str, tier: str, who: str) -> st
              + ("работает" if tier in tiers.SMS_TIERS else "выключен сразу")
              + (("; календари врачей " + ("работают" if tier in tiers.GDOC_TIERS else "выключены сразу"))
                 if doc else "")
+             + (f"; телефон сотрудника: до {fit} чел." if n else "")
              + (f"; файл {seq} с тем же сроком" if seq else "; файл не выдан (срок прошёл или отзыв)"))
+    return ""
+
+
+def set_copie(con: sqlite3.Connection, clinic_id: str, n: int, who: str, why: str = "") -> str:
+    """Карточка › «Телефон сотрудника» вручную: `n` людей сразу, 0 — снять сразу и с причиной `why`; ноты и файла нет. '' или код отказа."""
+    sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic_id,)).fetchone()
+    if sub is None:
+        return "tier_no_sub"
+    if sub["plan"] == "trial":
+        return "copie_trial"                # пробному число даёт `tiers.PROBA_COPIE`, а не строка подписки
+    if n and n not in tiers.LOCURI[tiers.current(sub)]:
+        return "copie_pair"
+    why = " ".join(why.split())[:200]
+    if not n and not why:
+        return "copie_reason"
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    old, until = tiers.persoane(sub, now), tiers.copie_pana(sub)
+    closes = until + timedelta(days=int(sub["grace_days" if tiers.copie(sub) else "copie_gratie"])) if until is not None else now
+    if n:
+        con.execute("UPDATE subscriptions SET copie=?, copie_rest='[]', copie_gratie=0, updated_at=? WHERE clinic_id=?", (n, db.now_iso(), clinic_id))
+    elif closes > now:
+        # закрыта с этой минуты и без льготы: дальше тот же месяц до стирания, что у неоплаченной
+        con.execute("UPDATE subscriptions SET copie=0, copie_rest=?, copie_gratie=0, updated_at=? WHERE clinic_id=?",
+                    (json.dumps([[old, now.strftime(db.TS)]]), db.now_iso(), clinic_id))
+    else:
+        return "copie_none"
+    paid = f"; было оплачено до {until:%Y-%m-%d}" if not n and until > now else ""
+    db.audit(con, who, "copie_set", clinic_id, f"вручную: {old} → {n} чел." + (f"; причина: {why}" if why else "") + paid)
     return ""
 
 

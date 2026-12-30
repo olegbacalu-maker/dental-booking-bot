@@ -56,7 +56,8 @@ def _scripts(page: str) -> list[str]:
 def suite_rules(res: Result) -> None:
     """Без сервера: файлы, версии, тексты, подстановка, письмо."""
     keys = list(modele.MODELE)
-    res.check("четыре образца по порядку кабинета", keys, ["informare", "registru", "bitlocker", "verificare"])
+    res.check("пять образцов по порядку кабинета", keys,
+              ["informare", "registru", "bitlocker", "verificare", "impact"])
     pages = {k: modele.source(k) for k in keys}
     res.ok("исходники нашлись: каждый образец — HTML-файл в assets/modele",
            all(p is not None and p.startswith("<!doctype html>") and p.rstrip().endswith("</html>")
@@ -87,9 +88,9 @@ def suite_rules(res: Result) -> None:
     res.ok("реквизиты размечены: название клиники — у каждого листа",
            all('data-k="name"' in p for p in pages.values())
            and all(f'data-k="{f}"' in pages["informare"] for f in modele.FIELDS))
-    res.ok("галочка «Pachetul SMS» — у информирования, реестра и списка проверки, не у BitLocker",
+    res.ok("галочка «Pachetul SMS» — у информирования, реестра и списка проверки, не у BitLocker и оценки воздействия",
            all('id="sms-toggle"' in pages[k] for k in ("informare", "registru", "verificare"))
-           and 'id="sms-toggle"' not in pages["bitlocker"])
+           and not any('id="sms-toggle"' in pages[k] for k in ("bitlocker", "impact")))
 
     # основания — как у листа пациента в программе (patients.md: «основания обязаны совпадать»)
     acord = ACORD.read_text(encoding="utf-8")
@@ -166,12 +167,14 @@ def suite_cabinet(res: Result) -> None:
                   (c.get("/cont/modele/informare?c=c_0000000000").status,
                    c.get("/cont/modele/informare?c=c_0000000000").location), (303, "/cont"))
 
+        shown = [k for k in modele.MODELE if k != "impact"]      # о копии на сервере: раздел телефонов ещё закрыт
         docs = c.get("/cont/documente").body
         pane = docs[docs.index("data-pane='documente'"):]
         res.ok("вкладка «Documente»: «Modele pentru clinică» — ссылка на каждый образец, в новой вкладке",
                "Modele pentru clinică" in pane
-               and all(f"href='/cont/modele/{k}' target='_blank' rel='noopener'" in pane for k in modele.MODELE)
-               and all(m["title"] in pane and f"modelul din {m['version']}" in pane for m in modele.MODELE.values()),
+               and all(f"href='/cont/modele/{k}' target='_blank' rel='noopener'" in pane for k in shown)
+               and all(m["title"] in pane and f"modelul din {m['version']}" in pane for k, m in modele.MODELE.items() if k in shown)
+               and "modele/impact" not in pane,
                pane[:3000])
         res.ok("карточка — после документов поставщика, до актов акцепта",
                pane.index("Documentele furnizorului") < pane.index("Modele pentru clinică")
@@ -194,7 +197,7 @@ def suite_cabinet(res: Result) -> None:
                and "onerror" not in br, br[br.find("1. Cine"):][:400])
         pane = c.get(f"/cont/documente?c={bid}").body
         res.ok("кабинет с филиалами: ссылки на образцы несут ?c= открытой клиники",
-               all(f"href='/cont/modele/{k}?c={bid}'" in pane for k in modele.MODELE))
+               all(f"href='/cont/modele/{k}?c={bid}'" in pane for k in shown))
 
         prog = Client(s.url)
         _, url = _link(prog, _token_of(s, bid))

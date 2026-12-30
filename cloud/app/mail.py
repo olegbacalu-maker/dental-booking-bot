@@ -594,10 +594,17 @@ def declaration() -> tuple[str, bytes] | None:
     return DECLARATION_NAME, data
 
 
+FISE = "Fișele pacienților rămân pe calculatorul clinicii; noi nu avem acces la ele."
+# пока копию для телефонов не предлагают, письмо о ней молчит
+FISE_COPIE = ("Fișele pacienților stau pe calculatorul clinicii; la noi ajunge o copie, criptată, numai dacă alegeți separat opțiunea "
+              "pentru telefoanele personalului.")
+
+
 def license_letter(clinic: str, valid_until: str, plan: str, renew: bool = False,
                    declaration: bool = False, tier: str | None = None, sms_until: str | None = None,
                    gdoc_until: str | None = None) -> tuple[str, str]:
     """Письмо о лицензии по-румынски; файла в нём нет, `*_until` — до какого дня работает ушедшее с варианта."""
+    from . import phones     # phones импортирует mail через trial — наверху файла импорт замкнул бы круг
     trial = plan == "trial"
     what = "Perioada de probă DentPilot" if trial else f"Abonamentul {tiers.NAME.get(tier or '', 'DentPilot')}"
     valid = "este valabilă" if trial else "este valabil"
@@ -616,11 +623,22 @@ def license_letter(clinic: str, valid_until: str, plan: str, renew: bool = False
             f"Pe un calculator nou, la prima pornire, introduceți datele clinicii: primiți un cod pe "
             f"acest e-mail și programul se activează.\n\n"
             f"Licența este emisă pentru clinica dumneavoastră și nu se transmite altora. "
-            f"Fișele pacienților rămân pe calculatorul clinicii; noi nu avem acces la ele."
+            f"{FISE_COPIE if phones.ON else FISE}"
             + (f" {DECLARATION_NOTE}" if declaration else "") + "\n\n"
             + (f"{note}\n\n" if (note := documents_note()) else "")
             + f"{FOOTER}")
     return subject, body
+
+
+def copie_letter(clinic: str, day: str, closed: bool = False) -> tuple[str, str]:
+    """За неделю до стирания копии; `closed` — лицензия отозвана или клиника ушла: оплатой доступ не вернуть."""
+    what = ("Accesul de pe telefon s-a închis împreună cu licența, iar telefoanele nu mai deschid copia." if closed else
+            "Opțiunea „Acces de pe telefon” nu este plătită, iar telefoanele nu mai deschid copia.")
+    back = "" if closed else (" Dacă plătiți până atunci, telefoanele merg din nou, fără să fie legate din nou. "
+                              f"Opțiunea se găsește în contul clinicii, fila „Abonament și plăți”: {CONT_URL}.")
+    return (f"Copia de pe server se șterge la {day}",
+            f"Bună ziua,\n\nClinica {clinic}.\n\n{what} La {day} o ștergem de pe server. "
+            f"Datele clinicii rămân întregi în program.{back}\n\n{FOOTER}")
 
 
 def link_code(clinic: str, code: str, minutes: int, google_email: str, via: str = "Google") -> tuple[str, str]:

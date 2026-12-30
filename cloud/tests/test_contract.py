@@ -9,7 +9,7 @@ from harness import CLOUD, ROOT, Result
 
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
-    auth, config, contracts, db, entry_text, license, mail, payments, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
+    auth, config, contracts, db, entry_text, license, mail, payments, phones, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
 
 SITE = ROOT / "docs" / "site"
 
@@ -1142,14 +1142,21 @@ def _said(path) -> list[str]:
 
 def suite_cloud_words(res: Result) -> None:
     """Страницы и письма облака обещают то же, что декларация: на компьютере остаются карточки пациентов."""
-    ro, ru = "Fișele pacienților rămân pe calculatorul clinicii", "Карточки пациентов остаются на компьютере клиники"
-    letter = {p: mail.license_letter("C", "2026-12-29T21:00:00Z", p)[1] for p in ("trial", "standard")}
+    ro, ru = "Fișele pacienților stau pe calculatorul clinicii, în program, nu în acest cont.", "Карточки пациентов — на компьютере клиники, в программе, а не в этом кабинете."
+    write = lambda: [mail.license_letter("C", "2026-12-29T21:00:00Z", p)[1] for p in ("trial", "standard")]      # noqa: E731
+    closed = write()
+    phones.ON = True
+    try:
+        opened = write()
+    finally:
+        phones.ON = False
     places = {
         "вход RO": ro in views.cont_login_page(lang=entry_text.RO),
         "вход RU": ru in views.cont_login_page(lang=entry_text.RU),
-        "форма пробного": ro in views.trial_page(),
-        "письмо о лицензии": all(f"{ro}; noi nu avem acces la ele." in b for b in letter.values()),
-        "раздел документов": ro.lower() in contracts.DOCS[contracts.DECLARATION]["what"].lower()}
+        "форма пробного": "acolo stau și fișele pacienților" in views.trial_page(),
+        "письмо о лицензии": all("Fișele pacienților rămân pe calculatorul clinicii; noi nu avem acces la ele." in b for b in closed),
+        "письмо, когда копию предлагают": all("la noi ajunge o copie, criptată, numai dacă alegeți separat opțiunea" in b and "nu avem acces" not in b for b in opened),
+        "раздел документов": "unde stau fișele pacienților și ce ajunge la furnizor" in contracts.DOCS[contracts.DECLARATION]["what"]}
     res.check("слова облака: вход, форма пробного, письмо и раздел документов говорят о карточках пациентов",
               [k for k, ok in places.items() if not ok], [])
     old = ("Datele pacienților nu ajung aici niciodată: ele rămân pe calculatorul clinicii.",

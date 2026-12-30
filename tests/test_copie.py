@@ -177,6 +177,14 @@ class World(tc.World):
         self.check("включилась", await self.copy.porneste("Dir Popa"), "copie_pornita")
         await self.drain()
 
+    def expire(self, days: int) -> None:
+        """Файл лицензии со сроком через `days`; меньше нуля — и льгота вышла."""
+        until, z = tc._now() + timedelta(days=days), lambda t: t.strftime(tp.lr.TS)
+        claim = dict(tp.lr.gen.CLAIMS["valid"], seq=9, issued_at=z(tc._now() - timedelta(days=90)), valid_until=z(until),
+                     grace_until=z(until + timedelta(days=5)), renew={"url": self.stand.url, "token": ts.TOKEN}, features={})
+        payload = tp.lr.gen.claim_bytes(claim)
+        (self.d / "license.json").write_text(tp.lr.gen.envelope(payload, tp.lr.gen.sign(payload, tp.lr.gen.load_key())), encoding="utf-8")
+
     async def drain(self, most: int = 60) -> None:
         """Проходы до тишины: очередь пуста и сверка кончилась."""
         for _ in range(most):
@@ -632,6 +640,42 @@ async def _s_switch(w: World) -> None:
     w.check("файл ключей пропал, включили снова — прежних карточек нет", (len(ids), len(w.stand.lay), ids & set(w.stand.lay)), (8, 8, set()))
 
 
+async def _s_late(w: World) -> None:
+    """Режим чтения: стереть копию и отключить телефон можно, карточки не едут; лицензия кончилась совсем — то же."""
+    await w.up()
+    await w.appt("Proba Unu", 1)
+    await w.on()
+    w.stand.told["tel1"] = "on"
+    await w.db.app_phone_add("tel1", uid="u1", role="director", name="Dir Popa", pk="pk", kid="k", label="Android", by="Dir Popa", om="om1")
+    w.check("якорь: копия на сервере", (len(w.stand.lay) > 0, w.copy.status()["stare"]), (True, "la_zi"))
+
+    w.expire(-20)
+    await w.lic.refresh()
+    w.check("якорь: режим чтения", (w.loop.target(), w.loop.target(late=True) is not None), (None, True))
+    puts, states, calls = len(w.stand.puts), len(w.stand.states), len(w.stand.calls)
+    await w.appt("Proba Doi", 2)
+    await w.loop.tick()
+    w.check("правка ждёт: ни карточки, ни слова серверу", (len(w.stand.puts) - puts, len(w.stand.states) - states, len(w.stand.calls) - calls,
+                                                           bool(await w.dirty())), (0, 0, 0, True))
+
+    await w.db.app_phone_off("tel1")
+    await w.loop.tick()
+    await w.loop.tick()
+    w.check("телефон отключён на сервере, один раз; копия цела", (w.stand.offs, len(w.stand.lay) > 0), (["tel1"], True))
+
+    w.stand.stare_mode = "down"
+    w.check("«выключить» в режиме чтения", await w.copy.opreste("Dir Popa"), "copie_se_sterge")
+    await w.loop.tick()
+    w.check("связи нет — просьба ждёт", (len(w.stand.lay) > 0, w.copy.status()["stare"]), (True, "se_sterge"))
+    w.stand.stare_mode = "ok"
+    await w.loop.tick()
+    w.check("сервер стёр, карточек не слали", (w.stand.lay, w.copy.status()["stare"], [s for s, *_ in w.stand.states[states:]],
+                                               len(w.stand.puts) - puts), ({}, "oprita", ["se_sterge"], 0))
+    n = len(w.stand.states)
+    await w.loop.tick()
+    w.check("дважды не просит", (len(w.stand.states), w.stand.offs), (n, ["tel1"]))
+
+
 async def _s_damaged(w: World) -> None:
     """Файл ключей испорчен: включённая копия остаётся включённой, выключенная — выключенной."""
     file = w.d / "app-copy.json"
@@ -880,7 +924,7 @@ async def _s_keys(w: World) -> None:
 
 
 SCENES = {"off": _s_off, "flow": _s_flow, "day": _s_day, "receipt": _s_receipt, "broken": _s_broken, "switch": _s_switch,
-          "marks": _s_marks, "watch": _s_watch, "keys": _s_keys, "damaged": _s_damaged}
+          "marks": _s_marks, "watch": _s_watch, "keys": _s_keys, "damaged": _s_damaged, "late": _s_late}
 
 
 def _env(base: pathlib.Path) -> dict:
@@ -949,7 +993,8 @@ def _scene(name: str, scenes: dict | None = None, file: str = __file__):
 
 
 suite_off, suite_flow, suite_day, suite_receipt, suite_broken = (_scene(n) for n in ("off", "flow", "day", "receipt", "broken"))
-suite_switch, suite_marks, suite_watch, suite_keys, suite_damaged = (_scene(n) for n in ("switch", "marks", "watch", "keys", "damaged"))
+suite_switch, suite_marks, suite_watch, suite_keys, suite_damaged, suite_late = (
+    _scene(n) for n in ("switch", "marks", "watch", "keys", "damaged", "late"))
 
 
 # ---------- живая программа ----------
