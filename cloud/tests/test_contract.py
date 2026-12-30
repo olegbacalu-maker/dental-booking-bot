@@ -9,7 +9,8 @@ from harness import CLOUD, ROOT, Result
 
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
-    auth, config, contracts, db, entry_text, jobs, license, mail, payments, plicuri, push, pwa, receipts, sms, sms_rule, tiers, trial, views)
+    auth, config, contracts, db, entry_text, jobs, license, mail, payments, phones, plicuri, porunci, push, pwa, receipts, sms, sms_rule, tiers,
+    trial, views)
 
 SITE = ROOT / "docs" / "site"
 
@@ -1172,6 +1173,22 @@ def suite_copie(res: Result) -> None:
     res.ok("копия: политика — адрес телефонов, его кука и сроки 14 дней, 30 дней, 12 месяцев",
            all(w in pol for w in ("zi.dentpilot.md", "<code>__Host-dp_tel</code>", "strict necesar", "cel mult 14 zile",
                                   "încă cel mult 30 de zile", "cel mult 12 luni", "scoaterea pictogramei")))
+    flows = _part(_flat(papers / "anexa-2.html"), "<b>Copia pe serverul DentPilot: telefoanele personalului</b>", "<b>Laboratorul: codul comenzii</b>")
+    item = _part(d["декларация"], "<li><b>Copia pe serverul DentPilot</b>", "</li>")
+    live, kept, off, seen = (porunci.LIVE_FOR.days, porunci.KEEP_FOR.days, phones.OFF_KEEP.days, auth.PHONE_TTL // 86400)
+    res.check("копия: сроки сервера — шифровка, открытые сведения, отключённый телефон, кука: числа из кода",
+              [w for t, words in ((pol, (f"criptate cel mult {live} zile", f"rezultatul) — cel mult {kept} de zile", f"cel mult {off // 30} luni după oprire",
+                                         f"{seen} de zile de la ultima deschidere")),
+                                  (item, (f"după cel mult {live} zile", f"după cel mult {kept} de zile")),
+                                  (flows, (f"cel mult {live} zile", f"înscrisă, cel mult {kept} de zile", f"cel mult {off // 30} luni după oprire",
+                                           f"{seen} de zile de la ultima deschidere"))) for w in words if w not in t], [])
+    res.check("копия: сервер хранит право человека открыто — политика, декларация (оба пункта) и Anexa 2 его называют",
+              [k for k, t in {"политика": pol, "декларация": item, "Anexa 2": flows,
+                              "декларация, п. 3": _part(d["декларация"], "copia pe serverul DentPilot — dacă", "</li>")}.items()
+               if "(medic, recepție sau director)" not in t], [])
+    res.check("копия: отключённый телефон стирает своё при попытке входа, а не когда поймал сеть",
+              [k for k, t in {"политика": d["политика"], "Anexa 2": _flat(papers / "anexa-2.html")}.items()
+               if "prima încercare de a deschide aplicația" not in t or re.search(r"(?:oprit|când el) se conectează la internet", t)], [])
     # номер пункта считается по списку: вставка пункта выше сдвинула бы ссылки молча
     body, depth, tops = d["декларация"], 0, []
     for m in re.finditer(r"<(/?)(ol|ul|li)\b[^>]*>", body[body.find("<ol"):]):

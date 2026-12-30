@@ -374,23 +374,29 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     livrată tot de furnizor, de aceea securitatea depinde și de integritatea
     serverului.<br>
     Serverul vede clinica, un număr aleatoriu pentru fiecare persoană cu
-    acces, telefoanele ei (tipul telefonului și browserul, cheia publică, data
+    acces, dreptul ales pentru ea la conectare (medic, recepție sau director),
+    grupurile de drepturi din care face parte, fără denumirea lor, câte fișe
+    poate descărca și câte a descărcat într-o zi, telefoanele ei (tipul
+    telefonului și browserul, cheia publică, data
     conectării și a ultimei deschideri, dacă au cod PIN și câte încercări
     greșite au fost, partea de cheie ținută pe server, abonarea la
-    notificări, câte fișe poate descărca telefonul într-o zi), câte grupuri de drepturi există,
+    notificări),
     numărul și mărimea părților criptate, când se schimbă fiecare și când o
     descarcă fiecare telefon, ordinea, ora și mărimea modificărilor scrise pe
-    telefon și dacă au fost înscrise, iar în jurnalul tehnic — adresa IP; nu
-    și numele, e-mailul sau numărul de telefon al angajatului. Notificările nu
+    telefon și ale însemnărilor despre fișele deschise, ce modificare o
+    retrage pe alta și dacă au fost înscrise, iar în jurnalul tehnic — adresa
+    IP; nu și numele, e-mailul sau numărul de telefon al angajatului. Notificările nu
     conțin date ale pacienților.<br>
     Copia se păstrează cât timp opțiunea este pornită și se șterge după
     oprirea ei; ea nu intră în copiile de rezervă ale serverului. Modificările
-    scrise pe telefon se păstrează criptate cel mult 14 zile, iar în copiile
-    de rezervă ale serverului — încă cel mult 30 de zile. Despre un telefon
+    scrise pe telefon se păstrează criptate cel mult 14 zile, iar datele
+    necriptate despre ele (numărul aleatoriu, telefonul, ora și rezultatul) —
+    cel mult 30 de zile; în copiile
+    de rezervă ale serverului ele mai rămân încă cel mult 30 de zile. Despre un telefon
     oprit serverul mai păstrează, fără chei, datele conectării lui, cel mult 12
-    luni după ce programul a confirmat oprirea. Datele descărcate rămân pe
-    telefon, criptate, până când
-    telefonul oprit se conectează la internet sau până când sunt șterse din
+    luni după oprire. Datele descărcate rămân pe
+    telefon, criptate, până la prima încercare de a deschide aplicația pe
+    telefonul oprit, când el are internet, sau până când sunt șterse din
     aplicație; scoaterea pictogramei de pe ecran nu este de ajuns.<br>
     Telefoanele personalului deschid adresa zi.dentpilot.md, care duce la
     același server ca și contul clinicii. Acolo, și numai acolo, telefonul

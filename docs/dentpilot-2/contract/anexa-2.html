@@ -127,10 +127,13 @@ flux se schimbă.</p>
   <li>Pe telefonul conectat la opțiunea „Copia pe serverul DentPilot”, dacă
   versiunea instalată a programului o are și clinica a acceptat separat
   acordul despre ea: partea copiei la care telefonul are dreptul, modificările
-  scrise pe el și cheile lui, criptate; se deschid cu un cod PIN sau, dacă
+  scrise pe el și cheile lui, criptate; necriptate rămân numai denumirea și
+  telefonul clinicii, numerele aleatorii ale clinicii și ale telefonului, câteva
+  setări ale ecranului și ora ultimei deschideri. Datele criptate se deschid cu un cod PIN sau, dacă
   angajatul alege, cu deblocarea telefonului. Scoaterea pictogramei de pe
   ecran nu este de ajuns pentru a le șterge: telefonul se oprește din program,
-  iar datele se șterg când el se conectează la internet.</li>
+  iar datele se șterg la prima încercare de a deschide aplicația pe el, când
+  are internet.</li>
 </ul>
 
 <h2>2. Ce însoțește fiecare cerere către serverul furnizorului</h2>
@@ -572,8 +575,9 @@ cea a serverului furnizorului.</p>
   <td>criptate pe calculatorul clinicii: programările și fișele pacienților,
   în forma pregătită pentru telefon, cu datele despre sănătate, plățile,
   cererile de programare, medicii și serviciile. Fără IDNP, adresă,
-  radiografii, fotografii și documente. Necriptate: numerele aleatorii,
-  mărimea și ordinea părților criptate; identitatea tehnică</td>
+  radiografii, fotografii și documente. Necriptate: numerele aleatorii ale
+  părților criptate, grupul de drepturi al fiecăreia, fără denumirea lui,
+  mărimea și ordinea lor; identitatea tehnică</td>
   <td>copia criptată, pe un server separat; serverul nu poate citi datele
   stocate. Numai ultima formă a fiecărei părți, cât timp opțiunea este
   pornită; copia nu intră în copiile de rezervă ale serverului</td>
@@ -585,18 +589,20 @@ cea a serverului furnizorului.</p>
   acordul separat)</td>
   <td>la conectarea telefonului de către director, pe calculatorul clinicii,
   și de câte ori angajatul deschide aplicația</td>
-  <td>din program: un număr aleatoriu al persoanei, cheile ei, criptate pentru
-  telefonul ei, și câte fișe poate descărca telefonul într-o zi; numele
-  angajatului rămâne în program. De pe telefon: datele tehnice ale schimbului
+  <td>din program: un număr aleatoriu al persoanei, dreptul ales pentru ea
+  (medic, recepție sau director), grupurile ei de drepturi, fără denumirea lor,
+  dacă își păstrează accesul când locurile sunt mai puține decât persoanele,
+  cheile ei, criptate pentru telefonul ei, și câte fișe poate descărca ea
+  într-o zi; numele angajatului rămâne în program. De pe telefon: datele tehnice ale schimbului
   de chei și ce părți ale copiei cere. Adresa folosește un cookie strict
   necesar, <code>__Host-dp_tel</code>, care recunoaște telefonul 30 de zile de
   la ultima deschidere</td>
-  <td>clinica, numărul aleatoriu al persoanei, tipul telefonului și browserul,
+  <td>clinica, numărul aleatoriu al persoanei, dreptul și grupurile ei, câte
+  fișe a descărcat într-o zi, tipul telefonului și browserul,
   cheia publică, data conectării și a ultimei deschideri, dacă are cod PIN și
   câte încercări greșite au fost, partea de cheie ținută pe server, abonarea
   la notificări, ce părți a descărcat și când; după oprire — numai datele
-  conectării, fără chei, cel mult 12 luni după ce programul a confirmat
-  oprirea; în jurnalul tehnic — adresa IP</td>
+  conectării, fără chei, cel mult 12 luni după oprire; în jurnalul tehnic — adresa IP</td>
   <td>Contabo GmbH, care găzduiește serverul; serviciul de notificări al
   telefonului, dacă notificările sunt pornite, fără date ale pacientului</td>
 </tr>
@@ -611,8 +617,10 @@ cea a serverului furnizorului.</p>
   program: răspunsul criptat și, necriptat, dacă modificarea a fost înscrisă;
   identitatea tehnică</td>
   <td>modificarea și răspunsul, criptate, — cel mult 14 zile, iar în copiile
-  de rezervă ale serverului — încă cel mult 30 de zile; necriptat — telefonul,
-  ordinea, ora, mărimea și dacă a fost înscrisă</td>
+  de rezervă ale serverului — încă cel mult 30 de zile; necriptat — numărul
+  aleatoriu al modificării, telefonul, persoana ca număr, ordinea, ora, ce
+  modificare retrage și dacă a fost înscrisă, cel mult 30 de zile, iar în
+  copiile de rezervă — încă cel mult 30 de zile</td>
   <td>Contabo GmbH, care găzduiește serverul</td>
 </tr>
 <tr>

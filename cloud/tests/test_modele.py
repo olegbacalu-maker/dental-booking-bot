@@ -56,7 +56,8 @@ def _scripts(page: str) -> list[str]:
 def suite_rules(res: Result) -> None:
     """Без сервера: файлы, версии, тексты, подстановка, письмо."""
     keys = list(modele.MODELE)
-    res.check("четыре образца по порядку кабинета", keys, ["informare", "registru", "bitlocker", "verificare"])
+    res.check("пять образцов по порядку кабинета", keys,
+              ["informare", "registru", "bitlocker", "verificare", "impact"])
     pages = {k: modele.source(k) for k in keys}
     res.ok("исходники нашлись: каждый образец — HTML-файл в assets/modele",
            all(p is not None and p.startswith("<!doctype html>") and p.rstrip().endswith("</html>")
@@ -87,9 +88,9 @@ def suite_rules(res: Result) -> None:
     res.ok("реквизиты размечены: название клиники — у каждого листа",
            all('data-k="name"' in p for p in pages.values())
            and all(f'data-k="{f}"' in pages["informare"] for f in modele.FIELDS))
-    res.ok("галочка «Pachetul SMS» — у информирования, реестра и списка проверки, не у BitLocker",
+    res.ok("галочка «Pachetul SMS» — у информирования, реестра и списка проверки, не у BitLocker и оценки воздействия",
            all('id="sms-toggle"' in pages[k] for k in ("informare", "registru", "verificare"))
-           and 'id="sms-toggle"' not in pages["bitlocker"])
+           and not any('id="sms-toggle"' in pages[k] for k in ("bitlocker", "impact")))
 
     # основания — как у листа пациента в программе (patients.md: «основания обязаны совпадать»)
     acord = ACORD.read_text(encoding="utf-8")

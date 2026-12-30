@@ -189,8 +189,12 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
         programului are această opțiune și numai după acordul separat al
         clinicii: programul trimite, criptate, programările,
         fișele pacienților, plățile și cererile de programare, răspunsurile și
-        cheile pentru telefoane, iar necriptat —
-        lista telefoanelor, fără nume, și dacă o modificare a fost înscrisă;
+        cheile pentru telefoane, iar necriptat — numerele aleatorii ale
+        persoanelor și ale telefoanelor, fără nume, dreptul ales pentru
+        fiecare persoană (medic, recepție sau director), grupurile de
+        drepturi, fără denumirea lor, câte fișe poate descărca ea într-o zi,
+        mărimea și ordinea părților criptate și dacă o modificare a fost
+        înscrisă;
         preia modificările criptate scrise pe telefoane.</li>
       </ul>
     Fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
@@ -302,10 +306,13 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     care are dreptul, pe fiecare telefon conectat; serverul nu poate citi
     datele stocate. Pagina care decriptează datele pe telefon este livrată de
     serverul furnizorului, de aceea securitatea depinde și de integritatea
-    lui. Serverul vede clinica, telefoanele, fără numele angajaților, numărul,
-    mărimea și momentele părților criptate, iar în jurnalul tehnic — adresa
+    lui. Serverul vede clinica, persoanele cu acces ca numere aleatorii și
+    dreptul ales pentru fiecare (medic, recepție sau director), telefoanele,
+    fără numele angajaților, numărul, mărimea și momentele părților criptate și
+    ale modificărilor scrise pe telefon, iar în jurnalul tehnic — adresa
     IP. Copia se șterge după ce clinica oprește opțiunea; modificările scrise
-    pe telefon — după cel mult 14 zile. Pentru copie furnizorul este persoană
+    pe telefon — după cel mult 14 zile, iar datele necriptate despre ele —
+    după cel mult 30 de zile. Pentru copie furnizorul este persoană
     împuternicită a clinicii, în condițiile acordului separat; serverul este
     găzduit de Contabo GmbH (Germania), într-un centru de date din Uniunea
     Europeană.</li>
