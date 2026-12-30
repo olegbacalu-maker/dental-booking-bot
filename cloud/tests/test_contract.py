@@ -238,9 +238,9 @@ def suite(res: Result) -> None:
            and "nu copiază" in c and "nu copiază" in dpa)
     res.ok("договор: Anexa 1 — условия по адресу страницы; Anexa 2 и 3 названы",
            "https://dentpilot.md/termeni.html" in c and "Anexa 2" in c and "Anexa 3" in c)
-    res.ok("DPA: предмет — номер и текст SMS, ответ по ссылке и сеанс помощи, «șase și numai șase»; медданных нет",
+    res.ok("DPA: предмет — номер и текст SMS, ответ по ссылке и сеанс помощи, «cinci și numai cinci»; медданных нет",
            "numărul de telefon mobil" in dpa and "textul memento-ului" in dpa
-           and "șase și numai șase" in dpa and "anamnez" not in dpa.lower())
+           and "cinci și numai cinci" in dpa and "anamnez" not in dpa.lower())
     res.ok("DPA, § 16, политика, декларация: субобработчик, «что остаётся» и 3 luni — одними словами",
            "Rock Soft S.R.L. (SMS.MD" in dpa and keep in dpa and "3 luni" in dpa and "3 luni" in s16)
     res.ok("DPA: зарубежные провайдеры — только данные учётной записи, поставщик там оператор",
@@ -489,7 +489,7 @@ def suite(res: Result) -> None:
            and "nimic în Google și nu trimite" not in s17 and "nimic în calendarul Google" not in flows
            and "never writes, changes or deletes anything in Google Calendar" not in flat_privacy)
     res.ok("DPA: календари врачей случаем обработки не стали; отправленное клиникой в Google — не предмет DPA",
-           "șase și numai șase" in dpa and "Google" not in dpa.split("șase și numai șase", 1)[1].split("</ul>", 1)[0]
+           "cinci și numai cinci" in dpa and "Google" not in dpa.split("cinci și numai cinci", 1)[1].split("</ul>", 1)[0]
            and "(contractul, clauza 5.8) nu trec prin furnizor" in dpa
            and "nu fac obiectul prezentului acord" in dpa
            and "datele pacienților nu părăsesc Republica Moldova" not in dpa)
@@ -587,7 +587,7 @@ def suite(res: Result) -> None:
            and "Contabo GmbH" in s19 and "Contabo GmbH" in decl
            and "textul (inclusiv linkul, dacă există)" in flows and "cu linkul" in flat_privacy)
     res.ok("число исключений в декларации и в договоре — по названным функциям",
-           "Excepțiile sunt șase" in decl and "cu șase excepții" in c)
+           "Excepțiile sunt cinci" in decl and "cu șase excepții" in c)
     res.ok("волна 2а: политика не ссылается на § 19 условий (политика может выйти раньше условий)",
            "secțiunea 19" not in flat_privacy and "secțiunile 16, 18 și 19" not in flat_privacy)
     # Формула Premium — одна: сервер (ноты, квитанции, письма, кабинет), условия § 4.1 и FAQ программы
@@ -1012,21 +1012,32 @@ def suite_app_law(res: Result) -> None:
                            "<b>перенос данных</b>") if sheet.count(w) != 1], [])
 
 
+# бронь часа без пациента: такой функции в программе нет, бумаги не должны её описывать
+REZERVARE = (r"[Rr]ezerv\w+ (?:și orele ocupate |făcute |unei ore |orei |numai ore )?de pe (?:telefo|acel telefon)"
+             r"|or(?:e|ele|elor) ocupate|pentru rezervări|[Rr]ezervă (?:o oră|ore)|брон[ьи]")
+
+
 def suite_app_rezervari(res: Result) -> None:
-    """Бронь часа с телефона клиники: кода на сервере ещё нет, поэтому сторож держит оговорку и единые числа."""
-    d, mark = _papers(), r"[Rr]ezerv\w+ (?:și orele ocupate |făcute |unei ore |orei )?de pe (?:telefon|acel telefon)|[Oo]relor? ocupate|telefoanele recepției"
-    res.check("документы, бронь с телефона: до выхода — только с оговоркой о версии программы",
-              {k: b for k, t in d.items() if (b := _unversioned(t, mark))}, {})
-    res.check("документы, бронь с телефона: названы в договоре, анексах, условиях, декларации и политике",
-              [k for k in SIX if not re.search(mark, d[k])], [])
-    clause = _part(d["договор"], "<b>Rezervarea unei ore de pe telefonul clinicii.</b>", "</p>")
-    res.ok("документы, бронь с телефона: на телефоне нет пациента и доступа к программе",
-           "fără pacienți, fără motive și fără numărul vizitelor" in clause
-           and "nu există câmp pentru pacient" in d["условия"] and "nu este acces de la distanță" in d["договор"])
-    res.check("документы, бронь с телефона: сроки одни и те же — 3 дня, 3 дня, 24 часа",
-              [k for k in ("договор", "Anexa 2", "DPA", "условия", "декларация", "политика")
-               if not ("până îl arată telefonul, cel mult 3 zile de la apariția lui" in d[k]
-                       and "cel mult 24 de ore fără o nouă confirmare de la program" in d[k])], [])
+    """Прежней брони часа с телефона нет ни в одной бумаге, а договор и DPA не ссылаются на § 23 условий: он меняется позже них."""
+    d = _papers()
+    old = d.pop("условия")
+    d |= {n: " ".join(p.read_text(encoding="utf-8").split()) for n, p in (
+        ("lista-verificare", CLOUD / "app" / "assets" / "modele" / "lista-verificare.html"),
+        ("descarca", SITE / "descarca.html"), ("descarca-ru", SITE / "descarca-ru.html"))}
+    res.check("документы: прежней брони часа с телефона нет ни в бумагах, ни в образцах, ни на «Descarcă»",
+              {k: b for k, t in d.items() if (b := [t[max(0, m.start() - 40):m.end() + 40] for m in re.finditer(REZERVARE, t)])}, {})
+    res.ok("документы: в условиях прежняя бронь — только с оговоркой о версии программы", not _unversioned(old, REZERVARE))
+    res.check("документы: на § 23 условий бумаги не ссылаются, о телефонах говорит отдельное соглашение",
+              [k for k in ("договор", "Anexa 2", "DPA", "декларация", "политика")
+               if re.search(r"secțiun\w+ (?:\d+(?:, | și |–))*23\b", d[k])], [])
+    gaps = {}
+    for k in ("договор", "DPA"):
+        nums = [tuple(map(int, n)) for n in re.findall(r'<b class="n">(\d+)\.(\d+)\.</b>', d[k])]
+        gaps[k] = [b for a, b in zip([(0, 0), *nums], nums) if b not in ((a[0], a[1] + 1), (a[0] + 1, 1))]
+    res.check("документы: пункты договора и DPA идут подряд", gaps, {"договор": [], "DPA": []})
+    res.ok("документы: ссылка DPA на пункт договора о лаборатории верна",
+           (m := re.search(r"secțiunea 24; contractul, clauza (\d+\.\d+)\)", d["DPA"])) is not None
+           and f'<b class="n">{m[1]}.</b> <b>Răspunsul laboratorului prin link.</b>' in d["договор"])
 
 
 def suite_app_laborator(res: Result) -> None:
@@ -1218,8 +1229,8 @@ def suite_copie(res: Result) -> None:
         elif not m[1] and depth == 1:
             tops.append(body[body.find("<ol") + m.end():][:60])
     at = next((i for i, t in enumerate(tops, 1) if t.startswith("<b>Copia pe serverul DentPilot")), 0)
-    res.ok("копия: декларация — пункт о копии, ссылки на его номер, седьмое исключение",
-           at > 0 and body.count(f"punctul {at})") >= 3 and "a șaptea excepție" in body, str(at))
+    res.ok("копия: декларация — пункт о копии, ссылки на его номер, шестое исключение",
+           at > 0 and body.count(f"punctul {at})") >= 3 and "a șasea excepție" in body, str(at))
     res.check("копия: образцы — галочка со своим классом, тексты «без копии» скрываются",
               [k for k in ("informare-pacienti", "registru-prelucrare")
                if not ('id="copie-toggle"' in d[k] and "getElementById('copie-toggle')" in d[k]
@@ -1308,9 +1319,9 @@ def suite_copie_anexe(res: Result) -> None:
     res.check("копия, Anexa 2 § 3: сроки — числа из кода, право человека названо", [w for w in kept if w not in staff], [])
     res.ok("копия, Anexa 2 § 2: телефон стирает своё при попытке входа, а не когда поймал сеть",
            "prima încercare de a deschide aplicația" in flows and not re.search(r"(?:oprit|când el) se conectează la internet", flows))
-    res.ok("копия, Anexa 2 § 1 и § 4: «копий никуда» — о резервных; «имён нет» — о телефоне только для брони",
+    res.ok("копия, Anexa 2 § 1: «копий никуда» — о резервных; имена — только в копии по отдельному соглашению",
            "nicio copie de rezervă nicăieri" in flows
-           and "telefonul conectat numai pentru rezervări nu ajung numele pacienților" in flows)
+           and "acordul privind copia pe serverul DentPilot aceste nume pleacă în copia criptată" in flows)
     res.check("копия, Anexa 2 и DPA: адрес телефонов сотрудников и строго необходимая кука",
               [k for k in ("Anexa 2", "DPA") if not ("zi.dentpilot.md" in d[k] and "cookie strict necesar" in d[k])], [])
     res.ok("копия, DPA: случаев шесть, копия — по отдельному соглашению; вывоз назван",
@@ -1331,7 +1342,7 @@ FLOWS_IN_53 = {
     "Răspunsul pacientului prin link": "răspunsul pacientului prin link",
     "Pagina „Vizitele mele”": "în toate variantele, pagina „Vizitele mele” (clauza 5.9)",
     "Locurile eliberate": "locurile eliberate (clauza 5.10)", "Cererile de programare": "cererile de programare (clauza 5.11)",
-    "Catalogul partenerilor și codul QR": "", "Rezervarea de pe telefonul clinicii": "rezervările de pe telefoanele clinicii",
+    "Catalogul partenerilor și codul QR": "",
     "Copia pe serverul DentPilot": "numai după acordul separat al clinicii și dacă versiunea instalată a programului o are, "
                                    "copia pe serverul DentPilot și telefoanele personalului",
     "Laboratorul": "răspunsul laboratorului prin link", "Google Calendar: conectarea contului": "conectează contul Google",

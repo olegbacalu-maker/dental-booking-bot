@@ -27,7 +27,6 @@
  body:not(.offer) .offer-only{display:none}
  body.cereri .no-cereri{display:none}
  body:not(.cereri) .cereri-only{display:none}
- body:not(.telefoane) .telefoane-only{display:none}
  body:not(.ora) .ora-only{display:none}
  body:not(.vizite) .vizite-only{display:none}
  body:not(.copie) .copie-only{display:none}
@@ -65,11 +64,6 @@ Activitatea 2 apar și ofertele de locuri și răspunsurile la ele</label>
 <label class="smstoggle noprint"><input type="checkbox" id="cereri-toggle">
 Clinica primește <b>cereri de programare</b> din aplicația DentPilot — în
 registru apare și activitatea «Cereri de programare»</label>
-
-<label class="smstoggle noprint"><input type="checkbox" id="telefoane-toggle">
-Clinica rezervă ore de pe <b>telefoane</b> (dacă versiunea instalată a programului
-are această funcție) și nu folosește opțiunea „Copia pe serverul DentPilot” — în Activitatea 1
-apar și telefoanele</label>
 
 <label class="smstoggle noprint"><input type="checkbox" id="ora-toggle">
 Pacientul poate <b>alege ora prin link</b> (DentPilot Premium,
@@ -131,8 +125,6 @@ câmpurile galbene o singură dată și actualizați-l când se schimbă ceva
     programărilor și a fișelor, pentru telefoanele personalului (dacă programul
     clinicii are această funcție; Acordul privind copia pe serverul
     DentPilot)</span><span
-    class="telefoane-only no-copie">; furnizorul programului DentPilot — orele ocupate
-    ale medicilor și rezervările, criptate, fără date ale pacienților</span><span
     class="vizite-only">; furnizorul programului DentPilot — pentru pagina
     „Vizitele mele” (dacă programul clinicii are această funcție): codul vizitei, ziua și
     ora la care începe, răspunsul pacientului, cu minutele întârzierii, și, la
@@ -179,10 +171,7 @@ class="no-gcal">nu are loc</span></span><span
         class="copie-only">; copia de pe server se criptează pe calculatorul
         clinicii, cu chei pe care furnizorul nu le are; telefoanele le
         conectează directorul, au cod PIN și blocare de ecran și se scot din
-        program la pierdere sau la plecarea angajatului</span><span
-        class="telefoane-only no-copie">; telefoanele
-        pentru rezervări le conectează directorul, au blocare de ecran și se
-        scot din program la pierdere sau la plecarea angajatului</span></td></tr>
+        program la pierdere sau la plecarea angajatului</span></td></tr>
 <tr><th>Sistem utilizat</th><td>DentPilot, instalat local; furnizor — Oleg Bacalu, antreprenor independent,
     IDNO 1026023148339 (dentpilot.md); condițiile — Contractul de licență DentPilot
     și Acordul privind prelucrarea datelor (contul clinicii, secțiunea „Documente”)</td></tr>
@@ -399,18 +388,6 @@ Actualizat ultima dată: <span class="fill">«zz.ll.aaaa»</span></p>
   function apply() {
     if (t.checked) { document.body.classList.add('cereri'); }
     else { document.body.classList.remove('cereri'); }
-  }
-  t.addEventListener('change', apply);
-  apply();
-})();
-</script>
-<script>
-(function () {
-  var t = document.getElementById('telefoane-toggle');
-  if (!t) return;
-  function apply() {
-    if (t.checked) { document.body.classList.add('telefoane'); }
-    else { document.body.classList.remove('telefoane'); }
   }
   t.addEventListener('change', apply);
   apply();
