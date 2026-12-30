@@ -46,7 +46,7 @@ S["отметка"] = async () => {
 S["запись из заявки"] = async () => {
   const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"), { rev: 5 })]); await cerList(); await press(W.C12); await says(W.C1); await calm();
   const band = clean(document.querySelector(".vr")), sub = clean(document.querySelector(".hd")).includes("primită"); await press("Dr. Ana"); await until(() => document.querySelector(".os"), "часы");
-  const hours = [...document.querySelector(".os").walk()].filter((e) => e.tag === "button").map(clean); out["окно знает заявку: пациент, день, услуга и только нужные часы"] = [band.startsWith(W.C2.split("{")[0]), band.includes("dimineața (09–12)"), sub, text().includes("Ștefan Probă"), hours[0], hours.at(-1), has(W["N3/2"])];
+  const hours = [...document.querySelector(".os").walk()].filter((e) => e.tag === "button").map(clean); out["окно знает заявку: пациент, день, услуга и только нужные часы"] = [band.startsWith(W.C2.split("{")[0]), band.includes("dimineața (09–12)"), sub, text().includes("Ștefan Probă"), hours[0], hours.at(-1), has(W["N3/2"]), text().includes(W.N3 + " · dimineața")];
   await press("10:30"); const go = await until(() => find("Programează · ")); out["под кнопкой сказано, что заявка закроется"] = [text().includes(W.C3)]; go.fire("click"); go.fire("click"); const b = await one(c, 1); await calm();
   out["запись по заявке — одно поручение: визит и заявка в нём вместе"] = [sentN(c), b.op, b.ob, b.nou.la, b.nou.med]; await cerList(); out["в списке она ждёт, второй раз не записать"] = [cards1()[0].includes(W["S2/2"]), has(W.C12)];
   await raspuns(c, b.id, { cod: "ok", viz: { id: 540, c: "0c11d2e3" } }); out["записано — заявка уже среди закрытых"] = seg();
@@ -108,7 +108,7 @@ _CER_WANT = {
     "«falsă» переспрашивает": [1, True],
     "передумал — ничего не ушло; подтвердил — ушло с новой правкой": [1, {"cer": {"id": A("a1"), "rev": 4}}, {"cer": "fals"}],
     "решили в клинике — отказ назван и сказано, что с ней сейчас": [True],
-    "окно знает заявку: пациент, день, услуга и только нужные часы": [True, True, True, True, "09:00", "11:45", True],
+    "окно знает заявку: пациент, день, услуга и только нужные часы": [True, True, True, True, "09:00", "11:45", True, True],
     "под кнопкой сказано, что заявка закроется": [True],
     "запись по заявке — одно поручение: визит и заявка в нём вместе": [1, "programeaza", {"pac": {"id": 1, "c": "9f3a11c0"}, "cer": {"id": A("a1"), "rev": 5}}, "MÂINET10:30", "ana"],
     "в списке она ждёт, второй раз не записать": [True, False],

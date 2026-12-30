@@ -429,7 +429,7 @@ export function mount(root, ctx) {
   }
   /** «Некому звонить» — только когда ответили все врачи. */
   function callList(docs, list) {
-    const sure = docs.every((d) => d.cod === "" || d.cod === "nu_e"), miss = sure ? [] : notices(docs);
+    const sure = !docs.some((d) => d.cod && d.cod !== "nu_e"), miss = sure ? [] : notices(docs);
     return [...miss, callErr && h("p", { class: "err", role: "alert" }, callErr), sure && !list.some(({ r }) => r !== "ok") && h("div", { class: "card gol", role: "status" }, h("p", {}, t.D13)), ...list.map(callRow)];
   }
   const twoTabs = (docs, list) => { const all = docs.reduce((s, d) => s + d.n, 0), one = (on, text) => h("button", { type: "button", "data-k": "seg" + Number(on), "aria-pressed": String(suna === on), onclick: () => { suna = on; called1 = ""; apel = null; callErr = ""; draw(true); root.scrollTop = 0; } }, text);

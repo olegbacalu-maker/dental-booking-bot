@@ -86,7 +86,7 @@ async def _s_marcaj(w) -> None:
     w.check("фиша не с этим номером — карточка прежняя", (w.body(*CER)["h"]["n"], await w.dirty()), (n, []))
     await w.db._execute("UPDATE patients SET phone = '060000001' WHERE id = ?", p1)
     await w.drain()
-    w.check("номер появился в фише", w.body(*CER)["rand"][0]["fise"], [p1])
+    w.check("номер появился в фише", w.body(*CER)["rand"][0].get("fise"), [p1])
     await w.db._execute("UPDATE patients SET phone = '060000009' WHERE id = ?", p1)
     await w.drain()
     w.check("номер сменили — фиша ушла", "fise" in w.body(*CER)["rand"][0], False)
