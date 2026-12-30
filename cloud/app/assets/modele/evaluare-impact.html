@@ -39,16 +39,16 @@ clinici nu ajung pe hârtia alteia.
 </div>
 
 <label class="smstoggle noprint"><input type="checkbox" id="act-toggle">
-Clinica a stabilit că evaluarea <b>nu este necesară</b> — se tipărește numai
+Clinica <b>nu face evaluarea</b>, din motive scrise — se tipărește numai
 actul intern cu motivul</label>
 
 <div class="note noprint">
 <b>Cum se folosește:</b> documentul se întocmește înainte de a porni opțiunea
 „Copia pe serverul DentPilot” (dacă versiunea instalată a programului o are).
 Partea despre program și server este completată de furnizor; câmpurile galbene
-și concluzia sunt ale clinicii, ca operator. Dacă nu sunteți siguri că evaluarea
-nu este necesară, faceți evaluarea: păstrarea la furnizor a datelor despre
-sănătate este tocmai cazul în care ea poate fi cerută.
+și concluzia sunt ale clinicii, ca operator. De regulă se face evaluarea: la păstrarea la
+furnizor a datelor pacienților despre sănătate se aplică cel puțin două criterii din Lista
+Centrului. Actul intern este excepția și cere motive scrise.
 </div>
 
 <div class="no-act">
@@ -108,12 +108,14 @@ după aceea.</li>
 </ul>
 
 <h2>4. Ce vede serverul întotdeauna</h2>
-<p>Clinica; numere aleatorii ale persoanelor cu acces și câte sunt; telefoanele (tipul, browserul,
+<p>Clinica; numere aleatorii ale persoanelor cu acces și câte sunt; dreptul ales pentru fiecare
+la conectare (medic, recepție sau director), grupurile de drepturi din care face parte, fără denumirea
+lor, câte fișe poate descărca și câte a descărcat într-o zi, dacă își păstrează accesul când locurile
+sunt mai puține decât persoanele; telefoanele (tipul, browserul,
 cheia publică, data conectării și a ultimei deschideri); dacă există cod PIN și câte încercări
-greșite au fost; partea de cheie ținută pe server, abonarea la notificări și câte fișe poate descărca
-telefonul într-o zi; numărul, mărimea și momentele părților criptate, ce părți descarcă fiecare telefon
-și când; câte grupuri de drepturi există; ordinea, ora și mărimea modificărilor scrise pe telefon
-și dacă au fost înscrise; adresa IP, în jurnalul tehnic. Numele angajatului nu îl vede. Din momente
+greșite au fost; partea de cheie ținută pe server și abonarea la notificări; numărul, mărimea și momentele părților criptate, ce părți descarcă fiecare telefon
+și când; ordinea, ora și mărimea modificărilor scrise pe telefon și ale însemnărilor despre fișele
+deschise, ce modificare o retrage pe alta și dacă au fost înscrise; adresa IP, în jurnalul tehnic. Numele angajatului nu îl vede. Din momente
 se poate bănui ce părți țin de aceeași vizită, iar comparate cu mesajele trimise pacienților prin
 serverul furnizorului ele ar putea arăta că o parte ține de un anumit pacient; conținutul părții
 rămâne criptat.</p>
@@ -189,7 +191,7 @@ consultă Centrul Național pentru Protecția Datelor cu Caracter Personal înai
 </div>
 
 <div class="act-only">
-<h1>Act intern: de ce nu este necesară evaluarea impactului</h1>
+<h1>Act intern: de ce clinica nu face evaluarea impactului</h1>
 <p class="sub">art. 35 din Legea nr. 195/2024 · Lista aprobată prin Ordinul CNPDCP nr. 27/2022 ·
 Copia pe serverul DentPilot</p>
 <p>Clinica stomatologică <span class="fill" data-k="name">«denumirea clinicii»</span>, IDNO
@@ -199,18 +201,20 @@ constatat:</p>
 <ol>
 <li>ce se prelucrează: o copie criptată a programărilor și a fișelor, cu date despre sănătate,
 pentru telefoanele personalului, pe serverul furnizorului programului;</li>
-<li>volumul: aproximativ <span class="fill">«numărul»</span> de fișe,
+<li>volumul: aproximativ <span class="fill">«numărul»</span> de fișe (de la 5 000 de persoane Lista
+consideră prelucrarea datelor despre sănătate „pe scară largă”; atunci se completează evaluarea, nu acest act),
 <span class="fill">«numărul»</span> de medici, <span class="fill">«numărul»</span> de telefoane, <span class="fill">«o singură
 localitate / localitățile»</span>; clinica apreciază că aceasta nu este prelucrare pe scară largă, pentru că
 <span class="fill">«motivul»</span>;</li>
-<li>lista Centrului (Ordinul nr. 27/2022): operațiunile din ea au fost verificate una câte una,
-inclusiv cele despre datele privind sănătatea și despre tehnologiile noi; prelucrarea nu se
-încadrează, pentru că <span class="fill">«motivul, pentru fiecare punct apropiat»</span>;</li>
+<li>Lista Centrului (Ordinul nr. 27/2022): dintre criteriile de la pct. 2 se aplică datele despre
+sănătate (subpct. 4) și, de regulă, pacienții ca persoane vulnerabile (subpct. 7). La două criterii
+evaluarea se face (pct. 3); clinica o poate omite numai dacă scrie de ce (pct. 4):
+<span class="fill">«motivele»</span>;</li>
 <li>nu există decizii automate, profilare sau supraveghere a pacienților;</li>
 <li>măsurile din Acordul privind copia pe serverul DentPilot și obligațiile clinicii din el sunt
 îndeplinite.</li>
 </ol>
-<p>Concluzia: evaluarea impactului nu este necesară. Clinica revede concluzia dacă numărul fișelor
+<p>Concluzia: clinica nu efectuează evaluarea impactului, din motivele de mai sus. Clinica revede concluzia dacă numărul fișelor
 sau al telefoanelor crește mult, dacă se schimbă datele din copie sau lista Centrului și după orice
 incident.</p>
 </div>

@@ -28,7 +28,7 @@ SOURCE_RU = {SRC_TRIAL: "заявка на пробный из программ�
              SRC_PAY: "страница оплаты", SRC_PROGRAM: "из программы (новая версия условий)",
              SRC_CARD: "кабинет: показ клиники в приложении",
              SRC_COPIE: "кабинет: приложение о копии на сервере"}
-COPIE_TICK = "Am citit și accept acordul privind copia pe server"
+COPIE_TICK = "Am citit și accept Acordul privind copia pe serverul DentPilot"      # этими словами её цитирует приложение
 ACTOR_MAX = 60
 VERSION_RE = re.compile(r"^(\d{2})\.(\d{2})\.(\d{4})$")
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")

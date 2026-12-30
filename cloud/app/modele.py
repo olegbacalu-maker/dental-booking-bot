@@ -28,8 +28,8 @@ MODELE = {
                    "what": "ce trebuie să aibă clinica: hârtiile, criptarea, copiile de rezervă; de bifat pe hârtie",
                    "version": "27.12.2026"},
     "impact": {"file": "evaluare-impact.html", "title": "Evaluarea impactului — copia pe server",
-               "what": "se completează înainte de a porni „Copia pe serverul DentPilot”; sau actul intern de ce nu "
-                       "este necesară",
+               "what": "se completează înainte de a porni „Copia pe serverul DentPilot”; sau actul intern cu motivele "
+                       "pentru care clinica nu o face",
                "version": "27.12.2026"},
 }
 FIELDS = ("name", "idno", "address", "phone")      # колонки clinics, которые лист знает по `data-k`

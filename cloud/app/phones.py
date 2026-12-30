@@ -595,7 +595,7 @@ def half_drop(con: sqlite3.Connection, secret: str, body: dict, now: datetime) -
 
 
 def purge(con: sqlite3.Connection, now: datetime) -> int:
-    """Стереть то, чей срок вышел (в транзакции вызывающего): попытки, забытые и давно отключённые телефоны."""
+    """Стереть то, чей срок вышел (в транзакции вызывающего): попытки, забытые и давно отключённые телефоны, ушедшие люди."""
     n = con.execute("DELETE FROM phone_links WHERE until<=?", (ts(now),)).rowcount
     # база вернулась из копии — час последнего захода в ней старый: сперва полный список
     for r in con.execute("SELECT * FROM phones WHERE off_at IS NULL AND (seen_at<=? OR mutat_at<=? OR pin_at IS NULL AND om<>'' AND created_at<=?) "
@@ -603,4 +603,5 @@ def purge(con: sqlite3.Connection, now: datetime) -> int:
                          (ts(now - IDLE_FOR), ts(now - MUTAT_FOR), ts(now - PIN_FOR))).fetchall():
         drop(con, r, now, "cards", VECHI)
         n += 1
-    return n + con.execute("DELETE FROM phones WHERE off_at<=?", (ts(now - OFF_KEEP),)).rowcount
+    n += con.execute("DELETE FROM phones WHERE off_at<=?", (ts(now - OFF_KEEP),)).rowcount
+    return n + oameni.purge(con, now - OFF_KEEP)

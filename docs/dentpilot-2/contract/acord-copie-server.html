@@ -61,7 +61,8 @@ clinicii rămâne cel principal și funcționează și fără internet.</p>
 <p class="cl"><b class="n">1.3.</b> Acordul completează Contractul de licență
 și Anexa 3 (Acordul privind prelucrarea datelor) și, numai pentru copie și
 pentru telefoanele de la clauza 1.1, prevalează asupra lor, asupra Termenilor
-și condițiilor și asupra Anexei 2, oriunde acestea spun că datele pacienților
+și condițiilor și asupra Anexei 2, oriunde acestea spun că programul comunică cu
+serverul furnizorului numai în cazurile din Anexa 2, că datele pacienților
 nu ajung la furnizor sau nu ies din calculatorul clinicii ori din Republica
 Moldova, că nu se încarcă pe niciun server, că nu ajung pe telefoane, că pe
 telefon nu se văd fișele și numele pacienților, că de pe telefon se rezervă
@@ -118,11 +119,12 @@ propriu.</p>
 opțiunea este pornită; serverul ține numai ultima formă a fiecărei părți a ei.
 Ce se șterge sau se anonimizează în program dispare și de pe server la prima
 trimitere după aceea, inclusiv din modificările scrise pe telefon, iar de pe
-telefoane — când se conectează la internet. Modificarea scrisă pe telefon se
+telefoane — când aplicația se deschide cu internet. Modificarea scrisă pe telefon se
 păstrează criptată cel mult 14 zile, și după ce a fost preluată, ca programul
 să o poată cere din nou dacă evidența se reface dintr-o copie de rezervă; dacă
 în acest termen programul nu o preia, ea nu intră în jurnal, iar telefonul
-arată acest lucru. În copiile de rezervă ale serverului modificările scrise pe
+arată acest lucru. Datele necriptate despre ea (clauza 6.1) se păstrează cel mult
+30 de zile. În copiile de rezervă ale serverului modificările scrise pe
 telefon mai rămân, criptate, încă cel mult 30 de zile (clauza 5.6).</p>
 
 <h2>3. Instrucțiunile clinicii</h2>
@@ -138,8 +140,8 @@ instrucțiunile documentate ale clinicii. Acestea sunt:</p>
   ei.</li>
 </ul>
 <p class="cl"><b class="n">3.2.</b> Programul consemnează în jurnalul lui cine
-și când a pornit sau a oprit opțiunea și a conectat sau a oprit un
-telefon.</p>
+și când a pornit sau a oprit opțiunea ori a conectat un telefon și când a fost
+oprit un telefon; dacă oprirea s-a făcut în program — și cine a făcut-o.</p>
 <p class="cl"><b class="n">3.3.</b> Dacă o lege îl obligă pe furnizor să
 prelucreze datele altfel, el informează clinica înainte de prelucrare, cu
 excepția cazului în care legea interzice informarea. Dacă, în opinia lui, o
@@ -201,21 +203,25 @@ consemnează de pe ce telefon a venit fiecare modificare.</p>
 
 <h2>6. Ce vede totuși serverul și ce nu putem exclude</h2>
 <p class="cl"><b class="n">6.1.</b> Serverul vede necriptat: clinica; un număr
-aleatoriu pentru fiecare persoană cu acces și telefoanele ei (tipul
+aleatoriu pentru fiecare persoană cu acces, dreptul ales pentru ea la
+conectare (medic, recepție sau director), grupurile de drepturi din care face
+parte, fără denumirea lor, câte fișe poate descărca și câte a descărcat într-o
+zi, dacă își păstrează accesul când locurile sunt mai puține decât persoanele,
+și telefoanele ei (tipul
 telefonului și browserul, cheia publică, data conectării și a ultimei
 deschideri, dacă are cod PIN și câte încercări greșite au fost, partea de
-cheie ținută pe server, abonarea la notificări, câte fișe poate descărca
-telefonul într-o zi); câte grupuri de drepturi există; când trimite programul;
+cheie ținută pe server, abonarea la notificări); când trimite programul;
 numărul și mărimea aproximativă a părților criptate, când se schimbă fiecare
 parte și ce părți descarcă fiecare telefon și când; ordinea, ora și mărimea
-modificărilor scrise pe telefon și dacă au fost înscrise; în jurnalul tehnic —
+modificărilor scrise pe telefon și ale însemnărilor despre fișele deschise, ce
+modificare o retrage pe alta și dacă au fost înscrise; în jurnalul tehnic —
 adresa IP. Din aceste momente se poate bănui ce părți țin de aceeași vizită,
 iar comparate cu SMS-urile trimise prin serverul furnizorului ele ar putea
 arăta că o parte ține de un anumit pacient; conținutul părții rămâne criptat.
 Furnizorul nu face asemenea comparații. Serverul nu primește numele, e-mailul
 sau numărul de telefon al angajatului. Despre un telefon oprit serverul mai
-păstrează, fără chei, datele conectării lui, cel mult 12 luni după ce
-programul a confirmat oprirea, ca telefonul găsit mai târziu să afle că este
+păstrează, fără chei, datele conectării lui, cel mult 12 luni după
+oprire, ca telefonul găsit mai târziu să afle că este
 oprit și să șteargă ce a descărcat.</p>
 <p class="cl"><b class="n">6.2.</b> Serverul nu poate citi copia stocată.
 Pagina care se deschide pe telefon și care decriptează datele este însă
@@ -234,8 +240,8 @@ timp datele serverului și telefonul ar putea încerca pe rând codurile PIN.
 Protecția principală rămâne blocarea ecranului telefonului (clauza 12.3).</p>
 <p class="cl"><b class="n">6.4.</b> Telefonul anunță programul ce fișă s-a
 deschis și când, iar programul scrie aceasta în jurnalul de acces, cu numele
-angajatului. Însemnarea ajunge la prima legătură cu internetul; dacă telefonul
-nu se mai conectează, ea nu ajunge. Fișele pacienților programați în zilele
+angajatului. Însemnarea ajunge când aplicația este deschisă și are
+internet; dacă aplicația nu se mai deschide cu internet, ea nu ajunge. Fișele pacienților programați în zilele
 apropiate se descarcă pe telefon dinainte, fără însemnare. Dacă un telefon
 descarcă într-o zi neobișnuit de multe fișe, serverul nu îi mai dă alte fișe
 până a doua zi, iar programul îi arată directorului despre ce angajat este
@@ -291,7 +297,8 @@ completat pentru partea lui, și răspunde la întrebările ei.</p>
 
 <h2>10. Oprirea și ștergerea copiei</h2>
 <p class="cl"><b class="n">10.1.</b> Clinica poate opri opțiunea oricând, fără
-motiv. Telefoanele nu mai primesc nimic din acel moment. Programul preia
+motiv. Telefoanele nu mai primesc nimic de îndată ce programul are
+legătură cu serverul. Programul preia
 modificările care așteaptă, apoi copia se șterge de pe server; directorul vede
 în program că s-a șters. În program nu se schimbă nimic: datele clinicii sunt
 acolo, întregi.</p>
@@ -356,8 +363,8 @@ condițiile contractului lui cu Contabo.</p>
 <p class="cl"><b class="n">12.1.</b> Înainte de a porni opțiunea clinica:
 informează pacienții că furnizorul și Contabo păstrează copia criptată a
 fișelor (art. 13 și 14 din lege); o înscrie în registrul ei de prelucrare
-(art. 30); face evaluarea impactului sau notează într-un act intern de ce nu
-este necesară (art. 35 și Lista aprobată prin Ordinul CNPDCP nr. 27/2022, pct.
+(art. 30); face evaluarea impactului sau notează într-un act intern de ce nu a
+făcut-o (art. 35 și Lista aprobată prin Ordinul CNPDCP nr. 27/2022, pct.
 3 și 4).</p>
 <p class="cl"><b class="n">12.2.</b> Conectează numai telefoanele personalului
 care are nevoie de aceste date pentru lucru și alege pentru fiecare dreptul

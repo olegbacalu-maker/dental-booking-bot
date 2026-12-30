@@ -165,6 +165,44 @@ def suite_numar(res: Result) -> None:
     res.check("опции не было и нет", (_paid(_sub(), 0, NOW)["copie_rest"], tiers.persoane(_sub(), NOW), tiers.copie_pana(_sub()), tiers.persoane(None, NOW)),
               ("[]", 0, None, 0))
 
+    # остаток: деньги за дни до чужой даты, а не до конца срока
+    far = _sub(tier="basic", valid_until=_z(NOW + 60 * DAY))
+    late = {**far, **tiers.copie_dupa(far, 5, NOW, NOW + 20 * DAY)}
+    res.check("остаток пришёл, а абонемент продлён без опции: право до его даты, льгота — после неё",
+              (late["copie"], [tiers.copie_la(late, NOW + d * DAY) for d in (0, 19, 20, 59)], tiers.copie_pana(late), late["copie_gratie"]),
+              (0, [5, 5, 0, 0], NOW + 20 * DAY, 14))
+    same = {**_sub(tier="basic", copie=1), **tiers.copie_dupa(_sub(tier="basic", copie=1), 5, NOW, NOW + 30 * DAY)}
+    res.check("остаток 1 → 5, срок тот же: пятеро до конца, ступеней нет", (same["copie"], same["copie_rest"]), (5, "[]"))
+    mid = {**far, "copie": 1, **tiers.copie_dupa({**far, "copie": 1}, 5, NOW, NOW + 20 * DAY)}
+    res.check("остаток 1 → 5, срок продлён на одного: пятеро до даты, потом один, льготы между ними нет",
+              ([tiers.copie_la(mid, NOW + d * DAY) for d in (0, 19, 20, 59, 60)], mid["copie_gratie"]), ([5, 5, 1, 1, 0], 0))
+    res.check("остаток пришёл после своей даты — прав не прибавил", tiers.copie_dupa(far, 5, NOW, NOW - DAY),
+              {"copie": 0, "copie_rest": "[]", "copie_gratie": 0})
+    two = {**gone, "valid_until": _z(NOW + 60 * DAY)}
+    res.check("остаток короче прежнего права его не отнимает и льготы не меняет",
+              (tiers.copie_pana({**two, **tiers.copie_dupa({**two, "copie_gratie": 3}, 5, NOW, NOW + 10 * DAY)}),
+               tiers.copie_dupa({**two, "copie_gratie": 3}, 5, NOW, NOW + 10 * DAY)["copie_gratie"]), (NOW + 30 * DAY, 3))
+    res.check("оплачено на день: ступени по датам, льгота не в счёт", [tiers.copie_la(twice, NOW + d * DAY) for d in (0, 29, 30, 59, 60)], [5, 5, 1, 1, 0])
+    res.check("и у клиники без подписки, и в пробном", (tiers.copie_la(None, NOW), tiers.copie_la(trial, NOW), tiers.copie_la(trial, NOW + 30 * DAY)), (0, 3, 0))
+
+    bad = [_sub(copie_rest=x) for x in ("", "{", "null", "5", "[5]", '[[5]]', '[["x", "y"]]', '[[5, "завтра"], [1, "2027-01-01T00:00:00Z"]]')]
+
+    def read(x: dict):
+        try:
+            return tiers.copie_rest(x), tiers.persoane(x, NOW), tiers.copie_pana(x)
+        except Exception as e:  # noqa: BLE001 — падение и есть предмет проверки
+            return repr(e)
+    res.check("испорченный остаток — остатка нет, без падения", [read(x) for x in bad],
+              [([], 0, None)] * len(bad))
+    old = _sub(copie_rest=json.dumps([[10, _z(NOW - 40 * DAY)], [5, _z(NOW - 5 * DAY)]]), copie_gratie=14)
+    res.check("прошедшие ступени убраны, последняя у ушедшего держит льготу", json.loads(_paid(old, 0, NOW)["copie_rest"]), [[5, _z(NOW - 5 * DAY)]])
+    res.check("а с опцией уходят все", _paid(old, 1, NOW)["copie_rest"], "[]")
+
+    with _mem() as con, on():
+        ready(con, tier="basic", days=30)
+        con.execute("UPDATE subscriptions SET copie_rest='{'")
+        res.check("забор клиники с испорченным остатком отвечает", copii.fata(con, _row(con), NOW)["max"], tiers.persoane(con.execute("SELECT * FROM subscriptions").fetchone(), NOW))
+
     with _mem() as con, on():
         ready(con, tier="basic", days=30)
         con.execute("UPDATE subscriptions SET copie=5")
@@ -174,6 +212,7 @@ def suite_numar(res: Result) -> None:
         con.execute("UPDATE subscriptions SET valid_until=?", (_z(NOW + 60 * DAY),))
         res.check("двери телефона считают так же: пятеро до дня, потом один",
                   [oameni.locuri(con, "c1", NOW + d * DAY) for d in (0, 29, 30)], [5, 5, 1])
+        res.check("промежуточная ступень — не конец права: опция оплачена, льгота не идёт", [_st(con, d) for d in (29, 30, 59)], ["platita"] * 3)
 
 
 def suite_proba(res: Result) -> None:
@@ -431,7 +470,9 @@ def suite_cabinet(res: Result) -> None:
         put(copie=5)
         t = view()
         res.ok("оплачена, приложения нет: сначала приложение", "oprit" in t and "Mai întâi acceptați acordul" in t and "Înainte de pornire, clinica:" in t
-               and "Am citit și accept acordul" in t and "până la 5 persoane" in t and "nevoie de Premium" in t, t)
+               and terms.COPIE_TICK in t and "până la 5 persoane" in t and "nevoie de Premium" in t, t)
+        paper = " ".join(re.sub(r"<[^>]+>", " ", (CLOUD.parent / "docs/dentpilot-2/contract/acord-copie-server.html").read_text(encoding="utf-8")).split())
+        res.ok("галочка — теми словами, которые цитирует приложение", f"„{terms.COPIE_TICK}”" in paper, terms.COPIE_TICK)
         res.ok("сессии кнопки программы формы нет", "Am citit și accept" not in view(scoped=True) and "îl acceptă directorul" in view(scoped=True), view(scoped=True))
         optiune.accepta(con, _row(con), "27.12.2026", "Ion", "", "x")
         t = view()

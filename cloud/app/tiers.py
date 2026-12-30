@@ -125,10 +125,21 @@ def copie(sub: sqlite3.Row | None) -> int:
 
 
 def copie_rest(sub: sqlite3.Row | None) -> list[tuple[int, datetime]]:
-    """Прежние числа людей, оплаченные дальше нынешнего: [(сколько, до какого дня)], по дням."""
+    """Прежние числа людей, оплаченные дальше нынешнего: [(сколько, до какого дня)], по дням; не прочлось — остатка нет."""
     if sub is None:
         return []
-    return sorted(((int(n), db.parse_ts(until)) for n, until in json.loads(sub["copie_rest"])), key=lambda x: x[1])
+    try:
+        rest = [(int(n), db.parse_ts(until)) for n, until in json.loads(sub["copie_rest"])]
+        return sorted(rest, key=lambda x: x[1])
+    except (ValueError, TypeError):
+        # испорченная строка одной клиники не должна ронять её забор
+        return []
+
+
+def copie_la(sub: sqlite3.Row | None, day: datetime) -> int:
+    """Сколько людей оплачено (в пробном — дано) на этот момент, льгота не в счёт."""
+    end = db.parse_ts(sub["valid_until"]) if sub is not None else None
+    return max([copie(sub) if end is not None and day < end else 0, *(n for n, until in copie_rest(sub) if day < until)])
 
 
 def persoane(sub: sqlite3.Row | None, now: datetime) -> int:
@@ -149,13 +160,25 @@ def copie_pana(sub: sqlite3.Row | None) -> datetime | None:
     return min(rest[-1][1], end) if rest else None
 
 
-def copie_dupa(sub: sqlite3.Row | None, n: int, now: datetime) -> dict:
-    """Столбцы опции после оплаты срока с `n` людьми; `sub` — подписка до продления: прежнее большее число живёт до её конца."""
+def copie_dupa(sub: sqlite3.Row | None, n: int, now: datetime, pana: datetime | None = None) -> dict:
+    """Столбцы опции после оплаты: новый срок с `n` людьми или, с `pana`, остаток — `n` человек до этого дня; `sub` — подписка до неё."""
+    # прежнее большее число оплачено до конца прежнего срока, а остаток, кончившийся раньше срока, дальше ничего не меняет
     old, end = copie(sub), db.parse_ts(sub["valid_until"]) if sub is not None else None
     rest, gratie = copie_rest(sub), int(sub["copie_gratie"]) if sub is not None else 0
-    if old > n and end is not None and (end > now or not n):
+    if pana is not None and end is not None and pana < end:
+        if pana > now:
+            rest.append((n, pana))
+            if not any(until > pana for _, until in rest):
+                gratie = int(sub["grace_days"] or 0)
+        n = old
+    elif pana is not None:
+        n = max(n, old)
+    elif old > n and end is not None and (end > now or not n):
         rest.append((old, end))
         gratie = int(sub["grace_days"] or 0)
+    # последнюю прошедшую ступень ушедшего держим: от её дня идут льгота и месяц до стирания
+    last = max((until for _, until in rest), default=now)
+    rest = [(k, until) for k, until in rest if until > now or until == last]
     if n:
         rest, gratie = [(k, until) for k, until in rest if k > n and until > now], 0
     # меньшее число с более ранним днём ничего не прибавляет

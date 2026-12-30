@@ -713,6 +713,7 @@ SUITES = [
     ("Copia: смена ключей и профиля", test_copie.suite_keys),
     ("Copia: файл ключей испорчен", test_copie.suite_damaged),
     ("Copia: режим чтения — стереть и отключить можно", test_copie.suite_late),
+    ("Copia: раздел на сервере закрыт", test_copie.suite_shut),
     ("Copia: живая программа — за 5 секунд", test_copie.suite_live),
     ("Copia: живая программа на зашифрованной картотеке", test_copie.suite_live_crypt),
     ("Copia: фиша, деньги, касса дня", test_copie_fisa.suite_fisa),

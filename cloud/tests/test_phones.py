@@ -424,6 +424,22 @@ def suite_purge(res: Result) -> None:
         res.check("попытка 10 минут, вход 30 дней, строка отключённого ещё 30", rows,
                   [(1, 1, 1), (0, 1, 1), (0, 1, 1), (0, 1, 0), (0, 1, 0), (0, 0, 0)])
 
+        con.execute("DELETE FROM oameni")
+        gone, late = om_nou(), phones.ts(NOW - phones.OFF_KEEP)
+        fresh, back, tel, por = om_nou(), om_nou(), om_nou(), om_nou()
+        for om, off in ((gone, late), (fresh, phones.ts(NOW - phones.OFF_KEEP + tick)), (back, None), (tel, late), (por, late)):
+            con.execute("INSERT INTO oameni(clinic_id, om, on_at, off_at) VALUES('c1',?,?,?)", (om, late, off))
+        con.execute("INSERT INTO phones(id, clinic_id, secret_hash, role, kid, pk, created_at, seen_at, off_at, om) VALUES('t9','c1','','medic','k','',?,?,?,?)",
+                    (late, late, phones.ts(NOW - tick), tel))
+        con.execute("INSERT INTO porunci(clinic_id, id, phone_id, om, kid, fel, varsta, s, enc, ct, at) VALUES('c1','p9','tx',?,'k','nota',0,0,'','',?)", (por, late))
+        left = lambda: {r[0] for r in con.execute("SELECT om FROM oameni")}      # noqa: E731
+        phones.purge(con, NOW)
+        res.check("номер ушедшего человека — год; вернувшийся, с телефоном или с поручением остаются", left(), {fresh, back, tel, por})
+        con.execute("DELETE FROM phones WHERE id='t9'")
+        con.execute("DELETE FROM porunci WHERE id='p9'")
+        phones.purge(con, NOW)
+        res.check("ссылок не стало — стёрты и эти", left(), {fresh, back})
+
 
 ADDR = (("GET", "/app/api/link/x"), ("GET", "/app/api/chei"), ("POST", "/v1/app/people"), *(("POST", f"/app/api/half/{x}") for x in ("set", "open", "drop")), ("GET", "/v1/app/link/x"),
         *(("POST", "/app/api/" + p) for p in ("link/start", "link/key", "link/open", "link/yes", "porunci", "porunci/stare", "porunci/seen",
