@@ -148,7 +148,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
         modele_sms = modele.sms_on(sa)
         # раздел опции: только у кого право есть или копия ещё лежит
         copie = optiune.vedere(con, cl, datetime.now(timezone.utc)) if phones.ON else None
-        opt = payments.forma(con, cl, (pend["tier"] if (pend := payments.open_of(con, cl["id"])) is not None else "") or tiers.pick(sub))
+        opt = payments.forma(con, cl, (pend["tier"] if (pend := payments.open_of(con, cl["id"])) is not None else "") or tiers.pick(sub), scoped=scoped)
         if copie is not None and copie["st"] not in (*optiune.DESCHISE, optiune.SUSPENDATA) and (opt is None or not opt["sold"]):
             copie = None
         # вкладка «Telefon»: у сессии кнопки программы её нет (contlink.DENY)
@@ -818,8 +818,11 @@ def cont_note(request: Request, months: str = Form("1"), method: str = Form(paym
             return RedirectResponse(_cont_to(con, acc, cl["id"], "need_idno"), status_code=303)
         sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (cl["id"],)).fetchone()
         prior = payments.open_of(con, cl["id"])   # нота, которую choose вернёт той же (EXISTS): была ли галочка
+        tier, n = tier or tiers.pick(sub), web.oameni(copie)
         try:
-            p, outcome = payments.choose(con, cl, tier or tiers.pick(sub), m, acc["email"], copie=web.oameni(copie))
+            if account.scoped(acc) and n and tier in tiers.TIERS and n not in payments.trepte(con, cl, tier, public=True):
+                raise ValueError(payments.OPT_ADD)
+            p, outcome = payments.choose(con, cl, tier, m, acc["email"], copie=n)
         except ValueError as e:
             # клиника в открытой общей ноте кабинета — своя нота не выставляется
             return RedirectResponse(_cont_to(con, acc, cl["id"], web.nota_refuz(e)), status_code=303)

@@ -14,10 +14,11 @@ from harness import CLOUD, Client, Result, Server
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
     config, db, depozit, jobs, license, mail, maib, optiune, payments, pdf, phones, receipts, revoke, sms, tiers, views, web)
+from test_contlink import _link, _open as _intra, _token_of  # noqa: E402
 from test_branches import DIRECTOR, _add, _enter, _letters, _register, _sql  # noqa: E402
 from test_catalog import _msg, _row  # noqa: E402
 from test_copii import base  # noqa: E402
-from test_maib import BANK_ENV, FakeMaib  # noqa: E402
+from test_maib import BANK_ENV, CLIENT, SECRET, SIGKEY, FakeMaib  # noqa: E402
 from test_optiune import PDF, _acord, _sign, _text, _z  # noqa: E402
 from test_contracts import _pdf  # noqa: E402
 from test_phones import on, optiune_da, switched  # noqa: E402
@@ -600,6 +601,18 @@ def suite_bani(res: Result) -> None:
                       ((db.parse_ts(_s(con, "c3")["valid_until"]) - _now()).days > 55, _la(con, 0, 55, cid="c3"), _s(con, "c3")["tier"]), (True, [5, 5], "plus"))
             res.check(say("возвращать нечего"), "вернуть" in _todo(con, "c3"), False)
 
+            # у конца срока заказаны две ноты: год без опции и, взамен, месяц с ней; оплачены обе
+            for cid, order in (("c5", "сперва год"), ("c6", "сперва месяц")):
+                _clinica(con, cid, days=5)
+                year, _ = _nota(con, 0, months=12, cid=cid)
+                month, _ = _nota(con, 5, cid=cid)
+                for p in (year, month) if order == "сперва год" else (month, year):
+                    _bani(con, p["reference"], way)
+                last = next(d for d in range(400) if not _la(con, d, cid=cid)[0])
+                res.ok(say(f"{order}: опция — на купленный месяц, а не на весь год"), 27 <= last <= 38 and (db.parse_ts(_s(con, cid)["valid_until"]) - _now()).days > 390, f"до дня {last}")
+                body = payments.notify_paid(con, _p(con, month["reference"]), "olga")[0][1].body
+                res.ok(say(f"{order}: и письмо называет её день"), f"este plătită până la {mail.ro_date(_z(tiers.copie_pana(_s(con, cid))))}" in body, body)
+
             # отзыв
             _clinica(con, "c4", copie=1, days=75)
             r, _ = _rest(con, 5, cid="c4")
@@ -1014,6 +1027,124 @@ def suite_plata(res: Result) -> None:
         fake.close()
 
 
+LUNG = "Centrul Stomatologic „Zâmbet & Sănătate” S.R.L. — filiala Bălți, str. Ștefan cel Mare și Sfânt nr. 128/4, et. 2: Ţară, Îngrijire"
+
+
+def _la_banca(con, fake: FakeMaib, p) -> str:
+    """Описание, которое ушло в банк за этой нотой."""
+    card = payments.card_ask(payments.card_plan(con, p, _row(con, p["clinic_id"])), fresh=True)
+    return fake.bodies[-1]["orderInfo"]["description"] if card.new else f"банк отказал: {card.error}"
+
+
+def suite_banca(res: Result) -> None:
+    """Что видит банк: описание заказа у каждого вида ноты и назначение перевода по IBAN."""
+    fake = FakeMaib()
+    names = ("BANK", "MAIB_BASE_URL", "MAIB_CLIENT_ID", "MAIB_CLIENT_SECRET", "MAIB_SIGNATURE_KEY", "BASE_URL")
+    was = {k: getattr(config, k) for k in names}
+    try:
+        config.BANK = {"beneficiary": "Exemplu", "iban": "MD00TEST", "bank": "maib", "code": "1"}
+        config.MAIB_BASE_URL, config.MAIB_CLIENT_ID, config.MAIB_CLIENT_SECRET = fake.url, CLIENT, SECRET
+        config.MAIB_SIGNATURE_KEY, config.BASE_URL = SIGKEY, "https://cloud.dentpilot.md"
+        maib._token.update(value="", until=0.0)
+        for word, name in (("длинное имя", LUNG), ("имя кириллицей", "Стоматология «Улыбка» — №1")):
+            with _cloud() as con:
+                for cid, kw in (("c1", {"days": 10}), ("c2", {}), ("c3", {"copie": 1}), ("c4", {}), ("c5", {"days": 10}), ("c6", {"days": 10})):
+                    _clinica(con, cid, **kw)
+                con.execute("UPDATE clinics SET name=?", (name,))
+                group, _ = payments.create_group(con, _row(con, "c5"), [(_row(con, "c5"), "plus", 1, 5), (_row(con, "c6"), "plus", 12, 1)], "kab")
+                notes = {"продление с опцией": (_nota(con, 5, months=12)[0], "abonament DentPilot Plus cu optiunea Acces de pe telefon 12 luni"),
+                         "остаток": (_rest(con, 5, cid="c2")[0], "optiunea Acces de pe telefon pentru pana la 5 persoane pana la"),
+                         "смена ступени": (_rest(con, 5, cid="c3")[0], "optiunea Acces de pe telefon pentru pana la 5 persoane pana la"),
+                         "переход на Premium": (_rest(con, 10, "premium", "c4")[0], "optiunea Acces de pe telefon pentru pana la 10 persoane pana la"),
+                         "общая нота": (group, "abonament DentPilot nota comuna pentru 2 clinici")}
+                for kind, (p, what) in notes.items():
+                    text, ref = _la_banca(con, fake, p), p["reference"]
+                    res.ok(f"банку [{kind}, {word}]: только латиница, цифры, пробел и дефис, номер ноты цел",
+                           re.fullmatch(r"[A-Za-z0-9 -]{1,125}", text) is not None and text.startswith(f"DentPilot {ref} {what}"), repr(text))
+                    body = web.payment_letter(con, _row(con, p["clinic_id"]), p, "kab").body
+                    res.check(f"перевод [{kind}, {word}]: в назначении один номер ноты", re.findall(r"Destinația plății: (.*)", body), [ref])
+    finally:
+        for k, v in was.items():
+            setattr(config, k, v)
+        maib._token.update(value="", until=0.0)
+        fake.close()
+
+
+def suite_un_leu(res: Result) -> None:
+    """Раздел закрыт: администратор выставляет ноту с опцией и остаток на 1 лей, клиника опции не видит и сама не купит."""
+    fake = FakeMaib()
+    try:
+        with Server(env={**BANK_ENV, **fake.env, **{f"DP_PRICE_COPIE_{t.upper()}_{n}": "" for t, ns in tiers.LOCURI.items() for n in ns}}) as s:
+            cab, admin, anon = _enter(s, DIRECTOR), Client(s.url).login(), Client(s.url)
+            cid = _register(s, cab)
+            admin.post(f"/admin/clinics/{cid}/issue", plan="standard", valid_until=f"{_now() + 75 * DAY:%Y-%m-%d}", grace_days="14", reason="проба")
+            way = f"/admin/clinics/{cid}/payments"
+            nota = lambda **kw: _msg(admin.post(way, **{"months": "copie", "amount": "1", "send": "", "tier": "plus", "copie": "5", **kw}))      # noqa: E731
+            copie = lambda: _sql(s, "SELECT tier, copie FROM subscriptions WHERE clinic_id=?", cid)[0]      # noqa: E731
+            _pe(s, cid, 75, tier="plus")
+            res.check("без приложения ноты нет", (nota(), nota(months="1"), _open(s, cid, "copie"), _open(s, cid, "license")), ("opt_acord", "opt_acord", (), ()))
+            _sql(s, "INSERT INTO terms_acceptances(id, clinic_id, version, actor, at, ip, source) VALUES('a1',?,?,'Director','2026-12-28T00:00:00Z','','copie')",
+                 cid, optiune.ACORD_DIN)
+            _sql(s, "INSERT INTO copie_opt(clinic_id, acord_id) VALUES(?,'a1')", cid)
+            res.check("отказы остатка: ноль, минус, не число, без суммы и без цены, чужая пара, вариант ниже",
+                      [nota(**kw) for kw in ({"amount": "0"}, {"amount": "-1"}, {"amount": "x"}, {"amount": ""}, {"copie": "10"}, {"copie": ""}, {"tier": "basic"})],
+                      ["bad_amount"] * 3 + ["tier_not_sold"] + ["copie_pair"] * 3)
+            page = _text(admin.get(f"/admin/clinics/{cid}").body)
+            res.ok("форма: остаток срока, ступени без цены, раздел закрыт", "до конца оплаченного срока — только доступ с телефона" in page
+                   and "без цены" in page and "раздел закрыт: клиника его не видит" in page, page[-3000:])
+
+            res.check("остаток на 1 лей переводом", (nota(send="1"), _open(s, cid, "copie")[1:4]), ("payment_created_mailed", (1, 5, "transfer")))
+            res.check("вторую не выставить", nota(), "note_pending")
+            ref, *_, pid = _open(s, cid, "copie")
+            home = cab.get("/cont").body
+            res.check("кабинет клиники опцию не предлагает: видна только строка выставленной ноты",
+                      ([w for w in ("<h2>Acces de pe telefon</h2>", "/cont/telefon/nota", "name='copie'") if w in home], ref in home), ([], True))
+            res.check("и сама она не купит", (cab.post("/cont/telefon/nota", ce="plus:5", terms="1").status, _msg(cab.post("/cont/nota", months="1", tier="plus", terms="1", copie="5"))),
+                      (404, "opt_nu"))
+            res.check("перевод подтверждён: опция дана по виду ноты", (_msg(admin.post(f"/admin/payments/{pid}/confirm")), copie()), ("payment_confirmed_copie_mailed", ("plus", 5)))
+            res.check("те же места ещё раз — нечего доплачивать", nota(), "copie_platit")
+            res.ok("карточка: сколько человек и до какого дня", "до 5 чел. действует" in " ".join(_text(admin.get(f"/admin/clinics/{cid}").body).split()), "")
+
+            res.check("переход на Premium на 1 лей картой", (nota(tier="premium", copie="10", method="card"), _open(s, cid, "copie")[1:4], fake.bodies[-1]["amount"]),
+                      ("card_created", (1, 10, "card"), 1.0))
+            pay_id = _sql(s, "SELECT provider_id FROM payments WHERE id=?", _open(s, cid, "copie")[4])[0][0]
+            fake.set_status(pay_id, "Completed")
+            res.check("callback: вариант и десять человек", (json.loads(fake.post(anon, pay_id).body)["outcome"], copie()), ("paid", ("premium", 10)))
+
+            _pe(s, cid, 10, tier="plus")
+            res.check("продление с опцией на 1 лей", (nota(months="1", send="1"), _open(s, cid, "license")[1:3]), ("payment_created_mailed", (1, 5)))
+            url = re.search(r"/plata/[\w.\-]+", [x for x in _letters(s) if "/plata/" in x[2]][-1][2]).group(0)
+            r = anon.post(url, months="1", tier="plus", terms="1", method="card")
+            res.check("карта со страницы оплаты: та же нота, тот же лей", (r.location.startswith("https://checkout.maib.md/"), fake.bodies[-1]["amount"]), (True, 1.0))
+            pay_id = _sql(s, "SELECT provider_id FROM payments WHERE id=?", _open(s, cid, "license")[4])[0][0]
+            fake.set_status(pay_id, "Completed")
+            fake.post(anon, pay_id)
+            res.check("оплачено: опция на новый срок", copie(), ("plus", 5))
+            _pe(s, cid, 75, plan="trial")
+            res.check("пробному остаток не выставить", nota(), "copie_trial")
+            log = s.log()
+            res.ok("в логе ни трейсбека", "Traceback" not in log, log[-2000:])
+    finally:
+        fake.close()
+
+
+def suite_buton(res: Result) -> None:
+    """Кабинет из кнопки программы: опцию можно оставить или снять, добавить — только после полного входа."""
+    with _srv() as s:
+        cab = _enter(s, DIRECTOR)
+        cid = _register(s, cab)
+        cab.post("/cont/telefon/acord", acord="1", versiune="27.12.2026")
+        _pe(s, cid, 10)
+        btn = Client(s.url)
+        _intra(btn, _link(Client(s.url), _token_of(s, cid))[1])
+        nota = lambda c, n: (_msg(c.post("/cont/nota", months="1", tier="plus", terms="1", copie=n)), (_open(s, cid, "license") or (0,) * 3)[2])      # noqa: E731
+        page = btn.get("/cont").body
+        res.ok("выбора в форме нет, сказано, где взять", "name='copie'" not in page and "după intrarea cu Google" in page, page[-3000:])
+        res.check("подделанная форма опцию не добавит", nota(btn, "5"), ("opt_add", 0))
+        res.check("полный вход — добавит; кнопка — оставит и снимет", (nota(cab, "5"), nota(btn, "5"), nota(btn, "0")),
+                  (("note_created", 5), ("note_exists", 5), ("note_replaced", 0)))
+
+
 def suite_inchis(res: Result) -> None:
     """Раздел закрыт (`phones.ON`): опция не продаётся, дверей нет, страницы о ней молчат."""
     res.check("якорь: у клиник раздел закрыт", phones.ON, False)
@@ -1024,12 +1155,12 @@ def suite_inchis(res: Result) -> None:
                 "UPDATE SET plan='standard', tier='plus', valid_until=excluded.valid_until", cid, _z(_now() + 10 * DAY))
         res.check("дверь остатка закрыта", cab.post("/cont/telefon/nota", ce="plus:5", terms="1").status, 404)
         res.check("с опцией ноту не выставить", (_msg(cab.post("/cont/nota", months="1", tier="plus", terms="1", copie="5")),
-                                                _msg(admin.post(f"/admin/clinics/{cid}/payments", months="1", amount="", send="", tier="plus", copie="5"))), ("opt_nu", "opt_nu"))
+                                                _msg(cab.post("/cont/nota-comuna", terms="1", **{f"t_{cid}": "plus", f"m_{cid}": "1", f"p_{cid}": "5"}))), ("opt_nu", "opt_nu"))
         res.check("без неё — как всегда", (_msg(cab.post("/cont/nota", months="1", tier="plus", terms="1")), _open(s, cid, "license")[1:3]), ("note_created", (PLUS, 0)))
         words = ("acces de pe telefon", "name='copie'", "Copia pe server")
         pages = {"кабинет": cab.get("/cont").body, "общая нота": cab.get("/cont/nota-comuna").body, "письмо": _letters(s)[-1][2]}
         res.check("ни слова", {k: [w for w in words if w.lower() in v.lower()] for k, v in pages.items()}, dict.fromkeys(pages, []))
-        res.check("и в карточке админки", "Доступ с телефона" in admin.get(f"/admin/clinics/{cid}").body, False)
+        res.check("в карточке админки — только поле ноты", _text(admin.get(f"/admin/clinics/{cid}").body).count("Доступ с телефона"), 1)
 
 
 # ---------- весь путь ----------
@@ -1098,6 +1229,9 @@ SUITES = [
     ("Деньги опции: письма и cont de plată, без опции — прежние", suite_texte),
     ("Деньги опции: кабинет и админка по сети", suite_cabinet),
     ("Деньги опции: страница оплаты и карта", suite_plata),
+    ("Деньги опции: что видит банк", suite_banca),
+    ("Деньги опции: проба на 1 лей при закрытом разделе", suite_un_leu),
+    ("Деньги опции: кабинет из кнопки программы", suite_buton),
     ("Деньги опции: раздел закрыт", suite_inchis),
     ("Деньги опции: весь путь от остатка до стирания", suite_drum),
 ]

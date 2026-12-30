@@ -148,6 +148,7 @@ MSG = {
     "copie_trial": ("err", "Пробный — доступ с телефона уже входит, до трёх человек: число выберут при оплате"),
     "copie_pair": ("err", "Такого числа людей у этого варианта нет"),
     "copie_reason": ("err", "Снять доступ с телефона — только с причиной: она остаётся в журнале"),
+    "copie_platit": ("err", "Доплачивать не за что: срок клиники кончился или эти места уже оплачены до его конца. Нота не выставлена"),
     "copie_none": ("err", "Доступа с телефона у клиники нет — снимать нечего"),
     "tier_not_sold": ("err", "У варианта нет цены (DP_PRICE_* в cloud.env) — впишите сумму руками или выберите другой"),
     # нота с доступом с телефона (payments.OPT_CODES)
@@ -1729,10 +1730,13 @@ def _pay_pane(c, sub, st: str, payments: list, reminders: list, now: datetime, c
                    for m in pay.MONTHS)
     tel = ""
     if copie is not None:
-        rows = "".join(f"<option value='{n}'>до {n} чел. — {'; '.join(f'{_short(t)} {tiers.copie_price(t, n)} MDL / мес.' for t in tiers.TIERS if n in tiers.copie_sold(t))}</option>"
-                       for n in sorted({n for t in tiers.TIERS for n in tiers.copie_sold(t)}))
+        opts += f"<option value='{pay.COPIE}'>до конца оплаченного срока — только доступ с телефона</option>"
+        price = {(t, n): f"{tiers.copie_price(t, n)} MDL / мес." if tiers.copie_price(t, n) else "без цены" for t in tiers.TIERS for n in tiers.LOCURI[t]}
+        rows = "".join(f"<option value='{n}'>до {n} чел. — {'; '.join(f'{_short(t)} {word}' for (t, k), word in price.items() if k == n)}</option>"
+                       for n in sorted({n for _, n in price}))
         tel = (f"<div><label>Доступ с телефона</label><select name='copie'><option value=''>как в подписке; у пробного с копией — выберите</option>"
-               f"<option value='0'>без него</option>{rows}</select></div>")
+               f"<option value='0'>без него</option>{rows}</select>"
+               + ("" if phones.ON else "<div class='muted'>раздел закрыт: клиника его не видит, ноту с ним выставляете только вы</div>") + "</div>")
     if maib.enabled():
         method = ("<div><label>Как платит клиника</label><select name='method'>"
                   "<option value='transfer'>Переводом — реквизиты и reference в письме</option>"
@@ -1780,10 +1784,10 @@ def _pay_pane(c, sub, st: str, payments: list, reminders: list, now: datetime, c
                        f"<button>Сменить вариант</button></form>"
                        f"<p class='muted' style='margin:8px 0 0'>Цена — прайс варианта; разовая скидка — суммой "
                        f"ноты в «Выставить ноту».</p>")
-        if copie is not None:
+        if copie is not None and phones.ON:
             manual += _copie_forms(cid, copie, cur)
     quiet = renounce.since(sub)
-    return (f"<div class='tiles'>{term}{wait}{tariff}{_copie_ru(copie) if copie is not None else ''}</div>"
+    return (f"<div class='tiles'>{term}{wait}{tariff}{_copie_ru(copie) if copie is not None and (phones.ON or copie['st'] != 'nu_e') else ''}</div>"
             f"<div class='acts'>{_drop('Выставить ноту', form, primary=True)}{manual}"
             f"{_renounce_form(c) if sub is not None and sub['valid_until'] and not quiet else ''}</div>"
             f"{_renounced_card(c, quiet) if quiet else ''}{table}")
@@ -2156,7 +2160,7 @@ CONT_MSG = {
     "opt_acord": "Mai întâi acceptați acordul privind copia pe server.",
     "opt_rest": "Pentru mai multe persoane plătiți mai întâi diferența pentru restul perioadei, în secțiunea „Acces de pe telefon”; "
                 "apoi prelungiți abonamentul.",
-    "opt_add": "Opțiunea „Acces de pe telefon” se adaugă din contul clinicii.",
+    "opt_add": "Opțiunea „Acces de pe telefon” se adaugă din contul clinicii, după intrarea cu Google sau cu codul pe e-mail.",
     "opt_nou": "Suma s-a calculat din nou, la ziua de azi: verificați nota nouă, apoi plătiți. Nota veche nu se mai plătește.",
     "opt_gratis": "Gata: accesul de pe telefon este mărit, fără plată până la sfârșitul perioadei. "
                   "Dacă aveați o notă pentru perioada următoare, am înlocuit-o: nota nouă vine pe e-mail, cea veche nu se mai plătește.",
@@ -3658,7 +3662,7 @@ def _copie_plata(opt: dict | None, v: dict, tier: str, q: str, scoped: bool, car
     if opt is None:
         return ""
     action = f"/cont/telefon/nota{q}"
-    if scoped and (opt["nota"] is not None or opt["oferte"]):
+    if scoped and (opt["nota"] is not None or opt["oferte"] or opt["sold"] and not opt["have"]):
         return "<p class='muted' style='margin:14px 0 0'>Opțiunea se plătește după <a href='/cont/login'>intrarea cu Google sau cu codul pe e-mail</a>.</p>"
     if opt["nota"] is not None:
         p = opt["nota"]

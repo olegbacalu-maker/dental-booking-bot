@@ -318,8 +318,8 @@ def trebuie_ales(con: sqlite3.Connection, clinic_id: str, sub: sqlite3.Row | Non
     return (sub is None or sub["plan"] == "trial") and _deschis() and pornita(con, clinic_id) and any(tiers.copie_sold(t) for t in tiers.offered(sub))
 
 
-def copie_nota(con: sqlite3.Connection, clinic: sqlite3.Row, sub: sqlite3.Row | None, tier: str, copie: int | None) -> int:
-    """Сколько людей войдёт в ноту продления; ValueError(OPT_*) — почему такой ноты нет."""
+def copie_nota(con: sqlite3.Connection, clinic: sqlite3.Row, sub: sqlite3.Row | None, tier: str, copie: int | None, admin: bool = False) -> int:
+    """Сколько людей войдёт в ноту продления; ValueError(OPT_*) — почему такой ноты нет. `admin` — можно и ступень без цены, и пока раздел закрыт."""
     now = datetime.now(timezone.utc)
     n = pastrat(con, clinic["id"], sub, tier) if copie is None else copie
     if n is None:
@@ -328,7 +328,7 @@ def copie_nota(con: sqlite3.Connection, clinic: sqlite3.Row, sub: sqlite3.Row | 
         return 0
     trial = sub is None or sub["plan"] == "trial"
     added = trial or not tiers.copie_la(sub, now) and not tiers.copie(sub)
-    if n not in tiers.copie_sold(tier) or added and not _deschis():
+    if n not in (tiers.LOCURI[tier] if admin else tiers.copie_sold(tier)) or added and not (admin or _deschis()):
         raise ValueError(OPT_NU)
     if added and optiune.acord(con, clinic["id"]) is None:
         raise ValueError(OPT_ACORD)
@@ -355,8 +355,8 @@ def trepte(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, public: bool
     return sold
 
 
-def forma(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, public: bool = False) -> dict | None:
-    """Что формам оплаты сказать об опции; None — ничего: её нет в продаже и у клиники тоже."""
+def forma(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, public: bool = False, scoped: bool = False) -> dict | None:
+    """Что формам оплаты сказать об опции; None — ничего: её нет в продаже и у клиники тоже. `scoped` — кабинет из кнопки программы: добавить нельзя."""
     sub, now = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone(), datetime.now(timezone.utc)
     trial, line, note = sub is None or sub["plan"] == "trial", _linie(con, clinic["id"]), open_of(con, clinic["id"], COPIE)
     have = 0 if trial else max(tiers.copie(sub), tiers.persoane(sub, now) if tiers.copie_pana(sub) and now < tiers.copie_pana(sub) else 0)
@@ -364,9 +364,9 @@ def forma(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, public: bool 
     if not _deschis() or revoke.is_revoked(clinic) or not (sold or have or note is not None or line is not None and line["copie"]):
         return None
     return {"must": trebuie_ales(con, clinic["id"], sub), "trial": trial, "have": have, "early": mai_mult_de_14(sub, now), "sold": sold,
-            "acord": optiune.acord(con, clinic["id"]) is not None, "public": public, "end": db.parse_ts(sub["valid_until"]) if sub is not None else None,
+            "acord": optiune.acord(con, clinic["id"]) is not None, "public": public or scoped, "end": db.parse_ts(sub["valid_until"]) if sub is not None else None,
             "grace": int(sub["grace_days"]) if sub is not None else 0, "ales": pastrat(con, clinic["id"], sub, tier) if tier else 0,
-            "trepte": {t: trepte(con, clinic, t, public) for t in tiers.offered(sub)},
+            "trepte": {t: trepte(con, clinic, t, public or scoped) for t in tiers.offered(sub)},
             "oferte": [] if public else rest_oferte(con, clinic, now), "nota": note}
 
 
@@ -492,14 +492,43 @@ def choose_rest(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int,
         db.audit(con, who, "copie_rest", clinic["id"], f"{tiers.NAME[tier]}, до {n} чел. до {until[:10]}: доплаты нет, прежнее за остаток не дешевле")
         _da_rest(con, clinic, tier, n, r.until, who, now)
         return None, GRATIS
-    ref = next_reference(con, now)
+    return _rest_nou(con, clinic, tier, n, r.amount, until, who, terms, old), CREATED if old is None else REPLACED
+
+
+def _rest_nou(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, amount: int, until: str, who: str, terms: bool = False,
+              old: sqlite3.Row | None = None) -> sqlite3.Row:
+    ref = next_reference(con, datetime.now(timezone.utc))
     con.execute("""INSERT INTO payments(clinic_id, amount, currency, method, status, reference, months, kind, tier, copie, copie_to,
                                         terms_at, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (clinic["id"], r.amount, "MDL", TRANSFER, PENDING, ref, 0, COPIE, tier, n, until,
+                (clinic["id"], amount, "MDL", TRANSFER, PENDING, ref, 0, COPIE, tier, n, until,
                  db.now_iso() if terms else None, db.now_iso()))
-    db.audit(con, who, "payment_new", clinic["id"], f"{ref}: {r.amount} MDL, остаток опции до {until[:10]}, {tiers.NAME[tier]}{_oameni(n)}, перевод"
+    db.audit(con, who, "payment_new", clinic["id"], f"{ref}: {amount} MDL, остаток опции до {until[:10]}, {tiers.NAME[tier]}{_oameni(n)}, перевод"
              + (", условия приняты" if terms else "") + (f"; взамен {old['reference']}" if old is not None else ""))
-    return con.execute("SELECT * FROM payments WHERE reference=?", (ref,)).fetchone(), CREATED if old is None else REPLACED
+    return con.execute("SELECT * FROM payments WHERE reference=?", (ref,)).fetchone()
+
+
+def rest_admin(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, suma: int | None, who: str) -> sqlite3.Row:
+    """Админка: нота остатка на любую сумму, None — по прайсу; раздел может быть ещё закрыт. ValueError — код ?msg=."""
+    now, sub = datetime.now(timezone.utc).replace(microsecond=0), con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone()
+    if sub is None or sub["plan"] == "trial":
+        raise ValueError("tier_no_sub" if sub is None else "copie_trial")
+    cur, end = tiers.current(sub), db.parse_ts(sub["valid_until"])
+    if n not in tiers.LOCURI[tier] or tier != cur and not _urca(cur, tier):
+        raise ValueError("copie_pair")
+    if end is None or end <= now or tier == cur and _platit_pana(sub, n, now, end):
+        raise ValueError("copie_platit")
+    if optiune.acord(con, clinic["id"]) is None:
+        raise ValueError(OPT_ACORD)
+    if open_of(con, clinic["id"], COPIE) is not None:
+        raise ValueError("note_pending")
+    if suma is None:
+        r = rest(sub, tier, n, now, anual(con, clinic["id"]))
+        if r is None:
+            raise ValueError("tier_not_sold")
+        suma = r.amount
+    if suma <= 0:
+        raise ValueError("bad_amount")
+    return _rest_nou(con, clinic, tier, n, suma, end.strftime(db.TS), who)
 
 
 def rest_de_platit(con: sqlite3.Connection, clinic: sqlite3.Row, note: sqlite3.Row, who: str) -> tuple[sqlite3.Row | None, str]:
@@ -701,7 +730,8 @@ def _cu_optiune(con: sqlite3.Connection, line: sqlite3.Row, letter: mail.Letter 
     """В письмо о продлении — строка об опции, если она была в ноте."""
     if not line["copie"] or not isinstance(letter, mail.Letter):
         return letter
-    until = con.execute("SELECT valid_until FROM subscriptions WHERE clinic_id=?", (line["clinic_id"],)).fetchone()[0]
+    sub, n = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (line["clinic_id"],)).fetchone(), int(line["copie"])
+    until = sub["valid_until"] if tiers.copie(sub) >= n else max((day.strftime(db.TS) for k, day in tiers.copie_rest(sub) if k >= n), default=sub["valid_until"])
     return replace(letter, body=mail.with_copie(letter.body, until, pornita(con, line["clinic_id"])))
 
 
@@ -1055,7 +1085,11 @@ def _prolong(con: sqlite3.Connection, clinic: sqlite3.Row, line: sqlite3.Row, pa
     con.execute("UPDATE subscriptions SET anchor_day=?, price=? WHERE clinic_id=?",
                 (day, price, clinic["id"]))
     # считается по подписке ДО оплаты: прежнее число людей живёт до конца прежнего срока
-    _scrie_copie(con, clinic["id"], tiers.copie_dupa(sub, int(line["copie"]), now))
+    before, n, pana = sub, int(line["copie"]), None
+    if n > tiers.copie(sub) and mai_mult_de_14(sub, now):
+        # нота ждала, а срок тем временем продлила другая: новые места — на купленные месяцы, не на весь срок
+        before, pana = {**{k: sub[k] for k in sub.keys()}, "valid_until": valid.strftime(db.TS)}, add_months(now, int(line["months"]), now.day)
+    _scrie_copie(con, clinic["id"], tiers.copie_dupa(before, n, now, pana))
     old = open_of(con, clinic["id"], COPIE)
     if old is not None and (_urca(tier, old["tier"]) or tier != tiers.current(sub) or int(line["copie"]) >= int(old["copie"])):
         reject(con, old, f"абонемент продлён нотой {payment['reference']}", who)
