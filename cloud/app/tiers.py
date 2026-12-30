@@ -62,6 +62,16 @@ def pick(sub: sqlite3.Row | None, asked: str = "") -> str:
     return below[-1] if below else (sold[0] if sold else "")
 
 
+def copie_price(tier: str, n: int) -> int:
+    """Прайс месяца опции «телефон сотрудника» на `n` человек с этим вариантом; 0 — не продаётся (или 0 человек)."""
+    return int(config.PRICES_COPIE.get((tier, n)) or 0) if n in LOCURI.get(tier, ()) else 0
+
+
+def copie_sold(tier: str) -> list[int]:
+    """Ступени опции, которые с этим вариантом можно оплатить сейчас, по возрастанию."""
+    return [n for n in LOCURI.get(tier, ()) if copie_price(tier, n) > 0]
+
+
 def _column(sub: sqlite3.Row | None, name: str) -> datetime | None:
     if sub is None or name not in sub.keys():
         return None

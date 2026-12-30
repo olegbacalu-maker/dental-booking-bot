@@ -35,6 +35,9 @@ ADMIN_USER, ADMIN_PASS = "oleg", "test-parola-123"
 os.environ.setdefault("DP_PRICE_BASIC", "310")
 os.environ.setdefault("DP_PRICE_PLUS", "520")
 os.environ.setdefault("DP_PRICE_PREMIUM", "730")
+# опция «телефон сотрудника»: Premium нарочно дешевле ступени «до 5», иначе «доплата меньше нуля» не проверить
+for _pair, _lei in (("BASIC_1", "60"), ("BASIC_5", "170"), ("PLUS_1", "70"), ("PLUS_5", "190"), ("PREMIUM_10", "150")):
+    os.environ.setdefault(f"DP_PRICE_COPIE_{_pair}", _lei)
 
 sys.path.insert(0, str(CLOUD))
 from app.auth import make_hash  # noqa: E402

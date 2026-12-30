@@ -83,7 +83,7 @@ class Report:
                 + (f"; очередь уведомлений: стёрто {self.push_old}" if self.push_old else ""))
 
 
-_SUBS = """SELECT c.*, s.plan, s.price, s.tier, s.sms_until, s.valid_until, s.grace_days
+_SUBS = """SELECT c.*, s.plan, s.price, s.tier, s.sms_until, s.valid_until, s.grace_days, s.copie, s.copie_rest, s.copie_gratie
            FROM subscriptions s JOIN clinics c ON c.id = s.clinic_id
            WHERE s.valid_until IS NOT NULL AND s.cancelled_at IS NULL AND c.revoked_at IS NULL AND c.archived_at IS NULL
            ORDER BY c.created_at, c.id"""
@@ -102,7 +102,10 @@ def open_payment(con: sqlite3.Connection, clinic: sqlite3.Row, who: str = WHO) -
                        "ORDER BY id DESC LIMIT 1", (clinic["id"], payments.PAID, payments.LICENSE)).fetchone()
     months = int(last["months"]) if last and int(last["months"]) in payments.MONTHS else 1
     tier = tiers.current(clinic)
-    return payments.create(con, clinic, months, payments.amount_for(clinic, tier, months), who, tier=tier)
+    # столько людей, сколько в подписке; этого числа у варианта больше нет — наибольшее из продаваемых
+    copie = payments.pastrat(con, clinic["id"], clinic, tier)
+    copie = tiers.copie_sold(tier)[-1] if copie is None else copie
+    return payments.create(con, clinic, months, payments.amount_for(clinic, tier, months, copie), who, tier=tier, copie=copie)
 
 
 def _one(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str, rep: Report) -> mail.Letter | None:
@@ -131,14 +134,14 @@ def _one(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str, rep
         # живёт минуты (maib.PAY_TTL) и рождается по клику, поэтому письмо несёт НАШУ страницу, не ссылку maib
         page = paylink.for_mail(con, row, who)
         pay = {"reference": p["reference"], "amount": int(p["amount"]), "months": int(p["months"]),
-               "url": page if maib.enabled() else None, "page": page, "tier": p["tier"]}
+               "url": page if maib.enabled() else None, "page": page, "tier": p["tier"], "copie": int(p["copie"])}
         if p["kind"] == payments.CABINET:
             # общая нота: письмо называет её всю — сумма за все клиники, клиники поимённо
             lines = payments.lines_of(con, p["id"])
             pay["clinics"] = [ln["name"] for ln in lines]
     _push_term(con, row, kind, valid, grace, period)
     subject, body = mail.reminder_letter(kind, row["name"], row["plan"], valid, grace,
-                                         int(row["grace_days"]), pay, card_on=maib.enabled())
+                                         int(row["grace_days"]), pay, card_on=maib.enabled(), phones=payments.trebuie_ales(con, row["id"], row))
     # строка журнала после отправки: «<kind>, период до <дата>, на <ящик> (<куда>)»
     return mail.Letter(row["email"], subject, body, row["id"], who, f"{kind}, период до {period[:10]},",
                        f"напоминание {kind} клинике {row['id']}", code="reminder",
@@ -395,6 +398,7 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
         with db.connect(immediate=True) as con:
             rep.purged = purge_audit(con, now)
             vizite.purge(con, now)
+            payments.rest_expirate(con, now, who)
             rep.links = plink.purge(con, now)       # коды ответа пациента: через LINK_KEEP_DAYS после визита
             rep.sessions = pwa.purge(con, now)      # сессии кабинета с истёкшим сроком: кука без строки не пускает
             rep.push_old = push.purge(con, now)

@@ -25,15 +25,16 @@ def pay_link_page(pid: str, msg: str = "") -> Response:
         # долг клиники за абонемент: своя нота или общая нота кабинета, где она строкой
         pending = payments.debt_of(con, c["id"])
         lines = payments.lines_of(con, pending["id"]) if pending is not None and pending["kind"] == payments.CABINET else []
-        extra = [x for x in (payments.open_of(con, c["id"], payments.SMS),
+        opt = payments.forma(con, c, (pending["tier"] if pending is not None else "") or tiers.pick(sub), public=True)
+        extra = [x for x in (payments.open_of(con, c["id"], payments.COPIE), payments.open_of(con, c["id"], payments.SMS),
                              payments.open_of(con, c["id"], payments.SMS_NAME)) if x is not None]
     return HTMLResponse(views.pay_link_page(c, sub, pending, pid, msg, card_on=maib.enabled(), sms_notes=extra,
-                                            lines=lines))
+                                            lines=lines, opt=opt))
 
 
 @router.post(paylink.PATH + "/{pid}", response_class=HTMLResponse)
 def pay_link_submit(request: Request, pid: str, months: str = Form("1"), method: str = Form(payments.TRANSFER),
-                    idno: str = Form(""), tier: str = Form(""), terms: str = Form(""),
+                    idno: str = Form(""), tier: str = Form(""), terms: str = Form(""), copie: str = Form(""),
                     ref: str = Form("")) -> Response:
     """Нота на вариант и срок (картой — сразу к maib) или карта ноты SMS (`ref`); без галочки условий — ничего."""
     if not auth.same_origin_post(request):
@@ -58,8 +59,8 @@ def pay_link_submit(request: Request, pid: str, months: str = Form("1"), method:
         # (страница имени не спрашивает); `payments.terms_at` остаётся как был
         terms_mod.record(con, c["id"], terms_mod.CURRENT, c["contact_name"] or "", terms_mod.SRC_PAY, ip)
         if ref:
-            note = con.execute("SELECT * FROM payments WHERE reference=? AND clinic_id=? AND status=? AND kind IN (?,?)",
-                               (ref, c["id"], payments.PENDING, payments.SMS, payments.SMS_NAME)).fetchone()
+            note = con.execute("SELECT * FROM payments WHERE reference=? AND clinic_id=? AND status=? AND kind IN (?,?,?)",
+                               (ref, c["id"], payments.PENDING, payments.SMS, payments.SMS_NAME, payments.COPIE)).fetchone()
             group = payments.group_of(con, c["id"])
             if note is None and group is not None and group["reference"] == ref:
                 note = group                       # общая нота кабинета, где эта клиника
@@ -69,6 +70,15 @@ def pay_link_submit(request: Request, pid: str, months: str = Form("1"), method:
                 return RedirectResponse(f"{back}?msg=no_card", status_code=303)
             if note["kind"] in (payments.SMS, payments.SMS_NAME):
                 paid = "sms_card_paid"             # у ноты SMS срока нет — свои слова «уже оплачено»
+            if note["kind"] == payments.COPIE:
+                paid = "copie_paid"
+                note, outcome = payments.rest_de_platit(con, c, note, "program")
+                if outcome != payments.EXISTS:
+                    # сумма другая: клиника сперва её видит, потом платит
+                    if note is not None:
+                        box.add([(True, web.payment_letter(con, c, note, "program"))])
+                    said = {payments.REPLACED: "opt_nou", payments.GRATIS: "opt_gratis"}.get(outcome, "note_gone")
+                    return RedirectResponse(f"{back}?msg={said}", status_code=303)
             # галочка стоит перед оплатой ЭТОЙ ноты: время — и в её terms_at (нота SMS из программы
             # заведена без галочки)
             payments.mark_terms(con, note)
@@ -89,11 +99,13 @@ def pay_link_submit(request: Request, pid: str, months: str = Form("1"), method:
             if len(c["idno"] or "") != 13:
                 return RedirectResponse(f"{back}?msg=pay_need_idno", status_code=303)
             sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (c["id"],)).fetchone()
+            tier, n = tier or tiers.pick(sub), web.oameni(copie)
             try:
-                p, outcome = payments.choose(con, c, tier or tiers.pick(sub), m, "program")
+                if n and tier in tiers.TIERS and n not in payments.trepte(con, c, tier, public=True):
+                    raise ValueError(payments.OPT_ADD)
+                p, outcome = payments.choose(con, c, tier, m, "program", copie=n)
             except ValueError as e:
-                return RedirectResponse(f"{back}?msg={'in_group' if str(e) == payments.HELD else 'tier_not_sold'}",
-                                        status_code=303)
+                return RedirectResponse(f"{back}?msg={web.nota_refuz(e)}", status_code=303)
             if outcome != payments.EXISTS:
                 # новая нота — письмом и при карте: не дойдёт клиника до оплаты — реквизиты у неё есть
                 box.add([(True, web.payment_letter(con, c, p, "program"))])
@@ -171,6 +183,14 @@ def _returned(pay_id: str):
         return payments.by_pay_id(con, pay_id)
 
 
+def _optiunea(p) -> str:
+    """Что сказать об оплаченном остатке опции: '' — не он или ещё не оплачен, `on` | `off` — включена ли копия, `inapoi` — деньги вернутся."""
+    if p is None or p["kind"] != payments.COPIE or p["status"] != payments.PAID:
+        return ""
+    with db.connect() as con:
+        return "inapoi" if payments.fara_drept(con, p) else "on" if payments.pornita(con, p["clinic_id"]) else "off"
+
+
 @router.get(maib.OK_PATH, response_class=HTMLResponse)
 def pay_ok(checkoutId: str = "", checkoutStatus: str = "", orderId: str = "") -> Response:  # noqa: N803 — имена maib
     """Куда maib возвращает браузер после оплаты (Checkout дописывает checkoutId,
@@ -178,7 +198,8 @@ def pay_ok(checkoutId: str = "", checkoutStatus: str = "", orderId: str = "") ->
     checkoutStatus тоже: «plătită» страница говорит только о ноте, которую сервер уже
     закрыл по ответу maib (settle); иначе — «în curs de confirmare». № заказа, что
     оплачивается, сумма и дата — требование maib."""
-    return HTMLResponse(views.pay_page(True, _returned(checkoutId)))
+    p = _returned(checkoutId)
+    return HTMLResponse(views.pay_page(True, p, _optiunea(p)))
 
 
 @router.get(maib.FAIL_PATH, response_class=HTMLResponse)

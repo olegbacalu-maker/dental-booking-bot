@@ -150,6 +150,17 @@ MSG = {
     "copie_reason": ("err", "Снять доступ с телефона — только с причиной: она остаётся в журнале"),
     "copie_none": ("err", "Доступа с телефона у клиники нет — снимать нечего"),
     "tier_not_sold": ("err", "У варианта нет цены (DP_PRICE_* в cloud.env) — впишите сумму руками или выберите другой"),
+    # нота с доступом с телефона (payments.OPT_CODES)
+    "opt_alege": ("err", "Доступ с телефона: выберите, с ним нота или без — молчание здесь ничего не значит. Нота не выставлена"),
+    "opt_nu": ("err", "Доступ с телефона: такого числа людей с этим вариантом в продаже нет. Нота не выставлена"),
+    "opt_acord": ("err", "Доступ с телефона: директор ещё не принял приложение о копии в кабинете. Нота не выставлена"),
+    "opt_rest": ("err", "Больше людей, а до конца срока больше 14 дней: сперва клиника доплачивает за остаток в кабинете, потом продление. "
+                        "Нота не выставлена"),
+    "payment_confirmed_copie": ("ok", "Оплата записана: доступ с телефона действует, что именно — строкой в журнале"),
+    "payment_confirmed_copie_mailed": ("ok", "Оплата записана: доступ с телефона действует, письмо клинике ушло"),
+    "payment_confirmed_inapoi": ("err", "Деньги записаны, но прав не прибавили (причина — в журнале): вернуть клинике, строка — в «Ждёт вас»"),
+    "payment_returned": ("ok", "Отмечено: деньги клинике вернули"),
+    "payment_not_owed": ("err", "По этой ноте возвращать нечего"),
 }
 
 STATE_RU = {"active": ("ok", "действует"), "grace": ("warn", "льгота"),
@@ -675,7 +686,10 @@ def _term(p) -> str:
     if kind == "cabinet":
         return "абонементы клиник кабинета (общая нота)"
     tier = p["tier"] if "tier" in p.keys() else None
-    return f"{p['months']} мес.{(' · ' + tiers.NAME[tier].split()[-1]) if tier in tiers.TIERS else ''}"
+    if kind == "copie":
+        return f"телефоны до {p['copie']} чел., {_short(tier)}, остаток до {_d(p['copie_to'])}"
+    more = f" + телефоны до {p['copie']} чел." if "copie" in p.keys() and p["copie"] else ""
+    return f"{p['months']} мес.{(' · ' + tiers.NAME[tier].split()[-1]) if tier in tiers.TIERS else ''}{more}"
 
 
 def _receipt_link(p) -> str:
@@ -710,9 +724,10 @@ def _payment_rows(rows: list, with_clinic: bool = False) -> str:
         elif p["status"] in ("paid", "rejected"):
             # второй перевод по той же ноте не теряем — следующий период; за кнопкой: строка
             # истории не держит открытую форму
+            again = ("записать его. Срока у такой ноты нет: если эти дни уже оплачены или прошли, появится строка «вернуть»."
+                     if (p["kind"] or "license") == "copie" else "зачесть его следующим периодом, с новым reference, файлом и письмом.")
             actions = _drop("Пришёл ещё перевод",
-                            f"<p class='muted'>По этой ноте пришёл ещё один перевод: зачесть его следующим периодом, "
-                            f"с новым reference, файлом и письмом.</p>"
+                            f"<p class='muted'>По этой ноте пришёл ещё один перевод: {again}</p>"
                             f"<form method='post' action='/admin/payments/{p['id']}/repeat' class='actions'>"
                             f"<label class='chk' style='margin:0'><input type='checkbox' name='sure' value='1' required> "
                             f"перевод пришёл</label> <button>Зачесть повторный перевод</button></form>")
@@ -728,14 +743,15 @@ def _payment_rows(rows: list, with_clinic: bool = False) -> str:
     return "".join(out)
 
 
-def pay_page(ok: bool, p=None) -> str:
-    """Возврат из maib: редирект не истина о платеже — «plătită», только если сервер уже закрыл ноту."""
+def pay_page(ok: bool, p=None, opt: str = "") -> str:
+    """Возврат из maib: редирект не истина о платеже — «plătită», только если сервер уже закрыл ноту; `opt` — routes_pay._optiunea."""
     # после оплаты — по виду ноты: у пакета SMS и у имени срока нет, «termenul se prelungește» им неправда
     kind = (p["kind"] or "license") if p is not None else "license"
     if kind in mail.SMS_DONE:
         after = (mail.SMS_DONE[kind] + (", programul DentPilot preia singur noul sold când are acces la internet"
                                          if kind == "sms" else ""))
-        again = "din contul clinicii (fila SMS), din program (Setări › SMS)"
+        again = ("din contul clinicii (fila „Abonament și plăți”)" if kind == "copie" else
+                 "din contul clinicii (fila SMS), din program (Setări › SMS)")
     else:
         after = "termenul se prelungește automat, programul DentPilot îl preia singur când are acces la internet"
         again = "din program („Plătește acum”)"
@@ -769,6 +785,12 @@ def pay_page(ok: bool, p=None) -> str:
         if paid and ok:
             text = (f"Plata a fost confirmată de bancă: {after}, iar confirmarea și contul de plată (PDF) vin pe "
                     f"e-mailul clinicii.")
+        if opt == "inapoi":
+            text = ("Plata a fost confirmată de bancă, dar nu a adăugat nimic: perioada era deja plătită sau s-a încheiat. "
+                    "Vă întoarcem toată suma în cel mult 14 zile.")
+        elif opt:
+            text = (f"Opțiunea este plătită până la {_ro(p['copie_to'])}.{' ' + mail.OPT_PORNITI if opt == 'off' else ''} "
+                    f"Confirmarea și contul de plată (PDF) vin pe e-mailul clinicii.")
     inner = (f"<div class='card narrow'>{_chead('shield' if ok else 'clock', esc(title), esc(sub))}"
              f"<p style='margin:0'>{esc(text)}</p>{details}</div>")
     return _cont_shell("Plata cu cardul", inner, eyebrow="DentPilot · plata online")
@@ -1313,6 +1335,9 @@ AUDIT_RU = {
     "card_mismatch": ("карта: сумма или валюта не те — не подтверждено", "pay"),
     "paylink_new": ("ссылка оплаты из программы", "pay"), "reminder": ("напоминание о сроке", "pay"),
     "tier_set": ("вариант вручную", "pay"), "copie_set": ("телефон сотрудника вручную", "pay"),
+    "copie_rest": ("телефон сотрудника: больше мест без доплаты", "pay"),
+    "copie_inapoi": ("телефон сотрудника: деньги пришли, прав не прибавили — вернуть", "pay"),
+    "copie_intors": ("телефон сотрудника: деньги вернули клинике", "pay"),
     "copie_stearsa": ("копия на сервере стёрта по сроку", "adm"),
     "issue": ("файл выдан", "lic"), "trial_request": ("заявка на пробный", "lic"),
     "trial_declined": ("заявка скрыта", "lic"), "trial_duplicate": ("повторная заявка", "lic"),
@@ -1511,6 +1536,10 @@ def _cereri_board(b: dict | None) -> str:
             f"<table class='set'>{_cereri_stop_row(b['stop'])}</table>{table}</div>")
 
 
+def _suma_ru(n: int) -> str:
+    return f"(по нынешней цене {n} MDL) " if n else ""
+
+
 def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | None, now: datetime,
                  crd: dict | None = None, copie: dict | None = None) -> list[str]:
     """Обзор › «Ждёт вас»: то, что требует администратора или говорит, что что-то не так. Пусто — всё спокойно."""
@@ -1522,8 +1551,18 @@ def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | 
             f"за {_term(p)}, выставлена {esc(p['created_at'][:10])}",
             f"<form method='post' action='/admin/payments/{p['id']}/confirm'><button class='primary'>Подтвердить</button></form>"
             f"<a href='#pay'>Отклонить, письмо, карта</a>"))
+    for p in payments:
+        if p["inapoi"]:
+            out.append(_todo_li(
+                f"Оплата доступа с телефона <span class='mono'>{esc(p['reference'])}</span> клиники {esc(c['name'])} "
+                f"от {_d(p['paid_at'])} прав не прибавила (причина — в журнале): вернуть клинике всю сумму, {p['amount']} {esc(p['currency'])}",
+                f"<form method='post' action='/admin/payments/{p['id']}/inapoi'><button>Деньги вернул</button></form><a href='#pay'>Оплата</a>"))
     vu = _ts(sub["valid_until"]) if sub else None
     note = "" if pending else "<a href='#pay'>Выставить ноту</a>"
+    # подсказка к возврату: за сколько платили в последний раз — от этого зависит цена месяца
+    last = max((p for p in payments if p["status"] == "paid" and (p["kind"] or "license") in ("license", "cabinet")),
+               key=lambda p: (p["paid_at"] or "", p["id"]), default=None)
+    year = last is not None and int(last["luni_c"]) == 12
     if (rv := _revoked(c)):
         # отозвана (revoke.py): срок и ноты не про неё; деньги, пришедшие после отзыва, — решает администратор
         for p in payments:
@@ -1533,9 +1572,10 @@ def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | 
                     f"пришла при отозванной лицензии: срок не продлён — вернуть деньги или «Вернуть лицензию»",
                     "<a href='#lic'>Лицензия</a>"))
         paid = max((i for i in issues if i["seq"] < (c["revoked_seq"] or 0)), key=lambda i: i["seq"], default=None)
-        if copie is not None and paid is not None and paid["plan"] != "trial" and paid["valid_until"] > rv:
+        if copie is not None and paid is not None and license.claim_of(paid)["plan"] != "trial" and paid["valid_until"] > rv:
+            hint = pay.de_intors(sub, _ts(rv), _ts(paid["valid_until"]), year, True)
             out.append(_todo_li(f"Лицензия отозвана среди срока: оплачено до {_d(paid['valid_until'])} — вернуть деньги за остаток "
-                                f"или «Вернуть лицензию»", "<a href='#lic'>Лицензия</a>"))
+                                f"{_suma_ru(hint)}или «Вернуть лицензию»", "<a href='#lic'>Лицензия</a>"))
     elif st == "none":
         out.append(_todo_li("Файл лицензии не выдан: программа клиники не активирована", "<a href='#lic'>Выдать</a>"))
     elif renounce.since(sub):
@@ -1566,7 +1606,8 @@ def _clinic_todo(c, sub, st: str, issues: list, payments: list, smsinfo: dict | 
             out.append(_todo_li(f"{name}: {YEAR_RU[sms.Y_UNPAID]} — одобренное без оплаты имя не работает",
                                 "<a href='#sms'>SMS</a>"))
     if copie is not None and copie["scoasa"] and not _revoked(c) and vu is not None and vu > now:
-        out.append(_todo_li(f"Доступ с телефона снят вами, а оплачен до {_d(sub['valid_until'])}: вернуть деньги за остаток, если "
+        hint = pay.de_intors(sub, tiers.copie_rest(sub)[-1][1], vu, year, False)
+        out.append(_todo_li(f"Доступ с телефона снят вами, а оплачен до {_d(sub['valid_until'])}: вернуть деньги за остаток {_suma_ru(hint)}, если "
                             f"причина не в клинике (причина — в журнале)", "<a href='#pay'>Оплата</a>"))
     if copie is not None and copie["fara_adresa"]:
         out.append(_todo_li("Копию на сервере пора стирать, а письмо о дне стирания послать некуда: e-mail у клиники нет. Без письма "
@@ -1686,6 +1727,12 @@ def _pay_pane(c, sub, st: str, payments: list, reminders: list, now: datetime, c
                    for t in tiers.TIERS)
     opts = "".join(f"<option value='{m}'>{'месяц' if m == 1 else 'год (цена 11 месяцев)'}</option>"
                    for m in pay.MONTHS)
+    tel = ""
+    if copie is not None:
+        rows = "".join(f"<option value='{n}'>до {n} чел. — {'; '.join(f'{_short(t)} {tiers.copie_price(t, n)} MDL / мес.' for t in tiers.TIERS if n in tiers.copie_sold(t))}</option>"
+                       for n in sorted({n for t in tiers.TIERS for n in tiers.copie_sold(t)}))
+        tel = (f"<div><label>Доступ с телефона</label><select name='copie'><option value=''>как в подписке; у пробного с копией — выберите</option>"
+               f"<option value='0'>без него</option>{rows}</select></div>")
     if maib.enabled():
         method = ("<div><label>Как платит клиника</label><select name='method'>"
                   "<option value='transfer'>Переводом — реквизиты и reference в письме</option>"
@@ -1700,7 +1747,7 @@ def _pay_pane(c, sub, st: str, payments: list, reminders: list, now: datetime, c
             f"срок продлится, файл выдастся сам.</p>"
             f"<form method='post' action='/admin/clinics/{cid}/payments'>"
             f"<div class='grid'><div><label>Вариант</label><select name='tier'>{tsel}</select></div>"
-            f"<div><label>Срок</label><select name='months'>{opts}</select></div>"
+            f"<div><label>Срок</label><select name='months'>{opts}</select></div>{tel}"
             f"<div><label>Сумма, MDL (пусто = по тарифу)</label><input name='amount' inputmode='numeric'></div>"
             f"{method}</div>"
             f"<label class='chk'><input type='checkbox' name='send' value='1' checked> отправить письмо с нотой "
@@ -2103,6 +2150,16 @@ CONT_MSG = {
     "note_gone": "Această notă de plată nu mai așteaptă plata — reîncărcați pagina.",
     "no_card": "Plata cu cardul nu este disponibilă acum — plătiți prin transfer bancar, cu referința din notă.",
     "tier_not_sold": "Varianta aleasă nu se poate plăti acum online — alegeți altă variantă sau scrieți-ne.",
+    # accesul de pe telefon la plată (payments.OPT_CODES)
+    "opt_alege": "Alegeți mai întâi: cu sau fără acces de pe telefon.",
+    "opt_nu": "Acest număr de persoane nu se poate plăti acum cu varianta aleasă — alegeți din nou.",
+    "opt_acord": "Mai întâi acceptați acordul privind copia pe server.",
+    "opt_rest": "Pentru mai multe persoane plătiți mai întâi diferența pentru restul perioadei, în secțiunea „Acces de pe telefon”; "
+                "apoi prelungiți abonamentul.",
+    "opt_add": "Opțiunea „Acces de pe telefon” se adaugă din contul clinicii.",
+    "opt_nou": "Suma s-a calculat din nou, la ziua de azi: verificați nota nouă, apoi plătiți. Nota veche nu se mai plătește.",
+    "opt_gratis": "Gata: accesul de pe telefon este mărit, fără plată până la sfârșitul perioadei.",
+    "copie_paid": "Banca a confirmat deja plata cu cardul: opțiunea se activează în câteva minute, iar confirmarea vine pe e-mail.",
     "need_idno": "Pentru abonament completați mai întâi IDNO-ul clinicii (13 cifre), în datele clinicii.",
     "maib_failed": "Pagina de plată cu cardul nu a putut fi creată acum — încercați din nou sau alegeți "
                    "transferul bancar.",
@@ -2207,7 +2264,7 @@ CONT_MSG = {
 # вкладка «Abonament și plăți» отозванной клиники: ни формы ноты, ни карты (revoke.py)
 _CONT_REVOKED_PAY = ("<p class='lic' style='margin:0'>Licența clinicii a fost retrasă de DentPilot — plata abonamentului "
                      f"nu este disponibilă. Pentru detalii scrieți-ne la {esc(config.SUPPORT_EMAIL)}.</p>")
-_CONT_OK = {"acord_ok", "logged_out", "phone_off", "access_removed", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "card_saved", "cereri_on", "cereri_off", "note_created", "note_exists",
+_CONT_OK = {"opt_nou", "opt_gratis", "copie_paid", "acord_ok", "logged_out", "phone_off", "access_removed", "push_on", "push_off", "push_saved", "push_test", "registered_issued", "registered_requested", "saved", "card_saved", "cereri_on", "cereri_off", "note_created", "note_exists",
             "note_replaced", "card_paid", "clinic_added", "clinic_added_wait", "group_created",
             "group_replaced", "group_cancelled",
             "linked", "sms_requested", "sms_requested_data", "sms_paper_ok", "sms_paper_pay", "doc_ok", "sms_note_created", "sms_note_exists",
@@ -2932,9 +2989,93 @@ def _tier_card(sub, t: str, checked: bool) -> str:
             f"<span class='yr'>sau {_mdl(y)} MDL pe an — o lună gratuită</span><ul>{lis}</ul>{fine}</label>")
 
 
+def _pe_luna(t: str, n: int) -> str:
+    return f"{mail.persoane(n)} · {_mdl(tiers.copie_price(t, n))} MDL pe lună"
+
+
+def _opt_hint(t: str, n: str, on: bool, text: str) -> str:
+    return f"<p class='note' data-t='{t}' data-n='{n}'{'' if on else ' style=display:none'}>{text}</p>"
+
+
+def _fara(opt: dict) -> str:
+    """Что будет с телефонами пробной клиники без опции."""
+    return (f"Fără acces: telefoanele merg până la {_ro(_iso(opt['end']))} și încă {mail.zile(opt['grace'])}, apoi se închid, iar peste "
+            f"30 de zile copia se șterge de pe server")
+
+
+def _opt_ales(opt: dict | None, t: str) -> int | None:
+    """Что отмечено при открытии формы: 0 — без опции, None — ничего, клиника выбирает сама."""
+    if opt is None or not opt["trepte"].get(t):
+        return None if opt is not None and opt["must"] else 0
+    n = opt["ales"]
+    return n if n is None or not n or n in opt["trepte"][t] else None
+
+
+def _opt_pick(opt: dict | None, sub, t: str, now: datetime) -> str:
+    """Выбор опции в форме продления: ступени каждого варианта (чужие скрыты) и слова о том, что изменится."""
+    if opt is None:
+        return ""
+    title = "Telefoanele echipei după perioada de probă" if opt["must"] else "Acces de pe telefon"
+    head = f"<span class='lbl'>{title}</span>"
+    end, have = _ro(_iso(opt["end"])), opt["have"]
+    gone = f"<p class='note'>Opțiunea este plătită până la {end}. Pentru perioada următoare nu se mai oferă.</p>"
+    if not any(opt["trepte"].values()):
+        if have:
+            return head + gone if not opt["sold"] else ""
+        if not opt["sold"] or opt["early"]:
+            return ""
+        if opt["public"]:
+            return head + f"<p class='note'>{cont_text('opt_add')}</p>"
+        return "" if opt["acord"] else (
+            head + f"<label class='chk'><input type='checkbox' disabled> <span>Cu acces de pe telefon (Copia pe serverul DentPilot)</span></label>"
+                   f"<p class='note'>{cont_text('opt_acord')}</p>")
+    ales = _opt_ales(opt, t)
+    zero = _fara(opt) if opt["must"] else "Fără acces de pe telefon"
+    boxes = f"<label><input type='radio' name='copie' value='0' data-m='0' data-y='0'{' checked' if ales == 0 else ''} required> {zero}</label>"
+    hints = [_opt_hint("", "0", ales == 0, f"Fără opțiune telefoanele merg până la {end} și încă {mail.zile(opt['grace'])}. După aceea se închid, "
+                                          f"iar peste 30 de zile copia se șterge de pe server.")] if have and opt["end"] and opt["end"] > now else []
+    for x, ns in opt["trepte"].items():
+        if have and not ns:
+            hints.append(_opt_hint(x, "", x == t, f"Cu {tiers.NAME[x]} opțiunea nu se oferă pentru perioada următoare."))
+        for n in ns:
+            p, on = tiers.copie_price(x, n), x == t and ales == n
+            boxes += (f"<label data-t='{x}'{'' if x == t else ' style=display:none'}><input type='radio' name='copie' value='{n}' data-m='{pay.amount(1, p)}' "
+                      f"data-y='{pay.amount(12, p)}'{' checked' if on else ''}{'' if x == t else ' disabled'} required> "
+                      f"{'Cu acces de pe telefon: ' if opt['must'] else ''}{_pe_luna(x, n)}</label>")
+            if opt["trial"] and opt["end"]:
+                left = "rămâne o persoană" if n == 1 else "pot intra până la 10 persoane" if n == 10 else f"rămân {n} persoane"
+                hints.append(_opt_hint(x, str(n), on, f"Accesul de pe telefon este inclus în perioada de probă, până la {end}, pentru cel mult "
+                                                      f"{tiers.PROBA_LOCURI} persoane. Cu opțiunea plătită, în {tiers.NAME[x]} {left}."))
+            elif opt["end"] and opt["end"] > now and n < have:
+                hints.append(_opt_hint(x, str(n), on, f"Până la {end} pot intra {_pers(have)}, după aceea — {_pers(n)}. Dacă sunt mai multe, "
+                                                      f"directorul alege cine rămâne, în program."))
+            elif opt["end"] and opt["end"] > now and n > have:
+                what = "Numărul nou de persoane" if have else "Opțiunea"
+                hints.append(_opt_hint(x, str(n), on, f"Abonamentul se încheie la {end}. {what} intră în nota pentru perioada următoare și merge "
+                                                      f"imediat după plată; zilele până la {end} nu se plătesc."))
+    early = ("<p class='note'>Mai multe persoane — în secțiunea „Acces de pe telefon”: diferența se plătește numai pentru restul perioadei.</p>"
+             if opt["early"] and not opt["public"] else "")
+    return f"{head}<div class='tel'><div class='seg'>{boxes}</div>{''.join(hints)}</div>{early}"
+
+
+# Ступени — у каждого варианта свои: при смене варианта остаётся то же число, меньшее переходит в ближайшее большее,
+# а когда и большего нет, не отмечено ничего — выбирает клиника. Слушатель стоит после _TOTAL_JS и дописывает его итог.
+_OPT_JS = ("(function(){document.querySelectorAll('form.pick').forEach(function(f){var b=f.querySelector('.tel');if(!b)return;"
+           "function up(){var t=f.querySelector('[name=tier]:checked'),m=f.querySelector('[name=months]:checked');if(!t||!m)return;"
+           "var was=b.querySelector('input:checked'),on=[];b.querySelectorAll('label[data-t]').forEach(function(l){"
+           "var i=l.querySelector('input'),ok=l.dataset.t==t.value;l.style.display=ok?'':'none';i.disabled=!ok;if(ok)on.push(i)});"
+           "if(was&&was.disabled){was.checked=false;on.some(function(i){return +i.value>=+was.value?(i.checked=true):false})}"
+           "var c=b.querySelector('input:checked'),n=c?c.value:'-',y=m.value=='12';"
+           "b.querySelectorAll('[data-n]').forEach(function(h){h.style.display=(!h.dataset.t||h.dataset.t==t.value)&&(!h.dataset.n||h.dataset.n==n)?'':'none'});"
+           "var s=+(y?t.dataset.y:t.dataset.m).replace(/\\D/g,'')+(c?+c.getAttribute(y?'data-y':'data-m'):0);"
+           "f.querySelector('.total .s').textContent=String(s).replace(/\\B(?=(\\d{3})+(?!\\d))/g,'\\u00a0')+' MDL';"
+           "if(c&&+n)f.querySelector('.total .t').innerHTML+=' · cu acces de pe telefon'}"
+           "f.addEventListener('change',up);up()})})()")
+
+
 def tier_form(sub, action: str, card_on: bool, now: datetime, tier: str = "", months: int = 1,
-              extra: str = "", replace: str = "") -> str:
-    """Форма варианта и срока для /plata и кабинета; `extra` — поля перед галочкой, `replace` — заменяемая нота."""
+              extra: str = "", replace: str = "", opt: dict | None = None) -> str:
+    """Форма варианта и срока для /plata и кабинета; `extra` — поля перед галочкой, `replace` — заменяемая нота, `opt` — payments.forma."""
     sold = tiers.offered(sub)
     if not sold:
         return ("<p class='empty'>Abonamentul nu se poate plăti acum online. Scrieți-ne — vă trimitem nota de "
@@ -2949,8 +3090,9 @@ def tier_form(sub, action: str, card_on: bool, now: datetime, tier: str = "", mo
         return (f"<label><input type='radio' name='months' value='{m}'{' checked' if m == months else ''} required> {text}"
                 f"{(' <span class=gift>' + gift + '</span>') if gift else ''}</label>")
     when = "un an (12 luni)" if months == 12 else "o lună"
-    total = (f"<div class='total'><span class='t'><b>{esc(tiers.NAME[t])}</b> · {when}</span>"
-             f"<span class='s'>{_mdl(pay.amount_for(sub, t, months))} MDL</span></div>")
+    tel, n = _opt_pick(opt, sub, t, now), _opt_ales(opt, t) or 0
+    total = (f"<div class='total'><span class='t'><b>{esc(tiers.NAME[t])}</b> · {when}{' · cu acces de pe telefon' if n else ''}</span>"
+             f"<span class='s'>{_mdl(pay.amount_for(sub, t, months, n))} MDL</span></div>")
     if replace:
         note = (f"<p class='note'>Nota {esc(replace)} se anulează și primiți una nouă, cu altă referință — nu mai "
                 f"plătiți nota veche.</p>")
@@ -2960,11 +3102,11 @@ def tier_form(sub, action: str, card_on: bool, now: datetime, tier: str = "", mo
         buttons = _buttons(card_on, "Transfer bancar — primesc nota de plată")
     return (f"<form method='post' action='{action}' class='pick'><span class='lbl'>Varianta</span>"
             f"<div class='tiers'>{cards}</div><span class='lbl'>Termen</span><div class='seg'>"
-            f"{seg(1, 'O lună')}{seg(12, 'Un an (12 luni)', 'o lună gratuită')}</div>{total}{note}{extra}"
-            f"{_terms_box()}{buttons}</form><script>{_TOTAL_JS}</script>")
+            f"{seg(1, 'O lună')}{seg(12, 'Un an (12 luni)', 'o lună gratuită')}</div>{tel}{total}{note}{extra}"
+            f"{_terms_box()}{buttons}</form><script>{_TOTAL_JS}</script>{f'<script>{_OPT_JS}</script>' if tel else ''}")
 
 
-def pending_note(p, sub, action: str, card_on: bool, now: datetime) -> str:
+def pending_note(p, sub, action: str, card_on: bool, now: datetime, opt: dict | None = None) -> str:
     """Ожидающая нота на /plata и в кабинете: вариант и срок в строке ноты, карта — ТОЖЕ за
     галочкой условий (прямой ссылки maib на странице нет: та пускала бы мимо галочки),
     реквизиты перевода, «Altă variantă sau alt termen?» — замена ноты (payments.choose)."""
@@ -2979,8 +3121,11 @@ def pending_note(p, sub, action: str, card_on: bool, now: datetime) -> str:
                 f"<input type='hidden' name='months' value='{p['months']}'>{_terms_box()}"
                 f"{_buttons(card_on)}</form>")
     change = (f"<details class='more'><summary>Altă variantă sau alt termen?</summary>"
-              f"{tier_form(sub, action, card_on, now, tier, int(p['months']), replace=p['reference'])}</details>")
-    return (f"<p><b>Nota de plată {esc(p['reference'])}</b> — <b>{esc(tiers.NAME[tier])}</b>, "
+              f"{tier_form(sub, action, card_on, now, tier, int(p['months']), replace=p['reference'], opt=opt)}</details>")
+    more = f", cu acces de pe telefon ({mail.persoane(int(p['copie']))})" if p["copie"] else ""
+    if opt is not None and opt["must"] and not p["copie"]:
+        change = f"<p class='warnbox' style='margin:12px 0 0'>{_fara(opt)}.</p>" + change
+    return (f"<p><b>Nota de plată {esc(p['reference'])}</b> — <b>{esc(tiers.NAME[tier])}</b>{more}, "
             f"{mail.luni(p['months'])}: <b>{_mdl(p['amount'])} MDL</b> <span class='tag warn'>în așteptare</span></p>"
             f"{card}{ways}"
             f"<p class='muted' style='margin:0'>După confirmarea plății termenul se prelungește automat — programul "
@@ -3002,19 +3147,19 @@ def _sms_note_pay(p, action: str, card_on: bool) -> str:
 
 
 def sms_notes_block(notes: list, action: str, card_on: bool) -> str:
-    """Ожидающие ноты SMS на странице оплаты: заголовок — что оплачивается, номер ноты — подписью."""
+    """Ожидающие ноты SMS и остатка опции на странице оплаты: заголовок — что оплачивается, номер ноты — подписью."""
     out = []
     for p in notes:
         what = pay.subject(p)
         out.append(f"<div class='card narrow' style='max-width:760px'>"
-                   f"{_chead('message', esc(what[:1].upper() + what[1:]), 'nota de plată ' + esc(p['reference']))}"
+                   f"{_chead('phone' if p['kind'] == 'copie' else 'message', esc(what[:1].upper() + what[1:]), 'nota de plată ' + esc(p['reference']))}"
                    f"<p><b>{_mdl(p['amount'])} MDL</b> <span class='tag warn'>în așteptare</span></p>"
                    f"{_sms_note_pay(p, action, card_on)}</div>")
     return "".join(out)
 
 
 def _cont_payments(c, sub, payments: list, q: str = "", group=None, group_link: bool = True,
-                   sms_tab: bool = False) -> str:
+                   sms_tab: bool = False, opt: dict | None = None) -> str:
     """Абонемент и ноты клиники в кабинете; `group` — общая нота с ней (своя не выставляется), `sms_tab` — есть вкладка SMS."""
     now = datetime.now(timezone.utc)
     # нота абонемента — только вида license: нота SMS (months = 0), принятая за неё, дала бы
@@ -3033,9 +3178,9 @@ def _cont_payments(c, sub, payments: list, q: str = "", group=None, group_link: 
                   "<p class='muted'>Nota comună se vede și se plătește după intrarea în cont cu Google sau cu codul "
                   "pe e-mail.</p>"))
     elif pending:
-        top = pending_note(pending[0], sub, f"/cont/nota{q}", maib.enabled(), now)
+        top = pending_note(pending[0], sub, f"/cont/nota{q}", maib.enabled(), now, opt)
     elif len(c["idno"] or "") == 13:
-        top = (f"{_steps(maib.enabled())}{tier_form(sub, '/cont/nota' + q, maib.enabled(), now)}"
+        top = (f"{_steps(maib.enabled())}{tier_form(sub, '/cont/nota' + q, maib.enabled(), now, opt=opt)}"
                f"<p class='muted'>Nota de plată cu referința și datele pentru plată apare aici și vine pe e-mail; "
                f"după confirmarea plății termenul se prelungește, iar programul îl preia singur.</p>")
     else:
@@ -3119,9 +3264,10 @@ def _cont_term(p) -> str:
     (пакет, год имени): срока у неё нет, и ячейка «0 luni» была неправдой."""
     if (p["kind"] or "license") == "cabinet":
         return "notă comună (mai multe clinici)"
-    if (p["kind"] or "license") in ("sms", "sms_name"):
+    if (p["kind"] or "license") in ("sms", "sms_name", "copie"):
         return esc(pay.subject(p))
-    return esc((tiers.NAME[p['tier']] + ', ') if p['tier'] in tiers.TIERS else '') + esc(mail.luni(p['months']))
+    more = f"cu acces de pe telefon ({mail.persoane(int(p['copie']))}), " if p["copie"] else ""
+    return esc((tiers.NAME[p['tier']] + ', ') if p['tier'] in tiers.TIERS else '') + more + esc(mail.luni(p['months']))
 
 
 def _cont_devices(devices: list, latest: str) -> str:
@@ -3139,10 +3285,14 @@ def _cont_devices(devices: list, latest: str) -> str:
     return f"<ul class='dev'>{rows}</ul>"
 
 
+def _ln_tel(ln) -> str:
+    return f"<div class='muted'>cu acces de pe telefon: {mail.persoane(int(ln['copie']))}</div>" if ln["copie"] else ""
+
+
 def group_note(p, lines: list, action: str, card_on: bool) -> str:
     """Открытая общая нота кабинета на /plata клиники-строки; сменить выбор или отменить — в кабинете."""
     trs = "".join(f"<tr><td><b>{esc(ln['name'])}</b><div class='muted'>{esc(ln['address'] or '—')}</div></td>"
-                  f"<td>{esc(tiers.NAME.get(ln['tier'], ln['tier']))}</td><td>{esc(mail.luni(int(ln['months'])))}</td>"
+                  f"<td>{esc(tiers.NAME.get(ln['tier'], ln['tier']))}{_ln_tel(ln)}</td><td>{esc(mail.luni(int(ln['months'])))}</td>"
                   f"<td>{_mdl(ln['amount'])} MDL</td></tr>" for ln in lines)
     try:
         ways = f"<pre class='pay'>{esc(mail.ways_to_pay(p['reference'], p['amount'], None))}</pre>"
@@ -3159,7 +3309,7 @@ def group_note(p, lines: list, action: str, card_on: bool) -> str:
 
 
 def pay_link_page(c, sub, pending, pid: str, msg: str = "", card_on: bool = False, sms_notes: list = (),
-                  lines: list = ()) -> str:
+                  lines: list = (), opt: dict | None = None) -> str:
     """Оплата по ссылке без входа (paylink.py): ссылка неугадываема и недолговечна — кроме оплаты и IDNO здесь ничего."""
     now = datetime.now(timezone.utc)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
@@ -3179,13 +3329,13 @@ def pay_link_page(c, sub, pending, pid: str, msg: str = "", card_on: bool = Fals
         tier = pending["tier"] if pending["tier"] in tiers.TIERS else tiers.PLUS
         head = _chead("card", esc(c["name"]), f"{esc(tiers.NAME[tier])} · "
                                               f"{'un an (12 luni)' if int(pending['months']) == 12 else 'o lună'}")
-        body = f"<p class='lic'>{term}</p>{pending_note(pending, sub, action, card_on, now)}"
+        body = f"<p class='lic'>{term}</p>{pending_note(pending, sub, action, card_on, now, opt)}"
     else:
         head = _chead("card", esc(c["name"]), "abonament DentPilot · varianta și termenul le alegeți mai jos")
         idno = "" if len(c["idno"] or "") == 13 else (
             "<label for='p-idno'>IDNO-ul clinicii (13 cifre) — necesar pentru abonament</label>"
             "<input id='p-idno' name='idno' maxlength='16' inputmode='numeric' required>")
-        body = f"<p class='lic'>{term}</p>{_steps(card_on)}{tier_form(sub, action, card_on, now, extra=idno)}"
+        body = f"<p class='lic'>{term}</p>{_steps(card_on)}{tier_form(sub, action, card_on, now, extra=idno, opt=opt)}"
     card = f"<div class='card narrow' style='max-width:760px'>{head}{body}</div>"
     if not sms_notes:
         return _cont_shell("Plata abonamentului", card, msg=msg, eyebrow="DentPilot · plata online",
@@ -3193,10 +3343,12 @@ def pay_link_page(c, sub, pending, pid: str, msg: str = "", card_on: bool = Fals
                                 "clinicii — fără parolă, fără cont.")
     # ожидающая нота SMS — первой: иначе пришедший по ссылке ноты пакета видит сверху форму
     # абонемента с её кнопкой карты, а свою ноту — ниже края экрана
+    what = ("opțiunea „Acces de pe telefon”" if all(p["kind"] == "copie" for p in sms_notes) else
+            "pachetul SMS, opțiunea „Acces de pe telefon”" if any(p["kind"] == "copie" for p in sms_notes) else "pachetul SMS")
     return _cont_shell("Plata online", sms_notes_block(list(sms_notes), action, card_on) + card, msg=msg,
                        eyebrow="DentPilot · plata online",
                        lead="Linkul din program sau din e-mailul cu nota de plată: aici plătiți notele de plată ale "
-                            "clinicii — pachetul SMS și, mai jos, abonamentul — fără parolă, fără cont.")
+                            f"clinicii — {what} și, mai jos, abonamentul — fără parolă, fără cont.")
 
 
 def pay_link_expired_page() -> str:
@@ -3472,6 +3624,8 @@ def _copie_stare(v: dict) -> tuple[str, str, str]:
                "Opțiunea nu este plătită, iar telefoanele nu mai deschid copia. Dacă plătiți până atunci, telefoanele merg din nou, "
                "fără să fie legate din nou.")
         return "suspendat", f"Copia se șterge la {_ro(_iso(v['sterge_la']))}", f"{why} Datele clinicii rămân întregi în program."
+    if v["st"] in ("nu_e", "stearsa"):
+        return "oprit", "", "" if v["acord"] is not None else "Mai întâi acceptați acordul privind copia pe server."
     if v["st"] == "gratie" and v["pornita"]:
         return "neplătit", f"Telefoanele merg până la {_ro(_iso(v['inchis_la']))}", ""
     if v["st"] == "gratie":
@@ -3498,8 +3652,68 @@ def _iso(at: datetime | None) -> str:
     return at.strftime(db.TS) if at is not None else ""
 
 
-def _cont_copie(v: dict, tier: str, q: str, scoped: bool) -> str:
-    """Раздел «Acces de pe telefon» во вкладке «Abonament și plăți»: состояние, люди, приложение о копии."""
+def _copie_plata(opt: dict | None, v: dict, tier: str, q: str, scoped: bool, card_on: bool) -> str:
+    """Сколько стоит опция и как её взять: нота остатка, доплата среди срока или строка о форме продления."""
+    if opt is None:
+        return ""
+    action = f"/cont/telefon/nota{q}"
+    if scoped and (opt["nota"] is not None or opt["oferte"]):
+        return "<p class='muted' style='margin:14px 0 0'>Opțiunea se plătește după <a href='/cont/login'>intrarea cu Google sau cu codul pe e-mail</a>.</p>"
+    if opt["nota"] is not None:
+        p = opt["nota"]
+        other = (f"<details class='more'><summary>Altă alegere?</summary>{_copie_oferte(opt, tier, action, card_on, p['reference'])}</details>"
+                 if opt["oferte"] and opt["acord"] else "")
+        return (f"<div class='terms'><p><b>Nota de plată {esc(p['reference'])}</b> — {esc(pay.subject(p))}: <b>{_mdl(p['amount'])} MDL</b> "
+                f"<span class='tag warn'>în așteptare</span></p>{_sms_note_pay(p, action, card_on)}{other}</div>")
+    if opt["oferte"]:
+        # цену видно и до приложения, а платить без него нельзя
+        if opt["acord"]:
+            return _copie_oferte(opt, tier, action, card_on)
+        return "<ul class='steps' style='margin:14px 0 0'>" + "".join(f"<li>{_oferta(r, tier)}</li>" for r in opt["oferte"]) + "</ul>"
+    if opt["have"] or opt["early"] or not opt["sold"]:
+        return ""
+    lis = "".join(f"<li>{esc(tiers.NAME[t])}: {_pe_luna(t, n)}</li>" for t in tiers.offered(None) for n in tiers.copie_sold(t))
+    return (f"<ul class='steps' style='margin:14px 0 8px'>{lis}</ul><p class='muted' style='margin:0'>Se alege în nota de plată a abonamentului, mai sus. "
+            f"După plată, porniți copia în program: Setări › Acces de pe telefon.</p>")
+
+
+def _oferta(r, tier: str) -> str:
+    name = "" if r.tier == tier else f"{tiers.NAME[r.tier]}, "
+    return f"{name}{mail.persoane(r.copie)} · {_mdl(r.amount)} MDL"
+
+
+def _copie_oferte(opt: dict, tier: str, action: str, card_on: bool, replace: str = "") -> str:
+    """Доплата за остаток срока: ступени с суммой, слова о выбранной, условия и кнопки."""
+    end, first = _ro(_iso(opt["end"])), opt["oferte"][0]
+    boxes = "".join(f"<label><input type='radio' name='ce' value='{r.tier}:{r.copie}'{' checked' if r is first else ''} required> {_oferta(r, tier)}</label>"
+                    for r in opt["oferte"])
+    hints = ""
+    for r in opt["oferte"]:
+        left = mail.rest(r.months, r.days)
+        if r.tier != tier:
+            said = (f"Treceți la {tiers.NAME[r.tier]}, cu opțiunea pentru {mail.persoane(r.copie)}. Până la {end} plătiți numai diferența față de ce ați "
+                    f"plătit deja, {left}: {_mdl(r.amount)} MDL. După {end} nota abonamentului este pentru {tiers.NAME[r.tier]}, cu opțiunea.")
+        elif opt["have"]:
+            said = (f"Acum pot intra {_pers(opt['have'])}. Pentru {_pers(r.copie)} plătiți acum numai diferența pentru rest, {left}: {_mdl(r.amount)} MDL. "
+                    f"După {end} ea intră în nota abonamentului.")
+        else:
+            said = (f"Abonamentul este plătit până la {end}. Pentru opțiune plătiți acum numai restul, {left}: {_mdl(r.amount)} MDL. "
+                    f"După {end} ea intră în nota abonamentului.")
+        hints += f"<p class='note' data-ce='{r.tier}:{r.copie}'{'' if r is first else ' style=display:none'}>{said}</p>"
+    note = f"<p class='note'>Nota {esc(replace)} se anulează și primiți una nouă, cu altă referință — nu mai plătiți nota veche.</p>" if replace else ""
+    buttons = _buttons(card_on, "Înlocuiește nota de plată" if replace else "Transfer bancar — primesc nota de plată",
+                       online_prefix="Înlocuiește și " if replace else "")
+    return (f"<form method='post' action='{action}' class='rest'><span class='lbl'>{'Mai multe persoane' if opt['have'] else 'Adaugă opțiunea'}</span>"
+            f"<div class='seg'>{boxes}</div>{hints}{note}{_terms_box()}{buttons}</form><script>{_REST_JS}</script>")
+
+
+_REST_JS = ("document.querySelectorAll('form.rest').forEach(function(f){f.addEventListener('change',function(){"
+            "var c=f.querySelector('[name=ce]:checked');f.querySelectorAll('[data-ce]').forEach(function(h){"
+            "h.style.display=c&&h.dataset.ce==c.value?'':'none'})})})")
+
+
+def _cont_copie(v: dict, tier: str, q: str, scoped: bool, opt: dict | None = None, card_on: bool = False) -> str:
+    """Раздел «Acces de pe telefon» во вкладке «Abonament și plăți»: состояние, люди, оплата, приложение о копии."""
     word, till, said = _copie_stare(v)
     locuri = f"<p style='margin:0 0 4px'><b>{'1 persoană' if v['n'] == 1 else 'până la ' + _pers(v['n'])}</b></p>" if v["n"] else ""
     if v["jos"] and v["st"] == "platita":
@@ -3514,7 +3728,8 @@ def _cont_copie(v: dict, tier: str, q: str, scoped: bool) -> str:
     state = (f"<p style='margin:0 0 8px'><span class='tag {_COPIE_ST[word]}'>{word}</span>{' ' + till if till else ''}</p>"
              + (f"<p style='margin:0 0 12px'>{said}</p>" if said else ""))
     return (f"<div class='card'>{_chead('phone', 'Acces de pe telefon', 'opțiune la abonament: programările și fișele pe telefonul echipei')}"
-            f"{state}{locuri}{_copie_acord(v, q, scoped) if v['st'] in ('platita', 'gratie') or v['acord'] is not None else ''}</div>")
+            f"{state}{locuri}{_copie_acord(v, q, scoped) if v['st'] in ('platita', 'gratie') or v['acord'] is not None or opt is not None and opt['sold'] else ''}"
+            f"{_copie_plata(opt, v, tier, q, scoped, card_on)}</div>")
 
 
 def _copie_acord(v: dict, q: str, scoped: bool) -> str:
@@ -4595,7 +4810,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
               branch: bool = False, docs: list = (), docs_mine: list = (), docs_fragment: str = "",
               tab: str = "", modele_sms: bool = False, smsshop: dict | None = None,
               phone: dict | None = None, access: list = (), stats: dict | None = None, gone: str = "",
-              crd: dict | None = None, qr: dict | None = None, copie: dict | None = None) -> str:
+              crd: dict | None = None, qr: dict | None = None, copie: dict | None = None, opt: dict | None = None) -> str:
     """Дашборд клиники в кабинете по вкладкам; что видит вход кнопкой программы (`scoped`) — cloud-entry.md."""
     now = datetime.now(timezone.utc)
     st = license.state(_ts(sub["valid_until"]) if sub else None, sub["grace_days"] if sub else 0, now)
@@ -4684,8 +4899,8 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
     chip = (f"<span class='price'>perioada de probă · {tiers.NAME[cur]}</span>" if sub is None or sub["plan"] == "trial"
             else f"<span class='price'>{tiers.NAME[cur]} · {_mdl(tiers.price(sub, cur))} MDL / lună</span>")
     pays = (f"<div class='card'>{_chead('card', 'Abonament și plăți', 'abonamentul acestei clinici' if multi else 'un singur abonament pentru toată clinica', chip)}"
-            f"{_CONT_REVOKED_PAY if _revoked(c) else _cont_payments(c, sub, payments, q, group, group_link=not scoped, sms_tab=smsshop is not None)}</div>"
-            f"{_cont_copie(copie, tiers.current(sub), q, scoped) if copie is not None else ''}")
+            f"{_CONT_REVOKED_PAY if _revoked(c) else _cont_payments(c, sub, payments, q, group, group_link=not scoped, sms_tab=smsshop is not None, opt=opt)}</div>"
+            f"{_cont_copie(copie, tiers.current(sub), q, scoped, opt, maib.enabled()) if copie is not None else ''}")
     data = (f"<div class='card'>{_chead('building', DATA_CARD, 'apar în nota de plată și în licență')}"
             f"<form method='post' action='/cont/date{q}'><div class='grid'>"
             f"<div><label>Denumirea clinicii *</label><input name='name' value='{esc(c['name'])}' required maxlength='{trial.NAME_MAX}'></div>"
@@ -4716,7 +4931,7 @@ def cont_page(acc, c, sub, issue, payments: list, release, msg: str = "", device
              if phone is not None else ""}
     # счётчик «ждёт вас» у вкладки: открытая нота (своя или общая); у SMS — ожидающие ноты SMS и имя,
     # запрошенное без загруженного заявления
-    due = pending or group is not None
+    due = pending or group is not None or opt is not None and opt["nota"] is not None
     sms_notes = (len(sms_due) if smsshop is not None else 0) + (1 if name_note is not None else 0)
     counts = {"plati": 1 if due else 0,
               "sms": sms_notes
@@ -4856,21 +5071,44 @@ _GROUP_JS = ("(function(){var f=document.querySelector('form.group');if(!f)retur
              "function up(){var s=0,n=0;f.querySelectorAll('tr[data-c]').forEach(function(r){"
              "var t=r.querySelector('select.t'),m=r.querySelector('select.m');var o=t.options[t.selectedIndex];"
              "if(!o||!o.value)return;n++;s+=+o.getAttribute(m.value=='12'?'data-y':'data-m')});"
+             "/*tel*/"
              "document.getElementById('gs').textContent=sp(s)+' MDL';"
              "document.getElementById('gn').textContent=n+(n==1?' clinică':' clinici')}"
              "f.addEventListener('change',up);up()})();")
 
 
+# Телефоны в строке общей ноты: ступени чужого варианта закрыты, и сумма строки — с ценой выбранной
+_GROUP_TEL_JS = (
+    "f.querySelectorAll('select.p').forEach(function(p){var r=p.closest('tr'),t=r.querySelector('select.t').value,m=r.querySelector('select.m');"
+    "var was=p.options[p.selectedIndex];[].forEach.call(p.options,function(o){var k=o.getAttribute('data-t');if(k){o.hidden=o.disabled=k!=t}});"
+    "if(was&&was.disabled){p.value='';[].some.call(p.options,function(o){return !o.disabled&&+o.value>=+was.value?(o.selected=true):false})}"
+    "var c=p.options[p.selectedIndex];if(t&&c)s+=+(c.getAttribute(m.value=='12'?'data-y':'data-m')||0)});")
+
+
+def _group_tel(cid: str, opt: dict | None, t: str) -> str:
+    """Ячейка опции в строке общей ноты; выбор не сделан — пустое значение, и сервер спросит."""
+    if opt is None or not any(opt["trepte"].values()):
+        lock = opt is not None and opt["sold"] and not opt["early"] and not opt["acord"]
+        return (f"<td><select class='gsel' disabled><option>fără acces</option></select><div class='muted'>{cont_text('opt_acord')}</div></td>"
+                if lock else "<td class='muted'>—</td>")
+    ales = _opt_ales(opt, t)
+    rows = "".join(f"<option value='{n}' data-t='{x}' data-m='{pay.amount(1, tiers.copie_price(x, n))}' data-y='{pay.amount(12, tiers.copie_price(x, n))}'"
+                   f"{' selected' if x == t and n == ales else ''}{'' if x == t else ' hidden disabled'}>{_pe_luna(x, n)}</option>"
+                   for x, ns in opt["trepte"].items() for n in ns)
+    return (f"<td><select class='gsel p' name='p_{cid}'><option value=''{' selected' if ales is None else ''}>— alegeți —</option>"
+            f"<option value='0'{' selected' if ales == 0 else ''}>fără acces</option>{rows}</select></td>")
+
+
 def group_form(rows: list, card_on: bool, replace: str = "") -> str:
-    """Выбор общей ноты: у каждой клиники вариант (или «nu se include») и срок, итог, галочка
-    условий, кнопки. `rows` — [(клиника, подписка, держит ли её своя нота)]."""
+    """Выбор общей ноты: у каждой клиники вариант (или «nu se include») и срок; `rows` — [(клиника, подписка, payments.forma)]."""
     trs = []
     total, picked = 0, 0
-    for c, sub, _ in rows:
+    tel = any(opt is not None and (any(opt["trepte"].values()) or opt["must"] or opt["sold"] and not opt["early"]) for _, _, opt in rows)
+    for c, sub, opt in rows:
         cid = esc(c["id"])
         sold = tiers.offered(sub)
         if tiers.pick(sub) in sold:            # выбор по умолчанию: вариант клиники, месяц
-            total, picked = total + pay.amount_for(sub, tiers.pick(sub), 1), picked + 1
+            total, picked = total + pay.amount_for(sub, tiers.pick(sub), 1, _opt_ales(opt, tiers.pick(sub)) or 0), picked + 1
         opts = "<option value=''>— nu se include —</option>" + "".join(
             f"<option value='{t}'{' selected' if t == tiers.pick(sub) else ''} "
             f"data-m='{pay.amount_for(sub, t, 1)}' data-y='{pay.amount_for(sub, t, 12)}'>"
@@ -4878,7 +5116,7 @@ def group_form(rows: list, card_on: bool, replace: str = "") -> str:
         months = ("<option value='1'>o lună</option><option value='12'>un an (12 luni) — o lună gratuită</option>")
         trs.append(f"<tr data-c='{cid}'><td><b>{esc(c['name'])}</b><div class='muted'>{esc(c['address'] or '—')}</div></td>"
                    f"<td><select class='gsel t' name='t_{cid}'>{opts}</select></td>"
-                   f"<td><select class='gsel m' name='m_{cid}'>{months}</select></td></tr>")
+                   f"<td><select class='gsel m' name='m_{cid}'>{months}</select></td>{_group_tel(cid, opt, tiers.pick(sub)) if tel else ''}</tr>")
     note = (f"<p class='note'>Nota {esc(replace)} se anulează și primiți una nouă, cu altă referință — nu mai plătiți "
             f"nota veche.</p>" if replace else
             "<p class='note'>Notele în așteptare ale clinicilor incluse se înlocuiesc cu nota comună: datoria fiecărei "
@@ -4886,19 +5124,19 @@ def group_form(rows: list, card_on: bool, replace: str = "") -> str:
     buttons = _buttons(card_on, "Înlocuiește nota comună" if replace else "Transfer bancar — primesc nota comună",
                        online_prefix="Înlocuiește și " if replace else "")
     return (f"<form method='post' action='/cont/nota-comuna' class='group'><div class='tscroll'><table>"
-            f"<tr><th>Clinica</th><th>Varianta</th><th>Termen</th></tr>{''.join(trs)}</table></div>"
+            f"<tr><th>Clinica</th><th>Varianta</th><th>Termen</th>{'<th>Acces de pe telefon</th>' if tel else ''}</tr>{''.join(trs)}</table></div>"
             # итог — сразу сервером (без скрипта тоже верный), скрипт пересчитывает при выборе
             f"<div class='total'><span class='t'><b>Notă comună</b> · <span id='gn'>{picked} "
             f"{'clinică' if picked == 1 else 'clinici'}</span></span>"
             f"<span class='s' id='gs'>{_mdl(total)} MDL</span></div>{note}{_terms_box()}{buttons}</form>"
-            f"<script>{_GROUP_JS}</script>")
+            f"<script>{_GROUP_JS.replace('/*tel*/', _GROUP_TEL_JS if tel else '')}</script>")
 
 
 def cont_group_page(acc, rows: list, pending, lines: list, msg: str = "", card_on: bool = False) -> str:
     """Общая нота на клиники кабинета: один reference, после оплаты каждая клиника — своим файлом; нет ноты — выбор."""
     if pending is not None:
         trs = "".join(f"<tr><td><b>{esc(ln['name'])}</b><div class='muted'>{esc(ln['address'] or '—')}</div></td>"
-                      f"<td>{esc(tiers.NAME.get(ln['tier'], ln['tier']))}</td><td>{esc(mail.luni(int(ln['months'])))}</td>"
+                      f"<td>{esc(tiers.NAME.get(ln['tier'], ln['tier']))}{_ln_tel(ln)}</td><td>{esc(mail.luni(int(ln['months'])))}</td>"
                       f"<td>{_mdl(ln['amount'])} MDL</td></tr>" for ln in lines)
         try:
             ways = f"<pre class='pay'>{esc(mail.ways_to_pay(pending['reference'], pending['amount'], None))}</pre>"

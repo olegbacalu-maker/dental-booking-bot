@@ -105,6 +105,15 @@ def luni(months: int) -> str:
     return f"{months} {'lună' if months == 1 else 'luni'}"
 
 
+def rest(months: int, days: int) -> str:
+    """Остаток срока: «6 luni și 10 zile», «23 de zile»."""
+    return " și ".join(x for x in (luni(months) if months else "", zile(days) if days or not months else "") if x)
+
+
+def persoane(n: int) -> str:
+    return "1 persoană" if n == 1 else f"până la {n} persoane"
+
+
 def ro_date(s: str | None) -> str:
     """ISO-дата сервера → как пишут в Молдове, `ДД.ММ.ГГГГ`: один формат на письма и кабинет."""
     if not s or len(s) < 10:
@@ -141,7 +150,13 @@ _REFERENCE_NOTE = ("Important: indicați neapărat referința {reference} în de
 AFTER_CARD = "noul termen ajunge singur în program în câteva minute, iar confirmarea — pe e-mail."
 AFTER_TRANSFER = "termenul se prelungește automat în program; primiți confirmarea pe e-mail."
 SMS_DONE = {"sms": "SMS-urile se adaugă automat în contul clinicii",
-            "sms_name": "plata numelui de expeditor se înregistrează automat"}
+            "sms_name": "plata numelui de expeditor se înregistrează automat",
+            "copie": "opțiunea se activează"}
+# опция «телефон сотрудника»: имя одно на письма, ноту и cont de plată
+OPTIUNEA = "opțiunea „Acces de pe telefon”"
+OPTIUNEA_COPIA = OPTIUNEA + " (Copia pe serverul DentPilot)"
+OPT_SCOATE = f"Nota cuprinde și {OPTIUNEA}. O puteți scoate până la plată, pe pagina de plată sau în contul clinicii."
+OPT_PORNITI = "Porniți copia în program: Setări › Acces de pe telefon."
 
 
 def after_paid(kind: str = "license") -> tuple[str, str]:
@@ -211,18 +226,50 @@ def change_note(page: str | None = None) -> str:
 
 def payment_letter(clinic: str, reference: str, amount: int, months: int,
                    pay_url: str | None = None, tier: str | None = None,
-                   page: str | None = None) -> tuple[str, str]:
-    """Письмо с нотой: вариант и срок, карта на странице оплаты (`pay_url` — она же, когда
-    карта включена), реквизиты перевода — что настроено; `page` — страница для смены варианта."""
+                   page: str | None = None, copie: int = 0) -> tuple[str, str]:
+    """Письмо с нотой: `pay_url` — страница оплаты, когда карта включена; `page` — она же для смены варианта; `copie` — людей с опцией."""
     ways = ways_to_pay(reference, amount, pay_url)
     subject = f"DentPilot: nota de plată {reference} pentru {clinic}"
     body = (f"Bună ziua,\n\n"
-            f"Pentru abonamentul {tier_line(tier)} — {clinic}, {luni(months)} — "
+            f"Pentru abonamentul {tier_line(tier)}{cu_optiune(copie)} — {clinic}, {luni(months)} — "
             f"vă rugăm să achitați {amount} MDL:\n\n"
             f"{ways}\n\n"
+            + (f"{OPT_SCOATE}\n\n" if copie else "") +
             f"{change_note(page)}\n\n"
             f"{FOOTER}")
     return subject, body
+
+
+def cu_optiune(copie: int) -> str:
+    """Хвост строки варианта в ноте с опцией; без неё — ничего."""
+    return f", cu {OPTIUNEA_COPIA}, {persoane(copie)}" if copie else ""
+
+
+def copie_note_letter(clinic: str, reference: str, amount: int, what: str, copie: int, rest_: str, until: str,
+                      pay_url: str | None = None) -> tuple[str, str]:
+    """Нота остатка опции среди срока; `what` — опция или переход на вариант выше вместе с ней."""
+    ways = ways_to_pay(reference, amount, pay_url, kind="copie")
+    return (f"DentPilot: nota de plată {reference} — {OPTIUNEA} pentru {clinic}",
+            f"Bună ziua,\n\nPentru {what}, {persoane(copie)} — {clinic}, {rest_}, până la {ro_date(until)} — vă rugăm să achitați "
+            f"{amount} MDL:\n\n{ways}\n\n{FOOTER}")
+
+
+def copie_paid_letter(clinic: str, until: str, new_ref: str, wasted: bool, on: bool) -> tuple[str, str]:
+    """Остаток опции оплачен: до какого дня, что включить, новый номер ноты продления; `wasted` — дать было нечего, деньги вернутся."""
+    if wasted:
+        text = (f"Am primit plata pentru {OPTIUNEA}, dar ea nu a adăugat nimic: perioada era deja plătită sau s-a încheiat. "
+                f"Vă întoarcem toată suma în cel mult 14 zile.")
+    else:
+        text = (f"{OPTIUNEA[0].upper()}{OPTIUNEA[1:]} este plătită până la {ro_date(until)}."
+                + ("" if on else " Copia nu pornește singură: directorul o pornește în program, Setări › Acces de pe telefon.")
+                + (f"\n\nNota pentru perioada următoare s-a înlocuit cu {new_ref}, cu opțiunea inclusă." if new_ref else ""))
+    return f"DentPilot: {OPTIUNEA} pentru {clinic}", f"Bună ziua,\n\nClinica {clinic}.\n\n{text}\n\n{FOOTER}"
+
+
+def with_copie(body: str, until: str, on: bool) -> str:
+    """Письмо о продлённой лицензии, когда в ноте была и опция: абзац о ней — сразу после срока."""
+    parts = body.split("\n\n", 2)
+    return "\n\n".join([*parts[:2], f"Opțiunea „Acces de pe telefon” este plătită până la {ro_date(until)}.{'' if on else ' ' + OPT_PORNITI}", *parts[2:]])
 
 
 def sms_pack_note_letter(clinic: str, reference: str, amount: int, units: int,
@@ -372,7 +419,7 @@ def group_letter(payer: str, reference: str, amount: int, lines: list, pay_url: 
                  page: str | None = None) -> tuple[str, str]:
     """Письмо с общей нотой кабинета плательщику: строки клиник, одна сумма и один reference."""
     ways = ways_to_pay(reference, amount, pay_url)
-    rows = "\n".join(f"  · {ln['name']} — {tier_line(ln['tier'])}, {luni(int(ln['months']))}: {ln['amount']} MDL"
+    rows = "\n".join(f"  · {ln['name']} — {tier_line(ln['tier'])}{cu_optiune(int(ln['copie']))}, {luni(int(ln['months']))}: {ln['amount']} MDL"
                      for ln in lines)
     subject = f"DentPilot: nota comună de plată {reference} ({len(lines)} clinici)"
     body = (f"Bună ziua,\n\n"
@@ -406,7 +453,7 @@ def how_to_pay(pay: dict | None, card_on: bool = False) -> str:
                 f"acum” (Setări › Licența), sau din contul clinicii ({CONT_URL}), unde comandați nota de plată: "
                 f"{ways} Sau răspundeți la acest e-mail / sunați la "
                 f"{config.SUPPORT_PHONE}, indicând IDNO-ul clinicii și varianta — vă trimitem nota de plată noi.")
-    what = f"{tier_line(pay.get('tier'))}, {luni(pay['months'])}"
+    what = f"{tier_line(pay.get('tier'))}{cu_optiune(pay.get('copie', 0))}, {luni(pay['months'])}"
     if pay.get("clinics"):
         # общая нота кабинета: одна сумма за все клиники строки
         what = f"nota comună pentru {len(pay['clinics'])} clinici ({', '.join(pay['clinics'])})"
@@ -417,7 +464,7 @@ def how_to_pay(pay: dict | None, card_on: bool = False) -> str:
     except RuntimeError:
         text = (f"Nota de plată {pay['reference']} ({what}, {pay['amount']} MDL) "
                 f"o primiți separat; întrebări — {config.SUPPORT_EMAIL}.")
-    return f"{text}\n\n{change_note(pay.get('page'))}"
+    return f"{text}\n\n{OPT_SCOATE + chr(10) * 2 if pay.get('copie') else ''}{change_note(pay.get('page'))}"
 
 
 _READONLY = ("Datele pacienților se pot consulta, tipări și exporta, iar copia de rezervă rămâne "
@@ -425,8 +472,8 @@ _READONLY = ("Datele pacienților se pot consulta, tipări și exporta, iar copi
 
 
 def reminder_letter(kind: str, clinic: str, plan: str, valid_until: datetime, grace_until: datetime,
-                    grace_days: int, pay: dict | None, card_on: bool = False) -> tuple[str, str]:
-    """Письмо строки таблицы cloud.md › «Напоминания»; у пробного «perioada de probă» и своя льгота."""
+                    grace_days: int, pay: dict | None, card_on: bool = False, phones: bool = False) -> tuple[str, str]:
+    """Письмо строки таблицы cloud.md › «Напоминания»; у пробного «perioada de probă» и своя льгота, `phones` — его телефоны подключены."""
     trial = plan == "trial"
     what = "perioada de probă" if trial else "abonamentul"
     what_cap = what[0].upper() + what[1:]
@@ -457,6 +504,9 @@ def reminder_letter(kind: str, clinic: str, plan: str, valid_until: datetime, gr
                  f"După plată programul revine singur la lucru complet.")
     else:
         raise ValueError(f"kind: {kind}")
+    if trial and phones and kind != "readonly":
+        intro += (f"\n\nTelefoanele echipei merg până la {d} și încă {zile(grace_days)}. Ca să meargă mai departe, alegeți la plată și "
+                  f"{OPTIUNEA}.")
     return subject, f"Bună ziua,\n\n{intro}\n\n{how_to_pay(pay, card_on)}\n\n{FOOTER}"
 
 

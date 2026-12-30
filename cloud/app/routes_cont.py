@@ -148,7 +148,8 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
         modele_sms = modele.sms_on(sa)
         # раздел опции: только у кого право есть или копия ещё лежит
         copie = optiune.vedere(con, cl, datetime.now(timezone.utc)) if phones.ON else None
-        if copie is not None and copie["st"] not in (*optiune.DESCHISE, optiune.SUSPENDATA):
+        opt = payments.forma(con, cl, (pend["tier"] if (pend := payments.open_of(con, cl["id"])) is not None else "") or tiers.pick(sub))
+        if copie is not None and copie["st"] not in (*optiune.DESCHISE, optiune.SUSPENDATA) and (opt is None or not opt["sold"]):
             copie = None
         # вкладка «Telefon»: у сессии кнопки программы её нет (contlink.DENY)
         phone = None
@@ -172,7 +173,7 @@ def _cont_dashboard(request: Request, msg: str, c: str, tab: str = "") -> Respon
                                         branch=branch,
                                         docs=contracts.statuses(phones.ON), docs_mine=docs_mine, docs_fragment=docs_fragment,
                                         tab=tab, modele_sms=modele_sms, phone=phone, access=access, stats=stats,
-                                        gone=gone, crd=crd, qr=qr, copie=copie))
+                                        gone=gone, crd=crd, qr=qr, copie=copie, opt=opt))
     if ttl:
         _set_login(resp, acc["id"], acc["sid"], ttl)
     return resp
@@ -796,7 +797,7 @@ def cont_qr_png(request: Request, c: str = "") -> Response:
 
 @router.post("/cont/nota")
 def cont_note(request: Request, months: str = Form("1"), method: str = Form(payments.TRANSFER),
-              tier: str = Form(""), terms: str = Form(""), c: str = "") -> Response:
+              tier: str = Form(""), terms: str = Form(""), copie: str = Form(""), c: str = "") -> Response:
     """Нота на абонемент из кабинета: выбор как на странице оплаты; без галочки условий — нет (требование maib)."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
@@ -818,11 +819,10 @@ def cont_note(request: Request, months: str = Form("1"), method: str = Form(paym
         sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (cl["id"],)).fetchone()
         prior = payments.open_of(con, cl["id"])   # нота, которую choose вернёт той же (EXISTS): была ли галочка
         try:
-            p, outcome = payments.choose(con, cl, tier or tiers.pick(sub), m, acc["email"])
+            p, outcome = payments.choose(con, cl, tier or tiers.pick(sub), m, acc["email"], copie=web.oameni(copie))
         except ValueError as e:
             # клиника в открытой общей ноте кабинета — своя нота не выставляется
-            why = "in_group" if str(e) == payments.HELD else "tier_not_sold"
-            return RedirectResponse(_cont_to(con, acc, cl["id"], why), status_code=303)
+            return RedirectResponse(_cont_to(con, acc, cl["id"], web.nota_refuz(e)), status_code=303)
         # акт акцепта: choose сам ставит terms_at и новой ноте, и той же без отметки — новизну
         # галочки говорит `prior`, снятый до него
         web.cont_terms(con, p, outcome != payments.EXISTS or not prior["terms_at"], acc["email"], web.ip(request))
@@ -1225,6 +1225,53 @@ async def cont_document_upload(request: Request) -> Response:
 # филиал = ещё одна клиника кабинета (cabinet.py): своя лицензия, подписка и база; общие — вход, общая нота, имя SMS
 
 
+@router.post("/cont/telefon/nota")
+def cont_copie_note(request: Request, ce: str = Form(""), ref: str = Form(""), method: str = Form(payments.TRANSFER),
+                    terms: str = Form(""), c: str = "") -> Response:
+    """Опция или большая ступень среди срока: `ce` — «вариант:людей», `ref` — карта к ожидающей ноте остатка; без галочки условий — нет."""
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    if not phones.ON:
+        return Response(status_code=404)
+    card, plan = method == payments.CARD and maib.enabled(), None
+    with payments.outbox() as box, db.connect(immediate=True) as con:
+        acc, cl = _cont_clinic(request, con, c)
+        if cl is None or account.scoped(acc):
+            return _cont_deny(acc)
+        why = ("need_terms" if terms != "1" else "revoked" if revoke.is_revoked(cl) else "need_idno" if len(cl["idno"] or "") != 13 else
+               "no_card" if ref and not card else "")
+        note, outcome, said = None, "", ""
+        if not why and ref:
+            note = con.execute("SELECT * FROM payments WHERE reference=? AND clinic_id=? AND status=? AND kind=?",
+                               (ref, cl["id"], payments.PENDING, payments.COPIE)).fetchone()
+            if note is not None:
+                note, outcome = payments.rest_de_platit(con, cl, note, acc["email"])
+            # сумма другая: клиника сперва её видит, потом платит
+            card, said = card and outcome == payments.EXISTS, "opt_nou" if outcome == payments.REPLACED else ""
+            why = "opt_gratis" if outcome == payments.GRATIS else "note_gone" if note is None else ""
+        elif not why:
+            tier, _, n = ce.partition(":")
+            try:
+                note, outcome = payments.choose_rest(con, cl, tier, web.oameni(n) or 0, acc["email"], terms=False)
+            except ValueError as e:
+                why = web.nota_refuz(e)
+            if outcome == payments.GRATIS:
+                why = "opt_gratis"
+        if why:
+            return RedirectResponse(_cont_to(con, acc, cl["id"], why) + "#plati", status_code=303)
+        fresh = outcome != payments.EXISTS
+        web.cont_terms(con, note, False, acc["email"], web.ip(request))
+        if fresh:
+            box.add([(True, web.payment_letter(con, cl, note, acc["email"]))])
+        said = said or {payments.CREATED: "note_created", payments.REPLACED: "note_replaced"}.get(outcome, "note_exists")
+        if card:
+            plan = payments.card_plan(con, note, cl, web.ip(request))
+        back = _cont_to(con, acc, cl["id"], "" if card else said)
+    if plan is not None:
+        return web.card_go(plan, acc["email"], back, paid="copie_paid")
+    return RedirectResponse(back + "#plati", status_code=303)
+
+
 @router.get("/cont/clinica-noua", response_class=HTMLResponse)
 def cont_add_form(request: Request, c: str = "", msg: str = "") -> Response:
     with db.connect() as con:
@@ -1346,8 +1393,8 @@ def cont_code_new(request: Request, c: str = "") -> Response:
 def _group_state(con, acc):
     """(клиники записи для выбора, открытая общая нота, её строки)."""
     mine = [r for r in account.clinics(con, acc) if r["declined_at"] is None]
-    rows = [(r, con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (r["id"],)).fetchone(), None)
-            for r in mine]
+    subs = {r["id"]: con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (r["id"],)).fetchone() for r in mine}
+    rows = [(r, subs[r["id"]], payments.forma(con, r, tiers.pick(subs[r["id"]]))) for r in mine]
     pending = next((g for g in (payments.group_of(con, r["id"]) for r in mine) if g is not None), None)
     return rows, pending, (payments.lines_of(con, pending["id"]) if pending is not None else [])
 
@@ -1390,10 +1437,10 @@ def _group_submit(request: Request, form: dict, ip: str) -> Response:
             for r, _, _ in rows:
                 t = form.get(f"t_{r['id']}") or ""
                 if t:
-                    picks.append((r, t, web.months(form.get(f"m_{r['id']}") or "1")))
+                    picks.append((r, t, web.months(form.get(f"m_{r['id']}") or "1"), web.oameni(form.get(f"p_{r['id']}") or "")))
             if not picks:
                 return RedirectResponse(f"{back}?msg=group_empty", status_code=303)
-            if any(revoke.is_revoked(r) for r, _, _ in picks):
+            if any(revoke.is_revoked(r) for r, *_ in picks):
                 return RedirectResponse(f"{back}?msg=revoked", status_code=303)
             payer = picks[0][0]
             if len(payer["idno"] or "") != 13:
@@ -1401,7 +1448,7 @@ def _group_submit(request: Request, form: dict, ip: str) -> Response:
             try:
                 p, replaced = payments.create_group(con, payer, picks, acc["email"])
             except ValueError as e:
-                why = {"too_many": "group_too_many", "months": "bad_months"}.get(str(e), "tier_not_sold")
+                why = {"too_many": "group_too_many", "months": "bad_months"}.get(str(e)) or web.nota_refuz(e)
                 return RedirectResponse(f"{back}?msg={why}", status_code=303)
             web.cont_terms(con, p, True, acc["email"], ip)          # акт каждой клиники строк
             box.add([(True, web.payment_letter(con, payer, p, acc["email"]))])
@@ -1420,7 +1467,7 @@ async def cont_group_submit(request: Request) -> Response:
     карта к открытой общей ноте."""
     if not auth.same_origin_post(request):
         return Response(status_code=403)
-    form = await request.form(max_fields=2 * (account.CLINICS_MAX + 4))
+    form = await request.form(max_fields=3 * (account.CLINICS_MAX + 4))
     data = {k: str(v) for k, v in form.items() if isinstance(v, str)}
     return await run_in_threadpool(_group_submit, request, data, web.ip(request))
 

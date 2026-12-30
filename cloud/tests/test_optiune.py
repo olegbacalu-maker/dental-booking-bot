@@ -558,8 +558,8 @@ def suite_server(res: Result) -> None:
             say = lambda w: _post(prog, "/v1/app/copy/stare", {"kid": K1["kid"], "stare": w, "n": 0, "total": 1}, tok)      # noqa: E731
             res.check("опции нет", (take()["on"], say("prima")[1]["code"]), (False, "opt_off"))
             home = cab.get("/cont").body
-            res.ok("раздела в кабинете нет, приложение — в «Documente»", WAY not in home and "Acces de pe telefon</h2>" not in home
-                   and "/cont/documente/copie.pdf" in home, home[-3000:])
+            res.ok("раздел предлагает опцию: приложение, цены, ни слова об оплаченном", f"action='{WAY}'" in home and "până la 5 persoane · " in home
+                   and "Plătit până la" not in home and "/cont/documente/copie.pdf" in home, home[-3000:])
             seq = _sql(s, "SELECT max(seq) FROM issues")
             way = f"/admin/clinics/{cid}/copie"
             res.check("без входа админа — нет", Client(s.url).post(way, n="5").location, "/admin/login")
