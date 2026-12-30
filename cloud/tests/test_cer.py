@@ -60,6 +60,26 @@ S["заявку закрыли раньше записи"] = async () => {
   const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"), { rev: 5 })]); await cerList(); await press(W.C12); await press("Dr. Ana"); await until(() => document.querySelector(".os")); await press("10:30"); await press("Programează · "); const b = await one(c, 1);
   await raspuns(c, b.id, { cod: "cerere_alta", acum: { cer: "refuzat" } }); await says(W.S14); const here = [text().includes(W.S14), text().includes(W["por/intrat"]) || text().includes(W.N11.split("{")[0])]; await sentList(); out["заявку закрыли в программе — отказ, а не «записано»"] = [...here, text().includes(W.S14), text().includes(W["cer/refuzat"]), c.n.rows.size];
 };
+S["чья фиша"] = async () => {
+  const c = await clin({ rights: POL }); c.put("fise", "idx", "", { baza: 8, n: 1, urm: 0, total: 3 }, fresh1); c.put("fise", "idx", "8|0", { rand: [[1, "9f3a11c0", "Ștefan Probă", "+37360000001", 1990, "100", 0], [2, "9f3a11c1", "Vera Exemplu", "+37360000001", 1985, "101", 0], [3, "9f3a11c2", "Arhivat Exemplu", "+37360000003", 1970, "102", 1]] }, fresh1); c.pulse("fise");
+  const got = []; for (const [nume, fise] of [["Proba Stefan", [1]], ["Ștefan Probă", [1, 2]], ["Ștefan Probă", [1, 9]], ["Arhivat Exemplu", [3]], ["Radu Probă", [1]], ["Ștefan Probă", [9]]]) {
+    await cereri(c, [CER(A("a1"), { nume, fise })], fresh1); await cerList(); await press(W.C12); await calm(); got.push([has(W["N2/8"]) || text().includes(W["N2/8"]), document.querySelectorAll(".alr").map(clean).filter((x) => x.includes(W.C18)).map((x) => x.replace(W.C18, "").trim())]);
+  }
+  out["фиша выбрана сама — только одна, живая и с тем же именем; иначе выбирает человек"] = got;
+};
+S["заявки не стало"] = async () => {
+  const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"), { rev: 5 })]); await cerList(); await press(W.C12); await press("Dr. Ana"); await until(() => document.querySelector(".os")); await press("10:30"); await press("Programează · "); const b = await one(c, 1);
+  await raspuns(c, b.id, { cod: "trecut" }); const again = async () => { await sentList(); await press(W.S32); await until(() => document.querySelector(".os")); await calm(); return [text().includes(W.C19), text().includes(W.S14), text().includes("refuzat")]; };
+  await cereri(c, [CER(A("a1"), { rev: 7, st: "refuzat" }), CER(A("a2"))], fresh1); const shut = await again(); await cereri(c, [CER(A("a2"))], fresh1 + 1, { tot: 9 }); const cut = await again(); await cereri(c, [CER(A("a2"))], fresh1 + 2); const gone = await again();
+  await press("11:00"); await press("Programează · "); const b2 = await one(c, 2); out["меняют невошедшее, а заявка закрыта, отрезана или стёрта — сказано, номер заявки в поручении цел"] = [shut, cut, gone, b2.ob.cer];
+};
+S["заявка сменилась под рукой"] = async () => {
+  const c = await clin({ rights: POL }), was = CER(A("a1"), { nume: "Nou Exemplu", tel: "+37369000009", fise: undefined }); await cereri(c, [was]); await cerList(); await press(W.C12); await calm(); typeIn(W["N2/8"], "Nou Corectat"); typeIn(W["N2/4"], "069000008"); await press("Dr. Ana"); await until(() => document.querySelector(".os")); await press("10:30");
+  const nota = () => document.querySelector("textarea"); nota().value = "sună înainte"; const form = () => [input(W["N2/8"]).value, input(W["N2/4"]).value, nota().value, [...document.querySelector(".os").walk()].filter((e) => e.a["aria-pressed"] === "true").map(clean)];
+  await cereri(c, [{ ...was, rev: 2, nume: "Alt Nume", tel: "+37369000007", zi: LUNI, parte: "dupa_amiaza", motiv: "control", st: "sunat", fise: [1] }], fresh1); const f1 = form(); await cereri(c, [], fresh1 + 1); const f2 = form(), said = text().includes(W.C19);
+  await press("Programează · "); const b = await one(c, 1); out["заявка сменилась и пропала — имя, номер, час и заметка на месте, так и ушли"] = [f1, f2, said, b.ob, b.nou.la, b.nou.nota];
+};
+S["обычное окно"] = async () => { const c = await clin({ rights: POL }); await press(W["Z1/3"]); await calm(); await press(W.F6); await calm(); out["обычная запись нового: номер пуст, о заявке ни слова"] = [input(W["N2/8"]).value, input(W["N2/4"]).value, text().includes(W.C3), !!document.querySelector(".vr"), !!document.querySelector(".mk")]; void c; };
 S["новый пациент по заявке"] = async () => {
   const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"), { nume: "Nou Exemplu", tel: "+37369000009", fise: undefined, motiv: "altceva", zi: LUNI, parte: "dupa_amiaza" }), CER(A("a2"), { nume: "Radu Probă", fise: [1] })]); await cerList(); await document.querySelectorAll(".cer")[0].querySelectorAll("button").find((x) => clean(x) === W.C12).fire("click"); await calm();
   const got = [input(W["N2/8"]).value, input(W["N2/4"]).value]; await press("Dr. Ana"); await press("Consultație"); await until(() => document.querySelector(".os")); const h1 = [...document.querySelector(".os").walk()].filter((e) => e.tag === "button").map(clean); await press("15:00"); await press("Programează · "); const b = await one(c, 1);
@@ -130,6 +150,15 @@ _CER_WANT = {
     "записано — заявка уже среди закрытых": ["Deschise · 0 *", "Închise · 1"],
     "час занят — новое поручение несёт ту же заявку": ["programeaza", A("a1"), True],
     "заявку закрыли в программе — отказ, а не «записано»": [True, False, True, True, 1],
+    "фиша выбрана сама — только одна, живая и с тем же именем; иначе выбирает человек": [
+        [False, []], [True, ["Ștefan Probă · dosar 100", "Vera Exemplu · dosar 101"]], [True, ["Ștefan Probă · dosar 100"]], [True, ["Arhivat Exemplu · dosar 102 · în arhivă"]],
+        [True, ["Ștefan Probă · dosar 100"]], [True, []]],
+    "меняют невошедшее, а заявка закрыта, отрезана или стёрта — сказано, номер заявки в поручении цел": [
+        [False, True, True], [False, False, False], [True, False, False], {"id": A("a1"), "rev": 5}],
+    "заявка сменилась и пропала — имя, номер, час и заметка на месте, так и ушли": [
+        ["Nou Corectat", "069000008", "sună înainte", ["10:30"]], ["Nou Corectat", "069000008", "sună înainte", ["10:30"]], True,
+        {"nou_pac": {"nume": "Nou Corectat", "tel": "+37369000008"}, "cer": {"id": A("a1"), "rev": 2}}, "MÂINET10:30", "sună înainte"],
+    "обычная запись нового: номер пуст, о заявке ни слова": ["", "", False, False, False],
     "без фиши — имя и номер из заявки, часы после полудня": [["Nou Exemplu", "0690 00 009"], "15:00", {"nou_pac": {"nume": "Nou Exemplu", "tel": "+37369000009"}, "cer": {"id": A("a1"), "rev": 1}}],
     "номер в чужой фише — она предложена, а не выбрана": [True, "Radu Probă"],
     "выбрали её — нового не заводим": [False, False],

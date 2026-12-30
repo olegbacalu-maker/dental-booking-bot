@@ -243,6 +243,8 @@ T = {
     "C16": "Nicio cerere închisă.",
     "C17": "Acum: {stare}.",
     "C18": "Telefonul din cerere este deja în fișa:",
+    "C19": "Cererea nu mai există",
+    "C19/2": "Programați pacientul din «Programare», fără cerere.",
     # состояния, отметки, части дня, причины и откуда пришла: слова программы
     "cer/noua": "nouă",
     "cer/sunat": "am sunat",

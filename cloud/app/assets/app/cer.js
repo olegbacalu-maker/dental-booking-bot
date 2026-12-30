@@ -112,11 +112,13 @@ export function mount(root, ctx) {
 /** Заявка, из которой записывают: `cer` — её строка из списка или только {id, rev} у невошедшего поручения. `paint()` — строка приехала или сменилась. */
 export function cerere(ctx, cer, paint) {
   const t = ctx.t;
-  let r = cer.nume === undefined ? null : cer, dead = false;
+  let r = cer.nume === undefined ? null : cer, lipsa = false, dead = false;
   const read = async () => {
-    const got = await ctx.card("cereri").catch(() => null), now = got?.body?.rand.find((x) => x.id === cer.id);
-    if (dead || !now) return;
-    r = now;
+    const body = (await ctx.card("cereri").catch(() => null))?.body, now = body?.rand.find((x) => x.id === cer.id);
+    // список отрезан — о пропавшей из него ничего не известно
+    if (dead || !body || (!now && body.tot)) return;
+    lipsa = !now;
+    r = now || r;
     paint();
   };
   const marks = marcaje(ctx, () => paint(), () => ctx.back());
@@ -127,10 +129,10 @@ export function cerere(ctx, cer, paint) {
     get ob() { return { id: cer.id, rev: r?.rev ?? cer.rev }; },
     get sub() { return r ? primita(ctx, r) : ""; },
     get parte() { return r && ORE[r.parte] && { zi: r.zi, de: ORE[r.parte][0], la: ORE[r.parte][1], text: t["parte/" + r.parte] }; },
-    sus: () => r && h("section", { class: "card cer" }, h("div", { class: "alr" }, tile(r.nume || ""), h("div", { class: "m" }, h("b", {}, r.nume || "—"), h("small", {}, [phone(r.tel, ctx.clinic?.prefix), t[r.fise?.length ? "C9" : "C9/2"]].join(" · "))),
+    sus: () => (lipsa ? warn("warn", t.C19, t["C19/2"]) : r && h("section", { class: "card cer" }, h("div", { class: "alr" }, tile(r.nume || ""), h("div", { class: "m" }, h("b", {}, r.nume || "—"), h("small", {}, [phone(r.tel, ctx.clinic?.prefix), t[r.fise?.length ? "C9" : "C9/2"]].join(" · "))),
       r.tel && h("a", { class: "sn", href: "tel:" + r.tel, "aria-label": `${t.V3}: ${r.nume || ""}` }, icon("call", 22))),
-      vrea(t, r).length > 0 && h("p", { class: "vr" }, icon("inbox", 20), t.C2.split("{")[0] + vrea(t, r).join(", ")), !OPEN.includes(r.st) && warn("warn", t.S14, say(t.C17, { stare: t["cer/" + r.st] || r.st }))),
-    jos: () => (r && OPEN.includes(r.st) && !alMeu(ctx, r, 0)?.astept ? [h("h2", { class: "ur" }, t["C14/2"]), marks(r)] : []),
+      vrea(t, r).length > 0 && h("p", { class: "vr" }, icon("inbox", 20), t.C2.split("{")[0] + vrea(t, r).join(", ")), !OPEN.includes(r.st) && warn("warn", t.S14, say(t.C17, { stare: t["cer/" + r.st] || r.st })))),
+    jos: () => (r && !lipsa && OPEN.includes(r.st) && !alMeu(ctx, r, 0)?.astept ? [h("h2", { class: "ur" }, t["C14/2"]), marks(r)] : []),
     /** Фиши с тем же номером: выбрать готовую, а не заводить вторую. */
     fise: () => (r ? fise(ctx, r) : { all: [], sigur: null }),
     motiv: () => r?.motiv || "",
