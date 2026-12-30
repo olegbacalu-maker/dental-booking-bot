@@ -167,12 +167,14 @@ def suite_cabinet(res: Result) -> None:
                   (c.get("/cont/modele/informare?c=c_0000000000").status,
                    c.get("/cont/modele/informare?c=c_0000000000").location), (303, "/cont"))
 
+        shown = [k for k in modele.MODELE if k != "impact"]      # о копии на сервере: раздел телефонов ещё закрыт
         docs = c.get("/cont/documente").body
         pane = docs[docs.index("data-pane='documente'"):]
         res.ok("вкладка «Documente»: «Modele pentru clinică» — ссылка на каждый образец, в новой вкладке",
                "Modele pentru clinică" in pane
-               and all(f"href='/cont/modele/{k}' target='_blank' rel='noopener'" in pane for k in modele.MODELE)
-               and all(m["title"] in pane and f"modelul din {m['version']}" in pane for m in modele.MODELE.values()),
+               and all(f"href='/cont/modele/{k}' target='_blank' rel='noopener'" in pane for k in shown)
+               and all(m["title"] in pane and f"modelul din {m['version']}" in pane for k, m in modele.MODELE.items() if k in shown)
+               and "modele/impact" not in pane,
                pane[:3000])
         res.ok("карточка — после документов поставщика, до актов акцепта",
                pane.index("Documentele furnizorului") < pane.index("Modele pentru clinică")
@@ -195,7 +197,7 @@ def suite_cabinet(res: Result) -> None:
                and "onerror" not in br, br[br.find("1. Cine"):][:400])
         pane = c.get(f"/cont/documente?c={bid}").body
         res.ok("кабинет с филиалами: ссылки на образцы несут ?c= открытой клиники",
-               all(f"href='/cont/modele/{k}?c={bid}'" in pane for k in modele.MODELE))
+               all(f"href='/cont/modele/{k}?c={bid}'" in pane for k in shown))
 
         prog = Client(s.url)
         _, url = _link(prog, _token_of(s, bid))

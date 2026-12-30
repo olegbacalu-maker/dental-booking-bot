@@ -237,13 +237,13 @@ describe('полосы', () => {
     await waitFor(() => expect(sent('app-here')).toEqual([['/settings/app-here', {}]]))
   })
 
-  it('с телефонов ещё и бронируют: слова говорят и о бронях', async () => {
+  it('с телефонов ещё и пишут: слова говорят и о правках', async () => {
     list = data({ app: { known: true, on: true, elsewhere: true, lost: 0 }, can_take: true, rez: true })
     const said = vi.spyOn(window, 'confirm').mockReturnValue(false)
     await open()
-    expect(document.body.textContent).toContain('Cererile și rezervările de pe telefon')
+    expect(document.body.textContent).toContain('Cererile și modificările de pe telefoane le primește alt calculator')
     fireEvent.click(screen.getByRole('button', { name: 'Acest calculator le primește' }))
-    await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringContaining('telefoanele trebuie legate din nou')))
+    await waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringMatching(/cererilor și a modificărilor de pe telefoane\?.*telefoanele trebuie legate din nou/)))
   })
 
   it('непрочитанные и пришедшие до пуска — с числом; «Vezi» ведёт к тем самым и с другой вкладки', async () => {

@@ -9,8 +9,8 @@ from datetime import date, datetime, timedelta, timezone
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from . import (account, archive, auth, cabinet, catalog, cereri, config, contracts, db, download, fleet, jobs, license, offerstop,
-               payments, plicuri, push, renounce, revoke, sms, sms_paper, sms_rule, smsmd, smsreport, terms, trial, views, web)
+from . import (account, archive, auth, cabinet, catalog, cereri, config, contracts, db, download, fleet, jobs, license, offerstop, optiune,
+               payments, phones, plicuri, push, renounce, revoke, sms, sms_paper, sms_rule, smsmd, smsreport, terms, tiers, trial, views, web)
 
 log = logging.getLogger("cloud")
 router = APIRouter()
@@ -218,12 +218,13 @@ def clinic_card(request: Request, cid: str, msg: str = "", log: str = "") -> Res
         crd = catalog.view(con, c, now)
         if crd is not None:
             crd["cereri"] |= {"nums": cereri.numbers(con, now, cid), "moves": cereri.moves(con, cid, now)}
+        copie = optiune.vedere(con, c, now)
     return HTMLResponse(views.clinic_page(c, sub, issues, audit, auth.current_user(request), msg,
                                           payments=pays, pending=pending, reminders=rems, accounts=accounts,
                                           devices=devices, smsinfo=smsinfo, names=names,
                                           log=log if codes else "", log_counts=log_counts,
                                           cabinet=cab, active=active.get(cid, 0), terms_html=acts, docs=docs,
-                                          crd=crd))
+                                          crd=crd, copie=copie))
 
 
 @router.post("/admin/clinics/{cid}/sibling")
@@ -606,6 +607,7 @@ def clinic_issue(request: Request, cid: str, kind: str = Form("trial"), valid_un
             if valid <= datetime.now(timezone.utc):
                 return RedirectResponse(f"/admin/clinics/{cid}?msg=bad_date", status_code=303)
             grace = valid + timedelta(days=days)
+        old = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (cid,)).fetchone()
         try:
             seq, _ = license.issue(con, c, plan, valid, grace, reason.strip() or kind, who)
         except ValueError as e:
@@ -613,6 +615,11 @@ def clinic_issue(request: Request, cid: str, kind: str = Form("trial"), valid_un
         except RuntimeError:
             return RedirectResponse(f"/admin/clinics/{cid}?msg=no_key", status_code=303)
         renounce.lift(con, cid, who, f"выдан файл {seq} вручную")
+        if old is not None and old["plan"] == "trial" != plan:
+            # телефоны пробного работают до его конца, как при оплате без опции
+            left = tiers.copie_dupa(old, 0, datetime.now(timezone.utc))
+            con.execute("UPDATE subscriptions SET copie=:copie, copie_rest=:copie_rest, copie_gratie=:copie_gratie WHERE clinic_id=:cid",
+                        {**left, "cid": cid})
         if send == "1":
             box.add([(True, license.letter_latest(con, c, who))])
     code = (box.code or "issued_mailed") if send == "1" else "issued"
@@ -710,6 +717,22 @@ def clinic_tier(request: Request, cid: str, tier: str = Form("")) -> Response:
             return Response(status_code=404)
         code = payments.set_tier(con, cid, tier, auth.current_user(request))
     return RedirectResponse(f"/admin/clinics/{cid}?msg={code or 'tier_set'}", status_code=303)
+
+
+@router.post("/admin/clinics/{cid}/copie")
+def clinic_copie(request: Request, cid: str, n: str = Form(""), why: str = Form("")) -> Response:
+    """Доступ с телефона вручную: число людей или 0 — снять сейчас, с причиной; без ноты и файла."""
+    if (deny := web.guard(request)) is not None:
+        return deny
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    if not phones.ON and n != "0":
+        return Response(status_code=404)
+    with db.connect(immediate=True) as con:
+        if web.clinic(con, cid) is None:
+            return Response(status_code=404)
+        code = payments.set_copie(con, cid, int(n), auth.current_user(request), why) if n.isascii() and n.isdigit() and len(n) < 4 else "copie_pair"
+    return RedirectResponse(f"/admin/clinics/{cid}?msg={code or 'copie_set'}", status_code=303)
 
 
 @router.get("/admin/clinics/{cid}/issues/{seq}/license.json")

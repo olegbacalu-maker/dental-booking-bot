@@ -52,6 +52,7 @@ DECLARATION = env("DP_DECLARATION")
 # файла, иначе дата изменения. Пусто или не PDF — «документ ещё не выложен», и `tools check` предупреждает.
 CONTRACT = env("DP_CONTRACT")
 DPA = env("DP_DPA")
+ACORD_COPIE = env("DP_ACORD_COPIE")
 # Кабинет клиники: вход через Google, OAuth-клиент «Web application», redirect URI = DP_BASE_URL/auth/google/callback
 # (DEPLOY.md § 3). Оба пусты = кабинет закрыт: /cont говорит об этом словами.
 GOOGLE_CLIENT_ID = env("DP_GOOGLE_CLIENT_ID")
@@ -93,6 +94,11 @@ PRICES = {"basic": _lei(env("DP_PRICE_BASIC")), "plus": _lei(env("DP_PRICE_PLUS"
           "premium": _lei(env("DP_PRICE_PREMIUM"))}
 # прежнее имя одной цены = цена Plus, его читают тесты облака; новый код берёт tiers.price / tiers.list_price
 PRICE_MONTH = PRICES["plus"]
+# Опция «телефон сотрудника», лей за месяц: у каждой пары «вариант и число людей» (tiers.LOCURI) цена своя;
+# пусто или 0 = эта ступень не продаётся, остальные продаются
+PRICES_COPIE = {("basic", 1): _lei(env("DP_PRICE_COPIE_BASIC_1")), ("basic", 5): _lei(env("DP_PRICE_COPIE_BASIC_5")),
+                ("plus", 1): _lei(env("DP_PRICE_COPIE_PLUS_1")), ("plus", 5): _lei(env("DP_PRICE_COPIE_PLUS_5")),
+                ("premium", 10): _lei(env("DP_PRICE_COPIE_PREMIUM_10"))}
 
 
 def _packs(raw: str) -> dict[int, int]:

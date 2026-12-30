@@ -4250,7 +4250,7 @@ _OWN_FN_INDEX = re.compile(r"\bINDEX\b[^;]*\bdp_\w+\s*\(", re.I)
 
 
 _COPIE_DB, _COPIE, _CARDS = "app/db/copie.py", "app/core/app_copy.py", "app/core/app_cards"
-_CARD_DB_OK = {"db.ERASED_SQL", "db.finance"}      # константы: соединения они не держат
+_CARD_DB_OK = {"db.ERASED_SQL", "db.finance", "db.CERERI_ROWS_SQL", "db.PHONE_FISE_SQL"}      # константы: соединения они не держат
 _CARD_UNMARKED = {"phone_orders"}      # строка и её визит — одна транзакция: день уже помечен визитом
 _CARD_BANNED = re.compile(r"(?i)\b(?:idnp|address|adresa|email|insurance|gender)\b|\bselect\s+(?:\w+\.)?\*")
 _CARD_LOG_OK = {"vid", "k", "item[1]", "r['code']", "type(e).__name__", "wire.word(code)", "wire.word(e.args[0])"}

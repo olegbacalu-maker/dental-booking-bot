@@ -52,6 +52,12 @@ CERERI_CLOSE_META = "cereri_close"      # номера стёртых заяво
 _CERERE_ID = re.compile(r"[A-Za-z0-9_-]{22}")
 _CERERE_COLS = ("id, nume, tel, tel_key, zi, parte, motiv, a_mai_fost, limba, src, state, tries, state_at, was, "
                 "rev, at, created_at, shut_at, closed_by, appt_id")
+# вкладка списка (закрытые — True) и фиши по номерам: те же запросы читает карточка заявок для телефонов
+CERERI_ROWS_SQL = {closed: f"SELECT {_CERERE_COLS} FROM cereri WHERE state {'NOT ' if closed else ''}IN {_CERERE_OPEN_SQL} "
+                           f"ORDER BY {'shut_at' if closed else 'at'} DESC, id" for closed in (False, True)}
+PHONE_FISE_SQL = """SELECT id, name, file_no, archived, tel_key FROM patients
+                    WHERE tel_key IN ({keys})
+                    ORDER BY archived, id"""
 
 
 async def cerere_add(id: str, r: dict, tel_key: str, at: datetime) -> bool:
@@ -78,9 +84,7 @@ async def cerere_get(id: str) -> dict | None:
 
 async def cereri_rows(closed: bool) -> list:
     """Одна вкладка: открытые — новые сверху, закрытые — последняя закрытая сверху."""
-    return await _fetch(
-        f"SELECT {_CERERE_COLS} FROM cereri WHERE state {'NOT ' if closed else ''}IN {_CERERE_OPEN_SQL} "
-        f"ORDER BY {'shut_at' if closed else 'at'} DESC, id")
+    return await _fetch(CERERI_ROWS_SQL[closed])
 
 
 async def cereri_counts() -> dict:
@@ -112,10 +116,7 @@ async def patients_by_phone_keys(keys) -> dict:
     out: dict = {}
     for i in range(0, len(keys), 500):
         part = keys[i:i + 500]
-        for r in await _fetch(
-                f"""SELECT id, name, file_no, archived, tel_key FROM patients
-                    WHERE tel_key IN ({','.join('?' * len(part))})
-                    ORDER BY archived, id""", *part):
+        for r in await _fetch(PHONE_FISE_SQL.format(keys=','.join('?' * len(part))), *part):
             out.setdefault(r["tel_key"], []).append(r)
     return out
 

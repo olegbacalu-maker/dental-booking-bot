@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from . import adresa, catalog_page, config, phones, pwa, tel_text, views
+from . import adresa, catalog_page, config, phones, push, pwa, tel_text, views
 
 HOME, LEAGA = adresa.HOME, "/app/leaga"
 MANIFEST_PATH, SW_PATH = "/app/zi.webmanifest", "/app/sw-zi.js"
@@ -25,6 +25,7 @@ JS = {
     "fisa": "/app/fisa.js",
     "scrie": "/app/scrie.js",
     "cer": "/app/cer.js",
+    "notif": "/app/notif.js",
 }
 TEL_JS = "/app/tel.js"
 CSS = ("/app/tel.css", "/app/zi.css", "/app/fisa.css", "/app/scrie.css", "/app/cer.css")
@@ -67,7 +68,7 @@ def assets() -> list[str]:
 def page() -> str:
     esc, url, t = catalog_page.esc, catalog_page.asset_url, tel_text.T
     data = {"t": json.dumps(t, ensure_ascii=False, separators=(",", ":")), "ios": "1" if phones.IOS_REZ else "0", "home": HOME, "link": LEAGA,
-            "sw": SW_PATH, "cont": config.BASE_URL + "/cont", "seal": url(catalog_page.SEAL_JS), **{k: url(p) for k, p in JS.items()}}
+            "sw": SW_PATH, "cont": config.BASE_URL + "/cont", "seal": url(catalog_page.SEAL_JS), "push": push.public_key(), **{k: url(p) for k, p in JS.items()}}
     icon = pwa.ICON_PATH
     return ("<!doctype html><html lang='ro'><head><meta charset='utf-8'>"
             "<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>"

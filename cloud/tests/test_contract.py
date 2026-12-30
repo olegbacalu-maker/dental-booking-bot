@@ -9,8 +9,8 @@ from harness import CLOUD, ROOT, Result
 
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
-    auth, config, contracts, db, entry_text, jobs, license, mail, payments, phones, plicuri, porunci, push, pwa, receipts, sms, sms_rule, tiers,
-    trial, views)
+    auth, config, contracts, db, entry_text, jobs, license, mail, optiune, payments, phones, plicuri, porunci, push, pwa, receipts, sms, sms_rule,
+    tiers, trial, views)
 
 SITE = ROOT / "docs" / "site"
 
@@ -321,6 +321,9 @@ def suite(res: Result) -> None:
     for where, text in (("условия § 4", s4), ("политика § 5", flat_privacy), ("FAQ программы", faq)):
         res.check(f"оплата картой: {where} называет те же способы, что письмо и страница оплаты",
                   [b for b in known if b in text], named)
+    # MIA названа на странице, в письме и в программе; условия держат её словами «altă metodă» — без них её обещать нельзя
+    res.ok("MIA: названа среди способов, а условия § 4.3 оставляют место способу со страницы банка",
+           mail.CARD_WAYS.endswith(" sau MIA") and "ori cu altă metodă afișată pe pagina băncii" in s4)
     res.ok("оплата картой: FAQ программы — фразой mail.CARD_WAYS и mail.CARD_SAFE",
            mail.CARD_WAYS in faq and mail.CARD_SAFE in faq)
     res.ok("условия § 4.3: страница банка, три двери, «не получает и не хранит», оговорки «dacă pagina oferă» нет",
@@ -360,7 +363,7 @@ def suite(res: Result) -> None:
            all(x in flat_privacy for x in back) and all(x in flows for x in back))
     # Подписанные документы кошельков не называют: способ появился или снят — подпись не трогаем
     res.ok("договор, Anexa 2 и DPA: кошельки не названы — «altă metodă afișată», отсылка к Anexa 1",
-           not any(b in t for b in ("Google Pay", "Apple Pay") for t in (c, dpa, flows))
+           not any(b in t for b in ("Google Pay", "Apple Pay", "MIA") for t in (c, dpa, flows))
            and "altă metodă afișată" in c and "altă metodă afișată" in flows
            and "dacă pagina oferă" not in c and "dacă pagina o oferă" not in flows)
     res.ok("Anexa 2: бота Telegram и записи пациентами в программе нет — «oprite» не обещает обратного",
@@ -1289,6 +1292,9 @@ def suite_copie_plata(res: Result) -> None:
               (True, license.GRACE_DAYS))
     res.check("копия, оплата: остаток даром — в окне ноты продления, INVOICE_DAYS",
               num(at["10.6"], r"au rămas cel mult (\d+) zile"), jobs.INVOICE_DAYS)
+    res.check("копия, оплата: закрытая копия лежит TINE_FOR, день стирания в письме — не раньше DUPA_SCRISOARE",
+              (num(at["10.3"], r"după încă (\d+) de zile copia se șterge"), num(at["10.3"], r"cu cel puțin (\d+) zile înainte")),
+              (optiune.TINE_FOR.days, optiune.DUPA_SCRISOARE.days))
     res.check("копия, оплата: копия стирается через одни и те же дни после пробного и после оплаченного",
               num(at["10.9"], r"după încă (\d+) de zile copia se șterge"),
               num(at["10.3"], r"după încă (\d+) de zile copia se șterge"))
@@ -1438,14 +1444,21 @@ def _said(path) -> list[str]:
 
 def suite_cloud_words(res: Result) -> None:
     """Страницы и письма облака обещают то же, что декларация: на компьютере остаются карточки пациентов."""
-    ro, ru = "Fișele pacienților rămân pe calculatorul clinicii", "Карточки пациентов остаются на компьютере клиники"
-    letter = {p: mail.license_letter("C", "2026-12-29T21:00:00Z", p)[1] for p in ("trial", "standard")}
+    ro, ru = "Fișele pacienților stau pe calculatorul clinicii, în program, nu în acest cont.", "Карточки пациентов — на компьютере клиники, в программе, а не в этом кабинете."
+    write = lambda: [mail.license_letter("C", "2026-12-29T21:00:00Z", p)[1] for p in ("trial", "standard")]      # noqa: E731
+    closed = write()
+    phones.ON = True
+    try:
+        opened = write()
+    finally:
+        phones.ON = False
     places = {
         "вход RO": ro in views.cont_login_page(lang=entry_text.RO),
         "вход RU": ru in views.cont_login_page(lang=entry_text.RU),
-        "форма пробного": ro in views.trial_page(),
-        "письмо о лицензии": all(f"{ro}; noi nu avem acces la ele." in b for b in letter.values()),
-        "раздел документов": ro.lower() in contracts.DOCS[contracts.DECLARATION]["what"].lower()}
+        "форма пробного": "acolo stau și fișele pacienților" in views.trial_page(),
+        "письмо о лицензии": all("Fișele pacienților rămân pe calculatorul clinicii; noi nu avem acces la ele." in b for b in closed),
+        "письмо, когда копию предлагают": all("la noi ajunge o copie, criptată, numai dacă alegeți separat opțiunea" in b and "nu avem acces" not in b for b in opened),
+        "раздел документов": "unde stau fișele pacienților și ce ajunge la furnizor" in contracts.DOCS[contracts.DECLARATION]["what"]}
     res.check("слова облака: вход, форма пробного, письмо и раздел документов говорят о карточках пациентов",
               [k for k, ok in places.items() if not ok], [])
     old = ("Datele pacienților nu ajung aici niciodată: ele rămân pe calculatorul clinicii.",

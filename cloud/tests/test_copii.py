@@ -20,7 +20,7 @@ from test_catalog import ENV, NOW, _mem, _row  # noqa: E402
 from test_cereri import K1, K2, KINDS, PC1, PC2, WIRE, _id, _open, _post, _prog  # noqa: E402
 from test_depozit import T1, T2, T3, folder  # noqa: E402
 from test_patient import _dump  # noqa: E402
-from test_phones import b64, code_of, link, link_http, on, ready, switched, take  # noqa: E402
+from test_phones import b64, code_of, link, link_http, on, optiune_srv, ready, switched, take  # noqa: E402
 
 IV = b64(bytes(range(12)))
 NEW = ("", 0, 0)                 # облако о файле ещё ничего не помнит
@@ -105,7 +105,7 @@ def suite_voie(res: Result) -> None:
         res.check("кривое состояние", [stare(con, w, kid=K2["kid"]) for w in ("oprita", "", None, 1, [])] + [stare(con, kid=K2["kid"], n=-1), stare(con, kid=K2["kid"], total=True)],
                   ["bad_json"] * 7)
         phones.ON = False
-        res.check("раздел выключен", voie(con, kid=K2["kid"], gen=9), "opt_off")
+        res.check("раздел выключен: программа ждёт, а не снимает пометки", voie(con, kid=K2["kid"], gen=9), "opt_inchis")
 
 
 def suite_imagine(res: Result) -> None:
@@ -333,7 +333,7 @@ def _start(s: Server) -> tuple[Client, Client, Client, dict, str, str]:
     """Две клиники под одним и тем же ключом, у каждой — программа, телефон и копия."""
     _open(s)
     _open(s, "c2", "BCDEFG")
-    _sql(s, "UPDATE subscriptions SET tier='premium'")
+    optiune_srv(s)
     prog, h2 = Client(s.url), _prog(PC2, "tok-c2")
     t1, t2 = Client(s.url), Client(s.url)
     ids = []

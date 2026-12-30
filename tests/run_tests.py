@@ -113,8 +113,10 @@ import test_tray  # noqa: E402
 import test_hold  # noqa: E402
 import test_app_people  # noqa: E402
 import test_app_phones  # noqa: E402
+import test_inbox  # noqa: E402
 import test_porunci  # noqa: E402
 import test_copie  # noqa: E402
+import test_copie_cereri  # noqa: E402
 import test_copie_fisa  # noqa: E402
 import test_copie_trimite  # noqa: E402
 import test_cereri  # noqa: E402
@@ -712,12 +714,19 @@ SUITES = [
     ("Copia: правку замечают сами", test_copie.suite_watch),
     ("Copia: смена ключей и профиля", test_copie.suite_keys),
     ("Copia: файл ключей испорчен", test_copie.suite_damaged),
+    ("Copia: режим чтения — стереть и отключить можно", test_copie.suite_late),
+    ("Copia: раздел на сервере закрыт", test_copie.suite_shut),
     ("Copia: живая программа — за 5 секунд", test_copie.suite_live),
     ("Copia: живая программа на зашифрованной картотеке", test_copie.suite_live_crypt),
     ("Copia: фиша, деньги, касса дня", test_copie_fisa.suite_fisa),
     ("Copia: фиша больше предела", test_copie_fisa.suite_mare),
     ("Copia: указатель и дописки", test_copie_fisa.suite_idx),
     ("Copia: одна фиша не собирается", test_copie_fisa.suite_stricat),
+    ("Copia: заявки — список программы строка в строку", test_copie_cereri.suite_card),
+    ("Copia: заявки — что пересобирает карточку", test_copie_cereri.suite_marcaj),
+    ("Copia: заявки — ключ только с правом", test_copie_cereri.suite_drept),
+    ("Copia: заявок больше предела", test_copie_cereri.suite_mult),
+    ("Copia: заявки — не включена, триггеров нет", test_copie_cereri.suite_oprit),
     ("Copia: убита посреди отправки 25 раз", test_copie_trimite.suite_rupt),
     ("Copia: картотеку вернули из старой копии", test_copie_trimite.suite_copie_veche),
     ("Copia: сервер потерял файл или откатился", test_copie_trimite.suite_server),
@@ -730,6 +739,12 @@ SUITES = [
     ("Copia: закрытие программы не ждёт сеть", test_restart.suite_oprire),
     ("Copia: шаг схемы 20", test_copie.suite_step),
     ("Copia: шаг схемы 20 на зашифрованной картотеке", test_copie.suite_step_crypt),
+    ("Пришло с телефона: утро после выключения", test_inbox.suite_polosa),
+    ("Пришло с телефона: ответ за компьютером", test_inbox.suite_raspuns),
+    ("Пришло с телефона: ответили и стойка, и телефон", test_inbox.suite_inloc),
+    ("Пришло с телефона: глаза врача", test_inbox.suite_medic),
+    ("Пришло с телефона: нечитаемое, отключённый, заявка, стирание", test_inbox.suite_restul),
+    ("Пришло с телефона: телефонов нет", test_inbox.suite_liniste),
     ("Porunci: дела, коды и пределы — как в образце", test_porunci.suite_shape),
     ("Porunci: каждое дело", test_porunci.suite_deeds),
     ("Porunci: отказы и споры", test_porunci.suite_refuse),

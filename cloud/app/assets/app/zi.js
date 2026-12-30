@@ -1,5 +1,5 @@
 // День клиники тремя видами («Listă», «Medic», «Grilă») и карточка визита. Правки — поручениями из `scrie.js`.
-const { h, icon, link, warn, btn, tile, local, hm, plain, short, cap, say, many, addDays, weekday } = await import(document.body.dataset.ui);
+const { h, icon, link, warn, btn, tile, local, hm, plain, short, cap, say, many, addDays, weekday, phone } = await import(document.body.dataset.ui);
 const { withMine } = await import(document.body.dataset.liber);
 const { monday, capat, fereastra, cinstit, antet, foaie } = await import(document.body.dataset.luna);
 
@@ -12,6 +12,7 @@ const LABEL = 25;                           // окно ниже — слово 
 const TICK = 15000, SLOWLY = 20, CONTROL = "~control";   // шаг часов экрана; через сколько шагов снова спросить после отказа сервера
 const SOON = ["se_pregateste", "lipsa", "neprimit"], PICKING = 30000;   // день ещё едет; сколько не трогаем открытый список врачей
 const ACTIVE = ["confirmed", "waiting", "arrived"], CLOSED = ["done", "noshow"];
+const ANSWERS = ["ok", "noanswer", "cant"], GRACE = 5 * 60000;    // сколько верим своему ответу программы, пока карточка дня прежняя
 const VIEWS = [["lista", "list", "D2"], ["medic", "doc", "D2/2"], ["grila", "grid", "D2/3"]];
 
 // ---------- правила дня: без экрана ----------
@@ -88,8 +89,16 @@ function state(t, v, now) {
 /** «programată» в дне не пишем: так стоит каждая запись. */
 const pill = ([k, word], always = false) => word && (always || k !== "confirmed") && h("span", { class: "pl " + k }, word);
 
+/** Кому звонить: визит ещё только записан и человек в нём есть. */
+export const deSunat = (v) => v.st === "confirmed" && !v.tip && !v.nou && !!v.p;
+/** Порядок обзвона, как в программе: «не может» — первым, потом кому не звонили; отмеченные — ниже, подтверждённые — последними. */
+export const rang = (r) => (r === "cant" ? 0 : r === "ok" ? 3 : r === "noanswer" ? 2 : 1);
+
 /** К какому дню вернуть из визита, без единого слова о пациенте; у копии после замка своя память. */
 const left = new WeakMap(), came = new WeakSet();
+/** Кому звонили только что: пока идёт звонок, приложение запирается, а ответ ждёт нажатия. Живёт в памяти, без имени и номера. */
+let apel = null;
+const APEL = 15 * 60000;
 
 // ---------- день ----------
 
@@ -101,7 +110,9 @@ export function mount(root, ctx) {
   if (called) came.add(ctx.arg);
   left.delete(ctx.find);
   let today = ctx.today(), day = was?.day || today, minute = -1, dead = false, bani = null, drawn = false, soon = 0;
-  let pick = was?.pick || "", med = was?.med || "", open = new Set(was?.open), x = was?.x || 0, picking = 0, beat = 0;
+  let pick = was?.pick || "", med = was?.med || "", open = new Set(was?.open), x = was?.x || 0, picking = 0, beat = 0, suna = !!was?.suna, called1 = "", busyCall = false, callErr = "";
+  if (!called && !was && apel && Date.now() - apel.at < APEL && apel.la === ctx.clinic?.nume) { day = apel.day; suna = true; called1 = apel.k; }
+  apel = null;
   let view = VIEWS.some(([k]) => k === ctx.tine("vedere")) ? ctx.tine("vedere") : "lista";
   const strip = h("div", { class: "wks" }), box = h("div", { class: "ziua", "aria-busy": "true" }), sus = antet(t, "", alta);
   let weeks1 = null, inchide = null;
@@ -227,7 +238,7 @@ export function mount(root, ctx) {
 
   // ---------- куски ----------
 
-  const keep = () => left.set(ctx.find, { day: day === today ? "" : day, pick, med, open: [...open], x, top: root.scrollTop });
+  const keep = () => left.set(ctx.find, { day: day === today ? "" : day, pick, med, suna, open: [...open], x, top: root.scrollTop });
   const see = ({ v, m }) => {
     keep();
     if (v.nou) ctx.go("asteapta", { id: v.id }); else ctx.go("vizita", { zi: day, med: m.id, id: v.id, c: v.c, p: v.p?.id });
@@ -379,6 +390,53 @@ export function mount(root, ctx) {
     return [tiles, ...(docs.length < 2 ? [] : docs.length > FOLD_FROM ? [fold("med", `${t["D2/2"]} · ${docs.length}`, cards)] : cards)];
   }
 
+  // ---------- кому звонить ----------
+
+  /** Обзванивает стойка: врачу список не нужен, а прошедший день обзванивать поздно. */
+  const calls = () => !ctx.me.med && ctx.me.drept.includes("cont") && day >= today;
+  /** Свой ответ по визиту: ждёт программу или исполнен, а карточка дня ещё прежняя. */
+  const answered = ({ v, m }) => ctx.sent.lista().find(({ o, s, astept }) => o.op === "suna" && o.ob.viz.id === v.id && o.ob.viz.c === v.c
+    && (astept || (s.k === "intrat" && o.at + GRACE > Date.now() && !((days.get(m.id)?.body?.h?.n || 0) > o.r.n))));
+  /** Отменён, перенесён или отмечен с этого телефона: звонить уже незачем, хотя карточка дня прежняя. */
+  const gataFara = ({ v, m }) => ctx.sent.inZi({ zi: day, med: m.id, n: days.get(m.id)?.body?.h?.n || 0 }).semne(v).some(({ o }) => ["anuleaza", "muta", "stare"].includes(o.op));
+  const confirm = (docs) => docs.flatMap((d) => d.rows).filter((it) => deSunat(it.v) && !gataFara(it)).map((it) => { const x = answered(it), r = x ? x.o.nou.suna : ANSWERS.includes(it.v.ap?.r) ? it.v.ap.r : ""; return { ...it, x, r }; })
+    .sort((a, b) => rang(a.r) - rang(b.r) || byTime(a, b));
+
+  const tries = new Map();
+  async function answer(it, r) {
+    const { v, m } = it, k = key(it) + r, d = tries.get(k) || {};
+    if (busyCall) return;
+    busyCall = true;
+    tries.set(k, d);           // не записалось на диск — следующее нажатие повторяет то же поручение
+    const ok = (await ctx.send(Object.assign(d, { op: "suna", ob: { viz: { id: v.id, c: v.c } }, era: { la: `${day}T${hm(v.m)}` }, nou: { suna: r },
+      vezi: { n: v.p.n || "", p: v.p.id, t: v.p.t || "", sn: v.sn || "", d: v.d, s: v.s, la: `${day}T${hm(v.m)}`, med: m.id } }))).ok;
+    busyCall = false;
+    if (dead) return;
+    callErr = ok ? "" : t.Z13;
+    if (ok) { called1 = ""; apel = null; tries.delete(k); }
+    draw();
+  }
+  /** Строка обзвона. Нажали «Sună» — телефон уходит в звонок, а строка ждёт ответа: чем кончился звонок, знает только человек. */
+  function callRow(it) {
+    const { v, m, x, r } = it, k = key(it), asks = called1 === k && !x, can = ctx.poate(), hour = v.ap?.at && local(v.ap.at, ctx.clinic?.fus), later1 = hour && (hour.zi === today ? hm(hour.min) : short(hour.zi, today));
+    const note = x ? "" : [v.ap && t["st/" + r], r && (v.ap.v === "sms" ? "SMS" : later1)].filter(Boolean).join(" · ");
+    return h("div", { class: "cf" + (asks ? " now" : r === "ok" ? " old" : ""), "data-v": k }, h("div", { class: "r" },
+      h("button", { type: "button", class: "om1", "data-k": "o" + k, onclick: () => see(it) }, h("span", { class: "h" }, hm(v.m)), h("span", { class: "m" }, h("b", {}, title(t, v)),
+        h("small", {}, asks ? t.D14 : [m.scurt || m.nume, phone(v.p.t, ctx.clinic?.prefix)].filter(Boolean).join(" · ")), note && h("small", { class: r === "ok" ? "bine" : "atent" }, note),
+        x && h("small", { class: "atent" }, [t["st/" + r] || t["D15/3"], ctx.vorba(x.s)].join(" · ")))),
+      v.p.t && h("a", { class: "sn", href: "tel:" + v.p.t, "data-k": "s" + k, "aria-label": `${t.V3}: ${title(t, v)}`, onclick: () => { if (!x && can) { called1 = k; apel = { day, k, la: ctx.clinic?.nume, at: Date.now() }; setTimeout(draw, 0); } } }, icon("call", 22))),
+    !x && can && (asks || (!v.p.t && r !== "ok")) && h("div", { class: "two" }, btn(t.D15, () => answer(it, "ok")), btn(t["D15/2"], () => answer(it, "noanswer"), "w")),
+    !x && can && !asks && ["ok", "noanswer"].includes(r) && h("button", { type: "button", class: "lk", "data-k": "a" + k, onclick: () => answer(it, "") }, t["D15/3"]),
+    x && ["in_telefon", "trimis"].includes(x.s.k) && h("button", { type: "button", class: "lk", "data-k": "r" + k, onclick: () => ctx.drop(x.o.id) }, t["Z14/3"]));
+  }
+  /** «Некому звонить» — только когда ответили все врачи. */
+  function callList(docs, list) {
+    const sure = !docs.some((d) => d.cod && d.cod !== "nu_e"), miss = sure ? [] : notices(docs);
+    return [...miss, callErr && h("p", { class: "err", role: "alert" }, callErr), sure && !list.some(({ r }) => r !== "ok") && h("div", { class: "card gol", role: "status" }, h("p", {}, t.D13)), ...list.map(callRow)];
+  }
+  const twoTabs = (docs, list) => { const all = docs.reduce((s, d) => s + d.n, 0), one = (on, text) => h("button", { type: "button", "data-k": "seg" + Number(on), "aria-pressed": String(suna === on), onclick: () => { suna = on; called1 = ""; apel = null; callErr = ""; draw(true); root.scrollTop = 0; } }, text);
+    return h("div", { class: "seg", role: "group" }, one(false, say(t.D12, { n: all })), one(true, say(t["D12/2"], { n: list.filter(({ r }) => r !== "ok").length }))); };
+
   // ---------- экран ----------
 
   /** Полоса над днём: сколько ещё ждёт компьютера и сколько не вошло, за любой день; о недошедших говорит строка приложения. */
@@ -393,6 +451,7 @@ export function mount(root, ctx) {
     if (next === "medic" && view === "lista" && pick && !pick.startsWith("gr:")) med = pick;
     if (view === "medic" && next === "lista") pick = "";
     view = next;
+    suna = false;
     ctx.tine("vedere", view);
     draw(fresh);
     if (view !== "grila") root.scrollTop = 0;
@@ -408,12 +467,14 @@ export function mount(root, ctx) {
     if (!med || (whole() && !all.some((d) => d.id === med))) med = all[0]?.id || "";
     const kind = one ? "medic" : view, scope = kind === "medic" ? all.filter((d) => d.id === med) : kind === "lista" && pick ? on.filter((d) => d.id === pick || "gr:" + d.gr === pick) : on;
     ctx.head({ title: me.med ? t.D1 : t["D1/2"], sub: [cap(plain(day)), me.med && me.nume].filter(Boolean).join(" · "),
-      right: one ? [] : [h("div", { class: "vsw", role: "group" }, VIEWS.map(([k, pic, w]) => h("button", { type: "button", "aria-pressed": String(k === view), onclick: () => show(k) }, icon(pic, 20), t[w])))] });
+      right: one ? [] : [h("div", { class: "vsw", role: "group" }, VIEWS.map(([k, pic, w]) => h("button", { type: "button", "aria-pressed": String(!suna && k === view), onclick: () => show(k) }, icon(pic, 20), t[w])))] });
     markDay();
+    const seg = calls(), list = seg ? confirm(on) : [];
+    if (!seg) suna = false;
     const first = !drawn && whole(), focus = document.activeElement?.dataset?.k, top = root.scrollTop, side = box.querySelector(".flt")?.scrollLeft;
-    const body = !keys().length || !days.size ? [] : kind === "medic" ? medic(all, now) : kind === "grila" ? grid(all, now)
+    const body = !keys().length || !days.size ? [] : suna ? callList(on, list) : kind === "medic" ? medic(all, now) : kind === "grila" ? grid(all, now)
       : [...(me.drept.includes("bani") && now !== null ? director(on, now) : []), chips(on), ...(pick && scope.length === 1 ? oneDay(scope[0], now) : listAll(scope, now))];
-    box.replaceChildren(...[h("div", { class: "loc" }, strips()), ...body].filter(Boolean));
+    box.replaceChildren(...[h("div", { class: "loc" }, strips()), seg && (suna || list.length > 0) && twoTabs(on, list), ...body].filter(Boolean));
     box.setAttribute("aria-busy", String(!whole()));
     root.scrollTop = first && was ? was.top : top;
     const flt = box.querySelector(".flt"), chip = side === undefined && [...(flt?.querySelectorAll("button") || [])].find((e) => e.getAttribute("aria-pressed") === "true");

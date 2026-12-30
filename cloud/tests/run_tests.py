@@ -13,6 +13,7 @@ import test_branches  # noqa: E402
 import test_admin  # noqa: E402
 import test_archive  # noqa: E402
 import test_catalog  # noqa: E402
+import test_cer  # noqa: E402
 import test_cereri  # noqa: E402
 import test_copii  # noqa: E402
 import test_depozit  # noqa: E402
@@ -46,9 +47,12 @@ import test_modele  # noqa: E402
 import test_payments  # noqa: E402
 import test_plink  # noqa: E402
 import test_oameni  # noqa: E402
+import test_optiune  # noqa: E402
+import test_plata_copie  # noqa: E402
 import test_vizite  # noqa: E402
 import test_patient  # noqa: E402
 import test_paylink  # noqa: E402
+import test_payways  # noqa: E402
 import test_update  # noqa: E402
 import test_pure  # noqa: E402
 import test_proba  # noqa: E402
@@ -229,6 +233,8 @@ SUITES = [
     ("Кабинет: вход кодом на e-mail — без Google, лимиты, регистрация, известная клиника", test_account.suite_email_login),
     ("Оплата из программы: ссылка по токену, страница /plata, нота, карта через стенд maib, IDNO, срок", test_paylink.suite_paylink),
     ("Лимиты в памяти: ключи ушедших адресов выметаются, лимит в час прежний", test_paylink.suite_hits_sweep),
+    ("Оплата картой: знаки способов — файлы, размеры, одна дверь для кнопки", test_payways.suite_files),
+    ("Оплата картой: ряд знаков у каждой оплаты, без карты его нет", test_payways.suite_pages),
     ("Сервер обновлений: /v1/update — каналы, файлы, кэш, GitHub лёг; провод программы", test_update.suite_update),
     ("Сервер обновлений: описание выпуска — как есть, в пределах, у каждого канала своё", test_update.suite_notes),
     ("Кабинет: регистрация, файл, нота, продление, админка, отвязка, вход по ящику", test_account.suite_cabinet),
@@ -349,6 +355,7 @@ SUITES = [
     *test_phones.SUITES,
     *test_porunci.SUITES,
     *test_scrie.SUITES,
+    *test_cer.SUITES,
     *test_telpage.SUITES,
     *test_fisatel.SUITES,
     *test_ziua.SUITES,
@@ -357,6 +364,8 @@ SUITES = [
     *test_adresa.SUITES,
     *test_inel.SUITES,
     *test_oameni.SUITES,
+    *test_optiune.SUITES,
+    *test_plata_copie.SUITES,
     *test_mea.SUITES,
     *test_vizite_page.SUITES,
     ("Проба телефона: без входа и базы, политика страницы, GET ничего не пишет", test_proba.suite_page),

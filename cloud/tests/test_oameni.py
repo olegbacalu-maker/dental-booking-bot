@@ -15,13 +15,12 @@ from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
 from app import archive, auth, config, copii, db, jumatati, oameni, phones, porunci, tools  # noqa: E402
-from test_branches import _sql  # noqa: E402
 from test_catalog import NOW, _clinic, _mem, _row  # noqa: E402
 from test_cereri import CT, ENC, K1, K2, KINDS, PC1, WIRE, _id, _open, _post, _prog  # noqa: E402
 from test_copii import base, body, card, stare, tel  # noqa: E402
 from test_depozit import T1, T2, T3  # noqa: E402
 from test_patient import _dump  # noqa: E402
-from test_phones import b64, code_of, half, link, link_http, om_nou, on, pin, ready, states, switched, take  # noqa: E402
+from test_phones import b64, code_of, half, link, link_http, om_nou, on, pin, optiune_srv, ready, states, switched, take  # noqa: E402
 
 DAY = timedelta(days=1)
 
@@ -187,16 +186,16 @@ def suite_locuri(res: Result) -> None:
         stare(con)
         see = lambda now: [tel(con, s, p, now) for p, s in (*tels, (two, s2))]      # noqa: E731
         res.check("якорь: мест хватает", (take(con)["copie"]["peste_la"], see(NOW)), (None, ["prima"] * 4))
-        con.execute("UPDATE subscriptions SET tier='basic'")
+        con.execute("UPDATE subscriptions SET copie=1")
         got = send(con, *rows(who[0]))
-        res.check("вариант меньше: день отмечен, лишние названы", (got["max"], got["peste"], got["peste_la"]), (1, who[1:], phones.ts(NOW)))
+        res.check("оплачено меньше людей: день отмечен, лишние названы", (got["max"], got["peste"], got["peste_la"]), (1, who[1:], phones.ts(NOW)))
         res.check("четырнадцать дней работают все, и день не сдвигается", (see(NOW + 13 * DAY), take(con, NOW + 5 * DAY)["copie"]["peste_la"]), (["prima"] * 4, phones.ts(NOW)))
         res.check("потом — только оставленные, на всех их телефонах", see(NOW + 14 * DAY), ["prima", "prea_multi", "prea_multi", "prima"])
         send(con, *rows(who[1]), now=NOW + 14 * DAY)
         res.check("директор выбрал другого", see(NOW + 14 * DAY), ["prea_multi", "prima", "prea_multi", "prea_multi"])
-        con.execute("UPDATE subscriptions SET tier='premium'")
-        res.check("тариф вернулся — ожили сами, день снят", (take(con, NOW + 15 * DAY)["copie"]["peste_la"], see(NOW + 15 * DAY)), (None, ["prima"] * 4))
-        con.execute("UPDATE subscriptions SET tier='basic'")
+        con.execute("UPDATE subscriptions SET copie=10")
+        res.check("число вернулось — ожили сами, день снят", (take(con, NOW + 15 * DAY)["copie"]["peste_la"], see(NOW + 15 * DAY)), (None, ["prima"] * 4))
+        con.execute("UPDATE subscriptions SET copie=1")
         for i in (1, 2):
             phones.phone_off(con, _row(con), {"id": tels[i][0]}, NOW)
         res.check("лишние отключены — мест хватает", (take(con)["copie"]["oameni"], take(con)["copie"]["peste_la"]), (1, None))
@@ -456,7 +455,7 @@ def suite_server(res: Result) -> None:
     """По сети: врач открывает свой день, чужое — «нет», вошёл по PIN, отключили — 401; в журналах чисто."""
     with switched() as env, Server(env=env, log_level="info") as s:
         _open(s)
-        _sql(s, "UPDATE subscriptions SET tier='premium'")
+        optiune_srv(s)
         prog, med, dirt = Client(s.url), Client(s.url), Client(s.url)
         _post(prog, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
         _post(prog, "/v1/app/copy/stare", {"kid": K1["kid"], "stare": "prima", "n": 0, "total": 3}, _prog())

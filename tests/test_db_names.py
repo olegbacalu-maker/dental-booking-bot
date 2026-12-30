@@ -45,7 +45,7 @@ SNAPSHOT = frozenset((
     "app_phone_ok", "app_phone_used", "app_phones_prune",
     "CERERI_DDL", "CERERE_NOUA", "CERERE_SUNAT", "CERERE_NU_RASPUNDE", "CERERE_PROGRAMAT",
     "CERERE_REFUZAT", "CERERE_FALS", "CERERE_OPEN", "CERERE_CLOSED", "_CERERE_OPEN_SQL",
-    "_CERERE_ST_SQL", "CERERE_GONE", "CERERI_CLOSE_META", "_CERERE_ID", "_CERERE_COLS", "cerere_add",
+    "_CERERE_ST_SQL", "CERERE_GONE", "CERERI_CLOSE_META", "_CERERE_ID", "_CERERE_COLS", "CERERI_ROWS_SQL", "PHONE_FISE_SQL", "cerere_add",
     "cerere_again", "cerere_get", "cereri_rows", "cereri_counts", "cereri_while_closed",
     "cereri_same_phone", "patients_by_phone_keys", "cerere_set", "cerere_reopen", "cerere_bind",
     "cereri_owed", "cereri_settled", "cereri_dropped", "cereri_to_block", "cerere_blocking", "cerere_blocked", "cerere_visit",
@@ -154,6 +154,8 @@ SNAPSHOT = frozenset((
     # колокольчик в шапке: отметки «прочитано» и ответы пациентов
     "NOTICE_DDL", "_READS", "notice_reads_load", "notice_reads", "notice_read_mark", "notice_cant_answers",
     "notice_holds", "notice_lates",
+    "notice_orders", "_INBOX_SQL", "_INBOX_COLS", "_INBOX_ROW", "_inbox_row", "inbox_any", "inbox_waiting", "inbox_entered", "inbox_order",
+    "inbox_visits", "inbox_people",
     # «Vrea mai devreme»: места, которые освободились, и переносы на них
     "WAITLIST_DDL", "OFFER_OPEN", "OFFER_FILLED", "OFFER_TAKEN", "OFFER_PASSED", "OFFER_DROPPED", "OFFER_STATES",
     "OFFER_CAUSES", "INVITE_WON", "INVITE_LOST", "MOVED_DESK", "MOVED_AUTO", "WAITLIST_KEEP_DAYS", "_OFFER_COLS",

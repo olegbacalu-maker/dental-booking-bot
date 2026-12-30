@@ -49,6 +49,7 @@ PRIMA, LA_ZI, RAMANE, SE_STERGE, OPRITA = "prima", "la_zi", "ramane", "se_sterge
 LISTA, PLAN, MERS = "lista", "plan", "mers"     # сверка: читает список сервера, разбирает его, сравнивает и стирает лишнее
 PORNITA, STERGE, KEY_FAIL, OFFLINE = "copie_pornita", "copie_se_sterge", "app_key_fail", "license_request_offline"
 
+_spus: set[str] = set()      # отключённые телефоны, о которых сервер уже знает
 # on: None — файл ключей занят или испорчен, спросить ещё раз; owe — сервер ещё не знает, что копию выключили
 _run: dict = {"on": False, "owe": False, "stare": "", "why": "", "until": 0.0, "puls": 0.0, "due": False, "go": False, "at": None,
               "read": 0, "seen": None, "keys": None, "link": None, "epoca": "", "cur": 0, "again": False, "prima": False, "verif": 0.0,
@@ -648,6 +649,27 @@ async def _erase(link: app_loop.Link) -> None:
         _run["owe"] = False
 
 
+def _phone_off(base: str, token: str, id: str, **net):
+    return wire.call(base, "phone/off", token, {"id": id}, **net)
+
+
+async def _late(link: app_loop.Link) -> None:
+    """Режим чтения: карточки не едут, а стереть копию и отключить телефон директор вправе и без оплаты."""
+    for r in await db.app_phone_rows():
+        # не сказать сейчас — потерянный телефон ожил бы с оплатой, пока компьютер клиники выключен
+        if r["off_at"] is not None and not r["off_sent"] and r["id"] not in _spus and (await link.call(_phone_off, r["id"]))[0] == wire.OK:
+            _spus.add(r["id"])      # в базу это запишет обычный проход: сервер повтор принимает
+    async with _desk:
+        # забора с «стёрта» здесь нет: пока сервер не ответит, что копии нет, его спрашивают ещё раз
+        if _run["owe"] or _run["on"] is False and await db.get_meta(STEARSA) == "":
+            await _erase(link)
+
+
+def oprit_pe_server(id: str) -> bool:
+    """Сервер знает, что телефон отключён, а база узнает это только после режима чтения."""
+    return id in _spus
+
+
 async def _work(link: app_loop.Link) -> None:
     async with _desk:
         try:
@@ -942,7 +964,7 @@ def _pace() -> float | None:
 
 
 def attach() -> None:
-    app_loop.attach("copie", app_loop.Hook(work=_work, pace=_pace, seen=_seen))
+    app_loop.attach("copie", app_loop.Hook(work=_work, pace=_pace, seen=_seen, late_work=_late))
 
 
 def status() -> dict:

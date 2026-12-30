@@ -12,8 +12,8 @@ import sys
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 
-from . import (cereri, config, copii, db, download, fleet, license, mail, maib, paylink, payments, plink, porunci, push, pwa, sms, smsmd,
-               terms, tiers, vizite)
+from . import (cereri, config, copii, db, download, fleet, license, mail, maib, oameni, optiune, paylink, payments, phones, plicuri,
+               plink, porunci, push, pwa, sms, smsmd, terms, tiers, vizite)
 
 log = logging.getLogger("cloud.jobs")
 
@@ -67,6 +67,7 @@ class Report:
     copii: int = 0                                                  # файлов погашенных и ничьих копий стёрто
     push_old: int = 0                                               # строк очереди уведомлений старше срока стёрто
     push: str = ""                                                  # итог отправки уведомлений словами
+    optiune: int = 0                                                # копий, чьё право кончилось, стёрто по сроку
     terms: int = 0                                                  # клиник уведомлено о новой версии условий
     tech: int = 0                                                   # технических уведомлений поставлено
 
@@ -75,13 +76,14 @@ class Report:
                 f"картой оплачено: {len(self.cards)}" + (f"; SMS: {self.sms}" if self.sms else "")
                 + (f"; журнал: снято {self.purged} строк старше {config.AUDIT_KEEP_DAYS} дн." if self.purged else "")
                 + (f"; ссылки ответа: стёрто {self.links}" if self.links else "")
+                + (f"; копии по сроку: стёрто {self.optiune}" if self.optiune else "")
                 + (f"; новые условия: {self.terms} клиник" if self.terms else "")
                 + (f"; технические: {self.tech}" if self.tech else "")
                 + (f"; уведомления: {self.push}" if self.push else "")
                 + (f"; очередь уведомлений: стёрто {self.push_old}" if self.push_old else ""))
 
 
-_SUBS = """SELECT c.*, s.plan, s.price, s.tier, s.sms_until, s.valid_until, s.grace_days
+_SUBS = """SELECT c.*, s.plan, s.price, s.tier, s.sms_until, s.valid_until, s.grace_days, s.copie, s.copie_rest, s.copie_gratie
            FROM subscriptions s JOIN clinics c ON c.id = s.clinic_id
            WHERE s.valid_until IS NOT NULL AND s.cancelled_at IS NULL AND c.revoked_at IS NULL AND c.archived_at IS NULL
            ORDER BY c.created_at, c.id"""
@@ -100,7 +102,10 @@ def open_payment(con: sqlite3.Connection, clinic: sqlite3.Row, who: str = WHO) -
                        "ORDER BY id DESC LIMIT 1", (clinic["id"], payments.PAID, payments.LICENSE)).fetchone()
     months = int(last["months"]) if last and int(last["months"]) in payments.MONTHS else 1
     tier = tiers.current(clinic)
-    return payments.create(con, clinic, months, payments.amount_for(clinic, tier, months), who, tier=tier)
+    # столько людей, сколько в подписке; этого числа у варианта больше нет — наибольшее из продаваемых
+    copie = payments.pastrat(con, clinic["id"], clinic, tier)
+    copie = tiers.copie_sold(tier)[-1] if copie is None else copie
+    return payments.create(con, clinic, months, payments.amount_for(clinic, tier, months, copie), who, tier=tier, copie=copie)
 
 
 def _one(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str, rep: Report) -> mail.Letter | None:
@@ -129,14 +134,15 @@ def _one(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str, rep
         # живёт минуты (maib.PAY_TTL) и рождается по клику, поэтому письмо несёт НАШУ страницу, не ссылку maib
         page = paylink.for_mail(con, row, who)
         pay = {"reference": p["reference"], "amount": int(p["amount"]), "months": int(p["months"]),
-               "url": page if maib.enabled() else None, "page": page, "tier": p["tier"]}
+               "url": page if maib.enabled() else None, "page": page, "tier": p["tier"], "copie": int(p["copie"])}
         if p["kind"] == payments.CABINET:
             # общая нота: письмо называет её всю — сумма за все клиники, клиники поимённо
             lines = payments.lines_of(con, p["id"])
             pay["clinics"] = [ln["name"] for ln in lines]
     _push_term(con, row, kind, valid, grace, period)
     subject, body = mail.reminder_letter(kind, row["name"], row["plan"], valid, grace,
-                                         int(row["grace_days"]), pay, card_on=maib.enabled())
+                                         int(row["grace_days"]), pay, card_on=maib.enabled(),
+                                         phones=payments.trebuie_ales(con, row["id"], row))
     # строка журнала после отправки: «<kind>, период до <дата>, на <ящик> (<куда>)»
     return mail.Letter(row["email"], subject, body, row["id"], who, f"{kind}, период до {period[:10]},",
                        f"напоминание {kind} клинике {row['id']}", code="reminder",
@@ -191,6 +197,51 @@ def terms_pass(now: datetime) -> int:
                             (*mark, db.now_iso()))
                 done += 1
     return done
+
+
+def copii_pass(rep: Report, now: datetime, send, who: str) -> None:
+    """Копии для телефонов: день «людей больше, чем мест», письмо о стирании, стирание. Каждая клиника — своими транзакциями."""
+    with db.connect() as con:
+        gone = optiune.expirate(con, now)
+        live = [r["id"] for r in con.execute("SELECT DISTINCT clinic_id AS id FROM phones WHERE off_at IS NULL ORDER BY clinic_id")]
+    for cid in live:
+        try:
+            with db.connect(immediate=True) as con:
+                key = plicuri.key_of(con, cid, None)
+                if key is not None:
+                    oameni.numara(con, cid, key["kid"], now)
+        except Exception as e:  # noqa: BLE001 — одна клиника не останавливает остальных
+            log.error("места телефонов %s: %s", cid, type(e).__name__)
+            rep.failed.append((cid, type(e).__name__))
+    for cid in gone:
+        try:
+            _copie(rep, cid, now, send, who)
+        except Exception as e:  # noqa: BLE001 — одна клиника не останавливает остальных
+            log.error("срок копии %s: %s", cid, type(e).__name__)
+            rep.failed.append((cid, type(e).__name__))
+
+
+def _copie(rep: Report, cid: str, now: datetime, send, who: str) -> None:
+    with db.connect(immediate=True) as con:
+        # оплата могла прийти, пока задача шла: право спрашивается заново в той же транзакции, что и стирает
+        clinic = con.execute("SELECT * FROM clinics WHERE id=?", (cid,)).fetchone()
+        if clinic is None:
+            return
+        if optiune.e_timpul(con, clinic, now):
+            optiune.sterge(con, cid, now, who)
+            rep.optiune += 1
+            return
+        letter = optiune.scrisoare(con, clinic, now, who)
+        if letter is None:
+            if optiune.fara_adresa(con, clinic, now):
+                rep.skipped.append((cid, "письмо о стирании копии: нет e-mail, копия не стирается"))
+            return
+    if mail.deliver(letter, via=send):
+        rep.failed.append((cid, letter.error))
+        return
+    with db.connect(immediate=True) as con:
+        optiune.anuntat(con, cid, now)
+    rep.sent.append((cid, "copie"))
 
 
 # Группа «Tehnice». Сервер видит только «давно не было запроса»: выключен, без интернета, закрыт — одно и то же.
@@ -347,6 +398,7 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
     try:
         with db.connect(immediate=True) as con:
             rep.purged = purge_audit(con, now)
+            payments.rest_expirate(con, now, who)
             vizite.purge(con, now)
             rep.links = plink.purge(con, now)       # коды ответа пациента: через LINK_KEEP_DAYS после визита
             rep.sessions = pwa.purge(con, now)      # сессии кабинета с истёкшим сроком: кука без строки не пускает
@@ -371,6 +423,8 @@ def daily(now: datetime | None = None, send=mail.send, who: str = WHO) -> Report
         except Exception as e:  # noqa: BLE001 — одна клиника не останавливает остальных
             log.error("напоминания клинике %s: %r", row["id"], e)
             rep.failed.append((row["id"], repr(e)))
+    if phones.ON:
+        copii_pass(rep, now, send, who)
     try:
         rep.terms = terms_pass(now)
     except Exception as e:  # noqa: BLE001 — уведомление об условиях не останавливает отчёт задачи

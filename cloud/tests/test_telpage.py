@@ -10,7 +10,7 @@ from app import adresa, catalog_page, config, pwa, tel_page, tel_pwa, tel_text, 
 from test_branches import DIRECTOR, _enter, _register, _sql  # noqa: E402
 from test_catalog import _switched  # noqa: E402
 from test_patient import _node  # noqa: E402
-from test_phones import KINDS, K1, _post, _prog, link_http, on, switched  # noqa: E402
+from test_phones import KINDS, K1, _post, _prog, link_http, on, optiune_srv, switched  # noqa: E402
 
 PAGES = (tel_page.HOME, tel_page.LEAGA)
 SCRIPTS = (tel_page.TEL_JS, *tel_page.JS.values())
@@ -82,7 +82,7 @@ def suite_home(res: Result) -> None:
     with switched() as env, Server(env=env) as s:
         c = _enter(s, DIRECTOR)
         _register(s, c)
-        _sql(s, "UPDATE subscriptions SET tier='premium'")
+        optiune_srv(s)
         _sql(s, "UPDATE clinics SET renew_token='tok-c1'")
         anon, tel = Client(s.url), Client(s.url)
         _post(anon, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
@@ -711,7 +711,7 @@ async function open(path = "/app/zi", hash = "", more = {}) {
   El.prototype.replaceWith = function (x) { const p = this.parentElement; p.kids[p.kids.indexOf(this)] = x; x.parentElement = p; }; Object.defineProperty(El.prototype, "hidden", { set(v) { v ? this.a.hidden = "" : delete this.a.hidden; }, get() { return "hidden" in this.a; }, configurable: true });
   // у страницы, открытой заново, модули начинают с нуля
   const v = ++m, fresh = (x) => `./${x}.mjs?${v}`; Object.assign(doc.body.dataset, { store: "./store.mjs", ui: "./tel-ui.mjs?" + v, seal: "./real.mjs", inel: "./inel.mjs", cards: fresh("cards"), cauta: "./cauta.mjs", leaga: fresh("leaga"), pin: fresh("pin"),
-    amprenta: more.amprenta === "" ? "" : fresh("amprenta"), zi: fresh("zi"), fisa: fresh("fisa"), scrie: fresh("scrie"), cer: fresh("cer"), porunci: fresh("porunci"), liber: "./liber.mjs", luna: fresh("luna") });
+    amprenta: more.amprenta === "" ? "" : fresh("amprenta"), zi: fresh("zi"), fisa: fresh("fisa"), scrie: fresh("scrie"), cer: fresh("cer"), notif: fresh("notif"), porunci: fresh("porunci"), liber: "./liber.mjs", luna: fresh("luna") });
   await import(`./tel.mjs?${v}`).catch((e) => { throw e; });
 }
 const find = (w, tag = "button") => [...app().walk()].filter((e) => (e.tag === tag || e.tag === "a") && (e.textContent.replace(/\u2060/g, "").replace(/\s+/g, " ").trim().startsWith(w) || e.a["aria-label"] === w)).pop();

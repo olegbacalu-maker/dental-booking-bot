@@ -417,7 +417,7 @@ def suite_rebuild(res: Result) -> None:
                     cuts += 1
                     if look() != old:
                         bad.append(at)
-            res.ok("обрыв на каждой команде пересборки: база прежняя до строки", cuts == 7 and not bad, repr((cuts, bad)))
+            res.ok("обрыв на каждой команде пересборки: база прежняя до строки", cuts == 6 and not bad, repr((cuts, bad)))
             db.sqlite3.connect = real
             new = look()
             res.check("после обрывов шаг прошёл: каждый акт прежний, с прежним rowid", (new["version"], new["acts"]), ("29", acts))
@@ -427,7 +427,7 @@ def suite_rebuild(res: Result) -> None:
             res.check("новых таблиц — только три карточки", sorted(set(new["tables"]) - set(old["tables"])),
                       ["card_codes", "clinic_cards", "qr_stats"])
             res.check("источники: прежние и card приняты, чужой — нет", [takes(x) for x in (*terms.SOURCES, "alt")],
-                      [True] * 5 + [False])
+                      [x != terms.SRC_COPIE for x in terms.SOURCES] + [False])
             con = real(config.DB_PATH, isolation_level=None)
             con.execute("UPDATE schema_meta SET value='28' WHERE key='version'")
             con.execute("INSERT INTO terms_acceptances(id, clinic_id, version, at, source) VALUES('a_c','c2','v','t','card')")

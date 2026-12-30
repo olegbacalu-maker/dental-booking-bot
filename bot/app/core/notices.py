@@ -439,6 +439,7 @@ READ_KEPT = timedelta(days=120)           # отметка «прочитано�
 OPEN_BACKUP = "/admin/settings/backup"
 OPEN_GCAL = "/admin/google"
 OPEN_CERERI = "/admin/cereri"
+OPEN_TELEFON = "/admin#de-pe-telefon"    # якорь открывает список сразу (`TelInbox.tsx`)
 TELL = "Spuneți directorului"
 # Кнопка обновления в строке версии — тому, кому директор дал право обновлять, но не
 # весь экран «Stare sistem». Маршрут в `auth.LOCAL_ONLY`: с другого устройства кнопки нет.
@@ -489,6 +490,7 @@ class Event:
 _seen: dict = {}                          # id состояния -> когда программа его впервые увидела
 _events: dict = {}                        # ключ события -> строки последнего `refresh`
 _holds: dict = {"rows": [], "top": None}  # живые брони без пациента и время самой поздней из виденных
+_orders: dict = {"rows": [], "on": None}  # невошедшее с телефонов: чьё и когда, без слов и имён; `on` — `orders_on`
 _lates: dict = {"rows": [], "top": None}  # незакрытые «Întârzii» — (когда, минуты), без имён — и последнее из виденных
 LATE_WINDOW = timedelta(hours=12)         # после перезапуска часы говорят только о недавнем
 _gcal: dict = {"view": None}              # крючок вкладки Google (`attach`): core модулей не знает
@@ -588,6 +590,30 @@ def _cereri_bell(now: datetime) -> dict | None:
 
 
 _WD = ("luni", "marți", "miercuri", "joi", "vineri", "sâmbătă", "duminică")
+
+
+def order_seen(o: dict, uid: str | None, scope: str | None) -> bool:
+    """Кому видно поручение телефона: регистратуре и директору — всякое, врачу — его собственное и о его визитах."""
+    from .visits import mine                # отложенный: visits импортирует layout
+    return scope is None or scope != "" and (bool(uid) and o["uid"] == uid or o["viz"] is not None and mine(o, scope))
+
+
+def orders_on() -> bool:
+    """Бывают ли здесь поручения; телефонов не было — журнал и колокольчик о них базу не спрашивают."""
+    if not _orders["on"]:
+        from . import app_phones            # отложенный: телефоны импортируют приложение, а не наоборот
+        if app_phones.shown():
+            _orders["on"] = True
+    return _orders["on"] is not False
+
+
+def _orders_row(rows: list) -> dict | None:
+    """Невошедшее одной строкой, без имён; `id` — по последнему: решённое строку не обновляет."""
+    if not rows:
+        return None
+    at = max(r["at"] for r in rows)
+    return {"id": f"telefon:{_stamp(at)}", "title": f"De pe telefon: {len(rows) if len(rows) > 1 else 'una'} de rezolvat",
+            "text": "", "open": OPEN_TELEFON, "act": "Panoul principal", "at": at}
 
 
 def _cant_words(r: dict) -> tuple[str, str]:
@@ -691,6 +717,17 @@ async def _read_holds() -> None:
         log.warning("колокольчик: брони не прочитаны: %s", type(e).__name__)
 
 
+async def _read_orders(at: datetime) -> None:
+    if db._CONN is None:
+        return
+    try:
+        if _orders["on"] is None:           # телефоны могли убрать до перезапуска, а вопросы от них остались
+            _orders["on"] = await db.inbox_any()
+        _orders["rows"] = await db.notice_orders(at - db.PORUNCI_ASTEAPTA) if orders_on() else []
+    except Exception as e:  # noqa: BLE001
+        log.warning("колокольчик: поручения не прочитаны: %s", type(e).__name__)
+
+
 async def refresh(now: datetime | None = None) -> None:
     """Перечитать то, что живёт не в памяти: события из базы и связь с Google.
     Зовут опрос колокольчика и старт; число в модели оболочки берёт последний
@@ -702,6 +739,7 @@ async def refresh(now: datetime | None = None) -> None:
         except Exception as e:  # noqa: BLE001 — колокольчик программу не роняет
             log.warning("колокольчик: %s не прочитан: %r", ev.key, e)
     await _read_holds()
+    await _read_orders(at)
     await _read_lates(at)
     try:
         await cereri.refresh()
@@ -787,6 +825,12 @@ def bell(me: dict | None, now: datetime | None = None, *, local: bool = True) ->
         rows += [_row(STATE, "mobile", WARN if key == "hold_past" else BRAND, it,
                       read | {it["id"]} if any(x.startswith(f"{key}:") and x > it["id"] for x in read) else read)
                  for key, it in _hold_rows([r for r in _holds["rows"] if mine(r, scope)], at)]
+    if _orders["rows"]:
+        scope, uid = schedule_scope(me, eng.DOCTORS), str(me.get("id") or "")
+        it = _orders_row([o for o in _orders["rows"] if order_seen(o, uid, scope)])
+        if it is not None:
+            seen = any(x.startswith("telefon:") and x > it["id"] for x in read)
+            rows.append(_row(STATE, "mobile", WARN, it, read | {it["id"]} if seen else read))
     rows.sort(key=lambda x: x["id"])
     rows.sort(key=lambda x: x["at"], reverse=True)
     rows.sort(key=lambda x: not x["unread"])

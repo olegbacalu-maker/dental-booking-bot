@@ -8,7 +8,7 @@ import re
 import sqlite3
 from datetime import datetime
 
-from . import config, db, pdf, sms, tiers
+from . import config, db, mail, pdf, sms, tiers
 
 NUMBER_RE = re.compile(r"^DP-\d{4}-\d{6}$")
 # продавец — тот же, что в config.BANK; статус — из закона 228/2025
@@ -42,9 +42,15 @@ def money(v: int | float) -> str:
     return " ".join(groups) + "," + frac
 
 
-def item_for(con: sqlite3.Connection, p: sqlite3.Row, period: tuple[datetime, datetime] | None = None) -> dict:
-    """Предмет платежа строкой документа. `period` — срок абонемента (от, до), когда
-    известен (в confirm); иначе — только длительность."""
+def _titlu(tier: str, copie: int) -> str:
+    """Абонемент строкой документа; с опцией — её именем и числом людей вместо перечня модулей варианта."""
+    if not copie:
+        return f"Abonament {tiers.NAME[tier]} ({tiers.WHAT[tier]})"
+    return f"Abonament {tiers.NAME[tier]}, cu {mail.OPTIUNEA_COPIA}, {mail.persoane(copie)}"
+
+
+def item_for(con: sqlite3.Connection, p: sqlite3.Row, period: tuple[datetime, datetime] | None = None, rest: tuple[str, str] | None = None) -> dict:
+    """Предмет платежа строкой документа: `period` — срок абонемента (от, до), если известен; `rest` — (что куплено, за сколько) у остатка опции."""
     kind = p["kind"] if "kind" in p.keys() else "license"
     if kind == "sms":
         return {"title": "Pachet SMS DentPilot", "detail": f"{p['sms_units']} SMS — remindere pentru pacienți"}
@@ -52,6 +58,10 @@ def item_for(con: sqlite3.Connection, p: sqlite3.Row, period: tuple[datetime, da
         row = con.execute("SELECT sender FROM sms_accounts WHERE clinic_id=?", (p["clinic_id"],)).fetchone()
         name = (row["sender"] if row else "") or "—"
         return {"title": "Nume de expeditor SMS", "detail": f"«{name}» — un an"}
+    if kind == "copie":
+        what, left = rest or (mail.OPTIUNEA_COPIA, "")
+        return {"title": what[0].upper() + what[1:],
+                "detail": f"{mail.persoane(int(p['copie']))}, {left + ', ' if left else ''}până la {mail.ro_date(p['copie_to'])}"}
     # абонемент — с вариантом (tiers.py): «Abonament DentPilot Plus (cu modulul SMS)»,
     # срок и период; платежи до шага 15 миграций — Plus
     months = int(p["months"] or 0)
@@ -60,7 +70,7 @@ def item_for(con: sqlite3.Connection, p: sqlite3.Row, period: tuple[datetime, da
     if period:
         detail += (f", perioada {sms.local(period[0]).strftime('%d.%m.%Y')} – "
                    f"{sms.local(period[1]).strftime('%d.%m.%Y')}")
-    return {"title": f"Abonament {tiers.NAME[tier]} ({tiers.WHAT[tier]})", "detail": detail}
+    return {"title": _titlu(tier, int(p["copie"])), "detail": detail}
 
 
 def line_item(clinic: sqlite3.Row, line: sqlite3.Row, period: tuple[datetime, datetime] | None = None) -> dict:
@@ -72,8 +82,8 @@ def line_item(clinic: sqlite3.Row, line: sqlite3.Row, period: tuple[datetime, da
     if period:
         detail += (f", perioada {sms.local(period[0]).strftime('%d.%m.%Y')} – "
                    f"{sms.local(period[1]).strftime('%d.%m.%Y')}")
-    return {"title": f"Abonament {tiers.NAME[tier]} ({tiers.WHAT[tier]})", "detail": detail,
-            "amount": int(line["amount"])}
+    return {"title": _titlu(tier, int(line["copie"])), "detail": detail,
+            "amount": int(line["amount"]), **({"copie": int(line["copie"])} if line["copie"] else {})}
 
 
 def _group_items(con: sqlite3.Connection, payment_id: int) -> list[dict]:
@@ -112,7 +122,8 @@ def by_number(con: sqlite3.Connection, number: str) -> sqlite3.Row | None:
 
 
 def create(con: sqlite3.Connection, payment_id: int, who: str,
-           period: tuple[datetime, datetime] | None = None, items: list[dict] | None = None) -> sqlite3.Row:
+           period: tuple[datetime, datetime] | None = None, items: list[dict] | None = None,
+           rest: tuple[str, str] | None = None) -> sqlite3.Row:
     """Снимок оплаченного платежа, один раз (`items` — строки общей ноты); неоплаченный — ValueError('not_paid')."""
     have = get(con, payment_id)
     if have is not None:
@@ -133,7 +144,7 @@ def create(con: sqlite3.Connection, payment_id: int, who: str,
         "buyer": {"name": c["name"], "idno": c["idno"], "address": c["address"], "email": c["email"]},
         "item": ({"title": "Abonament DentPilot — notă comună",
                   "detail": f"{len(items)} {'clinică' if len(items) == 1 else 'clinici'}"} if group
-                 else item_for(con, p, period)),
+                 else item_for(con, p, period, rest)),
         "amount": int(p["amount"]), "currency": p["currency"] or "MDL",
         "paid_at": p["paid_at"], "paid_via": p["paid_via"] or "transfer", "reference": p["reference"],
         "kind": p["kind"] if "kind" in p.keys() else "license",
@@ -205,17 +216,19 @@ def render(row: sqlite3.Row) -> bytes:
     amount = money(d["amount"])
     # строки: общая нота кабинета — по клинике на строку, иначе одна
     rows = d.get("items") or [{"title": it["title"], "detail": it["detail"], "amount": d["amount"]}]
+    # имя опции удлиняет строку: мельче и плотнее, чтобы нота с ней занимала не больше места, чем без неё
+    big, small, lead, gap = (8.5, 8, 1.25, 13) if len(rows) > 1 and any(x.get("copie") for x in rows) else (10, 9, 1.4, 18)
     for n, x in enumerate(rows, 1):
         each = money(x["amount"])
         doc.text(L + 4, y, str(n), 10, color=INK)
         doc.text(qty_r, y, "1", 10, color=INK, align="right")
         doc.text(price_r, y, each, 10, color=INK, align="right")
         doc.text(sum_r, y, each, 10, bold=True, color=INK, align="right")
-        y = doc.paragraph(name_x, y, x["title"], 10, name_end - name_x, bold=True, color=INK)
-        y = doc.paragraph(name_x, y, x["detail"], 9, name_end - name_x, color=GREY)
+        y = doc.paragraph(name_x, y, x["title"], big, name_end - name_x, bold=True, color=INK, leading=big * lead)
+        y = doc.paragraph(name_x, y, x["detail"], small, name_end - name_x, color=GREY, leading=small * lead)
         y += 4
         doc.line(L, y, R, y, 0.6, (0.8, 0.82, 0.85))
-        y += 18 if n < len(rows) else 0
+        y += gap if n < len(rows) else 0
     y += 22
     total = f"{amount} {d['currency']}"
     doc.text(sum_r, y, total, 13, bold=True, color=INK, align="right")
