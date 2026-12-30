@@ -194,7 +194,7 @@ async def take_over(actor: str, phones: bool = True) -> str:
         if outcome != wire.OK:
             return "license_request_offline"
         log.warning("app: clinic key moved to this computer")
-    await db.log_clinic_event("app", "Acest calculator primește acum cererile" + " și rezervările" * phones, actor=actor)
+    await db.log_clinic_event("app", "Acest calculator primește acum cererile" + " și modificările de pe telefoane" * phones, actor=actor)
     wake()
     return "app_here" if phones else "cereri_here"
 

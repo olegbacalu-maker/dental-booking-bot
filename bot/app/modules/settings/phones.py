@@ -45,7 +45,7 @@ def _closed(request: Request):
 
 
 def _citire() -> bool:
-    """Режим чтения: закрыть доступ и выключить копию можно, а на сервер это уйдёт после оплаты."""
+    """Режим чтения: закрыть доступ и выключить копию можно, и сервер узнаёт сразу; карточки ждут оплаты."""
     return bool(lic.refuses("/api/settings/phones/copy/keys", "POST"))
 
 
@@ -110,6 +110,9 @@ async def _copy(elsewhere: bool = False) -> dict:
 
 async def _data(request: Request) -> dict:
     model, team = await app_phones.data(), await app_people.lista()
+    for r in (*model["phones"], *(r for o in team["oameni"] for r in o["phones"])):
+        if r["state"] == "off_wait" and app_copy.oprit_pe_server(r["id"]):
+            r["state"] = "off"
     users = {u["id"]: u for u in auth.all_users()}
     people = []
     for o in team["oameni"]:
@@ -157,8 +160,6 @@ async def api_copy_switch(request: Request):
         return await _reply(request, "bad_set", False, "on", 422)
     code = await (app_copy.porneste if on else app_copy.opreste)(db._actor_now())
     ok = code in (app_copy.PORNITA, app_copy.STERGE)
-    if code == app_copy.STERGE and _citire():
-        code = "copie_dupa_plata"
     # отказ сервера без своих слов человеку — «не ответил», а не пустая плашка
     return await _reply(request, code if ok or msg_view(code)["text"] else app_phones.OFFLINE, ok)
 

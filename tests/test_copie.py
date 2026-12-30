@@ -145,6 +145,8 @@ class CopyStand(tap.PhoneStand):
         if self.stare_mode != "ok":
             return self._no(403, self.stare_mode)
         self.states.append((b["stare"], b["n"], b["total"]))
+        if b["stare"] == "se_sterge" and not self.open and not self.lay:
+            return 200, {"ok": True, "stare": "oprita"}     # как настоящий: стирать уже нечего
         self.stare = b["stare"]
         if b["stare"] == "prima":
             self.open.add(b["kid"])
@@ -715,9 +717,11 @@ async def _s_late(w: World) -> None:
     await w.loop.tick()
     w.check("сервер стёр, карточек не слали", (w.stand.lay, w.copy.status()["stare"], [s for s, *_ in w.stand.states[states:]],
                                                len(w.stand.puts) - puts), ({}, "oprita", ["se_sterge"], 0))
-    n = len(w.stand.states)
+    w.check("сервер стирает, но «стёрта» ещё не сказал — программа тоже", await w.db.get_meta(w.copy.STEARSA), "")
     await w.loop.tick()
-    w.check("дважды не просит", (len(w.stand.states), w.stand.offs), (n, ["tel1"]))
+    w.check("спросила ещё раз, услышала «копии нет» и записала когда", (len(w.stand.states) - states, bool(await w.db.get_meta(w.copy.STEARSA))), (2, True))
+    await w.loop.tick()
+    w.check("дальше не спрашивает", (len(w.stand.states) - states, w.stand.offs), (2, ["tel1"]))
 
 
 async def _s_damaged(w: World) -> None:

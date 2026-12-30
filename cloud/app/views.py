@@ -3460,20 +3460,20 @@ def _pers(n: int) -> str:
     return "o persoană" if n == 1 else f"{n} persoane"
 
 
-# (цвет, слово) у состояния опции; срок к слову дописывает `_cont_copie`
+# (цвет, слово) у состояния опции; фразу рядом с ним даёт `_copie_stare`
 _COPIE_ST = {"oprit": "mute", "pornit": "ok", "neplătit": "warn", "suspendat": "bad"}
 
 
 def _copie_stare(v: dict) -> tuple[str, str, str]:
-    """Состояние опции → (слово, срок к слову, что сказать под ним)."""
+    """Состояние опции → (слово, фраза рядом с ним, что сказать ниже)."""
     pana, start = _ro(_iso(v["pana_la"])), "Porniți copia în program: Setări › Acces de pe telefon."
     if v["st"] == "suspendata":
         why = ("Accesul de pe telefon s-a închis împreună cu licența, iar telefoanele nu mai deschid copia." if v["inchisa"] else
                "Opțiunea nu este plătită, iar telefoanele nu mai deschid copia. Dacă plătiți până atunci, telefoanele merg din nou, "
                "fără să fie legate din nou.")
-        return "suspendat", f", copia se șterge la {_ro(_iso(v['sterge_la']))}", f"{why} Datele clinicii rămân întregi în program."
+        return "suspendat", f"Copia se șterge la {_ro(_iso(v['sterge_la']))}", f"{why} Datele clinicii rămân întregi în program."
     if v["st"] == "gratie" and v["pornita"]:
-        return "neplătit", f", telefoanele merg până la {_ro(_iso(v['inchis_la']))}", ""
+        return "neplătit", f"Telefoanele merg până la {_ro(_iso(v['inchis_la']))}", ""
     if v["st"] == "gratie":
         return "neplătit", "", ""
     said = [f"Inclus în perioada de probă, până la {pana}, pentru cel mult {tiers.PROBA_LOCURI} persoane."] if v["proba"] else []
@@ -3488,7 +3488,7 @@ def _copie_stare(v: dict) -> tuple[str, str, str]:
     elif v["a_fost"]:
         return "oprit", "", f"Plătit până la {pana}: până atunci o puteți porni din nou fără altă plată."
     elif v["copie"]:
-        return "oprit", f" · plătit până la {pana}, dar nepornit", start
+        return "oprit", f"Plătit până la {pana}, dar nepornit", start
     else:
         said.append(start)
     return "oprit", "", " ".join(said)
@@ -3511,7 +3511,7 @@ def _cont_copie(v: dict, tier: str, q: str, scoped: bool) -> str:
                    f"sunt mai multe persoane decât locuri.</p>")
     locuri += ("<p class='muted' style='margin:0'>Se numără oamenii care intră de pe telefon. În programul din clinică nu există limită."
                + (f" Pentru mai mult de {max(tiers.LOCURI[tier])} persoane este nevoie de Premium." if max(tiers.LOCURI[tier]) < max(map(max, tiers.LOCURI.values())) else "") + "</p>")
-    state = (f"<p class='lic' style='margin:0 0 8px'><span class='tag {_COPIE_ST[word]}'>{word}</span>{till}</p>"
+    state = (f"<p style='margin:0 0 8px'><span class='tag {_COPIE_ST[word]}'>{word}</span>{' ' + till if till else ''}</p>"
              + (f"<p style='margin:0 0 12px'>{said}</p>" if said else ""))
     return (f"<div class='card'>{_chead('phone', 'Acces de pe telefon', 'opțiune la abonament: programările și fișele pe telefonul echipei')}"
             f"{state}{locuri}{_copie_acord(v, q, scoped) if v['st'] in ('platita', 'gratie') or v['acord'] is not None else ''}</div>")

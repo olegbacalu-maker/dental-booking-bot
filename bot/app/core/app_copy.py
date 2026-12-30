@@ -660,8 +660,14 @@ async def _late(link: app_loop.Link) -> None:
         if r["off_at"] is not None and not r["off_sent"] and r["id"] not in _spus and (await link.call(_phone_off, r["id"]))[0] == wire.OK:
             _spus.add(r["id"])      # в базу это запишет обычный проход: сервер повтор принимает
     async with _desk:
-        if _run["owe"]:
+        # забора с «стёрта» здесь нет: пока сервер не ответит, что копии нет, его спрашивают ещё раз
+        if _run["owe"] or _run["on"] is False and await db.get_meta(STEARSA) == "":
             await _erase(link)
+
+
+def oprit_pe_server(id: str) -> bool:
+    """Сервер знает, что телефон отключён, а база узнает это только после режима чтения."""
+    return id in _spus
 
 
 async def _work(link: app_loop.Link) -> None:

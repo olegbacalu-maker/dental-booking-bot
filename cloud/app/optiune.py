@@ -53,7 +53,8 @@ def drept(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> dict:
     if pana is not None:
         inchis = pana + timedelta(days=int(sub["grace_days" if tiers.copie(sub) else "copie_gratie"] or 0))
     elif lies:
-        inchis = started or now     # срока нет нигде, а копия лежит: держать её дольше месяца всё равно нельзя
+        # дня включения нет у копии, которая старше таблицы опции; считать от «сейчас» — месяц не кончился бы никогда
+        inchis = started or db.parse_ts(clinic["created_at"]) or now
     else:
         return {"st": NU_E, "pana_la": None, "inchis_la": None, "sterge_la": None}
     # отозвана или в архиве — закрыта в тот же день, без льготы; вернули — счёт прежний

@@ -46,9 +46,9 @@ const T = {
   elsewhere: 'Cererile pacienților ajung acum pe alt calculator al clinicii.',
   hereAsk: 'Primiți cererile pe acest calculator? Celălalt nu le va mai primi.',
   /* та же пара, когда с телефонов ещё и бронируют */
-  elsewhereRez: 'Cererile și rezervările de pe telefon le primește alt calculator al clinicii.',
+  elsewhereRez: 'Cererile și modificările de pe telefoane le primește alt calculator al clinicii.',
   here: 'Acest calculator le primește',
-  hereAskRez: 'Mutați aici primirea cererilor și a rezervărilor? Celălalt calculator nu le va mai primi, '
+  hereAskRez: 'Mutați aici primirea cererilor și a modificărilor de pe telefoane? Celălalt calculator nu le va mai primi, '
     + 'iar telefoanele trebuie legate din nou.',
   offline: 'Programul nu răspunde. Reîncercați.',
 } as const

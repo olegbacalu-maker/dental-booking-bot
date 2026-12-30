@@ -114,6 +114,26 @@ def suite_drept(res: Result) -> None:
         d = optiune.drept(con, _row(con), NOW + 40 * DAY)
         res.check("копия лежит, а срока нет нигде: закрыта, месяц от включения", (d["st"], d["inchis_la"], d["sterge_la"]),
                   ("suspendata", NOW, NOW + 47 * DAY))
+        for name, sql in (("дня включения нет", "UPDATE copie_opt SET on_at=NULL"), ("строки опции нет", "DELETE FROM copie_opt")):
+            con.execute(sql)
+            born = db.parse_ts(_row(con)["created_at"])
+            res.check(f"{name}, а копия лежит: закрыта с дня клиники, день не едет за «сейчас»",
+                      [optiune.drept(con, _row(con), NOW + d * DAY)["inchis_la"] for d in (0, 40)], [born, born])
+        at = max(NOW, born) + 40 * DAY
+        con.execute("UPDATE clinics SET email='clinica@exemplu.test'")
+        res.ok("и письмо уходит", optiune.scrisoare(con, _row(con), at) is not None and not optiune.e_timpul(con, _row(con), at))
+        optiune.anuntat(con, "c1", at)
+        res.check("и через неделю после него копию сотрут", [optiune.e_timpul(con, _row(con), at + d * DAY) for d in (6, 7)], [False, True])
+
+
+def suite_pornita(res: Result) -> None:
+    """День включения пишет сама дверь копии — единственная, что её заводит."""
+    with _mem() as con, on():
+        ready(con)
+        res.check("копия заведена — и день включения записан", (stare(con, now=NOW), con.execute(
+            "SELECT o.on_at FROM copii k LEFT JOIN copie_opt o ON o.clinic_id=k.clinic_id WHERE k.loc<>''").fetchone()[0]), ("prima", _z(NOW)))
+    code = "".join(p.read_text(encoding="utf-8") for p in sorted((CLOUD / "app").glob("*.py")))
+    res.check("файл копии заводит одна дверь", len(re.findall(r"INTO copii\([^)]*\bloc\b", code)), 1)
 
 
 def suite_drept_real(res: Result) -> None:
@@ -476,7 +496,7 @@ def suite_cabinet(res: Result) -> None:
         res.ok("сессии кнопки программы формы нет", "Am citit și accept" not in view(scoped=True) and "îl acceptă directorul" in view(scoped=True), view(scoped=True))
         optiune.accepta(con, _row(con), "27.12.2026", "Ion", "", "x")
         t = view()
-        res.ok("принято, не включена: оплачено до, включите в программе", f"plătit până la {day(30)}, dar nepornit" in t and "Setări › Acces de pe telefon" in t
+        res.ok("принято, не включена: оплачено до, включите в программе", f"oprit Plătit până la {day(30)}, dar nepornit" in t and "Setări › Acces de pe telefon" in t
                and "este acceptat la" in t and "Am citit și accept" not in t, t)
         stare(con)
         t = view()
@@ -486,9 +506,9 @@ def suite_cabinet(res: Result) -> None:
         res.ok("меньше людей со дня", f"Până la {day(10)} pot intra 5 persoane, după aceea — o persoană." in t, t)
         put(copie=5, copie_rest="[]")
         t = view(35)
-        res.ok("льгота: до какого дня работают телефоны", f"neplătit , telefoanele merg până la {day(44)}" in t, t)
+        res.ok("льгота: до какого дня работают телефоны", f"neplătit Telefoanele merg până la {day(44)}" in t, t)
         t = view(50)
-        res.ok("закрыта: когда сотрём, и что оплата вернёт", f"suspendat , copia se șterge la {day(74)}" in t and "Dacă plătiți până atunci" in t, t)
+        res.ok("закрыта: когда сотрём, и что оплата вернёт", f"suspendat Copia se șterge la {day(74)}" in t and "Dacă plătiți până atunci" in t, t)
         con.execute("UPDATE clinics SET revoked_at=?", (_z(NOW),))
         t = view(1)
         res.ok("отозвана: про оплату ни слова", "suspendat" in t and "Dacă plătiți" not in t and "împreună cu licența" in t, t)
@@ -574,7 +594,7 @@ def suite_server(res: Result) -> None:
             res.check("админ снял с причиной", _msg(admin.post(way, n="0", why="просьба клиники")), "copie_set")
             res.check("закрыто сразу, копия лежит", (take()["on"], say("la_zi")[1]["code"], _sql(s, "SELECT loc<>'' FROM copii")[0][0]), (False, "opt_neplatit", 1))
             home = cab.get("/cont").body
-            res.ok("кабинет: приостановлено и день стирания", "suspendat" in home and "copia se șterge la" in home, home[-3000:])
+            res.ok("кабинет: приостановлено и день стирания", "suspendat" in home and "Copia se șterge la" in home, home[-3000:])
             up = _upload(cab, _pdf("SEMNAT"), doc="copie")
             res.check("подписанный экземпляр приложения принимается", (up.status, _sql(s, "SELECT doc FROM clinic_contracts")), (303, [("copie",)]))
             res.check("нет такой клиники", admin.post("/admin/clinics/c_x/copie", n="5").status, 404)
@@ -693,6 +713,7 @@ def suite_pas(res: Result) -> None:
 SUITES = [
     ("Опция телефона: право по дням, отзыв, архив", suite_drept),
     ("Опция телефона: настоящий отзыв и «Вернуть», файл лицензии", suite_drept_real),
+    ("Опция телефона: день включения", suite_pornita),
     ("Опция телефона: сколько людей при каждой смене", suite_numar),
     ("Опция телефона: пробный", suite_proba),
     ("Опция телефона: приложение о копии", suite_acord),
