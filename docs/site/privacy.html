@@ -180,7 +180,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   Dacă versiunea instalată a programului o are — și telefoanele conectate
   pentru rezervări (mai jos).</p>
   <ul>
-    <li><b>Scopul și temeiul:</b> emiterea și reînnoirea licenței, facturarea,
+    <li><b>Scopul și temeiul:</b> emiterea și reînnoirea licenței, facturarea, ajutorul la
+    instalarea programului,
     notificările privind expirarea și notificările pe telefon pe care le
     porniți — executarea contractului cu clinica
     (<a href="termeni.html">Termeni și condiții</a>).</li>
@@ -333,8 +334,11 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     numărată. Dacă aplicația are ecranul „Clinica mea”, pe telefon rămân și
     codul și denumirea clinicilor (una sau mai multe), iar la fiecare cerere — ziua și partea zilei
     cerute; le vede oricine folosește același telefon. Pacientul le scoate cu
-    butonul „Scoate clinica de pe telefon”; cererea rămâne la clinică. Serverul
-    nu primește prin acest ecran date noi despre pacient. Pe telefonul conectat
+    butonul „Scoate clinica de pe telefon”; cererea rămâne la clinică. Dacă
+    programul clinicii are această funcție și pacientul a ales să păstreze vizitele,
+    pe telefon rămân și ele, cu numărul aleatoriu al telefonului. În afară de cele
+    descrise la <a href="#vizite">„Vizitele mele”</a>, serverul nu primește prin acest ecran
+    date noi despre pacient. Pe telefonul conectat
     numai pentru rezervări, dacă versiunea instalată a
     programului o are, rămân și cheia lui, lista rezervărilor făcute de pe el
     și ultima copie a orelor ocupate, cel mult 3 zile.</li>
@@ -808,9 +812,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   vă puteți vedea vizitele pe o pagină a furnizorului
   DentPilot (v.dentpilot.md, apoi cloud.dentpilot.md): ziua și ora, denumirea
   și telefonul clinicii și, dacă clinica alege, adresa ei. Vizita ajunge acolo
-  din cererea pe care ați trimis-o și pe care clinica a înscris-o, prin codul
-  QR pe care vi-l arată recepția sau prin linkul din SMS. La clinicile cu
-  DentPilot™ Premium puteți și răspunde, din ajunul vizitei sau odată cu memento-ul SMS, dacă acesta a plecat mai devreme, „Vin” sau „Nu pot
+  din cererea pe care ați trimis-o și pe care clinica a înscris-o, dacă la
+  trimitere ați ales să păstrați vizitele, prin codul QR de pe talonul vizitei,
+  prin linkul trimis de recepție sau prin linkul din SMS. La clinicile cu
+  DentPilot™ Premium, după memento-ul SMS cu linkul vizitei, puteți și răspunde „Vin” sau „Nu pot
   veni”, iar în ziua vizitei — „Întârzii”; la celelalte sunați la
   clinică. Clinica poate opri pagina oricând, cu o bifă din setările programului.</p>
   <ul>
@@ -830,7 +835,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     numărul se șterge imediat de pe server. Puteți șterge și datele paginii din
     browser; atunci numărul rămâne pe server până la termenul de mai jos.</li>
     <li><b>Dacă vizita se mută:</b> pagina arată ora nouă, iar răspunsul dat
-    pentru ora veche nu mai este valabil. „Nu pot veni” nu anulează programarea.</li>
+    pentru ora veche nu mai este valabil; butoanele apar din nou după un memento
+    nou. „Nu pot veni” nu anulează programarea.</li>
     <li><b>Cât timp</b> (dacă programul clinicii are această funcție)<b>:</b>
     codul, ziua și ora vizitei și răspunsul se șterg de pe server la 3 zile
     după începutul vizitei, iar numărul aleatoriu al telefonului — după 180 de
@@ -922,7 +928,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     telefon rămân și codul și denumirea clinicilor (una sau mai multe), iar la fiecare
     cerere — ziua și partea zilei cerute; le vede oricine folosește același
     telefon. Le scoateți cu butonul „Scoate clinica de pe telefon”; cererea
-    rămâne la clinică. Serverul nu primește prin acest ecran date noi despre
+    rămâne la clinică. Dacă programul clinicii are această funcție și ați ales
+    să păstrați vizitele, în telefon rămân și ele, cu numărul aleatoriu al telefonului — vezi
+    <a href="#vizite">„Vizitele mele”</a>. În afară de cele descrise la
+    „Vizitele mele”, serverul nu primește prin acest ecran date noi despre
     dvs.</li>
     <li><b>Unde:</b> pe serverul furnizorului, găzduit de Contabo GmbH
     (Germania) într-un centru de date din Uniunea Europeană.</li>
@@ -968,10 +977,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     программе клиники есть эта функция, свои визиты можно видеть на странице
     поставщика DentPilot (v.dentpilot.md, затем cloud.dentpilot.md): день и час,
     название и телефон клиники и, если клиника так выбрала, её адрес. Визит
-    попадает туда из вашей заявки, по которой клиника вас записала, по коду QR,
-    который показала регистратура, или по ссылке из SMS. В клиниках с DentPilot™
-    Premium накануне визита или вместе с SMS-напоминанием, если оно пришло раньше,
-    там можно и ответить «Приду» или «Не смогу прийти»,
+    попадает туда из вашей заявки, по которой клиника вас записала, если при
+    отправке вы решили хранить визиты, по коду QR с талона визита, по ссылке,
+    которую прислала регистратура, или по ссылке из SMS. В клиниках с DentPilot™
+    Premium после SMS-напоминания со ссылкой на визит там можно и ответить «Приду» или «Не смогу прийти»,
     а в день визита — «Опаздываю»; в остальных — позвоните в клинику. Клиника
     может в любой момент отключить страницу галочкой в настройках программы. Сервер
     хранит код визита, язык страницы, день и час начала визита, название и
@@ -986,7 +995,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     визиты исчезнут из телефона, а номер сразу удалится с сервера. Можно стереть и
     данные страницы в браузере, но тогда номер останется на сервере до срока,
     указанного ниже. Если визит перенесли, страница показывает
-    новый час, а ответ на прежний час больше не действует. Код, день и час и
+    новый час, а ответ на прежний час больше не действует; кнопки появятся снова
+    после нового SMS-напоминания. Код, день и час и
     ответ удаляются с сервера через 3 дня после начала визита, а случайный номер
     — после 180 дней без визитов или сразу, если вы отказались от хранения кнопкой
     на странице. По кнопке «Открыть в Google Maps» телефон
@@ -1037,7 +1047,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     или нескольких), а у каждой заявки — день и время дня,
     которые вы просили; их увидит любой, кто пользуется этим телефоном.
     Убрать их можно кнопкой «Убрать клинику с телефона»; заявка у клиники
-    остаётся. Новых данных о вас сервер через этот экран не получает. Сервер поставщика размещён у Contabo GmbH (Германия), в
+    остаётся. Если в программе клиники есть эта функция и вы решили
+    хранить визиты, в телефоне остаются и они, вместе со случайным номером телефона, см. <a href="#vizite-ru">«Мои визиты»</a>. Кроме
+    описанного там, новых данных о вас сервер через этот экран не получает. Сервер поставщика размещён у Contabo GmbH (Германия), в
     дата-центре в Европейском союзе. Удалённое из базы сервера остаётся в её
     резервных копиях, пока их не заменят более новые, а зашифрованные заявки и
     там остаются зашифрованными. Клиника обрабатывает заявку по вашей просьбе,

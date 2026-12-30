@@ -52,7 +52,7 @@ td.c{white-space:nowrap}
 
 <h1>ANEXA 2 — FLUXURILE DE DATE ALE PROGRAMULUI DENTPILOT</h1>
 <p class="sub">la Contractul de licență și utilizare a programului DentPilot ·
-versiunea din 27.12.2026 · document comun pentru toate clinicile, semnat de
+versiunea din ____________ · document comun pentru toate clinicile, semnat de
 furnizor</p>
 
 <p>Această anexă descrie, pentru versiunea curentă a programului (2.34 și
@@ -118,8 +118,11 @@ flux se schimbă.</p>
   aplicația are ecranul „Clinica mea”, pe telefon rămân și codul și denumirea
   clinicilor (una sau mai multe), iar la fiecare cerere — ziua și partea zilei cerute; le vede
   oricine folosește același telefon. Pacientul le scoate cu butonul „Scoate
-  clinica de pe telefon”; cererea rămâne la clinică. Serverul nu primește prin
-  acest ecran date noi despre pacient.</li>
+  clinica de pe telefon”; cererea rămâne la clinică. Dacă versiunea
+  instalată a programului o are și pacientul a ales să păstreze vizitele, pe telefon rămân și ele, cu numărul aleatoriu al
+  telefonului (rândul „Vizitele mele” de la punctul 3). În afară de cele
+  descrise acolo, serverul nu primește prin acest ecran date noi despre
+  pacient.</li>
   <li>Pe telefonul conectat numai pentru rezervări, dacă versiunea instalată a
   programului o are: cheia lui, pe care browserul nu o poate exporta, lista
   rezervărilor făcute de pe el și ultima copie a orelor ocupate, cel mult 3
@@ -344,8 +347,9 @@ cea a serverului furnizorului.</p>
   <td><b>Pagina „Vizitele mele”</b> (v.dentpilot.md, apoi
   cloud.dentpilot.md; dacă versiunea instalată a programului o are; în
   toate variantele programului)</td>
-  <td>când clinica înscrie o cerere trimisă din aplicație; când recepția
-  arată pacientului pe ecran codul QR al vizitei; înainte de memento-ul SMS cu
+  <td>când clinica înscrie o cerere trimisă din aplicație, dacă pacientul a
+  ales la trimitere să păstreze vizitele; când recepția tipărește talonul
+  vizitei cu cod QR sau copiază mesajul cu linkul vizitei; înainte de memento-ul SMS cu
   link (în DentPilot Premium, iar în DentPilot Plus — numai dacă clinica
   pornește linkul); la fiecare vizită nouă a pacientului care a ales să
   păstreze vizitele pe telefon; la mutarea vizitei — ora nouă, la anularea ei —
@@ -358,12 +362,12 @@ cea a serverului furnizorului.</p>
   pacientul păstrează vizitele, numărul aleatoriu al telefonului lui;
   identitatea tehnică. Cererea nu conține numele pacientului, numărul lui de
   telefon, medicul sau serviciul. De pe telefonul pacientului — alegerea de a
-  păstra vizitele și, numai în DentPilot Premium, din ajunul vizitei sau odată cu memento-ul SMS, dacă acesta a plecat mai devreme, răspunsul
+  păstra vizitele și, numai în DentPilot Premium, după memento-ul SMS cu linkul vizitei, răspunsul
   „Vin” sau „Nu pot veni”, iar în ziua vizitei, până la ora ei, și „Întârzii”
-  (10, 20 sau 30 de minute). Pagina arată ziua și ora vizitei, denumirea și
+  (10, 20 sau 30 de minute), dacă nu a răspuns „Nu pot veni”. Pagina arată ziua și ora vizitei, denumirea și
   telefonul clinicii și, dacă clinica alege, adresa și indicațiile de acces din
   fișa ei; după mutare arată ora nouă, iar răspunsul dat pentru ora veche nu
-  mai este valabil. Vizitele păstrate stau în memoria browserului acelui
+  mai este valabil; butoanele apar din nou după un memento nou. Vizitele păstrate stau în memoria browserului acelui
   telefon, numai dacă pacientul a ales singur acest lucru; o vizită trecută se
   mai vede acolo 3 zile după începutul ei</td>
   <td>codul, limba, începutul vizitei, denumirea și telefonul clinicii,
@@ -380,7 +384,9 @@ cea a serverului furnizorului.</p>
   <td>Contabo GmbH, care găzduiește serverul. Google Maps — numai dacă
   pacientul apasă „Deschide în Google Maps”: telefonul lui deschide harta la
   adresa clinicii, fără cod și fără ora vizitei. Previzualizarea linkului în
-  aplicațiile de mesagerie nu conține nici clinica, nici ora</td>
+  aplicațiile de mesagerie nu conține nici clinica, nici ora. Mesajul copiat
+  îl trimite clinica, din aplicația ei de mesagerie: programul și serverul
+  furnizorului nu îl trimit</td>
 </tr>
 <tr>
   <td><b>Răspunsul pacientului prin link: preluarea răspunsurilor</b></td>
@@ -937,7 +943,7 @@ exemplu numărul cererilor și al erorilor), fără conținutul calendarelor.</p
     <p>Semnătura (electronică calificată)</p>
   </div>
   <div>
-    <p>Versiunea documentului: 27.12.2026</p>
+    <p>Versiunea documentului: ____________</p>
     <p>Clinica: identificată în actul de acceptare din contul clinicii;
     semnătura ei este opțională (contractul, clauza 11.2).</p>
   </div>

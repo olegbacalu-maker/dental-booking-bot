@@ -211,10 +211,11 @@ def suite(res: Result) -> None:
            repr((kept, sorted(set(sms.KINDS) ^ set(kind_words)),
                  [k for k, x in kind_docs.items() if (kind_list in x) != kept])))
     res.ok("договор: документы общие — ни одного плейсхолдера {{…}}", not any("{{" in t for t in docs.values()))
-    versions = {(m.group(1) if (m := re.search(r"Versiunea documentului: (\d\d\.\d\d\.\d{4})", t)) else None)
-                for t in docs.values()}
+    # до подписи дата — пустое место; вписанная обязана встать во все шесть мест разом
+    day = r"[Vv]ersiunea (?:din|documentului:) (\d\d\.\d\d\.\d{4}|_{12})(?!\w)"
+    versions = {k: re.findall(day, t) for k, t in docs.items()}
     res.ok("договор: у всех трёх документов одна «Versiunea documentului»",
-           len(versions) == 1 and None not in versions, str(versions))
+           all(len(v) == 2 for v in versions.values()) and len({x for v in versions.values() for x in v}) == 1, str(versions))
     res.ok("договор и DPA: клиника — через акт акцепта, её подпись необязательна",
            "actul de acceptare" in c and "actul de acceptare" in dpa and "semnătura ei este opțională" in c)
     res.ok("договор: цена — из оферты на дату платежа, сумм нет",
@@ -869,13 +870,13 @@ def suite_app_cereri(res: Result) -> None:
     said = ("Dacă aplicația are ecranul „Clinica mea”, pe telefon rămân și codul și denumirea clinicilor (una sau mai "
             "multe), iar la fiecare cerere — ziua și partea zilei cerute; le vede oricine folosește același telefon.",
             "cu butonul „Scoate clinica de pe telefon”; cererea rămâne la clinică.",
-            "Serverul nu primește prin acest ecran date noi despre")
+            "serverul nu primește prin acest ecran date noi despre")
     res.check("документы заявок: «Clinica mea» — память телефона, общий телефон и кнопка одними словами",
               [f"{k}: {w[:40]}" for k, t in mine.items() for w in said if w not in t], [])
     res.ok("документы заявок: «Clinica mea» по-русски — то же",
            all(w in cited["политика RU"] for w in ("Если в приложении есть экран «Моя клиника»", "код и название клиник", "день и время дня, которые вы просили",
                                                    "любой, кто пользуется этим телефоном", "«Убрать клинику с телефона»",
-                                                   "Новых данных о вас сервер через этот экран не получает")))
+                                                   "новых данных о вас сервер через этот экран не получает")))
     mine["политика RU"] = cited["политика RU"]
     res.check("документы заявок: сколько заявок помнит телефон — KEEP страницы заявки, в каждом месте",
               [k for k, t in mine.items() if f"ultimelor cereri trimise (cel mult {last})" not in t
@@ -1065,10 +1066,29 @@ def suite_app_pagina(res: Result) -> None:
                                 r"не зашифрованы, и сервер прочесть их может", t)], [])
     res.check("документы, «Vizitele mele»: «сервер не может прочитать» к визитам не применено",
               [k for k, t in parts.items() if re.search(r"serverul (?:lui )?nu (?:le |îl )?poate citi|сервер не может прочитать", t)], [])
-    res.check("документы, «Vizitele mele»: отвечать — только Premium, с кануна визита или вместе с более ранним SMS",
-              [k for k, t in parts.items() if "Premium" not in t or not re.search(
-                  r"din ajunul vizitei sau odată cu memento-ul SMS, dacă acesta a plecat mai devreme|"
-                  r"накануне визита или вместе с SMS-напоминанием, если оно пришло раньше", t)], [])
+    # условия живут по своей дате: их слова о кнопках и коде на экране меняются вместе с ней
+    now = {k: t for k, t in parts.items() if k != "условия"}
+    res.check("документы, «Vizitele mele»: отвечать — только Premium и только после SMS со ссылкой",
+              [k for k, t in now.items() if "Premium" not in t or re.search(r"din ajunul|накануне", t) or not re.search(
+                  r"după memento-ul SMS cu linkul vizitei|после SMS-напоминания со ссылкой на визит", t)], [])
+    ways = {**now, "DPA": _part(d["DPA"], "Pentru pagina „Vizitele mele”, dacă versiunea", "Pentru cererile de programare")}
+    res.check("документы, «Vizitele mele»: у стойки — талон и ссылка в сообщении, не код на экране",
+              [k for k, t in ways.items() if not re.search(r"talon\w+ vizitei|талона визита", t)
+               or not re.search(r"mesaj\w+ (?:pe care recepția îl trimite|cu linkul vizitei)|linkul trimis de recepție|"
+                                r"по ссылке, которую прислала регистратура", t)
+               or re.search(r"pe ecran|arat\w+ (?:de )?recepți|показала регистратура", t)], [])
+    res.check("документы, «Vizitele mele»: визит из заявки — только если пациент при отправке выбрал хранить",
+              [k for k in ("договор", "Anexa 2", "политика", "политика RU") if not re.search(
+                  r"la trimitere (?:ați ales )?să păstr|a ales la trimitere să păstreze vizitele|"
+                  r"при отправке вы решили хранить визиты", parts[k])], [])
+    left = {"политика": _part(d["политика"], "<b>Ce rămâne în telefon:</b>", "</li>"),
+            "политика § 5": _part(d["политика"], "Pe telefonul pacientului aplicația ține minte", "Pe telefonul conectat"),
+            "политика RU": _part(d["политика"], "Cookie для пациентов не используются", "</p>"),
+            "Anexa 2": _part(d["Anexa 2"], "Pe telefonul pacientului care folosește aplicația rămân numai", "</li>")}
+    res.check("документы, «Vizitele mele»: перечень «что остаётся в телефоне» называет хранимые визиты",
+              [k for k, t in left.items() if not re.search(
+                  r"rămân și ele, cu numărul aleatoriu al telefonului.*În afară de cele descrise|"
+                  r"остаются и они, вместе со случайным номером телефона.*Кроме описанного там", t)], [])
     res.check("документы, «Vizitele mele»: видеть визиты — во всех вариантах",
               [k for k in ("договор", "Anexa 2", "условия", "декларация") if "toate variantele" not in parts[k]]
               + [k for k in ("DPA",) if "„Vizitele mele”, în toate variantele programului" not in d[k]], [])
