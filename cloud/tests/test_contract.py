@@ -9,7 +9,7 @@ from harness import CLOUD, ROOT, Result
 
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
-    auth, config, contracts, db, entry_text, jobs, license, mail, optiune, payments, phones, plicuri, porunci, push, pwa, receipts, sms, sms_rule,
+    auth, config, contracts, db, entry_text, jobs, license, maib, mail, optiune, payments, phones, plicuri, porunci, push, pwa, receipts, sms, sms_rule,
     tiers, trial, views)
 
 SITE = ROOT / "docs" / "site"
@@ -364,6 +364,12 @@ def suite(res: Result) -> None:
     back = ("codul CVV", "nu ajung la furnizor", "numărul mascat al cardului")
     res.ok("политика § 5 и Anexa 2: номер, срок и CVV не приходят; маска и имя из уведомления банка не хранятся",
            all(x in flat_privacy for x in back) and all(x in flows for x in back))
+    # maib: у платежа MIA в ответе senderIban, и документация не говорит, что он скрыт
+    bank = maib.ours({"id": "c", "status": "Completed", "payer": {"name": "PLATITOR", "phone": "PLATITOR"},
+                      "payment": {"status": "Executed", "paymentMethod": "MiaQr", "senderName": "PLATITOR", "senderIban": "PLATITOR"}})
+    res.ok("политика § 5: имя, счёт и телефон плательщика до нашей базы не доходят",
+           "sau numărul contului — pe acestea nu le păstrăm" in flat_privacy and bank["status"] == maib.STATUS_OK
+           and "PLATITOR" not in repr(bank))
     # Подписанные документы кошельков не называют: способ появился или снят — подпись не трогаем
     res.ok("договор, Anexa 2 и DPA: кошельки не названы — «altă metodă afișată», отсылка к Anexa 1",
            not any(b in t for b in ("Google Pay", "Apple Pay", "MIA") for t in (c, dpa, flows))
