@@ -262,21 +262,6 @@ def _hold_was(doc: str | None, start: datetime) -> str:
     return f"{doc} {_iso(start)}"
 
 
-async def phone_holds(tel: str, since: datetime, now: datetime) -> list[dict]:
-    """Брони одного телефона с `since`: {rez, code, doctor_id, starts_at, duration_min}; к словам ответа — `moved` и `past`."""
-    out = []
-    for r in await _fetch(
-            """SELECT rez_id AS rez, doctor_id, starts_at, duration_min, status, source, cancel_by, rez_was
-               FROM appointments WHERE rez_id IS NOT NULL AND rez_tel = ? AND starts_at >= ? ORDER BY starts_at, id""",
-            tel, _iso(since)):
-        code = _hold_code(r)
-        if code == "booked":
-            code = ("past" if r["starts_at"] <= now
-                    else "moved" if r["rez_was"] != _hold_was(r["doctor_id"], r["starts_at"]) else code)
-        out.append({k: r[k] for k in ("rez", "doctor_id", "starts_at", "duration_min")} | {"code": code})
-    return out
-
-
 async def _insert_hold(rez_id: str, uid: str, name: str, doc: str, doctor: str,
                        start: datetime, minutes: int, tel: str) -> int | None:
     """Строка брони под _slot_lock; None — час занят. Держит врача целиком, как заметка."""
@@ -316,25 +301,10 @@ async def cancel_hold(rez_id: str, uid: str, name: str, tel: str = "") -> tuple[
     return "cancelled", r
 
 
-async def busy_spans(doctors: dict[str, str], start: datetime, end: datetime) -> dict[str, list]:
-    """Когда каждый из врачей занят, одной выборкой: {ключ: [(начало, минуты)]} — визиты, заметки, брони и Control."""
-    out: dict[str, list] = {k: [] for k in doctors}
-    by_name = {name: k for k, name in doctors.items()}
-    for r in await _fetch(
-            f"""SELECT doctor_id, doctor, starts_at, duration_min FROM appointments
-               WHERE status IN {_ACT_SQL} AND starts_at >= ? AND starts_at < ?""", _iso(start), _iso(end)):
-        key = by_name.get(r["doctor"]) if r["doctor_id"] is None else r["doctor_id"]
-        if key in out:
-            out[key].append((r["starts_at"], int(r["duration_min"] or 60)))
-    return out
-
-
 async def busy_lanes(doctor_key: str, doctor_name: str,
                      start: datetime, end: datetime,
                      rooms: tuple = (), whole: bool = False) -> list[list]:
     """Занятые интервалы врача списком на каждый кабинет: старт свободен, пока свободен хоть один; `whole` — врач целиком."""
-    if whole:
-        return [(await busy_spans({doctor_key: doctor_name}, start, end))[doctor_key]]
     rows = await _fetch(
         f"""SELECT starts_at, duration_min, room_id, source FROM appointments
            WHERE (doctor_id = ? OR (doctor_id IS NULL AND doctor = ?))
@@ -342,6 +312,8 @@ async def busy_lanes(doctor_key: str, doctor_name: str,
              AND starts_at >= ? AND starts_at < ?""",
         doctor_key, doctor_name, _iso(start), _iso(end),
     )
+    if whole:
+        return [[(r["starts_at"], int(r["duration_min"] or 60)) for r in rows]]
     own = tuple(rooms or ())
     lanes: dict[str, list] = {rid: [] for rid in (own or ("",))}
     for r in rows:
@@ -621,7 +593,7 @@ async def set_comment(appt_id: int, text: str, was: str | None = None) -> str:
     # условия — в самом UPDATE: комментарий пишут без замка, и между чтением и записью фишу могли бы обезличить
     n = await _execute(
         f"""UPDATE appointments SET comment = ? WHERE id = ? AND (? IS NULL OR COALESCE(comment, '') = ?)
-             AND (patient_id IS NULL OR patient_id NOT IN (SELECT id FROM patients WHERE {ERASED_SQL}))""",
+             AND NOT {_OF_ERASED}""",
         text, appt_id, was, was)
     if n:
         return ""
@@ -827,9 +799,11 @@ async def set_appt_duration(appt_id: int, minutes: int,
 
 async def set_status(appt_id: int, status: str,
                      rooms: dict | None = None, by: str | None = None, stamp: bool = False,
-                     hold: bool = False, was: dict | None = None, day_end: datetime | None = None) -> str:
-    """'' — получилось; conflict — занят врач, dup — пациент, same — уже так, erased, future — не раньше `day_end`, код `appt_changed`."""
+                     hold: bool = False, was: dict | None = None, day_end: datetime | None = None,
+                     at: datetime | None = None) -> str:
+    """'' — получилось; conflict — занят врач, dup — пациент, same — уже так, erased, future — не раньше `day_end`, код `appt_changed`; `at` — когда нажали."""
     from ..core.visits import hold_place, is_hold
+    when = _iso(at) if at else _utcnow_iso()
     async with _slot_lock():
         rows = await _fetch(
             f"""SELECT patient_id, doctor, doctor_id, starts_at, duration_min,
@@ -875,12 +849,12 @@ async def set_status(appt_id: int, status: str,
             if status == "waiting":
                 await _execute(
                     "UPDATE appointments SET status = ?, waiting_at = ? WHERE id = ?",
-                    status, _utcnow_iso(), appt_id,
+                    status, when, appt_id,
                 )
             elif status == "arrived":
                 await _execute(
                     "UPDATE appointments SET status = ?, arrived_at = ? WHERE id = ?",
-                    status, _utcnow_iso(), appt_id,
+                    status, when, appt_id,
                 )
             elif status == "confirmed":
                 await _execute(
@@ -892,14 +866,14 @@ async def set_status(appt_id: int, status: str,
             elif status == "done" and stamp:
                 await _execute(
                     "UPDATE appointments SET status = ?, done_at = ? WHERE id = ?",
-                    status, _utcnow_iso(), appt_id,
+                    status, when, appt_id,
                 )
             elif status == "cancelled":
                 # пациент, ответивший «nu vin» ссылкой, отменил тогда, а не когда стойка нажала «Anulează»
                 known = await plink_no_at(appt_id) if by == CANCEL_PATIENT else None
                 await _execute(
                     "UPDATE appointments SET status = ?, cancel_by = ?, cancelled_at = ? WHERE id = ?",
-                    status, by, _iso(known) if known else _utcnow_iso(), appt_id,
+                    status, by, _iso(known) if known else when, appt_id,
                 )
             else:
                 await _execute(

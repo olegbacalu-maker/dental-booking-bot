@@ -5,7 +5,7 @@ from fastapi import Request
 
 from ... import engine as eng
 from ... import update as upd
-from ...core import auth, backup_loop, bitlocker, notices
+from ...core import app_copy, auth, backup_loop, bitlocker, notices
 from ...core.auth import ADMIN_KEY, PERM_SETTINGS, PERM_USERS, _pin_rec, can, remote_notice, request_user
 from ...core.layout import FEEDBACK_EMAIL, data_folder
 from . import autostart
@@ -120,18 +120,22 @@ def db_label() -> str:
 
 def privacy_html() -> str:
     """«Программа работает локально» по-румынски и по-русски; папка — ссылкой на факт этой же таблицы."""
+    ro, ru = (("Copia pe serverul DentPilot este activată: o copie criptată a programărilor și a fișelor, pentru "
+               "telefoanele personalului, se află pe serverul dezvoltatorului.",
+               "Копия на сервере DentPilot включена: зашифрованная копия записей и карточек для телефонов сотрудников "
+               "лежит на сервере разработчика.") if app_copy.la_server() else
+              ("Fișele pacienților nu sunt transmise dezvoltatorului și nu sunt stocate pe serverele acestuia.",
+               "Карточки пациентов не передаются разработчику и не хранятся на его серверах."))
     return (
         "<p style='margin:0 0 8px;font-size:13px;line-height:1.55;color:var(--text2)'>"
-        "<b style='color:var(--text)'>Programul funcționează local.</b> Fișele "
-        "pacienților nu sunt transmise dezvoltatorului și nu sunt "
-        "stocate pe serverele acestuia. Actualizările descarcă doar fișierele "
+        "<b style='color:var(--text)'>Programul funcționează local.</b> "
+        f"{ro} Actualizările descarcă doar fișierele "
         "programului. Baza de date, jurnalele și copiile de rezervă rămân pe "
         "acest calculator, în folderul cu date de mai sus; copia din afara "
         "calculatorului, dacă ați ales un folder, pleacă acolo doar criptată, "
         "cu parola clinicii.</p>"
         "<p style='margin:0;font-size:12.5px;line-height:1.55;color:var(--text3)'>"
-        "Программа работает локально. Карточки пациентов не "
-        "передаются разработчику и не хранятся на его серверах. Обновления "
+        f"Программа работает локально. {ru} Обновления "
         "загружают только файлы программы. База данных, журналы и резервные "
         "копии остаются на этом компьютере; внешняя копия, если выбрана папка, "
         "уходит туда только зашифрованной, с паролем клиники.</p>")

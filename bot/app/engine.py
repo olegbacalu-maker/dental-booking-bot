@@ -728,32 +728,6 @@ async def hold_starts(doc_key: str, start: datetime, duration: int) -> list[date
     return [*near, *(t for free in days.values() for t in free)][:HOLD_OFFERS]
 
 
-BUSY_GAP = 10       # просвет короче стольких минут на снимке занят
-
-
-def day_units(doc_key: str, d: date, busy: list[tuple[datetime, int]]) -> list | int:
-    """День врача отрезками по `START_STEP` от полуночи: [приёмные часы, занятое] парами, 0 — не работает; занятое слито."""
-    wins = _windows(doc_key, d)
-    if not wins:
-        return 0
-    zero = datetime(d.year, d.month, d.day)
-
-    def minute(t: datetime) -> int:
-        return int((t.astimezone(TZ).replace(tzinfo=None) - zero).total_seconds()) // 60
-
-    work = [x for w in wins for x in (minute(w[0]) // START_STEP, minute(w[1]) // START_STEP)]
-    out: list[int] = []
-    for t, dur in sorted(busy):
-        a, b = max(minute(t) // START_STEP, work[0]), min(-(-(minute(t) + dur) // START_STEP), work[-1])
-        if a >= b:
-            continue
-        if out and (a - out[-1]) * START_STEP < BUSY_GAP:
-            out[-1] = max(out[-1], b)
-        else:
-            out += [a, b]
-    return [work, out]
-
-
 def build_seed_rows() -> list[tuple]:
     """Демо-наполнение журнала на первый рабочий день (только при пустой БД)."""
     if not CONFIG.get("seed_demo"):

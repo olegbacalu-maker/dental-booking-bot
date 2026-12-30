@@ -143,11 +143,12 @@ async def import_untouched(pid: int) -> bool:
     летописи о визитах (`appt_new`, `appt_status`) — визиты самого импорта: к этому шагу отмена
     сняла нетронутые, а визит, который трогали, остаётся и держит фишу (визиты не удаляются
     ничем, кроме стирания пациента)."""
-    rows = await _fetch(
-        "SELECT (SELECT COUNT(*) FROM appointments WHERE patient_id = ?) AS appts, "
-        "(SELECT COUNT(*) FROM activity WHERE patient_id = ? "
-        " AND kind NOT IN ('created', 'view', 'appt_new', 'appt_status')) AS acts", pid, pid)
-    return not rows[0]["appts"] and not rows[0]["acts"]
+    return not (await _fetch(_touched_sql(pid)))[0]["touched"]
+
+
+def _touched_sql(pid: int) -> str:
+    return (f"SELECT EXISTS (SELECT 1 FROM appointments WHERE patient_id = {int(pid)}) OR EXISTS (SELECT 1 FROM activity "
+            f"WHERE patient_id = {int(pid)} AND kind NOT IN ('created', 'view', 'appt_new', 'appt_status')) AS touched")
 
 
 async def import_undone(iid: int, removed: int, final: bool, visits_removed: int = 0) -> None:

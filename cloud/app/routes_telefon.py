@@ -1,4 +1,4 @@
-"""Адреса телефона брони: подключение, часы, посылки, уведомления; кука телефона и ничего кроме; закрыты, пока `phones.ON` выключен."""
+"""Адреса телефона сотрудника: кука телефона и ничего кроме; закрыты, пока `phones.ON` выключен."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
-from . import auth, config, copii, db, phones, plicuri, push, rezervari, trial, web
+from . import auth, config, copii, db, phones, plicuri, porunci, push, trial, web
 
 LINK_PER_HOUR = 120             # запросов подключения с одного адреса: без куки каждый берёт замок записи
 _links: dict[str, list[float]] = {}
@@ -33,15 +33,20 @@ def _json(got: tuple[int, dict], secret: str = "") -> Response:
     return resp
 
 
+async def _body(request: Request, most: int = phones.BODY_MAX) -> tuple[dict | None, tuple[int, dict]]:
+    """Тело POST целиком и только со своей страницы; None — и отказ рядом."""
+    if not auth.same_origin_post(request):
+        return None, phones.refuse("unknown")
+    raw = await plicuri.read(request, most)
+    return plicuri.body_of(raw) if raw is not None else None, phones.refuse("too_big" if raw is None else "unknown")
+
+
 async def _run(request: Request, act, anon: bool = False) -> tuple[int, dict]:
     """Общее у POST: свой источник, тело целиком, одна транзакция; `act(con, body, secret, now)`."""
-    if not auth.same_origin_post(request):
-        return phones.refuse("unknown")
-    secret = auth.phone_secret(request)
-    raw = await plicuri.read(request, phones.BODY_MAX)
-    body = plicuri.body_of(raw) if raw is not None else None
+    body, no = await _body(request)
     if body is None:
-        return phones.refuse("too_big" if raw is None else "unknown")
+        return no
+    secret = auth.phone_secret(request)
 
     def work() -> tuple[int, dict]:
         if not anon and not secret:         # без замка записи: такой запрос пришлёт кто угодно
@@ -96,40 +101,30 @@ def tel_link_wait(request: Request, lid: str, x_link_key: str = Header("")) -> R
     return _json((status, data), secret)
 
 
-# ---------- бронь ----------
+# ---------- поручения ----------
 
 
-@router.get("/app/api/rez")
-def tel_rez(request: Request, tel: str = "", have: int = -1) -> Response:
-    """Экран брони: `tel` — строка нужной клиники (нет — первая), `have` — номер снимка, который уже на телефоне."""
-    secret = auth.phone_secret(request)
-    with db.connect() as con:
-        return _json(rezervari.view(con, secret, tel, have, _now()))
+@router.post("/app/api/porunci")
+async def tel_porunca(request: Request) -> Response:
+    return _json(await _run(request, lambda con, body, secret, now: porunci.primeste(con, secret, body, now)))
 
 
-@router.post("/app/api/rez")
-async def tel_rez_send(request: Request) -> Response:
-    """{phone, id, kid, enc, ct, anulare} → {st}; `anulare` — отмена, её принимают и с закрытого iPhone."""
-    return _json(await _run(request, lambda con, body, secret, now: rezervari.early(body) or rezervari.submit(con, secret, body, now)))
+@router.post("/app/api/porunci/stare")
+async def tel_porunci_stare(request: Request) -> Response:
+    body, no = await _body(request, porunci.STARE_BODY)
+    if body is None:
+        return _json(no)
+
+    def work() -> tuple[int, dict]:
+        # телефон спрашивает каждые секунды: замок записи этому вопросу не нужен
+        with db.connect() as con:
+            return porunci.stare(con, auth.phone_secret(request), body, _now())
+    return _json(await run_in_threadpool(work))
 
 
-@router.post("/app/api/rez/look")
-async def tel_look(request: Request) -> Response:
-    """{phone}: экран открыт — вход продлён на 30 дней, программа пришлёт свежие часы."""
-    got = await _run(request, lambda con, body, secret, now: phones.look(con, secret, body.get("phone"), now))
-    return _json(got, auth.phone_secret(request) if got[0] == 200 else "")
-
-
-@router.post("/app/api/rez/drop")
-async def tel_drop(request: Request) -> Response:
-    """{id}: отказаться от посылки, пока её не забрали; иначе `already_taken`."""
-    return _json(await _run(request, lambda con, body, secret, now: rezervari.drop(con, secret, body, now)))
-
-
-@router.post("/app/api/rez/seen")
-async def tel_seen(request: Request) -> Response:
-    """{ids}: исходы показаны — сервер стирает их строки."""
-    return _json(await _run(request, lambda con, body, secret, now: rezervari.seen(con, secret, body, now)))
+@router.post("/app/api/porunci/seen")
+async def tel_porunca_seen(request: Request) -> Response:
+    return _json(await _run(request, lambda con, body, secret, now: porunci.aratat(con, secret, body, now)))
 
 
 # ---------- телефон ----------

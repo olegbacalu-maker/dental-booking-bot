@@ -224,6 +224,9 @@ READONLY_ALLOW = (
     "/api/gcal/auto",
     # и снять календарь врача из его Google — тоже
     "/api/gdoc/{dk}/disconnect",
+    # закрыть доступ с телефона и выключить копию клиника вправе всегда: это её данные
+    "/api/settings/phones/copy", "/api/settings/phones/all-off", "/api/settings/phones/person/{om}/off",
+    "/api/settings/phones/{pid}/off", "/api/settings/phones/{pid}/lost",
 )
 GATED_PREFIXES = ("/admin", "/api/")           # где ворота вообще стоят
 READ_METHODS = ("GET", "HEAD", "OPTIONS")

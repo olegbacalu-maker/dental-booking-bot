@@ -1,0 +1,684 @@
+{
+ "about": [
+  "Тела поручений телефона и ответов программы. Договор трёх сторон: телефон (cloud/app/assets/app/porunci.js) пишет porunci, программа (bot/app/modules/schedule/tel_orders.py) — raspunsuri; прогоны каждой читают этот файл.",
+  "ora — мс UTC по часам телефона, la — по часам клиники, n — счётчик программы. Необязательное поле не пишется вовсе: ни null, ни пустой строки. Пустая строка в nou.nota и nou.suna — «стереть», в era.nota — «заметки не было».",
+  "era.nota — первые 16 знаков SHA-256 прежней заметки (UTF-8). c — первые 8 знаков SHA-256 от created_at, как в карточках.",
+  "acum несёт только спорное, поэтому любого его поля может не быть. Незнакомое поле пропускают, незнакомый код показывают общими словами.",
+  "supl — форма, которой не было среди образцов спецификации. Люди и номера выдуманы."
+ ],
+ "v": 1,
+ "patterns": {
+  "id": "^[A-Za-z0-9_-]{22}$",
+  "c": "^[0-9a-f]{8}$",
+  "la": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}$",
+  "nota": "^([0-9a-f]{16})?$"
+ },
+ "limite": {
+  "nota": 300,
+  "nume": 80,
+  "vazut": 50,
+  "ore": 3,
+  "zile": 14,
+  "ora_min": 10,
+  "prec_min": 10
+ },
+ "valori": {
+  "stare": [
+   "waiting",
+   "arrived",
+   "done"
+  ],
+  "cine": [
+   "pacient",
+   "clinica"
+  ],
+  "suna": [
+   "ok",
+   "noanswer",
+   ""
+  ],
+  "cer": [
+   "sunat",
+   "nu_raspunde",
+   "refuzat",
+   "fals"
+  ],
+  "gata": [
+   "ramane"
+  ]
+ },
+ "fel": {
+  "p": [
+   "programeaza",
+   "muta",
+   "anuleaza",
+   "stare",
+   "nota",
+   "suna",
+   "cerere",
+   "gata",
+   "renunta"
+  ],
+  "v": [
+   "vazut"
+  ]
+ },
+ "coduri": [
+  "ok",
+  "ocupat",
+  "schimbat",
+  "anulat",
+  "inchis_viz",
+  "a_venit",
+  "disparut",
+  "trecut",
+  "nu_azi",
+  "inchis_ora",
+  "fara_medic",
+  "durata",
+  "serviciu",
+  "cerere_alta",
+  "depinde",
+  "mai_nou",
+  "fara_drept",
+  "expirat",
+  "readonly",
+  "old_program",
+  "deja",
+  "eroare",
+  "inchis"
+ ],
+ "porunci": [
+  {
+   "name": "programeaza: pacient din cartotecă",
+   "id": "-gbBnzmNb_4zMCY8vqeIAw",
+   "body": {
+    "v": 1,
+    "op": "programeaza",
+    "nr": 14,
+    "prec": "8Kqs6mgiBvBf_waP9OlghQ",
+    "ora": 1800000000000,
+    "ob": {
+     "pac": {
+      "id": 204,
+      "c": "9f3a11c0"
+     }
+    },
+    "nou": {
+     "la": "2027-01-15T10:30",
+     "med": "ana",
+     "serv": "consultatie",
+     "dur": 30,
+     "nota": "durere 36",
+     "sms": true
+    }
+   }
+  },
+  {
+   "name": "programeaza: pacient nou, din cerere",
+   "id": "OZLPTPo7Uf9uZoIj-FCNwQ",
+   "body": {
+    "v": 1,
+    "op": "programeaza",
+    "nr": 15,
+    "prec": "-gbBnzmNb_4zMCY8vqeIAw",
+    "ora": 1800000000000,
+    "ob": {
+     "nou_pac": {
+      "nume": "Proba Unu",
+      "tel": "+37360000001",
+      "dn": "1990-05-02"
+     },
+     "cer": {
+      "id": "VcYI3a5vTzO1DSsCLJdjDw",
+      "rev": 2
+     }
+    },
+    "nou": {
+     "la": "2027-01-15T11:00",
+     "med": "ana",
+     "serv": "consultatie",
+     "dur": 30
+    }
+   }
+  },
+  {
+   "name": "muta: cere iar, închide ID12",
+   "id": "1eudJvClO3VJwt8ldjYmuw",
+   "body": {
+    "v": 1,
+    "op": "muta",
+    "nr": 16,
+    "prec": "OZLPTPo7Uf9uZoIj-FCNwQ",
+    "ora": 1800000000000,
+    "ob": {
+     "viz": {
+      "id": 512,
+      "c": "77aa01fe"
+     }
+    },
+    "era": {
+     "la": "2027-01-15T10:00",
+     "med": "ana"
+    },
+    "nou": {
+     "la": "2027-01-15T11:30",
+     "med": "ana"
+    },
+    "in_loc": "KwrR4Eygd4Y6oiMrvt0yZQ"
+   }
+  },
+  {
+   "name": "anuleaza: vizita pusă de ID14",
+   "id": "8kTQmiCOoDy71glOdOsAdw",
+   "body": {
+    "v": 1,
+    "op": "anuleaza",
+    "nr": 17,
+    "prec": "1eudJvClO3VJwt8ldjYmuw",
+    "ora": 1800000000000,
+    "ob": {
+     "por": "-gbBnzmNb_4zMCY8vqeIAw"
+    },
+    "era": {
+     "la": "2027-01-15T10:30",
+     "med": "ana"
+    },
+    "nou": {
+     "cine": "pacient"
+    }
+   }
+  },
+  {
+   "name": "stare: waiting",
+   "id": "_gkCU7BnQT3lkI1FovEnDg",
+   "body": {
+    "v": 1,
+    "op": "stare",
+    "nr": 18,
+    "prec": "8kTQmiCOoDy71glOdOsAdw",
+    "ora": 1800000000000,
+    "ob": {
+     "viz": {
+      "id": 512,
+      "c": "77aa01fe"
+     }
+    },
+    "nou": {
+     "st": "waiting"
+    }
+   }
+  },
+  {
+   "name": "nota",
+   "id": "GUG_GJhlJoVnYPI_ptPy7g",
+   "body": {
+    "v": 1,
+    "op": "nota",
+    "nr": 19,
+    "prec": "_gkCU7BnQT3lkI1FovEnDg",
+    "ora": 1800000000000,
+    "ob": {
+     "viz": {
+      "id": 512,
+      "c": "77aa01fe"
+     }
+    },
+    "era": {
+     "nota": "5e884898da280471"
+    },
+    "nou": {
+     "nota": "aduce radiografia"
+    }
+   }
+  },
+  {
+   "name": "suna: ok",
+   "id": "ieWItPkp3p_de59zctFAnA",
+   "body": {
+    "v": 1,
+    "op": "suna",
+    "nr": 20,
+    "prec": "GUG_GJhlJoVnYPI_ptPy7g",
+    "ora": 1800000000000,
+    "ob": {
+     "viz": {
+      "id": 512,
+      "c": "77aa01fe"
+     }
+    },
+    "era": {
+     "la": "2027-01-15T11:30"
+    },
+    "nou": {
+     "suna": "ok"
+    }
+   }
+  },
+  {
+   "name": "cerere",
+   "id": "uMhE3T02wETPbXTWiTrYYg",
+   "body": {
+    "v": 1,
+    "op": "cerere",
+    "nr": 21,
+    "prec": "ieWItPkp3p_de59zctFAnA",
+    "ora": 1800000000000,
+    "ob": {
+     "cer": {
+      "id": "VcYI3a5vTzO1DSsCLJdjDw",
+      "rev": 2
+     }
+    },
+    "nou": {
+     "cer": "sunat"
+    }
+   }
+  },
+  {
+   "name": "gata",
+   "id": "mqA8jNgMbSngoAtEfViSGA",
+   "body": {
+    "v": 1,
+    "op": "gata",
+    "nr": 22,
+    "prec": "uMhE3T02wETPbXTWiTrYYg",
+    "ora": 1800000000000,
+    "ob": {
+     "por": "KwrR4Eygd4Y6oiMrvt0yZQ"
+    },
+    "nou": {
+     "gata": "ramane"
+    }
+   }
+  },
+  {
+   "name": "renunta",
+   "id": "d0MrrUYImNxka7RC7CQOsg",
+   "body": {
+    "v": 1,
+    "op": "renunta",
+    "nr": 23,
+    "prec": "mqA8jNgMbSngoAtEfViSGA",
+    "ora": 1800000000000,
+    "ob": {
+     "por": "uMhE3T02wETPbXTWiTrYYg"
+    }
+   }
+  },
+  {
+   "name": "vazut",
+   "id": "KCO7p_9CKqdSODI2e-oFlQ",
+   "body": {
+    "v": 1,
+    "op": "vazut",
+    "ob": {
+     "pac": [
+      {
+       "id": 204,
+       "c": "9f3a11c0",
+       "ora": 1800000000000
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "prima poruncă a telefonului: fără prec, fără telefon",
+   "id": "4ELJfS7avvNREYCwxxO-mw",
+   "body": {
+    "v": 1,
+    "op": "programeaza",
+    "nr": 1,
+    "ora": 1800000000000,
+    "ob": {
+     "nou_pac": {
+      "nume": "Proba Doi"
+     }
+    },
+    "nou": {
+     "la": "2027-01-15T12:00",
+     "med": "ana",
+     "serv": "consultatie",
+     "dur": 30
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "muta: vizita pusă de ID14",
+   "id": "CvKVCPZkJtkIxzBrNXbJWA",
+   "body": {
+    "v": 1,
+    "op": "muta",
+    "nr": 25,
+    "prec": "4ELJfS7avvNREYCwxxO-mw",
+    "ora": 1800000000000,
+    "ob": {
+     "por": "-gbBnzmNb_4zMCY8vqeIAw"
+    },
+    "era": {
+     "la": "2027-01-15T10:30",
+     "med": "ana"
+    },
+    "nou": {
+     "la": "2027-01-15T12:30",
+     "med": "ion"
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "anuleaza: clinica",
+   "id": "C_aur17Mezt6fdlkT39UHA",
+   "body": {
+    "v": 1,
+    "op": "anuleaza",
+    "nr": 26,
+    "prec": "CvKVCPZkJtkIxzBrNXbJWA",
+    "ora": 1800000000000,
+    "ob": {
+     "viz": {
+      "id": 512,
+      "c": "77aa01fe"
+     }
+    },
+    "era": {
+     "la": "2027-01-15T11:30",
+     "med": "ana"
+    },
+    "nou": {
+     "cine": "clinica"
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "stare: arrived",
+   "id": "BPZNuEIrYzR_V_8972ek8w",
+   "body": {
+    "v": 1,
+    "op": "stare",
+    "nr": 27,
+    "prec": "C_aur17Mezt6fdlkT39UHA",
+    "ora": 1800000000000,
+    "ob": {
+     "viz": {
+      "id": 512,
+      "c": "77aa01fe"
+     }
+    },
+    "nou": {
+     "st": "arrived"
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "stare: done",
+   "id": "hoaQPVRwh1YArsbiWBBBFA",
+   "body": {
+    "v": 1,
+    "op": "stare",
+    "nr": 28,
+    "prec": "BPZNuEIrYzR_V_8972ek8w",
+    "ora": 1800000000000,
+    "ob": {
+     "viz": {
+      "id": 512,
+      "c": "77aa01fe"
+     }
+    },
+    "nou": {
+     "st": "done"
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "nota: șterge",
+   "id": "v0m4c-iPg7TO2QY-V4pUOA",
+   "body": {
+    "v": 1,
+    "op": "nota",
+    "nr": 29,
+    "prec": "hoaQPVRwh1YArsbiWBBBFA",
+    "ora": 1800000000000,
+    "ob": {
+     "viz": {
+      "id": 512,
+      "c": "77aa01fe"
+     }
+    },
+    "era": {
+     "nota": "181f90fc6f20f521"
+    },
+    "nou": {
+     "nota": ""
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "nota: prima",
+   "id": "4eq1J4aR7rGA_lP4NLrCUw",
+   "body": {
+    "v": 1,
+    "op": "nota",
+    "nr": 30,
+    "prec": "v0m4c-iPg7TO2QY-V4pUOA",
+    "ora": 1800000000000,
+    "ob": {
+     "viz": {
+      "id": 512,
+      "c": "77aa01fe"
+     }
+    },
+    "era": {
+     "nota": ""
+    },
+    "nou": {
+     "nota": "aduce radiografia"
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "suna: scoate răspunsul",
+   "id": "LMbmGQGCQtBpRXXhySO80w",
+   "body": {
+    "v": 1,
+    "op": "suna",
+    "nr": 31,
+    "prec": "4eq1J4aR7rGA_lP4NLrCUw",
+    "ora": 1800000000000,
+    "ob": {
+     "viz": {
+      "id": 512,
+      "c": "77aa01fe"
+     }
+    },
+    "era": {
+     "la": "2027-01-15T11:30"
+    },
+    "nou": {
+     "suna": ""
+    }
+   },
+   "supl": true
+  }
+ ],
+ "raspunsuri": [
+  {
+   "name": "ok: cu cabinetul ocupat",
+   "body": {
+    "v": 1,
+    "n": 1800000000123,
+    "id": "-gbBnzmNb_4zMCY8vqeIAw",
+    "cod": "ok",
+    "viz": {
+     "id": 530,
+     "c": "0c11d2e3"
+    },
+    "cabinet": true
+   }
+  },
+  {
+   "name": "ocupat",
+   "body": {
+    "v": 1,
+    "n": 1800000000124,
+    "id": "OZLPTPo7Uf9uZoIj-FCNwQ",
+    "cod": "ocupat",
+    "ore": [
+     {
+      "la": "2027-01-15T11:30",
+      "med": "ana"
+     }
+    ]
+   }
+  },
+  {
+   "name": "schimbat: ora",
+   "body": {
+    "v": 1,
+    "n": 1800000000125,
+    "id": "1eudJvClO3VJwt8ldjYmuw",
+    "cod": "schimbat",
+    "acum": {
+     "la": "2027-01-15T12:00",
+     "med": "ana"
+    }
+   }
+  },
+  {
+   "name": "ok: numărul era deja al altui pacient",
+   "body": {
+    "v": 1,
+    "n": 1800000000126,
+    "id": "OZLPTPo7Uf9uZoIj-FCNwQ",
+    "cod": "ok",
+    "viz": {
+     "id": 531,
+     "c": "1d22e3f4"
+    },
+    "alt_nume": true
+   },
+   "supl": true
+  },
+  {
+   "name": "ok: fără vizită (vazut, renunta, gata, cerere)",
+   "body": {
+    "v": 1,
+    "n": 1800000000127,
+    "id": "d0MrrUYImNxka7RC7CQOsg",
+    "cod": "ok"
+   },
+   "supl": true
+  },
+  {
+   "name": "schimbat: notița",
+   "body": {
+    "v": 1,
+    "n": 1800000000128,
+    "id": "GUG_GJhlJoVnYPI_ptPy7g",
+    "cod": "schimbat",
+    "acum": {
+     "nota": "adusă la recepție"
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "anulat",
+   "body": {
+    "v": 1,
+    "n": 1800000000129,
+    "id": "1eudJvClO3VJwt8ldjYmuw",
+    "cod": "anulat",
+    "acum": {
+     "la": "2027-01-15T10:00",
+     "med": "ana",
+     "st": "cancelled"
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "a_venit",
+   "body": {
+    "v": 1,
+    "n": 1800000000130,
+    "id": "1eudJvClO3VJwt8ldjYmuw",
+    "cod": "a_venit",
+    "acum": {
+     "la": "2027-01-15T10:00",
+     "med": "ana",
+     "st": "waiting"
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "mai_nou",
+   "body": {
+    "v": 1,
+    "n": 1800000000131,
+    "id": "ieWItPkp3p_de59zctFAnA",
+    "cod": "mai_nou",
+    "acum": {
+     "suna": "noanswer"
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "cerere_alta",
+   "body": {
+    "v": 1,
+    "n": 1800000000132,
+    "id": "uMhE3T02wETPbXTWiTrYYg",
+    "cod": "cerere_alta",
+    "acum": {
+     "cer": "refuzat"
+    }
+   },
+   "supl": true
+  },
+  {
+   "name": "inchis: la calculatorul clinicii",
+   "body": {
+    "v": 1,
+    "n": 1800000000133,
+    "id": "OZLPTPo7Uf9uZoIj-FCNwQ",
+    "cod": "inchis"
+   },
+   "supl": true
+  },
+  {
+   "name": "inchis: de pe un telefon",
+   "body": {
+    "v": 1,
+    "n": 1800000000134,
+    "id": "KwrR4Eygd4Y6oiMrvt0yZQ",
+    "cod": "inchis",
+    "de": "telefon"
+   },
+   "supl": true
+  },
+  {
+   "name": "deja: porunca retrasă intrase în jurnal",
+   "body": {
+    "v": 1,
+    "n": 1800000000135,
+    "id": "d0MrrUYImNxka7RC7CQOsg",
+    "cod": "deja",
+    "viz": {
+     "id": 530,
+     "c": "0c11d2e3"
+    }
+   },
+   "supl": true
+  }
+ ]
+}

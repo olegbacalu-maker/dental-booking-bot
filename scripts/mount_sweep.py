@@ -9,6 +9,7 @@ import pathlib
 import re
 import sqlite3
 import sys
+from datetime import datetime, timezone
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -26,6 +27,7 @@ from parity_audit import audit  # noqa: E402
 WIDE = (1500, 950)
 # PIN лаборатории: с `auth.json` рядом вход по `ADMIN_KEY` не работает — подпись сессии из файла.
 PIN = "43219876"
+UID = "dir"
 # Свой порт отладки (9337–9341 — у соседних стендов): запуск на занятом
 # МОЛЧА подключается к чужому браузеру.
 PORT = 9342
@@ -66,7 +68,7 @@ def preconditions(dir_: pathlib.Path) -> None:
     """Предусловия «Rețea» (`dental.env`) и «Securitate» (`auth.json`) — до первого старта: иначе тревога подмены."""
     (dir_ / "dental.env").write_text("ADMIN_KEY=\n",
                                      encoding="utf-8")
-    users = [{"id": "dir", "role": auth.ROLE_DIRECTOR, "name": "Director",
+    users = [{"id": UID, "role": auth.ROLE_DIRECTOR, "name": "Director",
               **auth._secret_fields(PIN)}]
     (dir_ / "auth.json").write_text(
         json.dumps({"v": 2, "cookie_key": "sweep" * 12, "users": users}, indent=1),
@@ -126,13 +128,16 @@ def seed(c: Client, day: str) -> dict:
 
 def open_sections(dir_: pathlib.Path) -> None:
     """Разделы, закрытые до слова сервера («Cereri», «Telefoane»), открыты; звать между запусками программы."""
-    from app.core import app_loop, app_phones
-    said = {app_loop.META_SEEN: {"visible": True, "on": True},
-            app_phones.META_REZ: {"on": True, "roles": sorted(auth.ROLE_LABEL), "max": 10}}
+    from app.core import app_loop
     con = sqlite3.connect(dir_ / "dental.db")
     try:
-        con.executemany("INSERT OR REPLACE INTO schema_meta(key, value) VALUES(?, ?)",
-                        [(k, json.dumps(v)) for k, v in said.items()])
+        con.execute("INSERT OR REPLACE INTO schema_meta(key, value) VALUES(?, ?)",
+                    (app_loop.META_SEEN, json.dumps({"visible": True, "on": True})))
+        # телефон без живого человека уборка отключает на первом же проходе, и раздел закрылся бы снова
+        now = datetime.now(timezone.utc).isoformat()
+        con.execute("INSERT OR REPLACE INTO app_people(om, uid, on_at) VALUES('o_mount', ?, ?)", (UID, now))
+        con.execute("INSERT OR REPLACE INTO app_phones(id, uid, role, name, pk, kid, linked_at, om) VALUES('t_mount', ?, ?, 'Proba', '', '', ?, 'o_mount')",
+                    (UID, auth.ROLE_DIRECTOR, now))
         con.commit()
     finally:
         con.close()

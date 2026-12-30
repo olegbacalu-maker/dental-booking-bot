@@ -7,7 +7,7 @@ import re
 from datetime import datetime
 
 from .. import db
-from .conn import _execute, _fetch, _iso, _utcnow_iso, del_meta, get_meta, log, set_meta
+from .conn import _execute, _fetch, _iso, _utcnow_iso, del_meta, get_meta, log, order_now, set_meta
 from .events import _actor_now, _log_booking, EVENT_TEXT_MAX, log_clinic_event
 from .patients import ERASED_SQL
 
@@ -25,6 +25,9 @@ _BOOK_LOCK = asyncio.Lock()
 @contextlib.asynccontextmanager
 async def _slot_lock():
     """Замок всех записей, занимающих слот; вставка коммитится до выхода — следующий её уже видит."""
+    if order_now() is not None:         # поручение взяло его раньше транзакции
+        yield
+        return
     async with _BOOK_LOCK:
         yield
 

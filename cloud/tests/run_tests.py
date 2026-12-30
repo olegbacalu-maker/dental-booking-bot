@@ -17,9 +17,10 @@ import test_cereri  # noqa: E402
 import test_copii  # noqa: E402
 import test_depozit  # noqa: E402
 import test_phones  # noqa: E402
-import test_rezervari  # noqa: E402
-import test_rezpage  # noqa: E402
+import test_porunci  # noqa: E402
 import test_telpage  # noqa: E402
+import test_fisatel  # noqa: E402
+import test_ziua  # noqa: E402
 import test_clinics  # noqa: E402
 import test_contlink  # noqa: E402
 import test_contract  # noqa: E402
@@ -32,6 +33,7 @@ import test_contstats  # noqa: E402
 import test_deploy  # noqa: E402
 import test_email  # noqa: E402
 import test_fleet  # noqa: E402
+import test_harness  # noqa: E402
 import test_inel  # noqa: E402
 import test_issue  # noqa: E402
 import test_jobs  # noqa: E402
@@ -56,6 +58,7 @@ import test_qrsticker  # noqa: E402
 import test_receipts  # noqa: E402
 import test_renew  # noqa: E402
 import test_robots  # noqa: E402
+import test_scrie  # noqa: E402
 import test_revoke  # noqa: E402
 import test_routes  # noqa: E402
 import test_sms  # noqa: E402
@@ -331,6 +334,7 @@ SUITES = [
      test_modele.suite_rules),
     ("Образцы 195 в кабинете: только под входом, своя клиника и филиал, вкладка, SMS, вход из программы",
      test_modele.suite_cabinet),
+    *test_harness.SUITES,
     *test_trial_phone.SUITES,
     *test_plink.SUITES,
     *test_vizite.SUITES,
@@ -338,9 +342,11 @@ SUITES = [
     *test_patient.SUITES,
     *test_cereri.SUITES,
     *test_phones.SUITES,
-    *test_rezervari.SUITES,
-    *test_rezpage.SUITES,
+    *test_porunci.SUITES,
+    *test_scrie.SUITES,
     *test_telpage.SUITES,
+    *test_fisatel.SUITES,
+    *test_ziua.SUITES,
     *test_depozit.SUITES,
     *test_copii.SUITES,
     *test_adresa.SUITES,

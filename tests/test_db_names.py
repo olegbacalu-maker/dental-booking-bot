@@ -33,11 +33,16 @@ SNAPSHOT = frozenset((
     # копия для телефонов сотрудников: db/copie.py
     "COPIE_DDL", "_COPY_DAY", "COPY_MARKS", "COPY_OPS", "COPY_ALL", "COPY_MAX", "COPY_HERE", "_COPY_HAS", "copy_triggers",
     "_copy_drops", "copy_unhook", "copy_hook", "copy_forget", "copy_seq", "copy_get", "copy_set", "copy_rows", "copy_put", "copy_release", "reader", "copy_marks",
+    # поручения с телефонов: db/porunci.py и соединение стойки в conn.py
+    "Order", "_ORDER", "order_now", "Store", "PORUNCI_DDL", "PORUNCI_TEXT", "PORUNCI_ASTEAPTA", "POR_INTRAT", "POR_ASTEAPTA", "POR_INCHIS",
+    "POR_RENUNTAT", "_POR_COLS", "OrderBusy", "order_tx", "_undo", "_porunca", "porunca_get", "porunca_pune", "porunca_iar", "porunca_inchide",
+    "porunci_lista", "porunci_datorate", "porunci_trimise", "porunci_max", "porunci_ids", "porunci_curata", "viz_semn", "pac_semn", "vazut_pune",
+    "porunci_ale", "_in", "porunca_despre", "DESPRE_VIU", "DESPRE_STERS", "DESPRE_NESTIUT", "PORUNCI_RASPUNS", "_porunci_forget_sql", "porunci_forget", "porunci_de_sters", "porunci_sterse_dus", "_opened",
     # заявки пациентов из приложения: db/cereri.py
     "APP_PEOPLE_DDL", "_APP_PEOPLE_COLS", "_app_person", "app_people_rows", "app_people_add", "app_people_keys", "app_people_off",
     "app_people_keep", "app_people_prune", "app_people_patients",
     "APP_PHONES_DDL", "_APP_PHONE_COLS", "app_phone_add", "app_phone_get", "app_phone_rows", "app_phone_off", "app_phone_told",
-    "app_phone_ok", "app_phone_used", "app_phone_snap", "app_phone_snapped", "app_phones_prune",
+    "app_phone_ok", "app_phone_used", "app_phones_prune",
     "CERERI_DDL", "CERERE_NOUA", "CERERE_SUNAT", "CERERE_NU_RASPUNDE", "CERERE_PROGRAMAT",
     "CERERE_REFUZAT", "CERERE_FALS", "CERERE_OPEN", "CERERE_CLOSED", "_CERERE_OPEN_SQL",
     "_CERERE_ST_SQL", "CERERE_GONE", "CERERI_CLOSE_META", "_CERERE_ID", "_CERERE_COLS", "cerere_add",
@@ -76,20 +81,20 @@ SNAPSHOT = frozenset((
     "stock_plan_finalized", "stock_moves_plan", "stock_plan_marked", "stock_plan_mark", "stock_plan_unmark",
     "stock_plan_consume",
     # бронь часа с телефона: REZ_DDL шага 16, постановка, отмена и вписывание
-    "REZ_DDL", "HOLD_REFUSALS", "_HOLD_LIVE", "hold_row", "_hold_refusal", "_fill_hold", "add_hold", "cancel_hold", "_hold_code", "_hold_was", "phone_holds", "busy_spans",
+    "REZ_DDL", "HOLD_REFUSALS", "_HOLD_LIVE", "hold_row", "_hold_refusal", "_fill_hold", "add_hold", "cancel_hold", "_hold_code", "_hold_was",
     "doctor_future_hold", "hold_in_way", "_hold_known", "_insert_hold", "_HOLD_WHY",
     # календари врачей в Google: db/gpush.py + GDOC_DDL шага 15
     "GDOC_DDL", "GDOC_STATUSES", "gdoc_desired", "gdoc_sent_rows", "gdoc_sent_put", "gdoc_sent_off",
     "gdoc_sent_stale", "gdoc_sent_prune", "gdoc_sent_forget",
     # кабинет у записи: занятость по кабинетам врача, индексы с кабинетом в ключе
     "appt_room_busy", "_doctor_overlaps", "_lane", "_own_room", "_patient_busy", "_pick_room",
-    "_retire_old_uq", "room_busy", "_room_label", "set_appt_room", "change_doctor_rooms", "_rooms_plan", "_script", "_insert", "_job", "_run", "slot_probe", "_UQ_RETIRED",
+    "_retire_old_uq", "room_busy", "_room_label", "set_appt_room", "change_doctor_rooms", "_rooms_plan", "_script", "_insert", "_job", "_yes", "_run", "slot_probe", "_UQ_RETIRED",
     "CONTROL_LANE", "CONTROL_NAME", "MAIN_NAME", "_plan_now", "control_future_count", "set_control_lane", "busy_with",
     "UQ_ROOM_STEP", "_uq_stale", "_UQ_WAS",
     "_ACT_SQL", "ACTIVE_STATUSES", "ACTOR_HOOK", "_actor_now", "add_alert",
     "add_bridge", "add_document", "add_note", "add_payment", "add_plan_item", "add_plan_items",
     "add_recall_mark", "add_visit_for_patient", "admin_add", "all_patients",
-    "anamneza", "ANAMNEZA_FIELDS", "anonymize_patient", "_anonymize", "_apply_uq_indexes",
+    "anamneza", "ANAMNEZA_FIELDS", "anonymize_patient", "_anonymize", "erase_patient", "delete_untouched", "_delete", "_TREATED", "_treated_sql", "_touched_sql", "_apply_uq_indexes",
     "appointment_brief", "appointment_days", "appointments_by_ids", "appt_calls", "appt_patient_id",
     "_backfill_activity", "backfill_ids", "_book", "_BOOK_LOCK", "_book_locked",
     "busy_lanes", "_bridge_words", "bridges", "bridges_at",

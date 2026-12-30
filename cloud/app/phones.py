@@ -1,4 +1,4 @@
-"""Телефоны сотрудников: подключение кодом с компьютера, чья это кука, кто работает по тарифу, отключение, снимок занятых часов."""
+"""Телефоны сотрудников: подключение кодом с компьютера, чья это кука, кто работает по тарифу, отключение."""
 # телефон в журнал клиники пускает программа, а не сервер: ключ телефона она берёт из своей таблицы; сервер носит
 # открытые части обмена и умеет телефон только отнять
 from __future__ import annotations
@@ -28,12 +28,8 @@ TRIES_PER_HOUR = 20             # неверных кодов с одного а
 IDLE_FOR = oameni.IDLE_FOR
 PIN_FOR = timedelta(minutes=10)     # без PIN телефон живёт столько
 MUTAT_FOR = timedelta(days=14)      # приём переехал на другой компьютер: половина ждёт, чтобы открыть неотправленное
-SNAP_FOR = timedelta(hours=24)
-LOOK_FOR = timedelta(minutes=10)
 OFF_KEEP = timedelta(days=365)  # строка отключённого: телефон, найденный через полгода, обязан узнать, что отключён
 LIST_MAX = 50                   # строк, которые читает программа
-SEQ_MAX = 2 ** 53 - 1
-SNAP_BODY = 96 * 1024
 BODY_MAX = 8 * 1024
 
 WAIT, SENT, NONCE, COMPARE, DONE, REFUSED = "wait", "sent", "nonce", "compare", "done", "refused"
@@ -44,8 +40,8 @@ CONT, TELEFON, PIN, VECHI, PROGRAM = "cont", "telefon", "pin", "vechi", "program
 LINKED, UNLINKED = "rez_phone_on", "rez_phone_off"      # строки журнала
 
 HTTP = {"phone_off": 401, "rez_off": 403, "ios_off": 403, "rez_limit": 403, "license_off": 403, "key_changed": 409,
-        "old_program": 409, "id_taken": 409, "already_taken": 409, "too_big": 413, "slow_down": 429, "unknown": 400,
-        "bad_code": 404, "bad_step": 409, "seq_old": 409, "gone": 404, "prea_multi": 403, "prea_multe_telefoane": 403,
+        "old_program": 409, "id_taken": 409, "too_big": 413, "slow_down": 429, "unknown": 400,
+        "bad_code": 404, "bad_step": 409, "gone": 404, "prea_multi": 403, "prea_multe_telefoane": 403,
         "phone_lipsa": 401, "se_verifica": 503, "half_gone": 410, "pin_gresit": 403}
 OK = (200, {"ok": True})
 
@@ -128,7 +124,6 @@ def listed(con: sqlite3.Connection, clinic_id: str, kid: str, now: datetime) -> 
     if wait:        # часы захода вернувшейся базы старые: по слову «vechi» программа отключила бы живой телефон насовсем
         got = {**{r["id"]: "" for r in rows if not r["off_at"]}, **got}
     out = [{"id": r["id"], "state": PHONE_OFF if r["id"] not in got else PHONE_OVER if got[r["id"]] else PHONE_ON,
-            "want": r["id"] in got and not got[r["id"]] and r["look_at"] is not None and now - db.parse_ts(r["look_at"]) < LOOK_FOR,
             **({"why": r["why"] or VECHI} if r["id"] not in got else {})} for r in rows]
     return sorted(out, key=lambda p: p["state"] == PHONE_OFF)[:LIST_MAX]
 
@@ -244,16 +239,14 @@ def _join(con: sqlite3.Connection, link: sqlite3.Row, now: datetime) -> None:
 
 
 def drop(con: sqlite3.Connection, row: sqlite3.Row, now: datetime, who: str, why: str) -> None:
-    """Отключить телефон: вход, половина PIN, связка, ключ, снимок, посылки и подписка стираются; остаётся номер, по нему узнают программа и сам телефон."""
+    """Отключить телефон: вход, половина PIN, связка, ключ и подписка стираются; номер и ждущие поручения остаются: их покажет регистратуре программа."""
     if row["off_at"]:
         return
-    con.execute("UPDATE phones SET off_at=?, secret_hash='', pk='', look_at=NULL, endpoint=NULL, p256dh=NULL, auth=NULL, "
+    con.execute("UPDATE phones SET off_at=?, secret_hash='', pk='', endpoint=NULL, p256dh=NULL, auth=NULL, "
                 "why=?, chei_enc='', chei_ct='' WHERE id=?", (ts(now), why, row["id"]))
     jumatati.sterge([row["id"]])
     jumatati.creste(con)
-    con.execute("DELETE FROM phone_snaps WHERE phone_id=?", (row["id"],))
     con.execute("DELETE FROM phone_out WHERE phone_id=?", (row["id"],))
-    con.execute("DELETE FROM app_in WHERE phone_id=? AND kind=?", (row["id"], plicuri.REZERVARE))
     con.execute("UPDATE phone_links SET step=? WHERE phone_id=?", (REFUSED, row["id"]))
     db.audit(con, who, UNLINKED, row["clinic_id"], f"{row['label']}, {row['role']}")
 
@@ -273,12 +266,11 @@ def phone_off(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: dat
 
 
 def rekey(con: sqlite3.Connection, clinic_id: str, kid: str, now: datetime) -> None:
-    """Ключ клиники сменился: открытые попытки сгорают, снимки и связки прежнего ключа стираются; телефоны ждут подключения заново."""
+    """Ключ клиники сменился: открытые попытки сгорают, связки прежнего ключа стираются; телефоны ждут подключения заново."""
     con.execute("UPDATE phones SET mutat_at=?, chei_enc='', chei_ct='' WHERE clinic_id=? AND kid<>? AND off_at IS NULL AND mutat_at IS NULL",
                 (ts(now), clinic_id, kid))
     con.execute("UPDATE phone_links SET step=?, code_hash='' WHERE clinic_id=? AND kid<>? AND step<>?",
                 (REFUSED, clinic_id, kid, DONE))
-    con.execute("DELETE FROM phone_snaps WHERE clinic_id=? AND phone_id IN (SELECT id FROM phones WHERE kid<>?)", (clinic_id, kid))
 
 
 # ---------- подключение: телефон ----------
@@ -427,7 +419,7 @@ def fara(con: sqlite3.Connection, tel) -> tuple[int, dict]:
 
 
 def problem(con: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> str:
-    """Почему телефон сейчас не бронирует — первая причина по порядку; '' — можно."""
+    """Почему телефон сейчас не работает — первая причина по порядку; '' — можно."""
     clinic = con.execute("SELECT * FROM clinics WHERE id=?", (row["clinic_id"],)).fetchone()
     if not licensed(con, clinic, now):
         return "license_off"
@@ -438,23 +430,9 @@ def problem(con: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> str:
         return "se_verifica"
     if why := places(con, row["clinic_id"], row["kid"], now)[row["id"]]:
         return why
-    if plicuri.REZERVARE not in key["kinds"].split():
+    if plicuri.PORUNCA not in key["kinds"].split():
         return "old_program"
     return "ios_off" if row["label"] in IOS and not IOS_REZ else ""
-
-
-HOURS = ("", "old_program", "ios_off")      # причины, при которых часы телефон видит
-
-
-def look(con: sqlite3.Connection, secret: str, pid, now: datetime) -> tuple[int, dict]:
-    """«Экран открыт»: вход продлён, программа в ближайший такт пришлёт свежие часы."""
-    rows = mine(con, secret, now)
-    row = pick(rows, pid)
-    if row is None:
-        return fara(con, pid)
-    con.execute("UPDATE phones SET seen_at=? WHERE secret_hash=? AND off_at IS NULL", (ts(now), row["secret_hash"]))
-    con.execute("UPDATE phones SET look_at=? WHERE id=?", (ts(now), row["id"]))
-    return OK
 
 
 def leave(con: sqlite3.Connection, secret: str, pid, now: datetime) -> tuple[int, dict]:
@@ -466,45 +444,6 @@ def leave(con: sqlite3.Connection, secret: str, pid, now: datetime) -> tuple[int
     drop(con, row, now, "phone", TELEFON)
     db.after_commit(con, db.checkpoint)
     return 200, {"ok": True, "left": len(rows) - 1}
-
-
-# ---------- снимок занятых часов ----------
-
-
-def snap_put(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: datetime) -> tuple[int, dict]:
-    """Снимок программы для одного телефона или «не изменилось» (без шифровки): тогда только время."""
-    if closed(clinic):
-        return plicuri.answer("revoked")
-    pid, seq, enc, ct = (body.get(k) for k in ("phone", "seq", "enc", "ct"))
-    if not isinstance(pid, str) or type(seq) is not int or not 0 <= seq <= SEQ_MAX:
-        return plicuri.answer("bad_json")
-    whole = "enc" in body or "ct" in body
-    if whole and isinstance(ct, str) and len(ct) > (plicuri.CT_CAP[plicuri.ORE] * 4 + 2) // 3:
-        return plicuri.answer("too_big")
-    if whole and not plicuri.sealed(plicuri.ORE, enc, ct):
-        return plicuri.answer("bad_json")
-    key = plicuri.key_of(con, clinic["id"], None)
-    got = places(con, clinic["id"], key["kid"], now) if key is not None else {}
-    if pid not in got:
-        return refuse("gone")
-    if got[pid]:
-        return refuse(got[pid])
-    old = snap_of(con, pid, now)
-    if old is not None and (seq < old["seq"] or whole and seq == old["seq"] and (enc, ct) != (old["enc"], old["ct"])):
-        return refuse("seq_old", seq=old["seq"])
-    if not whole:
-        if old is None or seq != old["seq"]:
-            return refuse("seq_old", seq=old["seq"] if old is not None else -1)
-        con.execute("UPDATE phone_snaps SET ok_at=? WHERE phone_id=?", (ts(now), pid))
-        return OK
-    con.execute("INSERT INTO phone_snaps(phone_id, clinic_id, seq, enc, ct, ok_at) VALUES(?,?,?,?,?,?) ON CONFLICT(phone_id) "
-                "DO UPDATE SET seq=excluded.seq, enc=excluded.enc, ct=excluded.ct, ok_at=excluded.ok_at",
-                (pid, clinic["id"], seq, enc, ct, ts(now)))
-    return OK
-
-
-def snap_of(con: sqlite3.Connection, pid: str, now: datetime) -> sqlite3.Row | None:
-    return con.execute("SELECT * FROM phone_snaps WHERE phone_id=? AND ok_at>?", (pid, ts(now - SNAP_FOR))).fetchone()
 
 
 # ---------- подписка на уведомления ----------
@@ -646,9 +585,8 @@ def half_drop(con: sqlite3.Connection, secret: str, body: dict, now: datetime) -
 
 
 def purge(con: sqlite3.Connection, now: datetime) -> int:
-    """Стереть то, чей срок вышел (в транзакции вызывающего): попытки, снимки, забытые и давно отключённые телефоны."""
+    """Стереть то, чей срок вышел (в транзакции вызывающего): попытки, забытые и давно отключённые телефоны."""
     n = con.execute("DELETE FROM phone_links WHERE until<=?", (ts(now),)).rowcount
-    n += con.execute("DELETE FROM phone_snaps WHERE ok_at<=?", (ts(now - SNAP_FOR),)).rowcount
     # база вернулась из копии — час последнего захода в ней старый: сперва полный список
     for r in con.execute("SELECT * FROM phones WHERE off_at IS NULL AND (seen_at<=? OR mutat_at<=? OR pin_at IS NULL AND om<>'' AND created_at<=?) "
                          "AND clinic_id NOT IN (SELECT clinic_id FROM copii WHERE verif=1)",

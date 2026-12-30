@@ -150,7 +150,8 @@ def suite_wire(res: Result) -> None:
     res.check("номера и ключ — по образцам фикстуры",
               (wire.ID_RE.pattern, wire.KID_RE.pattern), (FIX["patterns"]["id"].strip("^$"), FIX["patterns"]["kid"].strip("^$")))
     res.check("предел шифровки и ключа — из фикстуры", (wire.CT_CAP, wire.ENC_LEN),
-              ({k: FIX["kinds"][k]["cap"] for k in wire.KINDS}, FIX["enc_len"]))
+              ({k: FIX["kinds"][k]["cap"] for k in wire.CT_CAP}, FIX["enc_len"]))
+    res.check("у каждого вида забора предел есть", set(wire.KINDS) - set(wire.CT_CAP), {wire.PORUNCA})
     res.check("ключи формы — из фикстуры", (list(wire.PARTI), list(wire.MOTIVE), list(wire.SURSE)),
               (FIX["cerere"]["parte"], FIX["cerere"]["motiv"], FIX["cerere"]["src"]))
     res.check("адрес — тот же сервер, что у лицензии",
@@ -800,7 +801,15 @@ async def _s_phone(w: World) -> None:
     await w.db._execute("DELETE FROM cereri WHERE id = ?", e)
     await w.db.cereri_phones_prune()
     w.check("заявка ушла по сроку — номер с ней", await w.db.cerere_phone(e), None)
-    w.check("номера нет в логе", [t for t in w.log.said if A in t or B in t], [])
+    # пациент стёрт раньше, чем по его заявке записали: номер известен только ей
+    C = "C" * 22
+    lone, _ = await _visit(w, "Zoe Singură", "069777888", 12)
+    w.put(7, _body(nume="Zoe Singură", tel="069777888", nr=C))
+    await w.loop.tick()
+    await w.db.anonymize_patient(lone)
+    w.check("номер незаписанной заявки назван серверу", (C in (await w.db.get_meta(w.db.VISIT_DROP_META) or ""),
+                                                        await w.db._fetch("SELECT id FROM cereri_phones WHERE nr = ?", C)), (True, []))
+    w.check("номера нет в логе", [t for t in w.log.said if A in t or B in t or C in t], [])
     w.check("модуль визитов под рукой", callable(plink_loop.cerere_booked), True)
 
 

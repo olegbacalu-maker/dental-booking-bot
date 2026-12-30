@@ -14,7 +14,7 @@ from pathlib import Path
 from harness import CLOUD, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
-from app import archive, auth, config, copii, db, jumatati, oameni, phones, rezervari, tools  # noqa: E402
+from app import archive, auth, config, copii, db, jumatati, oameni, phones, porunci, tools  # noqa: E402
 from test_branches import _sql  # noqa: E402
 from test_catalog import NOW, _clinic, _mem, _row  # noqa: E402
 from test_cereri import CT, ENC, K1, K2, KINDS, PC1, WIRE, _id, _open, _post, _prog  # noqa: E402
@@ -124,10 +124,12 @@ def suite_people(res: Result) -> None:
                   [copii.chei(con, s, a, h, NOW) for s, h in ((sa, 0), (sa, 2), (sb, 0))],
                   [(200, {"ok": True, "seq": 2, "s": 3, "enc": ENC, "ct": CT}), (204, {}), (401, {"ok": False, "code": "phone_lipsa"})])
         res.check("`cur` называет номер связки", copii.cur(con, sa, a, NOW)[1]["chei"], 2)
+        got = send(con, om_row(me, [T1, T2], [a]), om_row(she, [T1], [b], True), gen=5, v={"zi": 1, "porunci": 1})
+        res.check("новый вид в `v` принят и дошёл до телефона", (got["code"], copii.cur(con, sa, a, NOW)[1]["v"]), ("ok", {"zi": 1, "porunci": 1}))
         send(con, om_row(she, [T1], [b], True), gen=6)
         res.check("человека в списке нет — телефон погашен, метки сняты", (tel(con, sa, a), _phone(con, a)["why"], copii.metki(con, _phone(con, a)), tel(con, sb, b)),
                   ("phone_off", "program", frozenset(), "prima"))
-        res.check("программа узнаёт причину", [p for p in take(con)["phones"] if p["id"] == a], [{"id": a, "state": "off", "want": False, "why": "program"}])
+        res.check("программа узнаёт причину", [p for p in take(con)["phones"] if p["id"] == a], [{"id": a, "state": "off", "why": "program"}])
         send(con, om_row(me, [T1], [b]), om_row(she, [T1], []), gen=6)
         res.check("телефон назван чужому человеку — погашен, а не перешёл", (tel(con, sb, b), _phone(con, b)["om"]), ("phone_off", she))
         res.check("соседняя клиника списком не тронута", states(con, cid="c2", kid=K2["kid"]), {far: "on"})
@@ -268,7 +270,7 @@ def suite_half_edges(res: Result) -> None:
         res.check("без PIN телефон живёт десять минут", (states(con, late - timedelta(seconds=1))[a], half(con, s, a, 1, now=late)["code"], states(con, late)[a]), ("on", "phone_off", "off"))
         a, s = link(con, with_pin=False)
         b, _ = link(con)
-        rezervari.purge(con, late)
+        porunci.purge(con, late)
         res.check("и чистка гасит только его", (states(con, late)[a], states(con, late)[b]), ("off", "on"))
         c, sc = link(con)
         half_c = bytes(sqlite3.connect(jumatati._path()).execute("SELECT half FROM jumatati WHERE tel=?", (c,)).fetchone()[0])
@@ -340,7 +342,7 @@ def suite_backup(res: Result) -> None:
         res.check("базу вернули: отключённый в ней снова жив, но закрыты все и никто не стирает", (_with(lambda con: _phone(con, a)["off_at"]), ask(sa, a), ask(sb, b)), (None, "se_verifica", "se_verifica"))
         res.check("и половину не отдают", _with(lambda con: half(con, sb, b, 1, "open")["code"]), "se_verifica")
         late = NOW + 40 * DAY
-        _with(lambda con: rezervari.purge(con, late))
+        _with(lambda con: porunci.purge(con, late))
         res.check("чистка по старым часам никого не гасит", _with(lambda con: _phone(con, b)["off_at"]), None)
         res.check("и программе живой телефон отключённым не назван", {p["id"]: p["state"] for p in _with(lambda con: take(con, late))["phones"]}.get(b), "on")
         _with(lambda con: send(con, om_row(ob, [T1], [b]), now=late))
@@ -369,7 +371,7 @@ def suite_lipsa(res: Result) -> None:
         res.check("те же вопросы у дверей брони", [code_of(phones.fara(con, x)) for x in (a, None, "", ["x"], "ю")], ["phone_lipsa"] * 5)
         phones.phone_off(con, _row(con), {"id": a}, NOW)
         res.check("отключённому говорят и без куки", (tel(con, "", a), code_of(phones.fara(con, a))), ("phone_off", "phone_off"))
-        res.check("и через полгода", (rezervari.purge(con, NOW + 180 * DAY), tel(con, "", a, NOW + 180 * DAY))[1], "phone_off")
+        res.check("и через полгода", (porunci.purge(con, NOW + 180 * DAY), tel(con, "", a, NOW + 180 * DAY))[1], "phone_off")
         rows = {w: None for w in ("cont", "telefon", "pin", "vechi", "program")}
         res.check("слова причин — общие с программой", {phones.CONT, phones.TELEFON, phones.PIN, phones.VECHI, phones.PROGRAM}, set(rows))
         c, _ = link(con)
@@ -377,7 +379,7 @@ def suite_lipsa(res: Result) -> None:
         x, sx = link(con)
         phones.leave(con, sx, x, NOW)
         y, _ = link(con)
-        rezervari.purge(con, NOW + 31 * DAY)
+        porunci.purge(con, NOW + 31 * DAY)
         res.check("причина — чья рука", [_phone(con, p)["why"] for p in (a, c, x, y)], ["program", "cont", "telefon", "vechi"])
 
 
@@ -389,14 +391,14 @@ def suite_mutat(res: Result) -> None:
         me = om_nou()
         a, s = link(con, om=me)
         send(con, om_row(me, [T1], [a]), chei=[cheie(a, 1)])
-        rezervari.put_key(con, _row(con), PC1, {"kid": K2["kid"], "pk": K2["pk"], "kinds": KINDS}, NOW, {})
+        porunci.put_key(con, _row(con), PC1, {"kid": K2["kid"], "pk": K2["pk"], "kinds": KINDS}, NOW, {})
         res.check("карточек больше нет, связка стёрта, половина открывает", (tel(con, s, a), _phone(con, a)["chei_ct"], half(con, s, a, 1, "open")["code"]), ("key_changed", "", "ok"))
         send(con, kid=K2["kid"], now=NOW + DAY)
         res.check("список нового компьютера прежний телефон не гасит", half(con, s, a, 1, "open", now=NOW + DAY)["code"], "ok")
         end = NOW + phones.MUTAT_FOR
-        rezervari.purge(con, end - timedelta(seconds=1))
+        porunci.purge(con, end - timedelta(seconds=1))
         near = half(con, s, a, 1, "open", now=end - timedelta(seconds=1))["code"]
-        rezervari.purge(con, end)
+        porunci.purge(con, end)
         res.check("четырнадцать дней, дальше — отключён", (near, half(con, s, a, 1, "open", now=end)["code"], jumatati.are(a)), ("ok", "phone_off", False))
 
 
@@ -484,7 +486,7 @@ def suite_server(res: Result) -> None:
         res.check("пятьдесят верных входов разом — все приняты", (len(got), set(got)), (50, {200}))
         _post(prog, "/v1/app/phone/off", {"id": a}, _prog())
         res.check("«Oprește»: 401 на каждой двери", [ask(med, a)[::2], med.get(f"/app/api/chei?tel={a}").status, _post(med, "/app/api/half/open", {"tel": a, "ce": "pin", "dovada": pin(1)})[1]["code"],
-                                              json.loads(med.get(f"/app/api/rez?tel={a}").body)["code"]], [(401, "phone_off"), 401, "phone_off", "phone_off"])
+                                              json.loads(med.get(f"/app/api/copy/cur?tel={a}").body)["code"]], [(401, "phone_off"), 401, "phone_off", "phone_off"])
         res.check("чужой программе — свои слова", _post(prog, "/v1/app/people", people(), _prog(token="nu")), (401, {"ok": False, "code": "token_unknown"}))
         log, dump = s.log(), _dump(s)
         res.ok("в журнале ни номеров, ни доказательств; в базе половин нет", "Traceback" not in log and not any(x in log for x in (a, b, om, od, pin(1))) and pin(1) not in dump, log[-1500:])

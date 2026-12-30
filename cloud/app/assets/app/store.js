@@ -2,6 +2,13 @@
 const NAME = "dentpilot-rez", STORES = { phones: "id", snaps: "phone", rez: "id", links: "lid", meta: "k" };
 export const KEEP_SNAP = 3 * 86400000, KEEP_REZ = 30 * 86400000;
 
+const WAIT = 4000;
+/** Дождаться базы не дольше срока: браузер может не ответить вовсе, ни успехом, ни отказом. */
+export const soon = (work, ms = WAIT) => {
+  let t;
+  return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error("timeout")), ms); })]).finally(() => clearTimeout(t));
+};
+
 const done = (req) => new Promise((ok, no) => { req.onsuccess = () => ok(req.result); req.onerror = () => no(req.error); });
 
 // `porunci` и `vazut` заведены сразу: новое хранилище потребовало бы смены версии базы у каждой клиники
@@ -27,7 +34,9 @@ async function runIn(db, stores, mode, act) {
   await end;
   return out;
 }
-const run = (stores, mode, act) => runIn(open(NAME, STORES), stores, mode, act);
+/** Работа со сроком. Не удалась — базу `name` в следующий раз открываем заново: прежнее соединение могло повиснуть. */
+const tried = (name, work) => soon(work).catch((e) => { bases.delete(name); throw e; });
+const run = (stores, mode, act) => tried(NAME, runIn(open(NAME, STORES), stores, mode, act));
 
 export const all = (s) => run(s, "readonly", (o) => done(o.getAll()));
 export const get = (s, id) => run(s, "readonly", (o) => done(o.get(id)));
@@ -59,7 +68,7 @@ export function link(row, lid) {
     await done(phones.put(row));
     await done(links.delete(lid));
     return old;
-  }).then(async (old) => { for (const id of old) await drop(id); });
+  }).then(async (old) => { for (const id of old) await forget(id).catch(() => {}); });
 }
 
 async function wipe(id, phones, snaps, rez) {
@@ -68,10 +77,24 @@ async function wipe(id, phones, snaps, rez) {
   await done(phones.delete(id));
 }
 
-/** Стереть клинику с телефона: сперва её карточки, потом строку, без которой их уже никто не нашёл бы. */
-export async function forget(id) {
-  await drop(id);
+// отметка лежит вне базы: стирание срывается как раз тогда, когда база не отвечает
+const DUE = "dp-zi-sters";
+/** Клиники, чьё стирание начато и не закончено: номер телефона → почему стирали. */
+export function due() {
+  try { return new Map(JSON.parse(localStorage.getItem(DUE)) || []); } catch { return new Map(); }
+}
+function mark(id, why) {
+  const now = due();
+  why === null ? now.delete(id) : now.set(id, why);
+  try { now.size ? localStorage.setItem(DUE, JSON.stringify([...now])) : localStorage.removeItem(DUE); } catch { /* негде: повторит новый отказ сервера */ }
+}
+
+/** Стереть клинику с телефона: сперва её карточки, потом строку, без которой их уже никто не нашёл бы. Сорвалось — отметка остаётся. */
+export async function forget(id, why = "") {
+  mark(id, why);
+  await tried(COPY + id, drop(id));
   await run(["phones", "snaps", "rez"], "readwrite", (...s) => wipe(id, ...s));
+  mark(id, null);
 }
 
 /** База клиники снимается целиком. Держит другая вкладка — её хранилища пустеют сейчас, а сама база уйдёт следом. */

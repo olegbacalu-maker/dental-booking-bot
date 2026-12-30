@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from . import config
 
 # новый шаг MIGRATIONS — только с подъёмом версии: цикл идёт до SCHEMA_VERSION и шаг за ней не исполнит
-SCHEMA_VERSION = 35
+SCHEMA_VERSION = 36
 TS = "%Y-%m-%dT%H:%M:%SZ"
 log = logging.getLogger("cloud.db")
 
@@ -555,6 +555,21 @@ MIGRATIONS = {
         "CREATE TABLE IF NOT EXISTS copii_meta(id INTEGER PRIMARY KEY CHECK(id=1), pas INTEGER NOT NULL)",
         "INSERT OR IGNORE INTO copii_meta(id, pas) VALUES(1, 0)",
         _add_people,
+    ],
+    # Поручения с телефонов (porunci.py): шифровка живёт 14 дней и после ответа, номер — 30. Посылок прежнего вида
+    # сервер не принимал ни разу, `phone_snaps` пуста и оставлена: её называет код, на который облако могут откатить
+    36: [
+        """CREATE TABLE IF NOT EXISTS porunci(
+            seq INTEGER PRIMARY KEY AUTOINCREMENT, clinic_id TEXT NOT NULL REFERENCES clinics(id), id TEXT NOT NULL,
+            phone_id TEXT NOT NULL, om TEXT NOT NULL DEFAULT '', kid TEXT NOT NULL, fel TEXT NOT NULL,
+            varsta INTEGER NOT NULL, s INTEGER NOT NULL, enc TEXT NOT NULL, ct TEXT NOT NULL, at TEXT NOT NULL,
+            retrage TEXT NOT NULL DEFAULT '', st TEXT NOT NULL DEFAULT '', taken_at TEXT,
+            res_enc TEXT NOT NULL DEFAULT '', res_ct TEXT NOT NULL DEFAULT '', res_at TEXT, seen_at TEXT,
+            iar INTEGER NOT NULL DEFAULT 0, stie TEXT, oprit_la TEXT, UNIQUE(clinic_id, id))""",
+        "CREATE INDEX IF NOT EXISTS ix_porunci_phone ON porunci(phone_id, seq)",
+        "CREATE INDEX IF NOT EXISTS ix_porunci_at ON porunci(at)",
+        "DELETE FROM app_in WHERE kind='rezervare'",
+        "DELETE FROM phone_snaps",
     ],
 }
 

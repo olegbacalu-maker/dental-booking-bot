@@ -829,7 +829,8 @@ async def _set_duration(appt_id: int, minutes: str) -> str:
             "closed": "dur_closed"}.get(code, code)
 
 
-async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False, was: dict | None = None) -> str:
+async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False, was: dict | None = None,
+                      at: datetime | None = None) -> str:
     """Смена исхода по ребру матрицы кнопок: «» — сделано (и повтор); визит уже не такой, как в `was`, — код из `_STALE`."""
     if to not in {"waiting", "arrived", "done", "noshow", "cancelled", "confirmed"}:
         return "bad"
@@ -860,7 +861,7 @@ async def _set_status(appt_id: int, to: str, by: str = "", hold: bool = False, w
     code = await db.set_status(appt_id, to, rooms=eng.room_plan(cur["doctor_id"]), day_end=day_end,
                                by=(None if to != "cancelled" else db.CANCEL_CLINIC if held
                                    else by or None if cur["source"] != "note" else None),
-                               stamp=True, hold=held,
+                               stamp=True, hold=held, at=at,
                                # ребро проверено по этому статусу: под замком он обязан быть тем же
                                was={**(was or {}), "status": cur["status"]})
     if code == "same":
