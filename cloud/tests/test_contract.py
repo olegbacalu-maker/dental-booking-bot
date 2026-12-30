@@ -1320,6 +1320,39 @@ def suite_copie_anexe(res: Result) -> None:
               {k: b for k in ("Anexa 2", "DPA") if (b := [r for r in TOO_MUCH if re.search(r, d[k], re.I)])}, {})
 
 
+# Строка Anexa 2 § 3 → слова п. 5.3 договора; пусто — канал не от программы, в перечень её связи не входит.
+FLOWS_IN_53 = {
+    "Cererea de perioadă de probă": "cererea de probă", "Codul de activare": "activarea",
+    "Verificarea licenței": "verificarea licenței", "Confirmarea adresei de e-mail": "confirmarea adresei de e-mail",
+    "Pagina de plată": "deschiderea paginii de plată", "Contul clinicii": "a contului clinicii",
+    "Modulul SMS: soldul": "modulul SMS (soldul, citit în orice variantă", "Modulul SMS: memento-ul": "memento-urile",
+    "Modulul SMS: starea livrării": "starea livrării",
+    "Modulul SMS: numele expeditorului și pachetele": "numele expeditorului și pachetele)",
+    "Răspunsul pacientului prin link": "răspunsul pacientului prin link",
+    "Pagina „Vizitele mele”": "în toate variantele, pagina „Vizitele mele” (clauza 5.9)",
+    "Locurile eliberate": "locurile eliberate (clauza 5.10)", "Cererile de programare": "cererile de programare (clauza 5.11)",
+    "Catalogul partenerilor și codul QR": "", "Rezervarea de pe telefonul clinicii": "rezervările de pe telefoanele clinicii",
+    "Copia pe serverul DentPilot": "numai după acordul separat al clinicii și dacă versiunea instalată a programului o are, "
+                                   "copia pe serverul DentPilot și telefoanele personalului",
+    "Laboratorul": "răspunsul laboratorului prin link", "Google Calendar: conectarea contului": "conectează contul Google",
+    "Google Calendar: citirea": "citirea calendarului ei Google (clauza 5.7)",
+    "Google Calendar: conectarea calendarului": "conectează calendarele medicilor",
+    "Google Calendar: programările": "scrierea programărilor în aceste calendare (clauza 5.8)",
+    "Actualizările": "verificarea și descărcarea actualizărilor"}
+
+
+def suite_flows_53(res: Result) -> None:
+    """П. 5.3 договора назван исчерпывающим: каждый канал таблицы Anexa 2 обязан быть в нём."""
+    d = _papers()
+    table = _part(d["Anexa 2"], "Cererea de perioadă de probă</b>", "<h2>4.")
+    rows = ["Cererea de perioadă de probă"] + re.findall(r"<tr> ?<td> ?<b>(.+?)</b>", table)
+    clause = _part(d["договор"], '<b class="n">5.3.</b>', "</p>")
+    known = {r: next((w for k, w in FLOWS_IN_53.items() if r.startswith(k)), None) for r in rows}
+    res.ok("договор 5.3: таблица каналов Anexa 2 прочитана", len(rows) >= 30, len(rows))
+    res.check("договор 5.3: каждый канал Anexa 2 назван в перечне",
+              [r for r, w in known.items() if w is None or w not in clause], [])
+
+
 def suite_copie_evaluare(res: Result) -> None:
     """Образец «оценка воздействия»: что видит сервер и чего не исключить — словами приложения, выводы — за клиникой."""
     paper = CLOUD / "app" / "assets" / "modele" / "evaluare-impact.html"

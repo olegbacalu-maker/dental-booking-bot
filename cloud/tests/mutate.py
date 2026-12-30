@@ -2702,6 +2702,23 @@ MUTATIONS = [
      "că programul comunică cu\nserverul furnizorului numai în cazurile din Anexa 2, că",
      "că",
      ["test_contract.suite_copie"], "отступает от договора"),
+    # --- договор 5.3 — исчерпывающий перечень каналов Anexa 2 (test_contract.suite_flows_53) ---
+    ("договор 5.3: копия на сервере без отдельного соглашения",
+     "../docs/dentpilot-2/contract/contract.html",
+     "numai după\nacordul separat al clinicii și dacă versiunea",
+     "dacă versiunea",
+     ["test_contract.suite_flows_53"], "каждый канал Anexa 2"),
+    ("договор 5.3: SMS — только напоминания",
+     "../docs/dentpilot-2/contract/contract.html",
+     "modulul SMS\n(soldul, citit în orice variantă a programului, memento-urile, starea livrării,\n"
+     "numele expeditorului și pachetele)",
+     "memento-urile SMS",
+     ["test_contract.suite_flows_53"], "каждый канал Anexa 2"),
+    ("договор 5.3: в Anexa 2 новый канал, в перечне его нет",
+     "../docs/dentpilot-2/contract/anexa-2.html",
+     "<td><b>Catalogul partenerilor și codul QR</b>",
+     "<td><b>Fotografiile pacienților</b>",
+     ["test_contract.suite_flows_53"], "каждый канал Anexa 2"),
     # --- копия на сервере: Anexa 2 и DPA (test_contract.suite_copie_anexe) ---
     ("копия на сервере: Anexa 2 молчит о праве человека",
      "../docs/dentpilot-2/contract/anexa-2.html",
