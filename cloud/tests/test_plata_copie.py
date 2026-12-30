@@ -608,7 +608,7 @@ def suite_bani(res: Result) -> None:
                 month, _ = _nota(con, 5, cid=cid)
                 for p in (year, month) if order == "сперва год" else (month, year):
                     _bani(con, p["reference"], way)
-                last = next(d for d in range(400) if not _la(con, d, cid=cid)[0])
+                last = next((d for d in range(400) if not _la(con, d, cid=cid)[0]), 400)
                 res.ok(say(f"{order}: опция — на купленный месяц, а не на весь год"), 27 <= last <= 38 and (db.parse_ts(_s(con, cid)["valid_until"]) - _now()).days > 390, f"до дня {last}")
                 body = payments.notify_paid(con, _p(con, month["reference"]), "olga")[0][1].body
                 res.ok(say(f"{order}: и письмо называет её день"), f"este plătită până la {mail.ro_date(_z(tiers.copie_pana(_s(con, cid))))}" in body, body)
@@ -1155,6 +1155,11 @@ def suite_fara_acord(res: Result) -> None:
         phones.ON = False
         try:
             res.check("раздел закрыт: без галочки — отказ, с ней — можно", (_refuz(rest_, "c1", False), _refuz(prel, "c2", False), prel("c2", True)), ("opt_proba", "opt_proba", 5))
+            con.execute("UPDATE subscriptions SET copie=5 WHERE clinic_id='c3'")
+            con.execute("UPDATE subscriptions SET valid_until=? WHERE clinic_id='c3'", (_z(_now() + 10 * DAY),))
+            res.check("нота клиники после пробы — без опции, цены в прайсе есть",
+                      (tiers.copie_sold("plus") != [], payments.pastrat(con, "c3", _s(con, "c3"), "plus")), (True, 0))
+            res.check("и выставляется", _nota(con, None, cid="c3")[0]["copie"], 0)
             res.check("клиника и с галочкой не купит", _refuz(payments.copie_nota, con, _row(con, "c2"), _s(con, "c2"), "plus", 5, proba=True), "opt_nu")
             payments.confirm(con, rest_("c1", True), "olga")
             res.check("оплачено, раздел закрыт: люди записаны, копия закрыта", (_la(con, 0), copii._right(con, _row(con), now)), ([5], copii.refuse("opt_inchis")))

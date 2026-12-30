@@ -5090,7 +5090,7 @@ MUTATIONS = [
     ('деньги опции: закрытый раздел продлевает пробную опцию клиники',
      'app/payments.py', '    if not _deschis():\n        return 0\n    trial =',
      '    trial =',
-     ['test_plata_copie.suite_un_leu'], 'и следующую ноту клиника получает без неё'),
+     ['test_plata_copie.suite_fara_acord'], 'нота клиники после пробы — без опции'),
     ('деньги опции: оплаченная без приложения копия открыта',
      'app/copii.py', 'is not None else refuse("no_acord")',
      'is not None else None',
