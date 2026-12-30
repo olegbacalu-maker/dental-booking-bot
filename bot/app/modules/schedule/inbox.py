@@ -21,7 +21,6 @@ OFFLINE = timedelta(minutes=15)     # дольше ждали — связи н�
 SHOWN = 50                          # строк в конверте; счётчик называет все
 RENUNTA, ALEGE, RAMANE, MUTA, ANULEAZA, INTELES = "renunta", "alege", "ramane", "muta", "anuleaza", "inteles"
 WHAT = {"programeaza": "programare", "muta": "mutare", "anuleaza": "anulare", "stare": "starea vizitei", "cerere": "cerere"}
-DONE_HERE = "Rezolvat la clinică."
 
 
 def _d(raw) -> dict:
@@ -243,7 +242,7 @@ async def refusal(id: str) -> JSONResponse | None:
     if o["st"] == db.POR_ASTEAPTA:
         return None
     there = (o["inchis_de"] or "").endswith(tel.SUFFIX)
-    return msg_json(False, "por_rezolvat" if there else "", text="" if there else DONE_HERE, status=409)
+    return msg_json(False, "por_rezolvat" if there else "por_rezolvat_aici", status=409)
 
 
 async def close(id: str) -> bool:

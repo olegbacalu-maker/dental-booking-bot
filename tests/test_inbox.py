@@ -154,7 +154,7 @@ async def _s_raspuns(w: World) -> None:
     w.check("другой час: визит с заметкой телефона, вопрос закрыт", (st, row.get("comment"), await w.ask("u2", a)), (200, "durere", {}))
     n = await w.count("appointments")
     st, r = await w.door("u1", "api_add", body={**body, "time": "15:00"})
-    w.check("второй ответ — отказ словом, визита нет", (st, r["text"], await w.count("appointments")), (409, "Rezolvat la clinică.", n))
+    w.check("второй ответ — отказ словом, визита нет", (st, r["code"], r["text"], await w.count("appointments")), (409, "por_rezolvat_aici", "Rezolvat la clinică.", n))
     rec.send("gata", {"por": b}, {"gata": "ramane"})
     await w.loop.tick()
     st, r = await w.door("u2", "api_inbox_close", b)
