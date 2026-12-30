@@ -45,7 +45,7 @@ SNAPSHOT = frozenset((
     "app_phone_ok", "app_phone_used", "app_phones_prune",
     "CERERI_DDL", "CERERE_NOUA", "CERERE_SUNAT", "CERERE_NU_RASPUNDE", "CERERE_PROGRAMAT",
     "CERERE_REFUZAT", "CERERE_FALS", "CERERE_OPEN", "CERERE_CLOSED", "_CERERE_OPEN_SQL",
-    "_CERERE_ST_SQL", "CERERE_GONE", "CERERI_CLOSE_META", "_CERERE_ID", "_CERERE_COLS", "cerere_add",
+    "_CERERE_ST_SQL", "CERERE_GONE", "CERERI_CLOSE_META", "_CERERE_ID", "_CERERE_COLS", "CERERI_ROWS_SQL", "PHONE_FISE_SQL", "cerere_add",
     "cerere_again", "cerere_get", "cereri_rows", "cereri_counts", "cereri_while_closed",
     "cereri_same_phone", "patients_by_phone_keys", "cerere_set", "cerere_reopen", "cerere_bind",
     "cereri_owed", "cereri_settled", "cereri_dropped", "cereri_to_block", "cerere_blocking", "cerere_blocked", "cerere_visit",

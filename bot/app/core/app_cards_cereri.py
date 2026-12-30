@@ -10,12 +10,10 @@ from . import app_cards as cards
 CERERI = "cereri"
 FIT = 60_000                        # байт после сжатия: предел шифровки — 64 КиБ с меткой и дополнением
 
-_ROWS = ("id", "rev", "nume", "tel", "key", "zi", "parte", "motiv", "fost", "limba", "src", "at", "st", "incercari")
-_ROWS_SQL = ("SELECT id, rev, nume, tel, tel_key, zi, parte, motiv, a_mai_fost, limba, src, at, state, tries FROM cereri "
-             "ORDER BY shut_at IS NOT NULL, COALESCE(shut_at, at) DESC, id")
-# семья делит один номер: живые фиши раньше архивных, как в списке программы
-_FISE_SQL = ("SELECT p.tel_key, p.id FROM patients p WHERE p.tel_key IN (SELECT c.tel_key FROM cereri c WHERE c.tel_key <> '') "
-             "ORDER BY p.archived, p.id")
+# столбец списка программы → поле карточки
+_FIELDS = {"id": "id", "rev": "rev", "nume": "nume", "tel": "tel", "zi": "zi", "parte": "parte", "motiv": "motiv", "a_mai_fost": "fost",
+           "limba": "limba", "src": "src", "at": "at", "state": "st", "tries": "incercari"}
+_KEYS = "SELECT tel_key FROM cereri WHERE tel_key <> ''"
 
 
 def _heavy(rows: list[dict]) -> bool:
@@ -23,18 +21,23 @@ def _heavy(rows: list[dict]) -> bool:
     return len(raw) > FIT and len(zlib.compress(raw)) > FIT
 
 
+def _read(con, sql: str) -> list[dict]:
+    cur = con.execute(sql)
+    names = [c[0] for c in cur.description]
+    return [dict(zip(names, r, strict=True)) for r in cur]
+
+
 def _row(r: dict, fise: dict[str, list[int]]) -> dict:
-    key = r.pop("key")
-    fost = None if r["fost"] is None else bool(r["fost"])
-    return cards.full({**r, "fost": fost, "at": cards.ms(r["at"]), "fise": fise.get(key, [])})
+    fost = None if r["a_mai_fost"] is None else bool(r["a_mai_fost"])
+    return cards.full({**{to: r[k] for k, to in _FIELDS.items()}, "fost": fost, "at": cards.ms(r["at"]), "fise": fise.get(r["tel_key"], [])})
 
 
 def _cereri(con, _imya: str, _predmet: str) -> dict:
     """Открытые, потом закрытые, свежие первыми. Заявок нет — карточка пустая: телефон отличает «нет» от «не прислали»."""
     fise: dict[str, list[int]] = {}
-    for key, pid in con.execute(_FISE_SQL):
-        fise.setdefault(key, []).append(pid)
-    rows = [_row(dict(zip(_ROWS, r, strict=True)), fise) for r in con.execute(_ROWS_SQL)]
+    for p in _read(con, db.PHONE_FISE_SQL.format(keys=_KEYS)):
+        fise.setdefault(p["tel_key"], []).append(p["id"])
+    rows = [_row(r, fise) for closed in (False, True) for r in _read(con, db.CERERI_ROWS_SQL[closed])]
     total = len(rows)
     while _heavy(rows):
         rows = rows[:len(rows) * 3 // 4]

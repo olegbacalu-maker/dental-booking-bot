@@ -85,7 +85,7 @@ from .waitlist import (
 from .cereri import (
     CERERI_DDL, CERERE_NOUA, CERERE_SUNAT, CERERE_NU_RASPUNDE, CERERE_PROGRAMAT, CERERE_REFUZAT, CERERE_FALS,
     CERERE_OPEN, CERERE_CLOSED, _CERERE_OPEN_SQL, _CERERE_ST_SQL, _CERERE_FREE, _CERERE_HELD,
-    _CERERE_LIFT, _CERERE_ASKED, CERERE_GONE, CERERI_CLOSE_META, _CERERE_ID, _CERERE_COLS, cerere_name,
+    _CERERE_LIFT, _CERERE_ASKED, CERERE_GONE, CERERI_CLOSE_META, _CERERE_ID, _CERERE_COLS, CERERI_ROWS_SQL, PHONE_FISE_SQL, cerere_name,
     cerere_add, cerere_again, cerere_get, cereri_rows, cereri_counts, cereri_while_closed, cereri_same_phone, patients_by_phone_keys,
     cerere_set, cerere_reopen, cerere_bind, cereri_owed, cereri_settled, cereri_dropped, cereri_to_block, cerere_blocking, cerere_blocked,
     cereri_prune, cereri_of, cerere_visit, _cereri_forget_sql, cereri_forget,

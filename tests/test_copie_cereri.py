@@ -1,14 +1,17 @@
 """Карточка заявок для телефонов: та же, что список программы; кому дан ключ; что её пересобирает."""
 from __future__ import annotations
 
+import ast
 import json
 import secrets
 import sys
 from datetime import timedelta
+from pathlib import Path
 
 import test_cereri as cer
 import test_copie as tc
 
+APP = Path(__file__).resolve().parents[1] / "bot" / "app"
 CER = ("cereri", "cereri")
 FIELDS = {"id", "rev", "nume", "tel", "zi", "parte", "motiv", "fost", "limba", "src", "at", "st", "incercari", "fise"}
 
@@ -40,6 +43,15 @@ async def _program(w) -> list[dict]:
             for r in rows]
 
 
+def _shared() -> tuple:
+    """Общие запросы, которые зовёт карточка, которые зовёт список программы, и запросы, написанные в самой карточке."""
+    card, own = (ast.parse((APP / p).read_text(encoding="utf-8")) for p in ("core/app_cards_cereri.py", "db/cereri.py"))
+    calls = [n for f in ast.walk(own) if isinstance(f, ast.AsyncFunctionDef) and f.name in ("cereri_rows", "patients_by_phone_keys") for n in ast.walk(f)]
+    return ({ast.unparse(n) for n in ast.walk(card) if isinstance(n, ast.Attribute) and ast.unparse(n.value) == "db" and n.attr.endswith("_SQL")},
+            {n.id for n in calls if isinstance(n, ast.Name) and n.id.endswith("_SQL")},
+            sorted(n.value for n in ast.walk(card) if isinstance(n, ast.Constant) and isinstance(n.value, str) and "SELECT" in n.value))
+
+
 def _seen(w) -> list[dict]:
     return [{**r, **({"fise": sorted(r["fise"])} if "fise" in r else {})} for r in w.body(*CER)["rand"]]
 
@@ -68,6 +80,8 @@ async def _s_card(w) -> None:
              "st": "noua", "incercari": 0, "fise": [p1]})
     w.check("пустого нет, «не ответил» дважды", ({"zi", "motiv", "fost", "fise"} & rows[1].keys(), rows[1]["incercari"]), (set(), 2))
     w.check("лишних полей нет", sorted({k for r in rows for k in r} - FIELDS), [])
+    w.check("карточка и список программы читают одни и те же запросы", _shared(), (
+        {"db.CERERI_ROWS_SQL", "db.PHONE_FISE_SQL"}, {"CERERI_ROWS_SQL", "PHONE_FISE_SQL"}, ["SELECT 1 FROM cereri LIMIT 1", "SELECT tel_key FROM cereri WHERE tel_key <> ''"]))
     w.check("сошлось", await w.diverg(), [])
 
 
