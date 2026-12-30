@@ -10,6 +10,7 @@ import { api } from '../../services/api'
 import type { FormService, HoldView, NewAppt, NewNote, NoteView, VisitCardView, VisitDoc } from './day'
 import type { CallMark, CallResult, Desk, VisitLate } from './desk'
 import { CONTROL, dragOf, type Drag, type Occupies, type Room } from './move'
+import type { PickRow } from './PatientPick'
 import type { Slot, SlotFormView } from './slot'
 import type { FillKey } from './tileFill'
 import { withWas, type Was } from './was'
@@ -77,6 +78,8 @@ export interface DashAppt extends BlockBase {
   call_via?: string
   call_at?: string
   late?: VisitLate
+  /** Визит сегодня поставили с телефона сотрудника: кто и когда (стена клиники). */
+  tel?: { by: string; at: string }
   callable: boolean
   /** Процедура и можно ли её менять — `core.visits.service_fields`; списка услуг нет: блок едет в каждом конверте. */
   service_id: string
@@ -276,6 +279,55 @@ export interface DashModel {
   lab?: DashData | null
   /** Склад: ниже порога и сроки; `null` — врачу и пустому складу. */
   stock?: StockDash | null
+  /** Пришло с телефонов сотрудников; не приходило ничего — нет и ключа. */
+  inbox?: TelInboxModel
+}
+
+export type TelAct = 'renunta' | 'alege' | 'ramane' | 'muta' | 'anuleaza' | 'inteles'
+
+/** Невошедшее поручение (`inbox._ask`); времена — стена клиники «YYYY-MM-DDTHH:MM», пусто — неизвестно. */
+export interface TelRow {
+  id: string
+  op: string
+  /** Чей телефон. */
+  by: string
+  who: { name: string; phone: string; nou?: boolean; pid?: number } | null
+  /** `who` / `at` — кто занял час и когда записан здесь; `free` — час уже свободен. */
+  why: { cod: string; who?: string; at?: string; free?: boolean }
+  acts: TelAct[]
+  ask: { la: string; dk: string; med: string; serv: string; mark: string; cine: string }
+  /** Визит, о котором просили, каким он стоит сейчас. */
+  viz?: { id: number; la: string; dk: string; med: string; st: string }
+}
+
+export interface TelDone {
+  id: string
+  op: string
+  by: string
+  at: string
+  viz: number
+  name: string
+  la: string
+  med: string
+  serv: string
+}
+
+export interface TelInboxModel {
+  open: TelRow[]
+  /** Счёт — всех, строк в конверте может быть меньше. */
+  n_open: number
+  done: TelDone[]
+  n_done: number
+  /** Сколько связи не было — только когда всё показанное ждало одного перерыва. */
+  from?: string
+  to?: string
+}
+
+/** Окно записи взамен невошедшей. */
+export interface TelWindowData {
+  preset: { date?: string; time?: string; duration?: number; doctor?: string; service?: string; name?: string; phone?: string }
+  cerere: { id: string; rev: number } | null
+  people: PickRow[]
 }
 
 /** Сторож типами: блок канвы подходит диалогу карточки (он один у панели и дня), иначе краснеет typecheck здесь. */
@@ -409,7 +461,7 @@ export const dash = {
     api.post<void>(`/schedule/notes${cmdQuery(date)}`, body),
   /* тело переноса — как у дня, с датой: перенос бывает и на другой день, а маршрут один */
   move: (date: string, id: number,
-    body: { date: string; time: string; doctor: string; room?: string }, seen: Was) =>
+    body: { date: string; time: string; doctor: string; room?: string; por?: string }, seen: Was) =>
     withWas(id, seen, { date: body.date, time: body.time, doctor: body.doctor }, (was) =>
       api.post<void>(`/schedule/appointments/${id}/move${cmdQuery(date)}`, { ...body, was })),
   room: (date: string, id: number, room: string) =>
@@ -417,9 +469,13 @@ export const dash = {
   comment: (date: string, id: number, text: string, was?: string) =>
     api.post<void>(`/schedule/appointments/${id}/comment${cmdQuery(date)}`,
       was === undefined ? { comment: text } : { comment: text, was }),
-  status: (date: string, id: number, to: string, by: string | undefined, seen: Was) =>
+  /* `por` — поручение с телефона, на которое отвечают этой командой: удача закрывает его */
+  status: (date: string, id: number, to: string, by: string | undefined, seen: Was, por?: string) =>
     withWas(id, seen, { status: to }, (was) =>
-      api.post<void>(`/schedule/appointments/${id}/status${cmdQuery(date)}`, { to, ...(by ? { by } : {}), was })),
+      api.post<void>(`/schedule/appointments/${id}/status${cmdQuery(date)}`, { to, ...(by ? { by } : {}), ...(por ? { por } : {}), was })),
+  telClose: (id: string) => api.post<void>(`/schedule/inbox/${encodeURIComponent(id)}/close`, {}),
+  telWindow: (id: string, signal?: AbortSignal) =>
+    api.get<TelWindowData>(`/schedule/inbox/${encodeURIComponent(id)}`, signal ? { signal } : {}),
   hold: (date: string, id: number, to: string, seen: Was) =>
     withWas(id, seen, { status: to }, (was) =>
       api.post<void>(`/schedule/appointments/${id}/status${cmdQuery(date)}`, { to, hold: true, was })),

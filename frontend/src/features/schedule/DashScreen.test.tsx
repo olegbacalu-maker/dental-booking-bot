@@ -9,7 +9,7 @@ import { clinicNow } from './dashFx'
 import { allowMotion } from '../../test/motion'
 import { ConfirmHost } from '../../components/ConfirmHost'
 import { Bell } from '../notices/Bell'
-import { seenOf, type DashAppt, type DashModel } from './dash'
+import { seenOf, type DashAppt, type DashModel, type TelRow } from './dash'
 
 /* Панель дня целиком: ОДИН конверт кормит пять блоков, и экран живой.
    Фикстуры ТОЛЬКО этих проверок. */
@@ -2235,5 +2235,94 @@ describe('бронь с телефона без пациента', () => {
     await vi.advanceTimersByTimeAsync(12_000)
     await waitFor(() => expect(document.querySelector('.gappt.ghold')).toBeTruthy())
     expect(plate()).not.toContain('Oră rezervată')
+  })
+})
+
+/* «Пришло с телефона»: кнопки полосы — теми же командами журнала, `por` называет поручение, на которое ответили. */
+describe('полоса «пришло с телефона» на панели', () => {
+  const ASK = { la: `${TODAY}T16:00`, dk: 'd2', med: 'Dr. Ion', serv: '', mark: '', cine: 'pacient' }
+  const VIZ = { id: 1, la: `${TODAY}T09:00`, dk: 'd2', med: 'Dr. Ion', st: 'confirmed' }
+  const row = (over: Partial<TelRow>): TelRow => ({ id: 'p1', op: 'muta', by: 'Ana', who: { name: 'Ion Popa', phone: '' },
+    why: { cod: 'schimbat' }, acts: ['ramane', 'muta'], ask: ASK, viz: VIZ, ...over })
+  const FORM = { ...model().slotform, doctors: [{ id: 'd2', name: 'Dr. Ion', spec: '' }], times: { d2: ['09:00', '10:00'] },
+    hours: ['09:00', '10:00'], doctor: 'd2', time: '' }
+  const start = async (r: TelRow, cmd: () => Response = () => cmdReply('ok', 'gata')) => {
+    const f = vi.fn(async (url: string, init?: RequestInit) => {
+      const u = String(url)
+      if (init?.method === 'POST') return u.includes('sms-of') ? reply(200, { sms: true }) : cmd()
+      if (u.includes('/schedule/inbox/')) {
+        return reply(200, { preset: { name: 'Tudor Probă', phone: '069000071', doctor: 'd2', date: TODAY, time: '10:15' },
+          cerere: { id: 'c1', rev: 2 }, people: [] })
+      }
+      if (u.includes('/schedule/day')) {
+        return reply(200, { date: TODAY, canvas: model().canvas, form: FORM })
+      }
+      return u.includes('/schedule/live') ? reply(200, model({ inbox: { open: [r], n_open: 1, done: [], n_done: 0 } })) : reply(200, { rows: [], items: [] })
+    })
+    vi.stubGlobal('fetch', f as unknown as typeof fetch)
+    await show()
+    const sent = () => f.mock.calls.filter((c) => c[1]?.method === 'POST' && !String(c[0]).includes('sms-of'))
+    return { f, sent }
+  }
+  const press = (text: string) => fireEvent.click(screen.getByRole('button', { name: text }))
+
+  it('полоса стоит над журналом; без ключа её нет', async () => {
+    await start(row({}))
+    const box = document.querySelector('.tel-in') as HTMLElement
+    expect(box.nextElementSibling?.className).toBe('dash')
+    cleanup()
+    vi.stubGlobal('fetch', vi.fn(async () => reply(200, model())) as unknown as typeof fetch)
+    await show()
+    expect(document.querySelector('.tel-in')).toBeNull()
+  })
+
+  it('«Rămâne» закрывает вопрос и спрашивает канал', async () => {
+    const { f, sent } = await start(row({}))
+    press('Rămâne 09:00')
+    await waitFor(() => expect(sent().map((c) => c[0])).toEqual(['/api/schedule/inbox/p1/close']))
+    await waitFor(() => expect(String(f.mock.calls.at(-1)![0])).toContain('/schedule/live'))
+  })
+
+  it('«Mută la» — перенос на просимый час, «было» — каким визит в строке', async () => {
+    const { sent } = await start(row({}))
+    press('Mută la 16:00')
+    await waitFor(() => expect(sent()).toHaveLength(1))
+    expect(sent()[0]![0]).toBe(`/api/schedule/appointments/1/move?screen=panel&date=${TODAY}`)
+    expect(bodyOf(sent()[0])).toEqual({ date: TODAY, time: '16:00', doctor: 'd2', por: 'p1',
+      was: { date: TODAY, time: '09:00', doctor: 'd2', status: 'confirmed' } })
+  })
+
+  it('«Anulează vizita» — отмена с тем, кто отменил; отказ — плашкой', async () => {
+    const { sent } = await start(row({ op: 'anuleaza', acts: ['ramane', 'anuleaza'] }),
+      () => cmdReply('', 'Întrebarea a fost deja rezolvată de pe telefon.', 409))
+    press('Anulează vizita de la 09:00')
+    await waitFor(() => expect(sent()).toHaveLength(1))
+    expect(bodyOf(sent()[0])).toMatchObject({ to: 'cancelled', by: 'pacient', por: 'p1' })
+    await waitFor(() => expect(document.querySelector('.toastbox')?.textContent).toContain('Întrebarea a fost deja rezolvată de pe telefon.'))
+  })
+
+  it('«Alege altă oră» у записи: окно заполнено, запись несёт поручение и заявку', async () => {
+    const { sent } = await start(row({ op: 'programeaza', acts: ['renunta', 'alege'], why: { cod: 'ocupat' }, viz: undefined as never }))
+    press('Alege altă oră')
+    await waitFor(() => expect(document.querySelector('dialog .dp-addform')).toBeTruthy())
+    expect(document.querySelector('dialog .dp-when-req')?.textContent).toContain('Cerut: azi, 16:00, Dr. Ion')
+    expect((screen.getByLabelText('Telefon') as HTMLInputElement).value).toBe('069000071')
+    fireEvent.click(document.querySelector('dialog .dp-addgo button') as HTMLElement)
+    await waitFor(() => expect(sent()).toHaveLength(1))
+    expect(bodyOf(sent()[0])).toMatchObject({ date: TODAY, time: '10:15', doctor: 'd2', name: 'Tudor Probă', phone: '069000071',
+      por: 'p1', cerere: { id: 'c1', rev: 2 } })
+    await waitFor(() => expect(document.querySelector('dialog')).toBeNull())
+  })
+
+  it('«Alege altă oră» у переноса: окно переноса на дне визита, отказ остаётся в нём', async () => {
+    const { sent } = await start(row({ acts: ['ramane', 'alege'], why: { cod: 'ocupat' } }),
+      () => cmdReply('conflict', 'Intervalul este deja ocupat la acest medic', 409))
+    press('Alege altă oră')
+    await waitFor(() => expect(document.querySelector('dialog .mv-rows')).toBeTruthy())
+    fireEvent.change(document.querySelector('dialog .dp-hourpick select') as HTMLElement, { target: { value: '10:00' } })
+    fireEvent.click(document.querySelectorAll('dialog .mv-act button')[1] as HTMLElement)
+    await waitFor(() => expect(sent()).toHaveLength(1))
+    expect(bodyOf(sent()[0])).toMatchObject({ por: 'p1', doctor: 'd2', was: { date: TODAY, time: '09:00' } })
+    await waitFor(() => expect(document.querySelector('dialog .banner.err')?.textContent).toBe('Intervalul este deja ocupat la acest medic'))
   })
 })

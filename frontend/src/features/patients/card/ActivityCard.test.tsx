@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { squash } from './ActivityCard'
+import { said, squash } from './ActivityCard'
 import type { ActivityItem } from './card'
 
 /* Склейка одинаковых событий летописи: склеивается только ПОКАЗ, и только подряд — то же событие
@@ -21,5 +21,13 @@ describe('squash: подряд одинаковые события летопи�
 
   it('пустой список — пустой', () => {
     expect(squash([])).toEqual([])
+  })
+})
+
+describe('said: открытие фиши с телефона', () => {
+  it('названо прямо, подпись — без хвоста; остальное — как записано', () => {
+    expect(said(ev(1, 'Fișa deschisă', 'Dr. Ana · telefon', 'view'))).toEqual({ text: 'Fișa deschisă de pe telefon', who: 'Dr. Ana' })
+    expect(said(ev(1, 'Fișa deschisă', 'Dr. Ana', 'view'))).toMatchObject({ text: 'Fișa deschisă', who: 'Dr. Ana' })
+    expect(said(ev(1, 'Vizită mutată', 'Dr. Ana · telefon', 'appt'))).toMatchObject({ text: 'Vizită mutată', who: 'Dr. Ana · telefon' })
   })
 })

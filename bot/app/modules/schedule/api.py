@@ -21,6 +21,7 @@ from ...core.visits import (_collect_cards, _parse_date, all_status_actions, hol
 from . import cerere as pcerere
 from . import chair as pchair
 from . import day as pday
+from . import inbox as pinbox
 from . import next_visit as pnext
 from . import offer as poffer
 from . import panel as ppanel
@@ -216,7 +217,7 @@ async def api_tray(request: Request, ids: str = Query("")):
 async def api_add(request: Request, date_q: str = Query("", alias="date"),
                   doctor: str = Query(""), f: str = Query(""),
                   screen: str = Query("")):
-    """Ручная запись {date, time, doctor, service, name, phone, nophone, birth, done?, sms?, duration?, room?, pid?, earlier?, hold?, was?, cerere?}."""
+    """Ручная запись {date, time, doctor, service, name, phone, nophone, birth, done?, sms?, duration?, room?, pid?, earlier?, hold?, was?, cerere?, por?}."""
     if (deny := api_guard(request)) is not None:
         return deny
     body = await api_body(request)
@@ -230,14 +231,20 @@ async def api_add(request: Request, date_q: str = Query("", alias="date"),
             return msg_json(False, "bad", status=422)
         if (deny := await api_own_appt(hold)) is not None:
             return deny
-    if "cerere" in body:
-        if (deny := api_require(request, PERM_CERERI)) is not None:
-            return deny
-        code, stands = await _record_cerere(body, hold)
-        if stands:
-            return msg_json(False, code, data={"visit": stands}, status=409, text=stands["text"])
-    else:
-        code, _ = await _record(body, hold)
+    async with pinbox.answering(body) as ask:
+        if ask.deny is not None:
+            return ask.deny
+        nota = await ask.nota()
+        if "cerere" in body:
+            if (deny := api_require(request, PERM_CERERI)) is not None:
+                return deny
+            code, stands = await _record_cerere(body, hold, nota)
+            if stands:
+                return msg_json(False, code, data={"visit": stands}, status=409, text=stands["text"])
+        else:
+            code, _ = await _record(body, hold, nota)
+        if code in _OK:
+            await ask.done()
     held = await _hold_in_way(body, hold) if code == "conflict" else ""
     if held and not eng.doctor_parallel(_s(body, "doctor")):
         return msg_json(False, code, field=_FIELD.get(code, ""), status=409, text=held)
@@ -264,8 +271,41 @@ async def api_cerere(request: Request, cid: str):
                                 "visit": await cereri.visit(cid)})
 
 
-async def _record(body: dict, hold: int | None) -> tuple[str, int | None]:
-    """Визит из тела окна записи: (код, id записи или None); `was` — какой стояла бронь `hold`."""
+@router.get("/api/schedule/inbox/{id}")
+async def api_inbox(request: Request, id: str):
+    """Окно «Alege altă oră» невошедшей записи: ближайший свободный час взамен занятого, фиша и заявка."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    if (deny := await pinbox.refusal(id)) is not None:
+        return deny
+    w = await pinbox.window(id)
+    if w is None:
+        return msg_json(False, "pick_gone", status=409)
+    return msg_json(True, data={**w, "people": [_pick_view(p) for p in w["people"]]})
+
+
+@router.post("/api/schedule/inbox/{id}/close")
+async def api_inbox_close(request: Request, id: str):
+    """«Renunță», «Rămâne» и «Am înțeles»: журнал не меняется, вопрос закрыт у всех; состояния не возвращает."""
+    if (deny := api_guard(request)) is not None:
+        return deny
+    if (deny := await pinbox.refusal(id)) is not None:
+        return deny
+    if not await pinbox.close(id):
+        return await pinbox.refusal(id) or msg_json(True)
+    return msg_json(True)
+
+
+async def _record(body: dict, hold: int | None, nota: str = "") -> tuple[str, int | None]:
+    """Визит из тела окна записи: (код, id записи или None); `nota` — заметка поручения, взамен которого пишут."""
+    code, aid = await _record_visit(body, hold)
+    if nota and aid is not None:
+        await _set_comment(aid, nota, "")
+    return code, aid
+
+
+async def _record_visit(body: dict, hold: int | None) -> tuple[str, int | None]:
+    # `was` — какой стояла бронь `hold`
     sms, was = body.get("sms"), _was(body)
     if body.get("pid") is not None:
         return await _book_pick(body["pid"], _s(body, "date"), _s(body, "time"), _s(body, "doctor"),
@@ -280,7 +320,7 @@ async def _record(body: dict, hold: int | None) -> tuple[str, int | None]:
                             aroom=_s(body, "room"), aearly=body.get("earlier") is True, hold=hold, was=was)
 
 
-async def _record_cerere(body: dict, hold: int | None) -> tuple[str, dict | None]:
+async def _record_cerere(body: dict, hold: int | None, nota: str = "") -> tuple[str, dict | None]:
     """Визит из заявки `cerere: {id, rev, visit?}`: (код, None) или (отказ, уже стоящий визит) — `visit` называет его согласием."""
     c = body["cerere"]
     if not isinstance(c, dict) or not isinstance(c.get("id"), str) or type(c.get("rev")) is not int:
@@ -291,7 +331,7 @@ async def _record_cerere(body: dict, hold: int | None) -> tuple[str, dict | None
         stands = await cereri.visit(c["id"])
         if stands and c.get("visit") != stands["id"]:
             return cereri.VISIT, stands
-        code, appt_id = await _record(body, hold)
+        code, appt_id = await _record(body, hold, nota)
         if appt_id is None:
             return code, None
         done = await b.booked(await db.appt_patient_id(appt_id), appt_id, (request_user() or {}).get("name", ""))
@@ -644,7 +684,7 @@ async def api_status(request: Request, appt_id: int,
                      date_q: str = Query("", alias="date"),
                      doctor: str = Query(""), f: str = Query(""),
                      screen: str = Query("")):
-    """Исход визита {to, by?, hold?, was?}: удача — пустым кодом; слово не из конвейера — 422, вкладка обязана услышать отказ."""
+    """Исход визита {to, by?, hold?, was?, por?}: удача — пустым кодом; слово не из конвейера — 422, вкладка обязана услышать отказ."""
     if (deny := api_guard(request)) is not None:
         return deny
     if (deny := await api_own_appt(appt_id)) is not None:
@@ -652,7 +692,12 @@ async def api_status(request: Request, appt_id: int,
     body = await api_body(request)
     if body is None:
         return msg_json(False, "bad", status=422)
-    code = await _set_status(appt_id, _s(body, "to"), _s(body, "by"), body.get("hold") is True, was=_was(body))
+    async with pinbox.answering(body) as ask:
+        if ask.deny is not None:
+            return ask.deny
+        code = await _set_status(appt_id, _s(body, "to"), _s(body, "by"), body.get("hold") is True, was=_was(body))
+        if code in _OK:
+            await ask.done()
     text = ""
     if code == "appt_future" and (a := await db.appointment_brief(appt_id)):
         text = appt_future_text(f"{a['starts_at'].astimezone(eng.TZ):%d.%m.%Y}")
@@ -664,7 +709,7 @@ async def api_move(request: Request, appt_id: int,
                    date_q: str = Query("", alias="date"),
                    doctor: str = Query(""), f: str = Query(""),
                    screen: str = Query("")):
-    """Перенос {date, time, doctor, room?, was?} — один маршрут у перетаскивания и «Mută»; проверки все на сервере."""
+    """Перенос {date, time, doctor, room?, was?, por?} — один маршрут у перетаскивания и «Mută»; проверки все на сервере."""
     if (deny := api_guard(request)) is not None:
         return deny
     # свой ли визит — и к своему ли врачу: обе двери правила
@@ -675,8 +720,13 @@ async def api_move(request: Request, appt_id: int,
         return msg_json(False, "bad", status=422)
     if (deny := api_own_doctor(_s(body, "doctor"))) is not None:
         return deny
-    code = await _move_appt(appt_id, _s(body, "date"), _s(body, "time"),
-                            _s(body, "doctor"), _s(body, "room"), warn_past=True, was=_was(body))
+    async with pinbox.answering(body) as ask:
+        if ask.deny is not None:
+            return ask.deny
+        code = await _move_appt(appt_id, _s(body, "date"), _s(body, "time"),
+                                _s(body, "doctor"), _s(body, "room"), warn_past=True, was=_was(body))
+        if code in _OK:
+            await ask.done()
     text = ""
     if code == "ok_move_lab" and (a := await db.appointment_brief(appt_id)):
         # тот же ответ `move_vine`, что выбрал код, — уже по визиту на новом месте

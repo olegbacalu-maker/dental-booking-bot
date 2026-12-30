@@ -24,11 +24,12 @@ import { NextVisit } from './NextVisit'
 import { NoteDialog } from './NoteDialog'
 import { Reschedule } from './Reschedule'
 import { SlotDialog } from './SlotDialog'
+import { TelInbox, TelWindow } from './TelInbox'
 import { clinicNow, clinicTz, useClockTick } from './dashFx'
 import {
   canvasAppt, canvasBlocks, canvasColName, canvasColOf, canvasDrag, canvasHold, canvasNote, canvasOpenHours, canvasOthers,
   canvasRooms, canvasRoomsOf, controlSlot, dash, holdOf, holdWas, livePath, seenOf,
-  type DashAppt, type DashModel, type DashNote, type HoldSlot,
+  type DashAppt, type DashModel, type DashNote, type HoldSlot, type TelAct, type TelRow,
 } from './dash'
 import type { Slot } from './slot'
 import { dayShort } from './when'
@@ -138,6 +139,8 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   const [resched, setResched] = useState<Drag | null>(null)
   /* следующий визит: что окно завершённого визита отдало по кнопке блока */
   const [nextAsk, setNextAsk] = useState<NextAsk | null>(null)
+  /* «Alege altă oră» полосы: строка, какой её видели при нажатии */
+  const [tel, setTel] = useState<TelRow | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
   const [busy, setBusy] = useState(false)
   /* «команда в полёте» — рефом, синхронно: состояние доехало бы до предиката кадром позже */
@@ -289,6 +292,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   const moveL = useLingering(move)
   const reschedL = useLingering(resched)
   const nextL = useLingering(nextAsk)
+  const telL = useLingering(tel)
   /* по живому `card`, не по уходящему окну: запись, отменённая этим окном, успела бы стать «nu mai există» */
   const found = card === null ? null : findAppt(state.data, card.id)
   /* уходит — с тем, что было в последнем открытом кадре (после «Finalizat» это уже
@@ -476,6 +480,19 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       : () => dash.move(d.date, what.id, where, fromOf(what, d.date))
     void act(run, fail).then((ok) => { if (ok && key) tray.remove(key) })
   }
+  /* ответ на невошедшее с телефона: визит правят те же команды, `por` закрывает вопрос вместе с удачей */
+  const answerTel = (a: TelAct, r: TelRow) => {
+    if (a === 'alege') { setTel(r); return }
+    if (!r.viz || (a !== 'muta' && a !== 'anuleaza')) { void act(() => dash.telClose(r.id)); return }
+    const { id, la, dk, st } = r.viz
+    const was = { date: la.slice(0, 10), time: la.slice(11, 16), ...(dk ? { doctor: dk } : {}), status: st }
+    void act(a === 'anuleaza'
+      ? () => dash.status(d.date, id, 'cancelled', r.ask.cine, was, r.id)
+      : () => dash.move(d.date, id, { date: r.ask.la.slice(0, 10), time: r.ask.la.slice(11, 16), doctor: r.ask.dk, por: r.id }, was))
+  }
+  const seeDay = (on: string) => {
+    if (on !== d.date) setToast((t) => t && { ...t, link: { href: `/admin?date=${on}`, label: T.see } })
+  }
   return (
     <section className="dp-react-root">
       {navNode()}
@@ -484,6 +501,7 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
       <Notice n={d.notice} />
       <DashLab m={d.lab} />
       <DashStock m={d.stock} />
+      <TelInbox m={d.inbox} busy={busy} onAct={answerTel} />
       <div className="dash">
         <div className="dashmain">
           <DashCanvas model={d.canvas} rail={rail} waitTick={waitTick}
@@ -654,6 +672,22 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             if (ok && b.date !== d.date) {
               setToast((t) => t && { ...t, link: { href: `/admin?date=${b.date}`, label: T.see } })
             }
+            return ok
+          }} />
+      )}
+      {telL.shown && (
+        <TelWindow key={telL.shown.id} open={!telL.leaving} row={telL.shown} busy={busy}
+          today={d.slotform.birth_max} step={d.slotform.step}
+          onClose={() => setTel(null)}
+          onFail={(text) => { setToast({ tone: 'err', text }); refresh() }}
+          onAdd={async (b, fail) => {
+            const ok = await act(() => dash.add(d.date, b), fail)
+            if (ok) seeDay(b.date)
+            return ok
+          }}
+          onMove={async (what, from, body, fail) => {
+            const ok = await act(() => dash.move(d.date, what.id, { ...body, por: telL.shown!.id }, fromOf(what, from)), fail)
+            if (ok) seeDay(body.date)
             return ok
           }} />
       )}

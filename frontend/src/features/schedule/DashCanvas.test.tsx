@@ -1525,3 +1525,27 @@ describe('ряд врачей: потолок, стрелки, полоса, п�
     })
   })
 })
+
+describe('визит с телефона сотрудника', () => {
+  const one = (over: Parameters<typeof appt>[0]) => {
+    show({ ...MODEL, columns: [column({ blocks: [appt(over)] })] })
+    return document.querySelector('.gappt') as HTMLElement
+  }
+  const tel = { by: 'Ana', at: `${clinicNow('', new Date()).day}T07:05` }
+
+  it('значок у имени, подсказка говорит кто и когда; контур — атрибутом, не классом', () => {
+    const el = one({ tel })
+    expect(el.querySelector('b .g-tel')?.getAttribute('aria-label')).toBe('Scrisă de pe telefon: Ana, azi, 07:05')
+    expect(el.title).toContain('Scrisă de pe telefon: Ana, azi, 07:05')
+    expect(el.hasAttribute('data-tel')).toBe(true)
+    expect(el.className).not.toContain('tel')
+  })
+
+  it('пришедший пациент контура не держит, значок остаётся; у визита стойки ничего нет', () => {
+    const el = one({ tel, status: 'waiting' })
+    expect([el.hasAttribute('data-tel'), !!el.querySelector('.g-tel')]).toEqual([false, true])
+    cleanup()
+    const desk = one({})
+    expect([desk.hasAttribute('data-tel'), !!desk.querySelector('.g-tel')]).toEqual([false, false])
+  })
+})

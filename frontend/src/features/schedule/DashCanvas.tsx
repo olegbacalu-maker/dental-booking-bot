@@ -7,6 +7,7 @@ import { useFlip } from '../../utils/flip'
 import { Icon, iconName } from '../../components/Icon'
 import { CELL_MIN, GRID_ZOOMS, clinicNow, clinicTz, focusHour, nowlineRows, onFold, useCardView, useFitAppts, useFitGrid,
   useGridZoom, useOdoButton, waitLabel, type OdoMode } from './dashFx'
+import { whenWall } from './telWhen'
 import type { DashAppt, DashBlock, DashCanvasModel, DashColumn } from './dash'
 import type { IconName } from '../../components/icons'
 import { CALL_WORDS } from './desk'
@@ -31,6 +32,7 @@ import { CONTROL_EDGE_PX, controlLanes, isControlLane, laneAtCol, laneCss, laneV
 
 const T = {
   early: 'Vrea mai devreme',
+  tel: (by: string, at: string) => `Scrisă de pe telefon: ${by ? `${by}, ` : ''}${at}`,
   empty: 'Zi liberă — clinica este închisă',
   closed: 'Închis',
   outside: 'în afara listei',
@@ -928,6 +930,7 @@ function ApptBlock(
     : cant ? { cls: 'cant', icon: 'phone-off', text: CALL_WORDS.cantDone, tip: CALL_WORDS.cantSms }
       : block.status === 'confirmed' && block.call === 'ok' && block.call_via === 'sms'
         ? { cls: 'pok', icon: 'check', text: CALL_WORDS.okSmsDone, tip: CALL_WORDS.okSms } : null
+  const tel = block.tel ? T.tel(block.tel.by, whenWall(block.tel.at, clinicNow(clinicTz(), new Date()).day)) : ''
   const word = block.status === 'confirmed' || done ? '' : block.status_label
   const wait = block.wait_since ? waitLabel(block.wait_since, waitTick) : null
   const bg = done ? 'var(--line2)' : block.bg
@@ -949,9 +952,10 @@ function ApptBlock(
   return (
     <div className={`gappt${block.status === 'noshow' ? ' noshow' : ''}${done ? ' done' : ''}${urgent ? ' urg' : ''}${facts ? ' has-vf' : ''}${pen ? ' has-pen' : ''}${fx}`}
       data-appt={block.id} data-st={block.status} data-fill={stage || undefined} data-tray={held ? '' : undefined}
+      data-tel={tel && block.status === 'confirmed' ? '' : undefined}
       style={{ ...pos, ...(stage ? {} : { background: bg,
         '--bar': bar, '--tile': bg }) } as React.CSSProperties}
-      title={[block.title, said?.tip, block.comment ? `${T.comment}: ${block.comment}` : '', held ? T.trayTip : ''].filter(Boolean).join('\n')}
+      title={[block.title, tel, said?.tip, block.comment ? `${T.comment}: ${block.comment}` : '', held ? T.trayTip : ''].filter(Boolean).join('\n')}
       onClick={(e) => { noteOrigin(e.currentTarget); onCard(block.id) }}
       onContextMenu={(e) => { e.preventDefault(); onCardMenu?.(block.id, e.clientX, e.clientY) }}
       {...grab}>
@@ -972,7 +976,7 @@ function ApptBlock(
       </span>
       {ico && <span className="stt"><Icon name={iconName(ico)} /></span>}
       {/* значок «есть комментарий»: текст — в подсказке блока и в карточке */}
-      <b data-t={block.time}>{nest(<>{room &&<span className="groom" title={`${T.room} ${room}`}>{roomTag(room)}</span>}{nm}{block.earlier?.on && <> <span className="g-early" title={T.early}><Icon name="alarm" /></span></>}{block.source === 'bot' && <> <Icon name="bot" /></>}
+      <b data-t={block.time}>{nest(<>{room &&<span className="groom" title={`${T.room} ${room}`}>{roomTag(room)}</span>}{nm}{block.earlier?.on && <> <span className="g-early" title={T.early}><Icon name="alarm" /></span></>}{tel && <> <span className="g-tel" role="img" aria-label={tel}><Icon name="mobile" /></span></>}{block.source === 'bot' && <> <Icon name="bot" /></>}
         {block.comment && <> <Icon name="chat" /></>}</>, facts || pen)}{pen}{facts && <FactStrip x={facts} date={date} line="name" />}</b>
       <small>{nest(<><span className="gt">{block.time}{ck} · {block.dur}′ · </span>{block.service}</>, facts)}{facts && (
         <FactStrip x={facts} date={date} line="service" comment={block.comment} phone={block.phone} />)}</small>
