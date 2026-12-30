@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8">
+<title>Evaluarea impactului — Copia pe serverul DentPilot</title>
+<style>
+ body{font-family:Georgia,'Times New Roman',serif;max-width:860px;margin:24px auto;
+      padding:0 16px;color:#111;line-height:1.5;font-size:14px}
+ h1{font-size:19px;text-align:center;margin:8px 0 2px}
+ h2{font-size:15.5px;margin:20px 0 6px}
+ .sub{text-align:center;color:#555;font-size:13px;margin:0 0 20px}
+ table{border-collapse:collapse;width:100%;margin:10px 0 18px}
+ th,td{border:1px solid #888;padding:6px 8px;text-align:left;vertical-align:top;
+       font-size:13px}
+ th{background:#EFEFEF}
+ tr{break-inside:avoid}
+ li{margin:3px 0}
+ .fill{background:#FFF3B0;padding:0 6px}
+ .note{border:1px dashed #999;padding:10px 12px;font-size:12.5px;color:#444;
+       background:#FAFAFA;margin:16px 0}
+ .sign{margin-top:34px;display:flex;justify-content:space-between;font-size:14px}
+ .fillhint{border:1px solid #0E9F8A;background:#EAF7F4;color:#0B5F53;
+           padding:9px 12px;font-size:12.5px;margin:0 0 16px;border-radius:6px}
+ .fill:focus{outline:2px solid #0E9F8A;background:#FFFBEA}
+ .smstoggle{display:block;border:1px solid #0E9F8A;background:#F4FBF9;
+            padding:8px 12px;font-size:12.5px;margin:0 0 16px;border-radius:6px}
+ body:not(.act) .act-only{display:none}
+ body.act .no-act{display:none}
+ @media print{.noprint{display:none}
+   .fill{background:none;padding:0}
+   .fill.empty{background:#FFF3B0}}
+ .model{margin-top:28px;font-size:11px;color:#777;text-align:center;font-family:inherit}
+</style></head><body>
+
+<div class="fillhint noprint">
+<b>Completare:</b> faceți clic pe orice câmp galben și scrieți direct în pagină.
+Apoi <b>Ctrl+P</b> — la tipar câmpurile completate ies curate, iar cele rămase
+goale se văd galbene, ca să nu treacă neobservate. Pagina nu memorează nimic:
+completați și tipăriți (sau salvați ca PDF) dintr-o dată, astfel datele unei
+clinici nu ajung pe hârtia alteia.
+</div>
+
+<label class="smstoggle noprint"><input type="checkbox" id="act-toggle">
+Clinica a stabilit că evaluarea <b>nu este necesară</b> — se tipărește numai
+actul intern cu motivul</label>
+
+<div class="note noprint">
+<b>Cum se folosește:</b> documentul se întocmește înainte de a porni opțiunea
+„Copia pe serverul DentPilot” (dacă versiunea instalată a programului o are).
+Partea despre program și server este completată de furnizor; câmpurile galbene
+și concluzia sunt ale clinicii, ca operator. Dacă nu sunteți siguri că evaluarea
+nu este necesară, faceți evaluarea: păstrarea la furnizor a datelor despre
+sănătate este tocmai cazul în care ea poate fi cerută.
+</div>
+
+<div class="no-act">
+<h1>Evaluarea impactului asupra protecției datelor</h1>
+<p class="sub">conform art. 35 din Legea nr. 195/2024 · Copia pe serverul DentPilot și
+telefoanele personalului</p>
+
+<h2>1. Operatorul</h2>
+<p>Clinica stomatologică <span class="fill" data-k="name">«denumirea clinicii»</span>, IDNO
+<span class="fill" data-k="idno">«IDNO»</span>,
+<span class="fill" data-k="address">«adresa completă»</span>, telefon
+<span class="fill" data-k="phone">«telefon»</span>. Evaluarea a făcut-o
+<span class="fill">«numele, funcția»</span>; responsabilul cu protecția datelor, dacă este
+desemnat: <span class="fill">«numele sau „nu este desemnat”»</span>.</p>
+
+<h2>2. Descrierea prelucrării</h2>
+<table>
+<tr><th>Scopul</th><td>personalul clinicii vede pe telefon programările, fișele, cererile și
+    plățile, potrivit drepturilor lui, și
+    scrie de acolo programările</td></tr>
+<tr><th>Ce se întâmplă</th><td>programul de pe calculatorul clinicii criptează o copie a
+    programărilor și a fișelor și o trimite pe serverul furnizorului; telefoanele conectate de
+    director o descarcă și o decriptează; modificările scrise pe telefon se criptează acolo și
+    le înscrie în jurnal numai programul clinicii</td></tr>
+<tr><th>Persoanele vizate</th><td>pacienții și reprezentanții lor, medicii și personalul; numărul
+    aproximativ al fișelor: <span class="fill">«numărul»</span></td></tr>
+<tr><th>Datele</th><td>programările; numele, telefonul, data nașterii și numărul fișei;
+    <b>date despre sănătate</b>: alergiile și atenționările, starea dinților, tratamentele,
+    consultațiile, planul de tratament; plățile și datoria; cererile de programare. Nu intră în
+    copie IDNP-ul, adresa, radiografiile, fotografiile și documentele încărcate</td></tr>
+<tr><th>Cine participă</th><td>clinica — operator; Oleg Bacalu, antreprenor independent, IDNO
+    1026023148339, furnizorul programului DentPilot — persoană împuternicită (Acordul privind
+    copia pe serverul DentPilot); Contabo GmbH (Germania), care găzduiește serverul într-un
+    centru de date din Uniunea Europeană — persoană împuternicită ulterioară</td></tr>
+<tr><th>Termenele</th><td>copia — cât timp opțiunea este pornită, apoi se șterge; ea nu intră în
+    copiile de rezervă ale serverului; modificările scrise pe telefon — criptate, cel mult 14
+    zile, iar în copiile de rezervă ale serverului — încă cel mult 30 de zile</td></tr>
+<tr><th>Telefoanele</th><td>câte persoane au acces și cu ce drept (medic, recepție, director):
+    <span class="fill">«numărul și drepturile»</span></td></tr>
+</table>
+
+<h2>3. Necesitatea și proporționalitatea</h2>
+<ul>
+<li>temeiul: cel al evidenței pacienților — executarea contractului de servicii medicale și obligația
+legală de a ține documentația medicală; pentru datele despre sănătate — asistența medicală, sub
+obligația secretului profesional (art. 9 alin. (2) lit. h) din lege): <span class="fill">«confirmați sau
+completați»</span>;</li>
+<li>de ce personalul are nevoie de fișe pe telefon: <span class="fill">«de exemplu, medicii
+lucrează în mai multe cabinete sau răspund la urgențe»</span>;</li>
+<li>de ce nu ajunge calculatorul clinicii: <span class="fill">«motivul»</span>;</li>
+<li>datele sunt limitate: fiecare telefon deschide numai partea la care are dreptul; medicul nu
+vede programările altor medici, dar în fișa pacientului vede, ca în program, și vizitele la
+ei;</li>
+<li>pacienții sunt informați prin informarea de la recepție; drepturile lor se exercită la
+clinică, iar ce se corectează sau se șterge în program se schimbă și în copie la prima trimitere
+după aceea.</li>
+</ul>
+
+<h2>4. Ce vede serverul întotdeauna</h2>
+<p>Clinica; numere aleatorii ale persoanelor cu acces și câte sunt; telefoanele (tipul, browserul,
+cheia publică, data conectării și a ultimei deschideri); dacă există cod PIN și câte încercări
+greșite au fost; partea de cheie ținută pe server, abonarea la notificări și câte fișe poate descărca
+telefonul într-o zi; numărul, mărimea și momentele părților criptate, ce părți descarcă fiecare telefon
+și când; câte grupuri de drepturi există; ordinea, ora și mărimea modificărilor scrise pe telefon
+și dacă au fost înscrise; adresa IP, în jurnalul tehnic. Numele angajatului nu îl vede. Din momente
+se poate bănui ce părți țin de aceeași vizită, iar comparate cu mesajele trimise pacienților prin
+serverul furnizorului ele ar putea arăta că o parte ține de un anumit pacient; conținutul părții
+rămâne criptat.</p>
+
+<h2>5. Riscurile: cine ce poate citi</h2>
+<table>
+<tr><th>Situația</th><th>Ce se poate citi</th><th>Ce nu se poate citi</th></tr>
+<tr><td>Cineva obține numai datele de pe server</td><td>numărul, mărimea și momentele părților
+    criptate, telefoanele, adresele IP</td><td>conținutul, numele, datele vizitelor,
+    medicii</td></tr>
+<tr><td>Cineva pune stăpânire pe server și schimbă pagina de pe telefon</td><td>tot ce are
+    dreptul să vadă persoana care deschide aplicația în acest timp, inclusiv fișele din copie: pagina
+    schimbată îi poate lua cheile</td><td>partea la care nu avea dreptul nicio persoană care a deschis
+    aplicația în acest timp</td></tr>
+<tr><td>Cineva are în același timp datele serverului și telefonul</td><td>tot ce era deschis acelei
+    persoane: codul PIN se poate încerca pe rând</td><td>partea la care persoana nu avea dreptul; ce
+    s-a criptat după schimbarea cheilor</td></tr>
+<tr><td>Telefon blocat, furat sau pierdut</td><td>nimic, cât timp blocarea ecranului
+    rezistă</td><td>datele copiei</td></tr>
+<tr><td>Telefon deblocat, cu aplicația închisă</td><td>nimic fără codul PIN (cel mult zece
+    încercări); dacă angajatul a ales deblocarea telefonului, aplicația o deschide și cine știe
+    codul telefonului</td><td>datele copiei, fără PIN sau fără deblocare</td></tr>
+<tr><td>Telefon furat cu aplicația deschisă</td><td>ce avea dreptul să vadă angajatul, până când
+    aplicația se blochează (cinci minute fără atingeri); oprirea din program nu ajunge la telefonul
+    fără internet</td><td>partea la care angajatul nu avea dreptul</td></tr>
+<tr><td>Cineva are contul Google al angajatului și o copie a memoriei telefonului</td><td>dacă
+    angajatul a ales deblocarea telefonului — tot ce îi era deschis, până la oprirea
+    telefonului</td><td>partea la care nu avea dreptul</td></tr>
+<tr><td>Angajat care a plecat</td><td>ce a văzut, a reținut sau a fotografiat înainte</td><td>datele
+    noi, după oprirea telefonului</td></tr>
+<tr><td>Angajat care folosește greșit accesul</td><td>fișele, în limita zilnică; pe un telefon
+    modificat însemnarea despre fișa deschisă poate lipsi din jurnalul de acces</td><td>programările
+    altor medici, datoriile și încasările, dacă nu are dreptul la ele</td></tr>
+<tr><td>Calculatorul clinicii este furat</td><td>toată evidența, dacă discul nu este criptat — ca și
+    fără această opțiune</td><td>evidența de pe un disc criptat, fără cheia lui</td></tr>
+<tr><td>Furnizorul și Contabo</td><td>același lucru ca la primul rând, cât timp
+    pagina de pe telefon nu este schimbată (rândul al doilea)</td><td>conținutul copiei
+    stocate</td></tr>
+</table>
+
+<h2>6. Măsurile</h2>
+<table>
+<tr><th>Măsura</th><th>Cine</th><th>Făcut</th></tr>
+<tr><td>Copia se criptează pe calculatorul clinicii; cheile sunt la clinică și, în partea la care
+    are dreptul, pe fiecare telefon; o parte din cheia telefonului stă pe server și se șterge la
+    oprire</td><td>furnizorul</td><td>în program</td></tr>
+<tr><td>Cod PIN, cel mult zece încercări greșite, blocare după cinci minute, limită zilnică de fișe,
+    jurnalul fișelor deschise pe telefon</td><td>furnizorul</td><td>în program</td></tr>
+<tr><td>Fiecare telefon conectat are blocarea ecranului pornită și nu se dă altor
+    persoane</td><td>clinica</td><td><span class="fill">«da / data»</span></td></tr>
+<tr><td>Telefonul pierdut sau al angajatului plecat se oprește din program în aceeași zi; lista se
+    verifică periodic</td><td>clinica</td><td><span class="fill">«cine / cât de
+    des»</span></td></tr>
+<tr><td>Discul calculatorului clinicii este criptat (BitLocker)</td><td>clinica</td><td><span
+    class="fill">«da / data»</span></td></tr>
+<tr><td>Personalul și-a asumat în scris obligația secretului profesional</td><td>clinica</td><td><span
+    class="fill">«da / data»</span></td></tr>
+<tr><td>Informarea de la recepție și registrul sunt retipărite cu opțiunea
+    pornită</td><td>clinica</td><td><span class="fill">«da / data»</span></td></tr>
+<tr><td>Alte măsuri</td><td>clinica</td><td><span class="fill">«completați sau
+    ștergeți»</span></td></tr>
+</table>
+
+<h2>7. Concluzia</h2>
+<p>După măsurile de mai sus riscul rămas pentru pacienți este
+<span class="fill">«scăzut / mediu / ridicat»</span>, pentru că
+<span class="fill">«motivul»</span>. Clinica
+<span class="fill">«pornește / nu pornește»</span> opțiunea. Dacă riscul rămâne ridicat, clinica
+consultă Centrul Național pentru Protecția Datelor cu Caracter Personal înainte de a o porni
+(art. 36 din lege).</p>
+<p>Evaluarea se revede când se schimbă datele din copie, furnizorul sau serverul, după un incident
+și cel târziu la <span class="fill">«zz.ll.aaaa»</span>.</p>
+</div>
+
+<div class="act-only">
+<h1>Act intern: de ce nu este necesară evaluarea impactului</h1>
+<p class="sub">art. 35 din Legea nr. 195/2024 · Lista aprobată prin Ordinul CNPDCP nr. 27/2022 ·
+Copia pe serverul DentPilot</p>
+<p>Clinica stomatologică <span class="fill" data-k="name">«denumirea clinicii»</span>, IDNO
+<span class="fill" data-k="idno">«IDNO»</span>, înainte de a porni opțiunea „Copia pe serverul
+DentPilot”, a verificat dacă prelucrarea poate genera un risc ridicat pentru pacienți și a
+constatat:</p>
+<ol>
+<li>ce se prelucrează: o copie criptată a programărilor și a fișelor, cu date despre sănătate,
+pentru telefoanele personalului, pe serverul furnizorului programului;</li>
+<li>volumul: aproximativ <span class="fill">«numărul»</span> de fișe,
+<span class="fill">«numărul»</span> de medici, <span class="fill">«numărul»</span> de telefoane, <span class="fill">«o singură
+localitate / localitățile»</span>; clinica apreciază că aceasta nu este prelucrare pe scară largă, pentru că
+<span class="fill">«motivul»</span>;</li>
+<li>lista Centrului (Ordinul nr. 27/2022): operațiunile din ea au fost verificate una câte una,
+inclusiv cele despre datele privind sănătatea și despre tehnologiile noi; prelucrarea nu se
+încadrează, pentru că <span class="fill">«motivul, pentru fiecare punct apropiat»</span>;</li>
+<li>nu există decizii automate, profilare sau supraveghere a pacienților;</li>
+<li>măsurile din Acordul privind copia pe serverul DentPilot și obligațiile clinicii din el sunt
+îndeplinite.</li>
+</ol>
+<p>Concluzia: evaluarea impactului nu este necesară. Clinica revede concluzia dacă numărul fișelor
+sau al telefoanelor crește mult, dacă se schimbă datele din copie sau lista Centrului și după orice
+incident.</p>
+</div>
+
+<div class="sign">
+<span>Data: <span class="fill">«zz.ll.aaaa»</span></span>
+<span>Administrator: ______________________</span>
+</div>
+
+<p class="model">Model DentPilot · redacția din 27.12.2026 · contul clinicii, secțiunea „Documente”</p>
+
+<script>
+(function () {
+  Array.prototype.forEach.call(document.querySelectorAll('.fill'), function (el) {
+    var ph = el.textContent;
+    var isPh = ph.trim().charAt(0) === '\u00AB';
+    el.contentEditable = 'true';
+    el.spellcheck = false;
+    function setEmpty(on) {
+      if (on) { el.classList.add('empty'); } else { el.classList.remove('empty'); }
+    }
+    setEmpty(isPh);
+    function clearPh() {
+      if (el.classList.contains('empty')) el.textContent = '';
+    }
+    el.addEventListener('focus', clearPh);
+    el.addEventListener('click', clearPh);
+    el.addEventListener('input', function () {
+      setEmpty(el.textContent.trim() === '');
+    });
+    el.addEventListener('blur', function () {
+      if (el.textContent.trim() !== '') return;
+      el.textContent = ph;
+      setEmpty(isPh);
+    });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); el.blur(); }
+    });
+  });
+})();
+</script>
+<script>
+(function () {
+  var t = document.getElementById('act-toggle');
+  if (!t) return;
+  function apply() {
+    if (t.checked) { document.body.classList.add('act'); }
+    else { document.body.classList.remove('act'); }
+  }
+  t.addEventListener('change', apply);
+  apply();
+})();
+</script>
+</body></html>
