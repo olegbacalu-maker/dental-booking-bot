@@ -1,7 +1,6 @@
 """«Пришло с телефона» над журналом: что ждёт человека, что вошло само, и двери, которыми вопрос закрывают; слова — у экрана."""
 from __future__ import annotations
 
-import asyncio
 import contextlib
 from datetime import datetime, timedelta
 
@@ -9,7 +8,7 @@ from fastapi.responses import JSONResponse
 
 from ... import db
 from ... import engine as eng
-from ...core import app_cards, auth
+from ...core import app_cards, app_loop, auth
 from ...core.auth import PERM_CERERI, request_user
 from ...core.cereri import STATE as CERERE_WORD
 from ...core.labels import CALL_LABEL, STATUS_LABEL
@@ -21,9 +20,8 @@ from . import tel_orders as tel
 OFFLINE = timedelta(minutes=15)     # дольше ждали — связи не было: прошлое поручение того же телефона ждут до десяти минут
 SHOWN = 50                          # строк в конверте; счётчик называет все
 RENUNTA, ALEGE, RAMANE, MUTA, ANULEAZA, INTELES = "renunta", "alege", "ramane", "muta", "anuleaza", "inteles"
+WHAT = {"programeaza": "programare", "muta": "mutare", "anuleaza": "anulare", "stare": "starea vizitei", "cerere": "cerere"}
 DONE_HERE = "Rezolvat la clinică."
-
-_desk = asyncio.Lock()              # ответы за компьютером идут по одному: два нажатия на двух ПК не дадут двух визитов
 
 
 def _d(raw) -> dict:
@@ -249,7 +247,29 @@ async def refusal(id: str) -> JSONResponse | None:
 
 
 async def close(id: str) -> bool:
-    return await db.porunca_inchide(id, (request_user() or {}).get("name") or "")
+    if not await tel.inchide(id, (request_user() or {}).get("name") or ""):
+        return False
+    app_loop.wake()
+    return True
+
+
+async def give_up(id: str) -> bool:
+    """Закрыть, ничего не меняя в журнале: в летописи остаётся, кто так решил."""
+    if not await close(id):
+        return False
+    o = await db.inbox_order(id)
+    ob, nou = _parts(o)
+    v = await _visit(o, ob)
+    who, start = await _who(o, ob, v, None) or {}, _start(nou.get("la")) or (v or {}).get("starts_at")
+    doc = eng.DOCTORS.get(_s(nou.get("med")), "") or (v or {}).get("doctor") or ""
+    what = " · ".join(x for x in (WHAT.get(o["op"] or "", "modificare"), start and start.astimezone(eng.TZ).strftime("%d.%m %H:%M"), doc,
+                                  o["by_name"] and f"trimis de {o['by_name']}") if x)
+    text, name = f"De pe telefon, nu a intrat: {what}. Închis fără schimbări în jurnal", (request_user() or {}).get("name") or ""
+    if who.get("pid") and not await db.patient_gone(who["pid"]):
+        await db.log_event(who["pid"], "telefon", text, actor=name)
+    else:       # фиши нет, а имени в общей ленте не место
+        await db.log_clinic_event("telefon", text, name)
+    return True
 
 
 class Answer:
@@ -277,5 +297,5 @@ async def answering(body: dict):
     if not isinstance(body["por"], str):
         yield Answer(deny=msg_json(False, "bad", status=422))
         return
-    async with _desk:
+    async with tel.desk:
         yield Answer(body["por"], await refusal(body["por"]))

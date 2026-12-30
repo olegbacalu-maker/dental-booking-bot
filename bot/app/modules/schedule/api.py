@@ -291,7 +291,7 @@ async def api_inbox_close(request: Request, id: str):
         return deny
     if (deny := await pinbox.refusal(id)) is not None:
         return deny
-    if not await pinbox.close(id):
+    if not await pinbox.give_up(id):
         return await pinbox.refusal(id) or msg_json(True)
     return msg_json(True)
 

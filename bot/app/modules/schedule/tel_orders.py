@@ -49,6 +49,9 @@ _KEY = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _C = re.compile(r"[0-9a-f]{8}")
 _FP = re.compile(r"(?:[0-9a-f]{16})?")
 
+# ответы на невошедшее идут по одному: два ПК или стойка с телефоном не дадут двух визитов вместо одного
+desk = asyncio.Lock()
+
 _link: app_loop.Link | None = None
 _stop: set[str] = set()             # телефоны, чьи следующие поручения ждут следующего прохода
 _fails: dict[str, int] = {}
@@ -356,6 +359,33 @@ async def _sees(o: Order, row: dict) -> bool:
     return r is not None and visits.mine(r, o.scope)
 
 
+async def inchide(id: str, by: str, tel: str = "") -> bool:
+    """Закрыть вопрос. Автору уходит новый ответ, если закрыл не его телефон `tel`; False — закрыли раньше."""
+    if not await db.porunca_inchide(id, by):
+        return False
+    if (await db.porunca_get(id))["tel"] != tel:
+        await db.porunca_iar(id)
+    return True
+
+
+def _shut_by(row: dict) -> dict:
+    return {"de": "telefon"} if (row["inchis_de"] or "").endswith(SUFFIX) else {}
+
+
+async def _instead(o: Order) -> tuple[str, Said | None]:
+    """Невошедшее, взамен которого прислано это, и отказ, если на него уже ответили."""
+    loc = o.body.get("in_loc")
+    row = await db.porunca_get(loc) if isinstance(loc, str) and wire.ID_RE.fullmatch(loc) else None
+    if row is None or not await _sees(o, row):
+        return "", None
+    if row["cod"] == OK:
+        return loc, Said(DEJA, await _viz_of(row["viz"]))
+    # о заметке и звонке стойку не спрашивали: «не ждёт» ещё не значит «решено»
+    done = row["inchis_la"] or row["st"] == db.POR_RENUNTAT
+    # слова для «решено без вас» у телефона нет, а незнакомое он ставит в «Acum: …» как есть
+    return loc, Said(CERERE_ALTA, {"acum": {"cer": "închisă"}}) if done else None
+
+
 async def _gata(o: Order, _held) -> Said:
     por = _need(_dict(o.body.get("ob")).get("por"), wire.ID_RE)
     if o.nou.get("gata") != "ramane":
@@ -365,13 +395,13 @@ async def _gata(o: Order, _held) -> Said:
         return Said(DISPARUT)
     if not await _sees(o, row):
         return Said(FARA_DREPT)
-    if await db.porunca_inchide(por, o.name):
+    if await inchide(por, o.name, o.body["tel"]):
         return Said(OK)
     if row["cod"] == OK:
         return Said(DEJA, await _viz_of(row["viz"]))
-    if not row["inchis_de"]:
+    if not row["inchis_la"]:
         return Said(OK)
-    return Said(INCHIS, {"de": "telefon"} if row["inchis_de"].endswith(SUFFIX) else {})
+    return Said(INCHIS, _shut_by(row))
 
 
 async def _viz_of(aid: int | None) -> dict:
@@ -391,7 +421,7 @@ async def _renunta(o: Order, _held) -> Said:
         return Said(FARA_DREPT)
     if row["cod"] == OK:
         return Said(DEJA, await _viz_of(row["viz"]))
-    await db.porunca_inchide(por, o.name)
+    await inchide(por, o.name, o.body["tel"])
     return Said(OK)
 
 
@@ -466,17 +496,18 @@ def _state(op: str, body: dict, cod: str) -> str:
 
 @contextlib.asynccontextmanager
 async def _held(o: Order | None):
-    """Заявка поручения занята до часов журнала — в том же порядке, что у стойки."""
+    """До часов журнала заняты вопрос, на который отвечают, и заявка поручения — в том же порядке, что у стойки."""
     cer = o.ob("cer") if o is not None else None
-    if cer is None:
-        yield None
-    elif o.op == "programeaza":
-        rev = cer.get("rev")
-        async with cereri.booking(_need(cer.get("id"), wire.ID_RE), rev if type(rev) is int else -1) as b:
-            yield b
-    else:
-        async with cereri._desk:
+    async with desk if o is not None and "in_loc" in o.body else contextlib.nullcontext():
+        if cer is None:
             yield None
+        elif o.op == "programeaza":
+            rev = cer.get("rev")
+            async with cereri.booking(_need(cer.get("id"), wire.ID_RE), rev if type(rev) is int else -1) as b:
+                yield b
+        else:
+            async with cereri._desk:
+                yield None
 
 
 async def _hours(ore: tuple[str, datetime, int]) -> list[dict]:
@@ -491,10 +522,13 @@ async def _write(it: dict, b: app_phones.Booker, body: dict, o: Order | None, co
     if o is not None:
         o.body = body
     async with _held(o) as held, db.order_tx() as tx:
-        said = Said(cod)
+        said, loc = Said(cod), ""
         if o is not None:
+            loc, late = await _instead(o)
+            if late is not None:
+                st = db.POR_INCHIS
             try:
-                said = await DO[o.op](o, held)
+                said = late or await DO[o.op](o, held)
             except Shape:
                 said = Said(OLD)
             if said.cod == OK:
@@ -509,15 +543,15 @@ async def _write(it: dict, b: app_phones.Booker, body: dict, o: Order | None, co
         if said.cod == OK and said.viz and op != "vazut":
             rasp.update(await _viz_of(said.viz))
         ask = None if op == "vazut" or despre != db.DESPRE_VIU else {k: v for k, v in body.items() if k not in ("n", "tel", "om")}
-        loc = body.get("in_loc") if isinstance(body.get("in_loc"), str) and wire.ID_RE.fullmatch(body["in_loc"]) else None
+        in_loc = body.get("in_loc") if isinstance(body.get("in_loc"), str) and wire.ID_RE.fullmatch(body["in_loc"]) else None
         nr = body.get("nr") if type(body.get("nr")) is int and 0 < body["nr"] < 2 ** 53 else None
         row = await db.porunca_pune(
             it["id"], tel=b.id, om=b.om, nr=nr, op=op, cod=said.cod,
             st=db.POR_INCHIS if despre == db.DESPRE_STERS else st or _state(op or "", body, said.cod), viz=said.viz, patient_id=said.pid or gone,
             cerut=ask, acum=said.more.get("acum"), rasp=rasp,
-            in_loc=loc, at=it["at"], apasat=o.pressed if o else None, sters=3 if despre == db.DESPRE_STERS else int(o is None and cod == DISPARUT))
-        if loc and o is not None and (last := await db.porunca_get(loc)) and await _sees(o, last):
-            await db.porunca_inchide(loc, o.name)
+            in_loc=in_loc, at=it["at"], apasat=o.pressed if o else None, sters=3 if despre == db.DESPRE_STERS else int(o is None and cod == DISPARUT))
+        if loc:
+            await inchide(loc, o.name, b.id)
     await _after(row, b, o, said, it["id"] if despre == db.DESPRE_STERS else "")
 
 
@@ -584,11 +618,14 @@ async def _repeat(it: dict, row: dict, link: app_loop.Link) -> dict | None:
 
 
 async def _reply(row: dict, link: app_loop.Link) -> dict:
-    """Ответ по строке: шифруется заново, содержимое — прежнее; слова стёртого пациента стёрты — «его больше нет»."""
+    """Ответ по строке: шифруется заново, содержимое — прежнее, пока вопрос не закрыли; слова стёртого пациента стёрты — «его больше нет»."""
     b = await app_phones.booker(row["tel"], link.key.kid)
     rasp = row["rasp"]
     if b is not None and rasp is None and row["sters"]:
         rasp = {"v": wire.V, "n": await asyncio.to_thread(app_keys.urm_n), "id": row["id"], "cod": DISPARUT}
+    elif b is not None and row["inchis_la"]:
+        # телефон показывает ответ с большим `n`
+        rasp = {"v": wire.V, "n": await asyncio.to_thread(app_keys.urm_n), "id": row["id"], "cod": INCHIS, **_shut_by(row)}
     return _seal(link, b, rasp, row["op"]) if b is not None and rasp is not None else {"st": wire.ST_NECITIT}
 
 
@@ -686,11 +723,19 @@ async def _one(it: dict, b: app_phones.Booker, body: dict, op: str, user: dict |
 
 async def _owed() -> list[dict]:
     """Ответы, которых сервер ещё не подтвердил."""
-    return [{"id": r["id"], **await _reply(r, _link)} for r in await db.porunci_datorate()] if _link is not None else []
+    if _link is None:
+        return []
+    out = [(r, await _reply(r, _link)) for r in await db.porunci_datorate()]
+    # отвечать некому: `necitit` заменил бы прежний ответ и разбудил бы человека о закрытом вопросе
+    if mute := [r["id"] for r, a in out if r["inchis_la"] and a["st"] == wire.ST_NECITIT]:
+        await db.porunci_trimise(mute)
+    return [{"id": r["id"], **a} for r, a in out if r["id"] not in mute]
 
 
 async def _settled(done: list[dict], gone: set) -> None:
-    await db.porunci_trimise([a["id"] for a in done] + sorted(gone))
+    # закрыли, пока прежний ответ был в пути: новый ещё не ушёл
+    late = [a["id"] for a in done if a["st"] != wire.ST_INCHIS and ((await db.porunca_get(a["id"])) or {}).get("inchis_la")]
+    await db.porunci_trimise([a["id"] for a in done if a["id"] not in late] + sorted(gone))
 
 
 async def _work(link: app_loop.Link) -> None:

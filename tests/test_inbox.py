@@ -186,6 +186,108 @@ async def _s_raspuns(w: World) -> None:
             ([200, 409], 1))
 
 
+async def _s_inloc(w: World) -> None:
+    """На невошедшее отвечают и стойка, и телефон: дело делается один раз, и второй узнаёт, что решено."""
+    dir_, rec, med = await w.crew()
+    t = w.at(3, 10, 30)
+    await w.visit("Nina Model", "069110001", t)
+
+    async def refused(op: str, ob: dict, nou: dict, era: dict | None = None) -> str:
+        id = rec.send(op, ob, nou, era)
+        await w.loop.tick()
+        w.check(f"якорь: {op} не вошло", rec.read(id)[0], "nu_a_intrat")
+        return id
+
+    async def told(what: str, id: str) -> None:
+        st, r = rec.read(id)
+        w.check(f"{what}: телефон разбужен и видит, что не вошло и решено без него", (st, r["cod"], r.get("acum")), ("nu_a_intrat", "cerere_alta", {"cer": "închisă"}))
+        w.check(f"{what}: стойку второй раз не спрашивают", await w.ask("u2", id), {})
+
+    ob = {"nou_pac": {"nume": "Ana Proba", "tel": "069210001"}}
+    a = await refused("programeaza", ob, _nou(t))
+    p = (await w.door("u2", "api_inbox", a))[1]["data"]["preset"]
+    body = {**{k: p[k] for k in ("date", "time", "doctor", "service", "name", "phone", "duration")}, "por": a}
+    w.check("якорь: стойка записала на другой час", (await w.door("u2", "api_add", body=body))[0], 200)
+    n = await w.count("appointments")
+    b = rec.send("programeaza", ob, _nou(w.at(4, 15)), in_loc=a)
+    await w.loop.tick()
+    w.check("запись с телефона взамен решённой: второго визита нет", await w.count("appointments"), n)
+    await told("запись", b)
+
+    v = await w.visit("Pavel Model", "069110002", w.at(4, 9))
+    c = await refused("muta", v, {"la": tpo._la(t), "med": "d2"}, tpo._era(w.at(4, 9)))
+    w.check("якорь: стойка оставила как было", (await w.door("u2", "api_inbox_close", c))[0], 200)
+    d = rec.send("muta", v, {"la": tpo._la(w.at(4, 16)), "med": "d2"}, tpo._era(w.at(4, 9)), in_loc=c)
+    await w.loop.tick()
+    w.check("перенос взамен решённого: визит на месте", tpo._la((await w.row(v["viz"]["id"]))["starts_at"].astimezone(w.eng.TZ)), tpo._la(w.at(4, 9)))
+    await told("перенос", d)
+
+    ob = {"nou_pac": {"nume": "Dan Proba", "tel": "069210002"}}
+    e = await refused("programeaza", ob, _nou(t))
+    p = (await w.door("u2", "api_inbox", e))[1]["data"]["preset"]
+    body = {**{k: p[k] for k in ("date", "time", "doctor", "service", "name", "phone", "duration")}, "por": e}
+    f, real, ticks = rec.send("programeaza", ob, _nou(w.at(5, 15)), in_loc=e), w.box.close, []
+
+    async def slow(id: str) -> bool:
+        ticks.append(asyncio.create_task(w.loop.tick()))
+        await asyncio.wait(ticks, timeout=1)
+        return await real(id)
+    n = await w.count("appointments")
+    with mock.patch.object(w.box, "close", slow):
+        w.check("якорь: стойка записала, вопрос ещё открыт", ((await w.door("u2", "api_add", body=body))[0], len(ticks)), (200, 1))
+    await asyncio.gather(*ticks)
+    w.check("телефон успел между визитом и ответом стойки: визит один", await w.count("appointments"), n + 1)
+    await told("между визитом и ответом", f)
+
+    g = await refused("programeaza", {"nou_pac": {"nume": "Rita Proba", "tel": "069210003"}}, _nou(t))
+    await w.door("u2", "api_inbox_close", g)
+    last = (await w.db._fetch("SELECT patient_id, actor, kind, text FROM activity ORDER BY id DESC LIMIT 1"))[0]
+    w.check("в летописи — кто отказался и от чего, без имени того, у кого нет фиши", (last["patient_id"], last["actor"], last["kind"], last["text"]),
+            (None, w.auth.find_user("u2")["name"], "telefon", f"De pe telefon, nu a intrat: programare · {t:%d.%m %H:%M} · {w.eng.DOCTORS['d2']} · "
+             f"trimis de {w.auth.find_user('u2')['name']}. Închis fără schimbări în jurnal"))
+    last = (await w.db._fetch("SELECT actor, text FROM activity WHERE patient_id = ? AND kind = 'telefon'", (await w.row(v["viz"]["id"]))["patient_id"]))
+    w.check("у пациента с фишей строка — в его летописи", [(x["actor"], "mutare" in x["text"]) for x in last], [(w.auth.find_user("u2")["name"], True)])
+    await w.loop.tick()
+    w.check("«Renunță» за компьютером: автор видит, что вопрос закрыт", (rec.read(g)[0], rec.read(g)[1]["cod"], rec.read(g)[1].get("de")), ("inchis", "inchis", None))
+    h = await refused("programeaza", {"nou_pac": {"nume": "Rita Proba", "tel": "069210003"}}, _nou(t))
+    dir_.send("gata", {"por": h}, {"gata": "ramane"})
+    await w.loop.tick()
+    await w.loop.tick()
+    await w.loop.tick()
+    w.check("закрыли с другого телефона: автор видит и это", (rec.read(h)[0], rec.read(h)[1]["cod"], rec.read(h)[1].get("de")), ("inchis", "inchis", "telefon"))
+
+    i = await refused("programeaza", {"nou_pac": {"nume": "Rita Proba", "tel": "069210003"}}, _nou(t))
+    with mock.patch.object(w.box, "request_user", lambda: {"id": "u2", "name": ""}):
+        await w.door("u2", "api_inbox_close", i)
+    j, n = rec.send("programeaza", {"nou_pac": {"nume": "Rita Proba", "tel": "069210003"}}, _nou(w.at(5, 11)), in_loc=i), await w.count("appointments")
+    await w.loop.tick()
+    w.check("закрыл вошедший без имени: взамен тоже не исполняется", (rec.cod(j), await w.count("appointments")), ("cerere_alta", n))
+
+    real_answer = w.stand.op_answer
+
+    def closes(b: dict, dev: str):
+        """Стойка закрывает вопрос, пока отказ в пути."""
+        got = real_answer(b, dev)
+        if any(a["id"] == m for a in b["items"]) and not shut:
+            shut.append(asyncio.run_coroutine_threadsafe(w.box.close(m), aio).result(10))
+        return got
+    shut, aio = [], asyncio.get_running_loop()
+    w.me("u2")
+    m = rec.send("programeaza", {"nou_pac": {"nume": "Rita Proba", "tel": "069210003"}}, _nou(t))
+    w.stand.op_answer = closes
+    await w.loop.tick()
+    await w.loop.tick()
+    w.stand.op_answer = real_answer
+    w.check("закрыли, пока отказ был в пути: автор узнаёт и об этом", (shut, rec.cod(m)), ([True], "inchis"))
+
+    k = await refused("programeaza", {"nou_pac": {"nume": "Rita Proba", "tel": "069210003"}}, _nou(t))
+    seen = len(w.stand.replies[k])
+    await w.db._execute("UPDATE app_phones SET kid = 'alta-cheie' WHERE id = ?", rec.tel)
+    await w.door("u2", "api_inbox_close", k)
+    await w.loop.tick()
+    w.check("телефон под прежним ключом: о закрытом не будят и не пытаются снова", (len(w.stand.replies[k]), (await w.orders(k))[0]["sent"]), (seen, 1))
+
+
 async def _s_medic(w: World) -> None:
     """Врач видит своё: свои поручения и о своих визитах; чужого имени в причине нет."""
     dir_, rec, med = await w.crew()
@@ -246,6 +348,14 @@ async def _s_restul(w: World) -> None:
     await w.db.anonymize_patient(pid["pac"]["id"])
     text = json.dumps(await w.polosa("u2"))
     w.check("стёртого пациента в списке нет", ("Pac Sters" in text, "069230002" in text), (False, False))
+    mut = await w.visit("Pac Mutat", "069230004", w.at(4, 9))
+    m = rec.send("muta", mut, {"la": tpo._la(t), "med": "d2"}, tpo._era(w.at(4, 9)))
+    await w.loop.tick()
+    gone = (await w.row(mut["viz"]["id"]))["patient_id"]
+    with mock.patch.object(w.db, "patient_gone", mock.AsyncMock(return_value=True)):
+        await w.box.give_up(m)
+    w.check("в летопись обезличенного не дописывают", (await w.count("activity", f"kind = 'telefon' AND patient_id = {gone}"),
+                                                       await w.count("activity", "kind = 'telefon' AND patient_id IS NULL")), (0, 1))
 
     w.stand.cereri = {"visible": True, "on": True}
     await w.loop.tick()
@@ -301,7 +411,7 @@ async def _s_liniste(w: World) -> None:
     w.check("телефоны убрали, а вопрос от них остался — после перезапуска виден", len(await w.bell("u1")), 1)
 
 
-SCENES = {"polosa": _s_polosa, "raspuns": _s_raspuns, "medic": _s_medic, "restul": _s_restul, "liniste": _s_liniste}
+SCENES = {"polosa": _s_polosa, "raspuns": _s_raspuns, "inloc": _s_inloc, "medic": _s_medic, "restul": _s_restul, "liniste": _s_liniste}
 
 
 def _scene(name: str):
@@ -322,7 +432,7 @@ def _scene(name: str):
     return suite
 
 
-suite_polosa, suite_raspuns, suite_medic, suite_restul, suite_liniste = (_scene(n) for n in SCENES)
+suite_polosa, suite_raspuns, suite_inloc, suite_medic, suite_restul, suite_liniste = (_scene(n) for n in SCENES)
 
 
 if __name__ == "__main__":
