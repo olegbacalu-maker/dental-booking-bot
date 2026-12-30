@@ -1152,7 +1152,7 @@ def suite_copie(res: Result) -> None:
               [f"{n}: {w}" for n, words in must.items() for w in words if w not in clause.get(n, "")], [])
     res.ok("копия: приложение отступает от договора, условий, Anexa 2 и DPA только для копии и её телефонов",
            all(w in clause["1.3"] for w in ("Contractul de licență", "Anexa 3", "Termenilor și condițiilor", "Anexei 2",
-                                            "numai pentru copie", "pentru clinica fără opțiune se aplică întocmai")))
+                                            "numai pentru copie", "numai în cazurile din Anexa 2", "pentru clinica fără opțiune se aplică întocmai")))
     res.ok("копия: «хранится зашифрованной» — и тут же, что страницу телефона даёт тот же поставщик",
            "Copia se păstrează criptată." in clause["5.1"] and "nu poate citi copia stocată" in clause["6.2"]
            and "livrată de același furnizor" in clause["6.2"] and "ar putea ajunge la datele" in clause["6.2"])
@@ -1173,22 +1173,23 @@ def suite_copie(res: Result) -> None:
     res.ok("копия: политика — адрес телефонов, его кука и сроки 14 дней, 30 дней, 12 месяцев",
            all(w in pol for w in ("zi.dentpilot.md", "<code>__Host-dp_tel</code>", "strict necesar", "cel mult 14 zile",
                                   "încă cel mult 30 de zile", "cel mult 12 luni", "scoaterea pictogramei")))
-    flows = _part(_flat(papers / "anexa-2.html"), "<b>Copia pe serverul DentPilot: telefoanele personalului</b>", "<b>Laboratorul: codul comenzii</b>")
     item = _part(d["декларация"], "<li><b>Copia pe serverul DentPilot</b>", "</li>")
     live, kept, off, seen = (porunci.LIVE_FOR.days, porunci.KEEP_FOR.days, phones.OFF_KEEP.days, auth.PHONE_TTL // 86400)
     res.check("копия: сроки сервера — шифровка, открытые сведения, отключённый телефон, кука: числа из кода",
               [w for t, words in ((pol, (f"criptate cel mult {live} zile", f"rezultatul) — cel mult {kept} de zile", f"cel mult {off // 30} luni după oprire",
                                          f"{seen} de zile de la ultima deschidere")),
                                   (item, (f"după cel mult {live} zile", f"după cel mult {kept} de zile")),
-                                  (flows, (f"cel mult {live} zile", f"înscrisă, cel mult {kept} de zile", f"cel mult {off // 30} luni după oprire",
-                                           f"{seen} de zile de la ultima deschidere"))) for w in words if w not in t], [])
-    res.check("копия: сервер хранит право человека открыто — политика, декларация (оба пункта) и Anexa 2 его называют",
-              [k for k, t in {"политика": pol, "декларация": item, "Anexa 2": flows,
-                              "декларация, п. 3": _part(d["декларация"], "copia pe serverul DentPilot — dacă", "</li>")}.items()
+                                  (clause["2.5"], (f"criptată cel mult {live} zile", f"(clauza 6.1) se păstrează cel mult {kept} de zile")),
+                                  (clause["6.1"], (f"cel mult {off // 30} luni după oprire",))) for w in words if w not in t], [])
+    res.check("копия: сервер хранит право человека открыто — политика, декларация (оба пункта), приложение и оценка его называют",
+              [k for k, t in {"политика": pol, "декларация": item, "приложение": clause["6.1"],
+                              "декларация, п. 3": _part(d["декларация"], "copia pe serverul DentPilot — dacă", "</li>"),
+                              "оценка": _part(_flat(models / "evaluare-impact.html"), "<h2>4.", "<h2>5.")}.items()
                if "(medic, recepție sau director)" not in t], [])
-    res.check("копия: отключённый телефон стирает своё при попытке входа, а не когда поймал сеть",
-              [k for k, t in {"политика": d["политика"], "Anexa 2": _flat(papers / "anexa-2.html")}.items()
-               if "prima încercare de a deschide aplicația" not in t or re.search(r"(?:oprit|când el) se conectează la internet", t)], [])
+    res.check("копия: телефон стирает своё, когда открывают приложение, а не когда поймал сеть",
+              [k for k, t, w in (("политика", d["политика"], "prima încercare de a deschide aplicația"),
+                                 ("приложение", clause["2.5"], "când aplicația se deschide cu internet"))
+               if w not in t or re.search(r"(?:oprit|când el|când) se conectează la internet", t)], [])
     # номер пункта считается по списку: вставка пункта выше сдвинула бы ссылки молча
     body, depth, tops = d["декларация"], 0, []
     for m in re.finditer(r"<(/?)(ol|ul|li)\b[^>]*>", body[body.find("<ol"):]):
@@ -1280,6 +1281,13 @@ def suite_copie_anexe(res: Result) -> None:
     res.check("копия, Anexa 2 § 3: три строки канала",
               [r for r in ("trimiterea copiei", "telefoanele personalului", "modificările scrise pe telefon")
                if f"<b>Copia pe serverul DentPilot: {r}</b>" not in flows], [])
+    staff = _part(flows, "<b>Copia pe serverul DentPilot: telefoanele personalului</b>", "<b>Laboratorul: codul comenzii</b>")
+    kept = (f"cel mult {porunci.LIVE_FOR.days} zile", f"înscrisă, cel mult {porunci.KEEP_FOR.days} de zile",
+            f"cel mult {phones.OFF_KEEP.days // 30} luni după oprire", f"{auth.PHONE_TTL // 86400} de zile de la ultima deschidere",
+            "(medic, recepție sau director)")
+    res.check("копия, Anexa 2 § 3: сроки — числа из кода, право человека названо", [w for w in kept if w not in staff], [])
+    res.ok("копия, Anexa 2 § 2: телефон стирает своё при попытке входа, а не когда поймал сеть",
+           "prima încercare de a deschide aplicația" in flows and not re.search(r"(?:oprit|când el) se conectează la internet", flows))
     res.ok("копия, Anexa 2 § 1 и § 4: «копий никуда» — о резервных; «имён нет» — о телефоне только для брони",
            "nicio copie de rezervă nicăieri" in flows
            and "telefonul conectat numai pentru rezervări nu ajung numele pacienților" in flows)
@@ -1310,6 +1318,9 @@ def suite_copie_evaluare(res: Result) -> None:
     res.ok("копия, оценка воздействия: акт «не нужна» — Приказ № 27/2022 и причина словами клиники",
            "Ordinul CNPDCP nr. 27/2022" in act and act.count('class="fill"') >= 4
            and "body.act .no-act{display:none}" in page and "getElementById('act-toggle')" in page)
+    res.ok("копия, оценка воздействия: оценка — правило, акт — исключение: критерии, порог, причины",
+           all(w in act for w in ("5 000 de persoane", "subpct. 4", "subpct. 7", "(pct. 3)", "(pct. 4)"))
+           and "De regulă se face evaluarea" in page and "nu este necesară" not in page)
     res.check("копия, оценка воздействия: лишнего не обещано, площадка не названа",
               [r for r in (*TOO_MUCH, "Lauterbourg", "Franța") if re.search(r, page, re.I)], [])
 
