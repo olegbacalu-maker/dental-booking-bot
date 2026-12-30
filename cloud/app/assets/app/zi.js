@@ -397,7 +397,9 @@ export function mount(root, ctx) {
   /** Свой ответ по визиту: ждёт программу или исполнен, а карточка дня ещё прежняя. */
   const answered = ({ v, m }) => ctx.sent.lista().find(({ o, s, astept }) => o.op === "suna" && o.ob.viz.id === v.id && o.ob.viz.c === v.c
     && (astept || (s.k === "intrat" && o.at + GRACE > Date.now() && !((days.get(m.id)?.body?.h?.n || 0) > o.r.n))));
-  const confirm = (docs) => docs.flatMap((d) => d.rows).filter(({ v }) => deSunat(v)).map((it) => { const x = answered(it), r = x ? x.o.nou.suna : ANSWERS.includes(it.v.ap?.r) ? it.v.ap.r : ""; return { ...it, x, r }; })
+  /** Отменён, перенесён или отмечен с этого телефона: звонить уже незачем, хотя карточка дня прежняя. */
+  const gataFara = ({ v, m }) => ctx.sent.inZi({ zi: day, med: m.id, n: days.get(m.id)?.body?.h?.n || 0 }).semne(v).some(({ o }) => ["anuleaza", "muta", "stare"].includes(o.op));
+  const confirm = (docs) => docs.flatMap((d) => d.rows).filter((it) => deSunat(it.v) && !gataFara(it)).map((it) => { const x = answered(it), r = x ? x.o.nou.suna : ANSWERS.includes(it.v.ap?.r) ? it.v.ap.r : ""; return { ...it, x, r }; })
     .sort((a, b) => rang(a.r) - rang(b.r) || byTime(a, b));
 
   const tries = new Map();

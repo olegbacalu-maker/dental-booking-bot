@@ -56,6 +56,10 @@ S["вошли не с первого раза"] = async () => {
   await raspuns(c, b.id, { cod: "ocupat", ore: [{ la: MAI + "T11:00", med: "ana" }] }); await cereri(c, [CER(A("a1"), { rev: 6, st: "sunat" })]); await sentList(); await press("11:00"); const b2 = await one(c, 2);
   out["час занят — новое поручение несёт ту же заявку"] = [b2.op, b2.ob.cer?.id, b2.in_loc === b.id];
 };
+S["заявку закрыли раньше записи"] = async () => {
+  const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"), { rev: 5 })]); await cerList(); await press(W.C12); await press("Dr. Ana"); await until(() => document.querySelector(".os")); await press("10:30"); await press("Programează · "); const b = await one(c, 1);
+  await raspuns(c, b.id, { cod: "cerere_alta", acum: { cer: "refuzat" } }); await says(W.S14); const here = [text().includes(W.S14), text().includes(W["por/intrat"]) || text().includes(W.N11.split("{")[0])]; await sentList(); out["заявку закрыли в программе — отказ, а не «записано»"] = [...here, text().includes(W.S14), text().includes(W["cer/refuzat"]), c.n.rows.size];
+};
 S["новый пациент по заявке"] = async () => {
   const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"), { nume: "Nou Exemplu", tel: "+37369000009", fise: undefined, motiv: "altceva", zi: LUNI, parte: "dupa_amiaza" }), CER(A("a2"), { nume: "Radu Probă", fise: [1] })]); await cerList(); await document.querySelectorAll(".cer")[0].querySelectorAll("button").find((x) => clean(x) === W.C12).fire("click"); await calm();
   const got = [input(W["N2/8"]).value, input(W["N2/4"]).value]; await press("Dr. Ana"); await press("Consultație"); await until(() => document.querySelector(".os")); const h1 = [...document.querySelector(".os").walk()].filter((e) => e.tag === "button").map(clean); await press("15:00"); await press("Programează · "); const b = await one(c, 1);
@@ -84,6 +88,17 @@ S["кому звонить"] = async () => {
 };
 S["звонить некому"] = async () => {
   const c = await clin({ rights: POL, zi: { ana: { [MAI]: [VIZ(5, 600, { ap: { r: "ok", at: real.now() } })] } } }); const d = await until(() => [...app().walk()].find((e) => (e.a["data-zi"] || "") === MAI)); await d.fire("click"); await calm(); await press("De confirmat"); await calm(); out["всех обзвонили — сказано"] = [text().includes(W.D13), document.querySelectorAll(".cf").length]; void c;
+};
+S["меню открыто"] = async () => { const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"))]); await mai(); const was = clean(find(W.M1)); await cereri(c, [CER(A("a1")), CER(A("a2"))]); out["меню открыто — число растёт вместе со значком"] = [was, clean(find(W.M1)), badge()]; };
+S["печатают имя"] = async () => {
+  const c = await clin({ rights: POL }), nou = CER(A("a1"), { nume: "Nou Exemplu", tel: "+37369000009", fise: undefined }); await cereri(c, [nou]); await cerList(); await press(W.C12); await calm(); typeIn(W["N2/8"], "Nou Exe");
+  let el = input(W["N2/8"]), moved1 = 0; while (el && !el.kids.some((k) => clean(k).includes(W["N2/4"]))) el = el.parentElement; const own = el.parentElement, put = own.replaceChildren; own.replaceChildren = function (...k) { moved1 += 1; return put.apply(this, k); };
+  await cereri(c, [nou, CER(A("a2"))]); const calm1 = moved1; await cereri(c, [{ ...nou, fise: [1] }]); out["пришла чужая заявка — поле, где печатают, не трогали; нашлась фиша — предложена, набранное цело"] = [calm1, moved1 > 0, text().includes(W.C18), input(W["N2/8"]).value];
+};
+S["отменили с телефона"] = async () => {
+  const c = await clin({ rights: POL, zi: { ana: { [MAI]: [VIZ(5, 600), VIZ(6, 660)] } } }); await openViz(MAI, 5); await press(W["V3/4"]); await says(W.V9); await press(W.V10); const b = await one(c, 1);
+  const d = async () => { await press(W.Z1); await calm(); await (await until(() => [...app().walk()].find((e) => (e.a["data-zi"] || "") === MAI))).fire("click"); await calm(); if (!document.querySelector(".cf")) await press("De confirmat"); await calm(); return [document.querySelectorAll(".cf").length, seg()[1]]; };
+  const wait1 = await d(); await raspuns(c, b.id, { cod: "ok" }); out["отменён с этого телефона — звонить незачем, хотя карточка дня прежняя"] = [wait1, await d()];
 };
 S["старая программа"] = async () => {
   const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"))]); await says1(c, 0); await cerList(); out["программа поручений не понимает — видно, но не нажать"] = [text().includes(W.Z11), has(W.C12), !!menuBtn(A("a1")), !!find(W.V3, "a")];
@@ -114,6 +129,7 @@ _CER_WANT = {
     "в списке она ждёт, второй раз не записать": [True, False],
     "записано — заявка уже среди закрытых": ["Deschise · 0 *", "Închise · 1"],
     "час занят — новое поручение несёт ту же заявку": ["programeaza", A("a1"), True],
+    "заявку закрыли в программе — отказ, а не «записано»": [True, False, True, True, 1],
     "без фиши — имя и номер из заявки, часы после полудня": [["Nou Exemplu", "0690 00 009"], "15:00", {"nou_pac": {"nume": "Nou Exemplu", "tel": "+37369000009"}, "cer": {"id": A("a1"), "rev": 1}}],
     "номер в чужой фише — она предложена, а не выбрана": [True, "Radu Probă"],
     "выбрали её — нового не заводим": [False, False],
@@ -131,6 +147,9 @@ _CER_WANT = {
     "звонок дольше минуты: замок, а после PIN вопрос на месте": [False, True, True],
     "«Toate» — прежний день": [0, True],
     "всех обзвонили — сказано": [True, 1],
+    "меню открыто — число растёт вместе со значком": ["Cereri 1", "Cereri 2", "2"],
+    "пришла чужая заявка — поле, где печатают, не трогали; нашлась фиша — предложена, набранное цело": [0, True, True, "Nou Exe"],
+    "отменён с этого телефона — звонить незачем, хотя карточка дня прежняя": [[1, "De confirmat · 1 *"], [1, "De confirmat · 1 *"]],
     "программа поручений не понимает — видно, но не нажать": [True, False, False, True],
     "программа карточки не прислала — не «заявок нет»": [False, True],
     "ни на одном экране нет false, undefined, null и пустых скобок": [],
@@ -184,6 +203,11 @@ S["вторая клиника"] = async () => {
 };
 S["стёрли последнюю"] = async () => { phone1(); await clin({ rights: POL }); await notif(); await tap(); await mai(); await press(W.M2); await says(W.M3); await press(W.M2); await until(() => phones().length === 0, "стёрта"); await calm(); out["стёрли последнюю клинику — подписки браузера нет"] = [B.gone, B.sub]; };
 S["браузер не умеет"] = async () => { phone1(); delete globalThis.PushManager; await clin({ rights: POL }); await notif(); out["браузер не умеет — сказано, выключатель закрыт"] = [is(), text().includes(W.M15)]; };
+S["сервер занят"] = async () => { phone1(); await clin({ rights: POL }); await notif(); await tap(); const got = []; for (const code of ["depozit_off", "slow_down"]) { V.off = code; await mai(); await notif(); got.push(is()[0], text().includes(W.M17)); } out["сервер занят — включённое не названо выключенным"] = got; };
+S["браузер молчит"] = async () => {
+  phone1(); await clin({ rights: POL }); await notif(); await tap(); let asked = 0; B.sub.unsubscribe = () => { asked += 1; return new Promise(() => {}); }; const plain1 = globalThis.setTimeout; globalThis.setTimeout = (f, ms) => (ms === 4000 ? real.set(f, 300) : plain1(f, ms));
+  await mai(); await press(W.M2); await says(W.M3); await press(W.M2); await until(() => phones().length === 0, "стёрта"); await calm(); globalThis.setTimeout = plain1; out["браузер не ответил на отписку — картотека всё равно стёрта"] = [asked, phones().length];
+};
 S["ключа сервера нет"] = async () => { phone1(); page.push = ""; await clin({ rights: POL }); await mai(); out["у сервера нет ключа — пункта нет"] = [has(W["M1/3"])]; page.push = KEY; };
 S["iPhone"] = async () => {
   phone1(); world(); await place("c1", "Clinica Unu", "AAAA1111"); nav.userAgent = "iPhone"; open(); await calm(); out["iPhone закрыт на сервере — ни приложения, ни уведомлений"] = [text().includes(W.L15), has(W["M1/3"]), B.asked]; page.ios = "1"; nav.standalone = true;
@@ -214,6 +238,8 @@ _NOTIF_WANT = {
     "стёрли одну — подписка второй цела": [1, 0, True],
     "стёрли последнюю клинику — подписки браузера нет": [1, None],
     "браузер не умеет — сказано, выключатель закрыт": [["false", True, False], True],
+    "сервер занят — включённое не названо выключенным": ["true", False, "true", False],
+    "браузер не ответил на отписку — картотека всё равно стёрта": [1, 0],
     "у сервера нет ключа — пункта нет": [False],
     "iPhone закрыт на сервере — ни приложения, ни уведомлений": [True, False, 0],
     "iPhone открыт: подписка — только из нажатия": ["true", "false", 0, True],

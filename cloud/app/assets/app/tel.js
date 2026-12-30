@@ -151,6 +151,7 @@ async function numara(s) {
   if (ses !== s) return;
   s.noi = DAY_SCREENS.cer.noi(got?.body);
   paint();
+  if (s.stack.at(-1)?.name === "mai") s.view?.update?.();
 }
 /** Отмеченная с этого телефона новой уже не считается. */
 const cereri = (s) => (s.noi || []).filter((id) => !s.coada.lista().some((x) => x.o.ob.cer?.id === id && (x.astept || x.s.k === "intrat"))).length;

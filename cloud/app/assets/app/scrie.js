@@ -241,7 +241,7 @@ export function mount(root, ctx) {
     const check = (text, on) => { const box = h("input", { type: "checkbox", checked: on }); return [box, h("label", { class: "ck" }, box, text)]; };
     const [fara, faraEl] = check(t["N2/5"], !!din?.ob.nou_pac && !old.tel), [sms, smsEl] = check(t["N2/7"], was.sms !== false);
     const banda = h("div"), marks = h("div"), who = h("div"), doctors = h("div"), service = h("div"), err = h("p", { class: "err", role: "alert" }), go = h("div", { class: "jos" }), d = {};
-    let busy = false, dead = false;
+    let busy = false, dead = false, aleLui = "";
     const field = (text, el) => h("label", { class: "fl" }, h("span", {}, text), el);
     const free = () => { tel.disabled = fara.checked; };
     fara.addEventListener("change", free);
@@ -253,13 +253,15 @@ export function mount(root, ctx) {
       if (arg.cer) sus(cer.sub);
       banda.replaceChildren(...[cer.sus()].filter(Boolean));
       marks.replaceChildren(...(arg.cer ? cer.jos() : []));
-      drawWho();
+      // в форме могут печатать: перерисовка отняла бы клавиатуру
+      if (JSON.stringify(cer.fise().all) !== aleLui) drawWho();
       ore.draw();
     }
     const aleFisei = () => (cer && f.pac === null ? cer.fise().all : []).map((p) => h("button", { type: "button", class: "card alr", onclick: () => { Object.assign(f, { pac: p.id, nou: false }); drawWho(); } },
       icon("user", 22), h("div", { class: "m" }, h("small", {}, t.C18), h("b", {}, [p.n, p.nr && say(t.dosar, { n: p.nr }), p.arh && t.F8].filter(Boolean).join(" · "))), icon("go", 18)));
 
     function drawWho() {
+      aleLui = JSON.stringify(cer?.fise().all);
       const p = f.pac !== null && ctx.patient(f.pac);
       if (p) {
         return who.replaceChildren(h("section", { class: "card alr" }, tile(p.n), h("div", { class: "m" }, h("b", {}, p.n), h("small", {}, phone(p.t, ctx.clinic.prefix))),

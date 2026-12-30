@@ -17,17 +17,14 @@ async function mark(p, notif) {
   for (const x of await db.all("phones")) await db.patch(x.id, { notif });
 }
 
-/** Снять подписку у браузера: сервер её больше не держит ни за одной клиникой и ни за кабинетом. */
+/** Снять подписку у браузера: сервер её больше не держит. Со сроком: этого ждёт стирание картотеки с телефона. */
 export async function scoate() {
   if (!can()) return;
-  const r = await navigator.serviceWorker.getRegistration(D.home);
-  await (await r?.pushManager.getSubscription())?.unsubscribe();
+  await db.soon((async () => { const r = await navigator.serviceWorker.getRegistration(D.home); await (await r?.pushManager.getSubscription())?.unsubscribe(); })());
 }
 
-/**
- * Приходят ли уведомления этой клиники на самом деле. Включённое человеком чиним: адрес у браузера сменился — сервер узнаёт новый.
- * iPhone подписывает только из нажатия. Сервер не ответил — верим браузеру: выключенным от этого телефон не стал.
- */
+// Включённое человеком чиним: адрес у браузера сменился — сервер узнаёт новый; iPhone подписывает только из нажатия.
+// Выключено — только со слов сервера: занят или молчит — верим браузеру.
 export async function stare(p) {
   if (!are() || !p.notif || !allowed()) return false;
   const r = await worker();
@@ -36,7 +33,7 @@ export async function stare(p) {
   if (!s && !isIos()) s = await subscribe(r);
   if (!s) return false;
   const got = await tell(p, s, true);
-  return got.ok ? got.data?.on === true : got.net;
+  return !got.ok || got.data?.on === true;
 }
 
 /** → пусто или код. Разрешение спрашивается прямо в нажатии: после ожидания iPhone его не покажет. */
