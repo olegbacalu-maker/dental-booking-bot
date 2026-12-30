@@ -218,7 +218,7 @@ def clinic_card(request: Request, cid: str, msg: str = "", log: str = "") -> Res
         crd = catalog.view(con, c, now)
         if crd is not None:
             crd["cereri"] |= {"nums": cereri.numbers(con, now, cid), "moves": cereri.moves(con, cid, now)}
-        copie = optiune.vedere(con, c, now) if phones.ON else None
+        copie = optiune.vedere(con, c, now)
     return HTMLResponse(views.clinic_page(c, sub, issues, audit, auth.current_user(request), msg,
                                           payments=pays, pending=pending, reminders=rems, accounts=accounts,
                                           devices=devices, smsinfo=smsinfo, names=names,
@@ -726,7 +726,7 @@ def clinic_copie(request: Request, cid: str, n: str = Form(""), why: str = Form(
         return deny
     if not auth.same_origin_post(request):
         return Response(status_code=403)
-    if not phones.ON:
+    if not phones.ON and n != "0":
         return Response(status_code=404)
     with db.connect(immediate=True) as con:
         if web.clinic(con, cid) is None:

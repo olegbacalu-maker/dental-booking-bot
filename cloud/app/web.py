@@ -80,7 +80,9 @@ def names_count(con) -> int:
 
 
 def payment_letter(con, c, p, who: str) -> mail.Letter | str:
-    """Письмо с нотой абонемента (общая — плательщику): собрать в транзакции, отправить после commit."""
+    """Письмо с нотой абонемента (общая — плательщику) или остатка опции: собрать в транзакции, отправить после commit."""
+    if p["kind"] == payments.COPIE:
+        return copie_note_letter(con, c, p, who)
     if p["kind"] == payments.CABINET:
         c = clinic(con, p["clinic_id"])
     if not c["email"]:
@@ -93,7 +95,7 @@ def payment_letter(con, c, p, who: str) -> mail.Letter | str:
         else:
             subject, body = mail.payment_letter(c["name"], p["reference"], p["amount"], p["months"],
                                                 pay_url=page if maib.enabled() else None, tier=p["tier"],
-                                                page=page)
+                                                page=page, copie=int(p["copie"]))
     except RuntimeError:
         return "no_bank"
     return mail.Letter(c["email"], subject, body, c["id"], who, f"нота {p['reference']}",
@@ -194,6 +196,36 @@ def sms_note_letter(con, c, p, who: str) -> mail.Letter | str:
         return "no_bank"
     return mail.Letter(c["email"], subject, body, c["id"], who, f"нота {p['kind']} {p['reference']}",
                        f"письмо с нотой SMS {p['reference']}")
+
+
+def oameni(raw: str) -> int | None:
+    """Поле «телефоны» формы: пусто — форма не спрашивала; не число — ступень, которой нет."""
+    raw = raw.strip()
+    return None if not raw else int(raw) if raw.isascii() and raw.isdigit() and len(raw) < 4 else -1
+
+
+def nota_refuz(e: ValueError) -> str:
+    """Отказ `payments.choose`, `create_group` и `choose_rest` → код ?msg= кабинета и страницы оплаты."""
+    return "in_group" if str(e) == payments.HELD else str(e) if str(e) in payments.OPT_CODES else "tier_not_sold"
+
+
+def nota_inlocuita(con, c, old, who: str) -> list:
+    """Доплаты не было, а нота продления `old` заменена такой же с опцией: письмо с новой — `[(True, письмо)]` или пусто."""
+    new = payments.debt_of(con, c["id"])
+    return [(True, payment_letter(con, c, new, who))] if old is not None and new is not None and new["id"] != old["id"] else []
+
+
+def copie_note_letter(con, c, p, who: str) -> mail.Letter | str:
+    """Письмо с нотой остатка опции: собрать в транзакции, отправить после commit. Код отказа: bad_email, no_bank."""
+    if not c["email"]:
+        return "bad_email"
+    page = paylink.for_mail(con, c, who) if maib.enabled() else None
+    try:
+        what, left = payments.rest_ce(con, p)
+        subject, body = mail.copie_note_letter(c["name"], p["reference"], int(p["amount"]), what, int(p["copie"]), left, p["copie_to"], page)
+    except RuntimeError:
+        return "no_bank"
+    return mail.Letter(c["email"], subject, body, c["id"], who, f"нота {p['reference']}, остаток опции", f"письмо с нотой {p['reference']}")
 
 
 def pdf(row) -> Response:

@@ -467,7 +467,7 @@ def overdue_first(con: sqlite3.Connection, clinic_id: str) -> tuple[sqlite3.Row,
 
 def start_paid(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, months: int, who: str) -> bool:
     """Нота первого периода и файл `standard` на jobs.INVOICE_DAYS с обычной льготой → выдан ли файл."""
-    payments.choose(con, clinic, tier, months, who)
+    payments.choose(con, clinic, tier, months, who, copie=0)
     now = datetime.now(timezone.utc).replace(microsecond=0)
     valid = now + timedelta(days=jobs.INVOICE_DAYS)
     try:

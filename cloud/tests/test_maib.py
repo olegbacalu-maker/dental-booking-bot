@@ -78,7 +78,7 @@ def _checkout_error(body: dict) -> tuple[int, dict] | None:
     for name in ("amount", "currency"):
         if name not in body:
             return _err(400, "42006", "A required field is missing.", field=name)
-    if not number(body["amount"]) or body["amount"] <= 1:
+    if not number(body["amount"]) or body["amount"] < 1:
         return _err(400, "42001", "Amount must be greater than zero.")
     if body["currency"] != "MDL":
         return _err(400, "42000", "The selected currency is invalid. Please review and try again.")

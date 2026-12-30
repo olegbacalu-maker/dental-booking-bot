@@ -6,10 +6,10 @@ import contextlib
 import json
 import logging
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, timezone
 
-from . import db, license, maib, mail, push, receipts, renounce, revoke, sms, tiers
+from . import db, license, maib, mail, optiune, push, receipts, renounce, revoke, sms, tiers
 
 log = logging.getLogger("cloud.payments")
 
@@ -22,6 +22,11 @@ TRANSFER, CARD = "transfer", "card"
 LICENSE, SMS, SMS_NAME = "license", "sms", "sms_name"
 # Общая нота кабинета: `months` = 0 и `tier` пуст — срок и вариант у каждой строки.
 CABINET = "cabinet"
+# Остаток опции «телефон сотрудника» среди срока: `months` = 0, `copie` людей до `copie_to`; `tier` — вариант,
+# с которым она куплена: больше людей, чем даёт нынешний, — вместе с переходом на него.
+COPIE = "copie"
+INVOICE_DAYS = 14         # за столько дней до конца срока выставляется продление: смена ступени идёт уже в нём, без доплаты
+REST_TINE = timedelta(days=7)     # столько держится сумма остатка
 GROUP_MAX = 10            # клиник в общей ноте: cont de plată со строками — одна страница A4
 HELD = "held"             # ValueError: у клиники открытая общая нота — своя не выставляется
 # Сроки — как на сайте: месяц или год; год стоит 11 месячных — «o lună gratuită» в карточке цены сайта.
@@ -70,9 +75,8 @@ def next_reference(con: sqlite3.Connection, now: datetime) -> str:
 
 
 def create(con: sqlite3.Connection, clinic: sqlite3.Row, months: int, amount: int, who: str,
-           tier: str = tiers.PLUS, terms: bool = False, note: str = "") -> sqlite3.Row:
-    """Нота абонемента варианта `tier`. `terms` — клиника отметила условия перед этой
-    оплатой (страница оплаты, кабинет): время ложится в terms_at. `note` — хвост строки журнала."""
+           tier: str = tiers.PLUS, terms: bool = False, note: str = "", copie: int = 0) -> sqlite3.Row:
+    """Нота абонемента, с опцией на `copie` человек; `terms` — условия отмечены (время — в terms_at), `note` — хвост строки журнала."""
     if months not in MONTHS:
         raise ValueError("months")
     if tier not in tiers.TIERS:
@@ -82,27 +86,28 @@ def create(con: sqlite3.Connection, clinic: sqlite3.Row, months: int, amount: in
     now = datetime.now(timezone.utc)
     ref = next_reference(con, now)
     con.execute("""INSERT INTO payments(clinic_id, amount, currency, method, status, reference, months, tier,
-                                        terms_at, created_at)
-                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                                        terms_at, created_at, copie)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
                 (clinic["id"], amount, "MDL", TRANSFER, PENDING, ref, months, tier,
-                 db.now_iso() if terms else None, db.now_iso()))
+                 db.now_iso() if terms else None, db.now_iso(), copie))
     db.audit(con, who, "payment_new", clinic["id"],
-             f"{ref}: {amount} MDL за {months} мес., {tiers.NAME[tier]}, перевод"
+             f"{ref}: {amount} MDL за {months} мес., {tiers.NAME[tier]}{_oameni(copie)}, перевод"
              + (", условия приняты" if terms else "") + (f"; {note}" if note else ""))
     return con.execute("SELECT * FROM payments WHERE reference=?", (ref,)).fetchone()
 
 
-def amount_for(sub: sqlite3.Row | None, tier: str, months: int) -> int:
-    """Сумма ноты варианта за срок по правилу tiers.price; 0 — вариант не продаётся."""
-    return amount(months, tiers.price(sub, tier)) if months in MONTHS else 0
+def amount_for(sub: sqlite3.Row | None, tier: str, months: int, copie: int = 0) -> int:
+    """Сумма ноты варианта, с опцией на `copie` человек, за срок по прайсу; 0 — вариант или ступень не продаётся."""
+    price, more = tiers.price(sub, tier), tiers.copie_price(tier, copie)
+    return amount(months, price + more) if months in MONTHS and price and (more or not copie) else 0
 
 
 CREATED, EXISTS, REPLACED = "created", "exists", "replaced"
 
 
-def choose(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, months: int, who: str,
+def choose(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, months: int, who: str, copie: int | None,
            terms: bool = True) -> tuple[sqlite3.Row, str]:
-    """Выбор клиники на странице оплаты или в кабинете → (нота, CREATED | EXISTS | REPLACED)."""
+    """Выбор клиники на странице оплаты или в кабинете → (нота, CREATED | EXISTS | REPLACED); `copie` None — об опции форма не спрашивала."""
     # та же нота — она же (сумму мог выставить админ со скидкой); другая заменяется: долг один, а оплату
     # по прежнему reference зачтёт credit_again
     if months not in MONTHS:
@@ -110,18 +115,23 @@ def choose(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, months: int,
     if group_of(con, clinic["id"]) is not None:
         raise ValueError(HELD)
     sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone()
-    a = amount_for(sub, tier, months) if tier in tiers.TIERS else 0
-    if a <= 0:
+    if (amount_for(sub, tier, months) if tier in tiers.TIERS else 0) <= 0:
         raise ValueError("tier")
     old = open_of(con, clinic["id"])
-    if old is not None and (old["tier"] or tiers.PLUS) == tier and int(old["months"]) == months:
+    # та же нота — раньше проверки ступени: выставленное с опцией платится и после того, как её сняли с продажи
+    same = old is not None and (old["tier"] or tiers.PLUS) == tier and int(old["months"]) == months and copie in (None, int(old["copie"]))
+    if not same:
+        copie = copie_nota(con, clinic, sub, tier, copie)
+        same = old is not None and (old["tier"] or tiers.PLUS) == tier and int(old["months"]) == months and int(old["copie"]) == copie
+    if same:
         if terms and not old["terms_at"]:
             con.execute("UPDATE payments SET terms_at=? WHERE id=?", (db.now_iso(), old["id"]))
         return con.execute("SELECT * FROM payments WHERE id=?", (old["id"],)).fetchone(), EXISTS
     if old is not None:
-        reject(con, old, f"заменена: клиника выбрала {tiers.NAME[tier]}, {months} мес.", who)
-    p = create(con, clinic, months, a, who, tier=tier, terms=terms,
-               note=f"взамен {old['reference']}" if old is not None else "")
+        reject(con, old, f"заменена: клиника выбрала {tiers.NAME[tier]}, {months} мес.{_oameni(copie)}", who)
+    p = create(con, clinic, months, amount_for(sub, tier, months, copie), who, tier=tier, terms=terms,
+               note=f"взамен {old['reference']}" if old is not None else "", copie=copie)
+    _rest_de_prisos(con, clinic["id"], copie, p["reference"], who)
     return p, (REPLACED if old is not None else CREATED)
 
 
@@ -195,28 +205,38 @@ def debt_of(con: sqlite3.Connection, clinic_id: str) -> sqlite3.Row | None:
 
 
 def of_clinic(con: sqlite3.Connection, clinic_id: str) -> list:
-    """Ноты клиники для таблицы: свои и общие, где она строкой, — новые сверху."""
-    return con.execute("SELECT * FROM payments WHERE clinic_id=? OR id IN "
-                       "(SELECT payment_id FROM payment_lines WHERE clinic_id=?) ORDER BY id DESC",
-                       (clinic_id, clinic_id)).fetchall()
+    """Ноты клиники, свои и общие, новые сверху; `luni_c` — срок этой клиники, `inapoi` — деньги за опцию пора вернуть."""
+    mark = "EXISTS(SELECT 1 FROM audit a WHERE a.what=? AND a.clinic_id=p.clinic_id AND substr(a.detail,1,length(p.reference)+1)=p.reference||':')"
+    return con.execute("SELECT p.*, COALESCE((SELECT l.months FROM payment_lines l WHERE l.payment_id=p.id AND l.clinic_id=?), p.months) AS luni_c, "
+                       f"(p.kind=? AND p.status=? AND {mark} AND NOT {mark}) AS inapoi FROM payments p WHERE p.clinic_id=? OR p.id IN "
+                       "(SELECT payment_id FROM payment_lines WHERE clinic_id=?) ORDER BY p.id DESC",
+                       (clinic_id, COPIE, PAID, FARA_DREPT, INTORS, clinic_id, clinic_id)).fetchall()
 
 
 def create_group(con: sqlite3.Connection, payer: sqlite3.Row, picks: list, who: str,
                  terms: bool = True) -> tuple[sqlite3.Row, list[str]]:
-    """Общая нота `picks` [(клиника, вариант, срок)] у `payer` → (нота, reference заменённых: долг у клиники один)."""
+    """Общая нота `picks` [(клиника, вариант, срок, людей с опцией или None)] у `payer` → (нота, reference заменённых: долг у клиники один)."""
     if not picks:
         raise ValueError("empty")
     if len(picks) > GROUP_MAX:
         raise ValueError("too_many")
     rows = []
-    for clinic, tier, months in picks:
+    for clinic, tier, months, copie in picks:
         if months not in MONTHS:
             raise ValueError("months")
         sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone()
-        a = amount_for(sub, tier, months) if tier in tiers.TIERS else 0
-        if a <= 0:
+        if (amount_for(sub, tier, months) if tier in tiers.TIERS else 0) <= 0:
             raise ValueError("tier")
-        rows.append((clinic, tier, months, a))
+        copie = copie_nota(con, clinic, sub, tier, copie)
+        rows.append((clinic, tier, months, amount_for(sub, tier, months, copie), copie))
+    p, replaced = _group(con, payer, rows, who, terms)
+    for clinic, *_, copie in rows:
+        _rest_de_prisos(con, clinic["id"], copie, p["reference"], who)
+    return p, replaced
+
+
+def _group(con: sqlite3.Connection, payer: sqlite3.Row, rows: list, who: str, terms: bool) -> tuple[sqlite3.Row, list[str]]:
+    """Записать общую ноту строками `rows` [(клиника, вариант, срок, сумма, людей с опцией)], уже проверенными."""
     now = datetime.now(timezone.utc)
     ref = next_reference(con, now)
     replaced = []
@@ -228,21 +248,451 @@ def create_group(con: sqlite3.Connection, payer: sqlite3.Row, picks: list, who: 
     for p in olds.values():
         reject(con, p, f"заменена общей нотой {ref}", who)
         replaced.append(p["reference"])
-    total = sum(a for *_, a in rows)
+    total = sum(a for _, _, _, a, _ in rows)
     con.execute("""INSERT INTO payments(clinic_id, amount, currency, method, status, reference, months, kind,
                                         terms_at, created_at)
                    VALUES(?,?,?,?,?,?,?,?,?,?)""",
                 (payer["id"], total, "MDL", TRANSFER, PENDING, ref, 0, CABINET,
                  db.now_iso() if terms else None, db.now_iso()))
     p = con.execute("SELECT * FROM payments WHERE reference=?", (ref,)).fetchone()
-    for clinic, tier, months, a in rows:
-        con.execute("INSERT INTO payment_lines(payment_id, clinic_id, tier, months, amount) VALUES(?,?,?,?,?)",
-                    (p["id"], clinic["id"], tier, months, a))
-    what = "; ".join(f"{c['name']} — {tiers.NAME[t]}, {m} мес., {a} MDL" for c, t, m, a in rows)
+    for clinic, tier, months, a, copie in rows:
+        con.execute("INSERT INTO payment_lines(payment_id, clinic_id, tier, months, amount, copie) VALUES(?,?,?,?,?,?)",
+                    (p["id"], clinic["id"], tier, months, a, copie))
+    what = "; ".join(f"{c['name']} — {tiers.NAME[t]}, {m} мес.{_oameni(n)}, {a} MDL" for c, t, m, a, n in rows)
     db.audit(con, who, "payment_new", payer["id"],
              f"{ref}: {total} MDL, общая нота ({len(rows)} клиник: {what}), перевод"
              + (", условия приняты" if terms else "") + (f"; взамен {', '.join(replaced)}" if replaced else ""))
     return p, replaced
+
+
+# ---------- опция «телефон сотрудника» ----------
+# Число людей идёт в ноте продления вместе с вариантом, а среди срока покупается остатком: одна дата конца на всё.
+
+# ValueError: почему ноты с опцией нет
+OPT_ALEGE, OPT_NU, OPT_ACORD, OPT_REST, OPT_ADD = OPT_CODES = ("opt_alege", "opt_nu", "opt_acord", "opt_rest", "opt_add")
+OPT_PROBA, FARA_ACORD = "opt_proba", "без приложения, проба"     # админке: нужна галочка пробы · хвост строки журнала
+FARA_DREPT, INTORS = "copie_inapoi", "copie_intors"      # строки журнала: деньги пришли, а права не прибавили · администратор их вернул
+GRATIS = "gratis"                                        # исход choose_rest: доплаты нет, дано сразу
+
+
+def _oameni(n: int) -> str:
+    return f", телефон сотрудника до {n} чел." if n else ""
+
+
+def _deschis() -> bool:
+    from . import phones     # phones → trial → payments: наверху файла импорт замкнул бы круг
+    return phones.ON
+
+
+def _cere_acord(con: sqlite3.Connection, clinic_id: str, proba: bool) -> None:
+    """Опция — только при принятом приложении; пока раздел закрыт, принять его негде, и администратор отмечает пробу."""
+    if optiune.acord(con, clinic_id) is None and (_deschis() or not proba):
+        raise ValueError(OPT_ACORD if _deschis() else OPT_PROBA)
+
+
+def fara_acord(con: sqlite3.Connection, clinic_id: str) -> str:
+    """Хвост строки журнала о ноте с опцией, выставленной без приложения; '' — оно принято или раздел открыт."""
+    return "" if _deschis() or optiune.acord(con, clinic_id) is not None else FARA_ACORD
+
+
+def _urca(cur: str, tier: str) -> bool:
+    """Даёт ли `tier` больше людей, чем нынешний вариант: тогда опция покупается вместе с переходом на него."""
+    return max(tiers.LOCURI[tier]) > max(tiers.LOCURI[cur])
+
+
+def mai_mult_de_14(sub: sqlite3.Row | None, now: datetime) -> bool:
+    """Идёт оплаченный срок, и до продления далеко: опция и большая ступень — только доплатой за остаток."""
+    end = db.parse_ts(sub["valid_until"]) if sub is not None and sub["plan"] != "trial" else None
+    return end is not None and (end.date() - now.date()).days > INVOICE_DAYS
+
+
+def _linie(con: sqlite3.Connection, clinic_id: str) -> sqlite3.Row | None:
+    """Открытая нота продления клиники: строка общей или своя."""
+    return con.execute("SELECT l.copie FROM payments p JOIN payment_lines l ON l.payment_id=p.id WHERE l.clinic_id=? AND p.status=? "
+                       "AND p.kind=?", (clinic_id, PENDING, CABINET)).fetchone() or open_of(con, clinic_id)
+
+
+def pastrat(con: sqlite3.Connection, clinic_id: str, sub: sqlite3.Row | None, tier: str) -> int | None:
+    """Сколько людей взять, когда форма об опции не спросила: из открытой ноты, а нет её — из подписки; None — без выбора клиники нельзя."""
+    if not _deschis():
+        return 0
+    trial = sub is None or sub["plan"] == "trial"
+    line = _linie(con, clinic_id)
+    if line is None and trial:
+        return None if trebuie_ales(con, clinic_id, sub) else 0
+    n, sold = int(line["copie"]) if line is not None else tiers.copie(sub), tiers.copie_sold(tier)
+    if not n or n in sold or n in tiers.LOCURI[tier] or not sold:
+        return n if n in sold else 0
+    return sold[-1] if n < max(tiers.LOCURI[tier]) else None
+
+
+def trebuie_ales(con: sqlite3.Connection, clinic_id: str, sub: sqlite3.Row | None) -> bool:
+    """Пробный с включённой копией: с телефонами дальше или без — клиника говорит сама, молчание ничего не значит."""
+    # нечего купить — нечего и спрашивать: формы выбора тогда не показывают
+    return (sub is None or sub["plan"] == "trial") and _deschis() and pornita(con, clinic_id) and any(tiers.copie_sold(t) for t in tiers.offered(sub))
+
+
+def copie_nota(con: sqlite3.Connection, clinic: sqlite3.Row, sub: sqlite3.Row | None, tier: str, copie: int | None, admin: bool = False,
+               proba: bool = False) -> int:
+    """Сколько людей войдёт в ноту продления; ValueError(OPT_*) — почему такой ноты нет. `admin` — можно и ступень без цены, и пока раздел закрыт."""
+    now = datetime.now(timezone.utc)
+    n = pastrat(con, clinic["id"], sub, tier) if copie is None else copie
+    if n is None:
+        raise ValueError(OPT_ALEGE)
+    if not n:
+        return 0
+    trial = sub is None or sub["plan"] == "trial"
+    added = trial or not tiers.copie_la(sub, now) and not tiers.copie(sub)
+    if n not in (tiers.LOCURI[tier] if admin else tiers.copie_sold(tier)) or not (admin or _deschis()):
+        raise ValueError(OPT_NU)
+    if added or not _deschis():
+        _cere_acord(con, clinic["id"], proba)
+    # новое число действует с оплаты и до конца нового срока: оплаченное заранее, оно дало бы весь идущий срок даром
+    if n > tiers.copie(sub) and mai_mult_de_14(sub, now):
+        raise ValueError(OPT_REST)
+    return n
+
+
+def trepte(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, public: bool = False) -> list[int]:
+    """Какие числа людей форма продления предлагает с этим вариантом; `public` — страница без входа: оставить или снять, добавить нельзя."""
+    sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone()
+    sold, trial = tiers.copie_sold(tier) if _deschis() else [], sub is None or sub["plan"] == "trial"
+    if trebuie_ales(con, clinic["id"], sub):
+        return sold
+    have, line = 0 if trial else tiers.copie(sub), _linie(con, clinic["id"])
+    if mai_mult_de_14(sub, datetime.now(timezone.utc)):
+        sold = [n for n in sold if n <= have]
+    if public:
+        base = max(have, int(line["copie"]) if line is not None else 0)
+        return [n for n in sold if base and (n <= base or n == min(tiers.LOCURI[tier]))]
+    if not have and optiune.acord(con, clinic["id"]) is None:
+        return []
+    return sold
+
+
+def forma(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, public: bool = False, scoped: bool = False) -> dict | None:
+    """Что формам оплаты сказать об опции; None — ничего: её нет в продаже и у клиники тоже. `scoped` — кабинет из кнопки программы: добавить нельзя."""
+    sub, now = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone(), datetime.now(timezone.utc)
+    trial, line, note = sub is None or sub["plan"] == "trial", _linie(con, clinic["id"]), open_of(con, clinic["id"], COPIE)
+    have = 0 if trial else max(tiers.copie(sub), tiers.persoane(sub, now) if tiers.copie_pana(sub) and now < tiers.copie_pana(sub) else 0)
+    sold = any(tiers.copie_sold(t) for t in tiers.offered(sub))
+    if not _deschis() or revoke.is_revoked(clinic) or not (sold or have or note is not None or line is not None and line["copie"]):
+        return None
+    return {"must": trebuie_ales(con, clinic["id"], sub), "trial": trial, "have": have, "early": mai_mult_de_14(sub, now), "sold": sold,
+            "acord": optiune.acord(con, clinic["id"]) is not None, "public": public or scoped, "end": db.parse_ts(sub["valid_until"]) if sub is not None else None,
+            "grace": int(sub["grace_days"]) if sub is not None else 0, "ales": pastrat(con, clinic["id"], sub, tier) if tier else 0,
+            "trepte": {t: trepte(con, clinic, t, public or scoped) for t in tiers.offered(sub)},
+            "oferte": [] if public else rest_oferte(con, clinic, now), "nota": note}
+
+
+def months_left(start: datetime, end: datetime, anchor: int) -> tuple[int, int, int]:
+    """Сколько от `start` до `end`: (целые месяцы, дни неполного, сколько дней в нём всего) — отсчётом назад от конца по якорю."""
+    k = 0
+    while add_months(end, -(k + 1), anchor) >= start:
+        k += 1
+    top, low = add_months(end, -k, anchor) if k else end, add_months(end, -(k + 1), anchor)
+    return k, (top - start).days, (top - low).days
+
+
+def _suma(parts: list[tuple[int, datetime, datetime]], end: datetime, anchor: int, year: bool) -> int:
+    """Цена отрезков [(лей за месяц, с, по)] срока, который кончается `end`: вниз до целого лея одним действием, не меньше нуля."""
+    num, den = 0, 1
+    for price, start, stop in parts:
+        for sign, at in ((1, start), (-1, stop)):
+            if at < end:
+                k, d, whole = months_left(at, end, anchor)
+                num, den = num * whole + sign * price * (k * whole + d) * den, den * whole
+    n, m = (BILLED[12], 12) if year else (1, 1)
+    return max(0, n * num // (m * den))
+
+
+def anual(con: sqlite3.Connection, clinic_id: str) -> bool:
+    """Последняя оплата абонемента клиники — за год: остаток опции идёт с той же скидкой."""
+    row = con.execute("SELECT COALESCE(l.months, p.months) FROM payments p LEFT JOIN payment_lines l ON l.payment_id=p.id AND l.clinic_id=? "
+                      "WHERE p.status=? AND (p.kind=? AND p.clinic_id=? OR p.kind=? AND l.clinic_id IS NOT NULL) "
+                      "ORDER BY p.paid_at DESC, p.id DESC LIMIT 1", (clinic_id, PAID, LICENSE, clinic_id, CABINET)).fetchone()
+    return row is not None and int(row[0]) == 12
+
+
+@dataclass
+class Rest:
+    """Доплата среди срока: `copie` людей с вариантом `tier` до `until`; `start` — с какого дня платится."""
+    tier: str
+    copie: int
+    amount: int
+    start: datetime
+    until: datetime
+    months: int
+    days: int
+
+
+def _pachet(sub: sqlite3.Row, at: datetime) -> str:
+    """Какой вариант оплачен на этот день: ушедшая раньше срока доживает прежний."""
+    cur, doc, module = tiers.current(sub), tiers.gdoc_left(sub), tiers.sms_until(sub)
+    if cur not in tiers.GDOC_TIERS and doc is not None and at < doc:
+        return tiers.PREMIUM
+    return tiers.PLUS if cur not in tiers.SMS_TIERS and module is not None and at < module else cur
+
+
+def _pret_copie(tier: str, n: int) -> int | None:
+    """Во что обошлись `n` человек в месяц; None — это число не продаётся ни с одним вариантом, его дал пробный."""
+    if not any(n in x for x in tiers.LOCURI.values()):
+        return None if n else 0
+    return tiers.copie_price(tier, n) if n in tiers.LOCURI[tier] else max(tiers.copie_price(t, n) for t in tiers.TIERS)
+
+
+def _margini(sub: sqlite3.Row, now: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
+    """Отрезки срока, внутри которых оплаченное не меняется."""
+    days = (*(until for _, until in tiers.copie_rest(sub)), tiers.gdoc_left(sub), tiers.sms_until(sub))
+    marks = sorted({now, end, *(d for d in days if d is not None and now < d < end)})
+    return list(zip(marks, marks[1:]))
+
+
+def rest(sub: sqlite3.Row | None, tier: str, n: int, now: datetime, year: bool) -> Rest | None:
+    """Доплата за `n` человек с вариантом `tier` до конца срока: новое минус уже оплаченное; None — не продаётся или уже оплачено."""
+    end = db.parse_ts(sub["valid_until"]) if sub is not None else None
+    cur, price = tiers.current(sub), tiers.copie_price(tier, n)
+    if end is None or end <= now or not price:
+        return None
+    parts = []
+    for start, stop in _margini(sub, now, end):
+        have = tiers.copie_la(sub, start)
+        old = _pret_copie(_pachet(sub, start), have)
+        if old is None or tier == cur and have >= n:
+            continue                        # дни пробного — даром, оплаченное второй раз не продаётся
+        old_tier = tiers.price(sub, _pachet(sub, start))
+        if have and not old or tier != cur and not (old_tier and tiers.price(sub, tier)):
+            return None                     # цены уже оплаченного нет: разницу не посчитать
+        parts.append((price - old + (tiers.price(sub, tier) - old_tier if tier != cur else 0), start, stop))
+    if not parts:
+        return None
+    anchor = anchor_day(end, now, sub["anchor_day"])
+    k, d, _ = months_left(parts[0][1], end, anchor)
+    return Rest(tier, n, _suma(parts, end, anchor, year), parts[0][1], end, k, d)
+
+
+def rest_oferte(con: sqlite3.Connection, clinic: sqlite3.Row, now: datetime) -> list[Rest]:
+    """Что клиника может докупить среди срока; пусто — опция идёт в ноте продления или не продаётся."""
+    sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone()
+    if not _deschis() or clinic["revoked_at"] or clinic["archived_at"] or not mai_mult_de_14(sub, now):
+        return []
+    cur, year = tiers.current(sub), anual(con, clinic["id"])
+    pairs = [(t, n) for t in tiers.TIERS if t == cur or _urca(cur, t) for n in tiers.copie_sold(t)]
+    return [r for t, n in pairs if (r := rest(sub, t, n, now, year)) is not None]
+
+
+def rest_proaspat(note: sqlite3.Row, now: datetime) -> bool:
+    """Держится ли ещё сумма ноты остатка."""
+    made = db.parse_ts(note["created_at"])
+    return made is not None and now - made <= REST_TINE
+
+
+def choose_rest(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, who: str,
+                terms: bool = True) -> tuple[sqlite3.Row | None, str]:
+    """Кабинет: опция или большая ступень среди срока → (нота, CREATED | EXISTS | REPLACED) или (None, GRATIS) — доплаты нет."""
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    if optiune.acord(con, clinic["id"]) is None:
+        raise ValueError(OPT_ACORD)
+    r = next((x for x in rest_oferte(con, clinic, now) if (x.tier, x.copie) == (tier, n)), None)
+    if r is None:
+        raise ValueError(OPT_NU)
+    old, until = open_of(con, clinic["id"], COPIE), r.until.strftime(db.TS)
+    if old is not None and (old["tier"], int(old["copie"]), old["copie_to"]) == (tier, n, until) and rest_proaspat(old, now):
+        if terms:
+            mark_terms(con, old)
+        return con.execute("SELECT * FROM payments WHERE id=?", (old["id"],)).fetchone(), EXISTS
+    if old is not None:
+        reject(con, old, f"заменена: остаток опции — {tiers.NAME[tier]}, до {n} чел., по сегодняшней сумме", who)
+    if not r.amount:
+        db.audit(con, who, "copie_rest", clinic["id"], f"{tiers.NAME[tier]}, до {n} чел. до {until[:10]}: доплаты нет, прежнее за остаток не дешевле")
+        _da_rest(con, clinic, tier, n, r.until, who, now)
+        return None, GRATIS
+    return _rest_nou(con, clinic, tier, n, r.amount, until, who, terms, old), CREATED if old is None else REPLACED
+
+
+def _rest_nou(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, amount: int, until: str, who: str, terms: bool = False,
+              old: sqlite3.Row | None = None, note: str = "") -> sqlite3.Row:
+    ref = next_reference(con, datetime.now(timezone.utc))
+    con.execute("""INSERT INTO payments(clinic_id, amount, currency, method, status, reference, months, kind, tier, copie, copie_to,
+                                        terms_at, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (clinic["id"], amount, "MDL", TRANSFER, PENDING, ref, 0, COPIE, tier, n, until,
+                 db.now_iso() if terms else None, db.now_iso()))
+    db.audit(con, who, "payment_new", clinic["id"], f"{ref}: {amount} MDL, остаток опции до {until[:10]}, {tiers.NAME[tier]}{_oameni(n)}, перевод"
+             + (", условия приняты" if terms else "") + (f"; взамен {old['reference']}" if old is not None else "") + (f"; {note}" if note else ""))
+    return con.execute("SELECT * FROM payments WHERE reference=?", (ref,)).fetchone()
+
+
+def rest_admin(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, suma: int | None, who: str, proba: bool = False) -> sqlite3.Row:
+    """Админка: нота остатка на любую сумму, None — по прайсу; раздел может быть ещё закрыт. ValueError — код ?msg=."""
+    now, sub = datetime.now(timezone.utc).replace(microsecond=0), con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone()
+    if sub is None or sub["plan"] == "trial":
+        raise ValueError("tier_no_sub" if sub is None else "copie_trial")
+    cur, end = tiers.current(sub), db.parse_ts(sub["valid_until"])
+    if n not in tiers.LOCURI[tier] or tier != cur and not _urca(cur, tier):
+        raise ValueError("copie_pair")
+    if end is None or end <= now or tier == cur and _platit_pana(sub, n, now, end):
+        raise ValueError("copie_platit")
+    _cere_acord(con, clinic["id"], proba)
+    if open_of(con, clinic["id"], COPIE) is not None:
+        raise ValueError("note_pending")
+    if suma is None:
+        r = rest(sub, tier, n, now, anual(con, clinic["id"]))
+        if r is None:
+            raise ValueError("tier_not_sold")
+        suma = r.amount
+    if suma <= 0:
+        raise ValueError("bad_amount")
+    return _rest_nou(con, clinic, tier, n, suma, end.strftime(db.TS), who, note=fara_acord(con, clinic["id"]))
+
+
+def rest_de_platit(con: sqlite3.Connection, clinic: sqlite3.Row, note: sqlite3.Row, who: str) -> tuple[sqlite3.Row | None, str]:
+    """Клиника платит ноту остатка: сумма старше REST_TINE заменяется сегодняшней; (None, …) — платить нечего."""
+    if rest_proaspat(note, datetime.now(timezone.utc)):
+        return note, EXISTS
+    try:
+        return choose_rest(con, clinic, note["tier"], int(note["copie"]), who, terms=False)
+    except ValueError:
+        reject(con, note, "сумма остатка устарела, а новой нет: опция — в ноте продления", who)
+        return None, REJECTED
+
+
+def rest_expirate(con: sqlite3.Connection, now: datetime, who: str) -> int:
+    """Ноты остатка, чей день прошёл, — отклонить → сколько."""
+    rows = con.execute("SELECT * FROM payments WHERE kind=? AND status=? AND copie_to<=?", (COPIE, PENDING, now.strftime(db.TS))).fetchall()
+    for p in rows:
+        reject(con, p, "срок, за который она выставлена, прошёл", who)
+    return len(rows)
+
+
+def _rest_de_prisos(con: sqlite3.Connection, clinic_id: str, n: int, ref: str, who: str) -> None:
+    """Выбрано продление с опцией не меньше остатка: открытая нота остатка просила бы те же деньги ещё раз."""
+    p = open_of(con, clinic_id, COPIE)
+    if n and p is not None and int(p["copie"]) <= n:
+        reject(con, p, f"не нужна: опция вошла в ноту {ref}", who)
+
+
+def _rest_vechi(con: sqlite3.Connection, clinic_id: str, why: str, who: str) -> None:
+    """Подписка сменилась, а сумма открытой ноты остатка посчитана по прежней: отклонить."""
+    p = open_of(con, clinic_id, COPIE)
+    if p is not None:
+        reject(con, p, why, who)
+
+
+def _platit_pana(sub: sqlite3.Row, n: int, now: datetime, until: datetime) -> bool:
+    """Оплачены ли `n` человек уже сейчас на каждый день до `until`."""
+    days = [now, *(d for _, d in tiers.copie_rest(sub) if now < d < until)]
+    end = db.parse_ts(sub["valid_until"])
+    return all(tiers.copie_la(sub, d) >= n for d in (*days, *([end] if end is not None and now < end < until else [])))
+
+
+def _da_rest(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, until: datetime, who: str, now: datetime) -> bool:
+    """Дать `n` человек до `until`, и вариант, если он выше нынешнего (файл — с тем же сроком) → сменился ли вариант."""
+    sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone()
+    cur = tiers.current(sub)
+    up = _urca(cur, tier)
+    if not up:
+        tier = cur
+        n = n if n in tiers.LOCURI[cur] else max(tiers.LOCURI[cur])
+    _scrie_copie(con, clinic["id"], tiers.copie_dupa(sub, n, now, until))
+    if up:
+        con.execute("UPDATE subscriptions SET tier=?, price=?, sms_until=NULL, gdoc_until=NULL WHERE clinic_id=?",
+                    (tier, tiers.price(sub, tier), clinic["id"]))
+        reissue(con, clinic, f"переход на {tiers.NAME[tier]} среди срока", who)
+    _nota_cu_optiune(con, clinic, tier if up else "", n, who)
+    return up
+
+
+def _scrie_copie(con: sqlite3.Connection, clinic_id: str, cols: dict) -> None:
+    con.execute("UPDATE subscriptions SET copie=:copie, copie_rest=:copie_rest, copie_gratie=:copie_gratie WHERE clinic_id=:id", {**cols, "id": clinic_id})
+
+
+def _nota_cu_optiune(con: sqlite3.Connection, clinic: sqlite3.Row, tier: str, n: int, who: str) -> None:
+    """Опция куплена остатком, а открытая нота продления — без неё или на меньшее число: заменить её такой же с опцией; `tier` — новый вариант или ''."""
+    def nou(p: sqlite3.Row) -> tuple[str, int, int] | None:
+        old = p["tier"] if p["tier"] in tiers.TIERS else tiers.PLUS
+        t = tier if tier and _urca(old, tier) else old
+        k, months = n if n in tiers.LOCURI[t] else max(tiers.LOCURI[t]), int(p["months"])
+        if t == old and int(p["copie"]) >= k or not amount_for(None, t, months, k):
+            return None
+        # скидку, которую администратор поставил суммой ноты, замена сохраняет
+        more = amount(months, tiers.copie_price(t, k) - tiers.copie_price(t, int(p["copie"])))
+        return t, k, int(p["amount"]) + more if t == old else amount_for(None, t, months, k)
+
+    own, group = open_of(con, clinic["id"]), group_of(con, clinic["id"])
+    if own is not None and (new := nou(own)) is not None:
+        reject(con, own, f"заменена: опция куплена среди срока, {tiers.NAME[new[0]]}{_oameni(new[1])}", who)
+        create(con, clinic, int(own["months"]), new[2], who, tier=new[0], note=f"взамен {own['reference']}", copie=new[1])
+    if group is None:
+        return
+    rows, changed = [], False
+    for ln in lines_of(con, group["id"]):
+        new = nou(ln) if ln["clinic_id"] == clinic["id"] else None
+        t, k, a = new or (ln["tier"], int(ln["copie"]), int(ln["amount"]))
+        changed = changed or new is not None
+        rows.append((con.execute("SELECT * FROM clinics WHERE id=?", (ln["clinic_id"],)).fetchone(), t, int(ln["months"]), a, k))
+    if changed:
+        payer = con.execute("SELECT * FROM clinics WHERE id=?", (group["clinic_id"],)).fetchone()
+        _group(con, payer, rows, who, terms=False)
+
+
+def _rest_platit(con: sqlite3.Connection, clinic: sqlite3.Row, payment: sqlite3.Row, who: str) -> None:
+    """Деньги по ноте остатка: дать людей до её дня — или, когда давать нечего, оставить администратору строку «вернуть»."""
+    sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (clinic["id"],)).fetchone()
+    now, n = datetime.now(timezone.utc).replace(microsecond=0), int(payment["copie"])
+    until, end = db.parse_ts(payment["copie_to"]), db.parse_ts(sub["valid_until"]) if sub is not None else None
+    up = _urca(tiers.current(sub), payment["tier"])
+    if revoke.is_revoked(clinic):
+        why = "лицензия отозвана"
+        db.audit(con, who, "payment_revoked", clinic["id"], f"{payment['reference']}: {payment['amount']} MDL пришли при отозванной лицензии — опция не дана")
+    elif end is None or min(until, end) <= now:
+        why = "срок, за который заплачено, уже прошёл"
+    elif up and end > until:
+        why = "абонемент тем временем продлён с другим вариантом"
+    elif not up and _platit_pana(sub, n, now, until):
+        why = "эти места уже оплачены"
+    else:
+        if _da_rest(con, clinic, payment["tier"], n, until, who, now) and payment["tier"] in tiers.GIFT_TIERS:
+            sms.premium_bonus(con, clinic["id"], who)
+        _rest_vechi(con, clinic["id"], f"опция куплена нотой {payment['reference']}", who)
+        return
+    db.audit(con, who, FARA_DREPT, clinic["id"], f"{payment['reference']}: {payment['amount']} MDL — {why}; прав не прибавили, вернуть клинике")
+
+
+def fara_drept(con: sqlite3.Connection, payment: sqlite3.Row) -> bool:
+    """Нота остатка оплачена, а права не прибавила."""
+    head = f"{payment['reference']}:"
+    return con.execute("SELECT 1 FROM audit WHERE what=? AND clinic_id=? AND substr(detail,1,?)=?",
+                       (FARA_DREPT, payment["clinic_id"], len(head), head)).fetchone() is not None
+
+
+def intors(con: sqlite3.Connection, payment: sqlite3.Row, who: str) -> bool:
+    """Администратор вернул клинике деньги этой ноты → записано ли сейчас."""
+    row = next((p for p in of_clinic(con, payment["clinic_id"]) if p["id"] == payment["id"]), None)
+    if row is None or not row["inapoi"]:
+        return False
+    db.audit(con, who, INTORS, payment["clinic_id"], f"{payment['reference']}: {payment['amount']} MDL возвращены клинике")
+    return True
+
+
+def de_intors(sub: sqlite3.Row, start: datetime, end: datetime, year: bool, all_of_it: bool) -> int:
+    """Подсказка администратору: сколько стоят оплаченные и не использованные дни по нынешней цене — опция, а `all_of_it` — вместе с абонементом."""
+    # отзыв ставит сроку «сейчас», снятие опции — нулевое число: оплаченное читается по дню, который был до них
+    paid = {**{k: sub[k] for k in sub.keys()}, "valid_until": end.strftime(db.TS)}
+    if not all_of_it and (left := tiers.copie_rest(sub)):
+        paid |= {"copie": left[-1][0], "copie_rest": "[]"}
+    parts = [((_pret_copie(_pachet(paid, a), tiers.copie_la(paid, a)) or 0) + (tiers.price(sub, _pachet(paid, a)) if all_of_it else 0), a, b)
+             for a, b in _margini(paid, start, end)] if start < end else []
+    return _suma(parts, end, anchor_day(end, start, sub["anchor_day"]), year)
+
+
+def rest_ce(con: sqlite3.Connection, p: sqlite3.Row) -> tuple[str, str]:
+    """Нота остатка словами: (опция или переход на вариант выше вместе с ней, «6 luni și 10 zile»)."""
+    sub = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (p["clinic_id"],)).fetchone()
+    start, until, up = db.parse_ts(p["created_at"]), db.parse_ts(p["copie_to"]), _urca(tiers.current(sub), p["tier"])
+    if not up:      # до этого дня столько людей уже оплачено: нота — за дни после него
+        start = max([start, *(day for n, day in tiers.copie_rest(sub) if n >= int(p["copie"]) and day < until)])
+    k, d, _ = months_left(start, until, anchor_day(until, start, sub["anchor_day"] if sub is not None else None)) if start < until else (0, 0, 1)
+    return (f"trecerea la {tiers.NAME[p['tier']]}, cu " if up else "") + mail.OPTIUNEA_COPIA, mail.rest(k, d)
 
 
 def notify_paid(con: sqlite3.Connection, payment: sqlite3.Row, who: str) -> list[tuple[bool, mail.Letter | str]]:
@@ -253,6 +703,10 @@ def notify_paid(con: sqlite3.Connection, payment: sqlite3.Row, who: str) -> list
     клинике строки на её ящик; cont de plată и строки оплаты — в письме плательщику."""
     clinic = con.execute("SELECT * FROM clinics WHERE id=?", (payment["clinic_id"],)).fetchone()
     fresh = con.execute("SELECT * FROM payments WHERE id=?", (payment["id"],)).fetchone()
+    if payment["kind"] == COPIE:
+        # вторая оплата той же ноты записана новой строкой (credit_again), и сказать надо о ней: права она не прибавила
+        fresh = con.execute("SELECT * FROM payments WHERE clinic_id=? AND kind=? AND status=? ORDER BY paid_at DESC, id DESC LIMIT 1",
+                            (payment["clinic_id"], COPIE, PAID)).fetchone() or fresh
     # cont de plată — вложением в то же письмо, что говорит об оплате; строки оплаты
     # в тексте (№, что, сумма, дата, поставщик — требование maib) — из того же снимка
     receipt = receipts.attachment(con, fresh, who)
@@ -267,17 +721,48 @@ def notify_paid(con: sqlite3.Connection, payment: sqlite3.Row, who: str) -> list
                 _push_term(con, fresh, c["id"], push.Many("paid_n", prefix=f"{fresh['id']}:"))
             elif not payer:
                 continue                # срок не продлён (_prolong) — письма о лицензии нет
-            out.append((payer, license.letter_latest(con, c, who, receipt=receipt if payer else None,
-                                                     summary=summary if payer else "")))
+            out.append((payer, _cu_optiune(con, ln, license.letter_latest(con, c, who, receipt=receipt if payer else None,
+                                                                          summary=summary if payer else ""))))
         return out
     if payment["kind"] in (SMS, SMS_NAME):
         _push_sms(con, fresh)
         return [(True, (sms.letter_pack if payment["kind"] == SMS else sms.letter_name)(
             con, clinic, fresh, who, receipt=receipt, summary=summary))]
+    if payment["kind"] == COPIE:
+        return [(True, _copie_letter(con, clinic, fresh, who, receipt, summary))]
     if revoke.is_revoked(clinic):
         return []                       # срок не продлён (_prolong): письмо «licența valabilă până la…» солгало бы
     _push_term(con, fresh, clinic["id"])
-    return [(True, license.letter_latest(con, clinic, who, receipt=receipt, summary=summary))]
+    return [(True, _cu_optiune(con, fresh, license.letter_latest(con, clinic, who, receipt=receipt, summary=summary)))]
+
+
+def pornita(con: sqlite3.Connection, clinic_id: str) -> bool:
+    return con.execute("SELECT 1 FROM copii WHERE clinic_id=? AND loc<>''", (clinic_id,)).fetchone() is not None
+
+
+def _cu_optiune(con: sqlite3.Connection, line: sqlite3.Row, letter: mail.Letter | str) -> mail.Letter | str:
+    """В письмо о продлении — строка об опции, если она была в ноте."""
+    if not line["copie"] or not isinstance(letter, mail.Letter):
+        return letter
+    sub, n = con.execute("SELECT * FROM subscriptions WHERE clinic_id=?", (line["clinic_id"],)).fetchone(), int(line["copie"])
+    until = sub["valid_until"] if tiers.copie(sub) >= n else max((day.strftime(db.TS) for k, day in tiers.copie_rest(sub) if k >= n), default=sub["valid_until"])
+    return replace(letter, body=mail.with_copie(letter.body, until, pornita(con, line["clinic_id"])))
+
+
+def _copie_letter(con: sqlite3.Connection, clinic: sqlite3.Row, p: sqlite3.Row, who: str, receipt: tuple[str, bytes] | None,
+                  summary: str) -> mail.Letter | str:
+    """Письмо об оплаченном остатке опции: до какого дня, как включить, новый номер ноты продления — или что деньги вернут."""
+    if not clinic["email"]:
+        return "bad_email"
+    debt = debt_of(con, clinic["id"])
+    new = debt["reference"] if debt is not None and debt["created_at"] >= (p["paid_at"] or "") else ""
+    wasted = fara_drept(con, p)
+    subject, body = mail.copie_paid_letter(clinic["name"], p["copie_to"], "" if wasted else new, wasted,
+                                           pornita(con, clinic["id"]))
+    if receipt:
+        body = mail.with_receipt(body, p["reference"], summary)
+    return mail.Letter(clinic["email"], subject, body, clinic["id"], who, f"опция, нота {p['reference']}{' + cont de plată' if receipt else ''}",
+                       f"письмо об оплате {p['reference']}", [receipt] if receipt else [])
 
 
 def _push_term(con: sqlite3.Connection, payment: sqlite3.Row, clinic_id: str, many: push.Many | None = None) -> None:
@@ -351,7 +836,10 @@ def subject(p: sqlite3.Row, con: sqlite3.Connection | None = None) -> str:
         return f"pachet {p['sms_units']} SMS"
     if kind == SMS_NAME:
         return "nume de expeditor SMS, un an"
-    return f"abonament {tiers.NAME.get(p['tier'], tiers.NAME[tiers.PLUS])}, {mail.luni(int(p['months'] or 1))}"
+    if kind == COPIE:
+        return f"{mail.OPTIUNEA} pentru {mail.persoane(int(p['copie']))}, până la {mail.ro_date(p['copie_to'])}"
+    more = f", cu {mail.OPTIUNEA}" if "copie" in p.keys() and p["copie"] else ""
+    return f"abonament {tiers.NAME.get(p['tier'], tiers.NAME[tiers.PLUS])}{more}, {mail.luni(int(p['months'] or 1))}"
 
 
 def attempt(con: sqlite3.Connection, pay_id: str | None) -> sqlite3.Row | None:
@@ -550,6 +1038,14 @@ def confirm(con: sqlite3.Connection, payment: sqlite3.Row, who: str,
         receipts.create(con, payment["id"], who)
         return 0, ""
     _close(con, payment, who, via)
+    if payment["kind"] == COPIE:
+        db.audit(con, who, "payment_paid", clinic["id"], f"{payment['reference']}: {payment['amount']} MDL, остаток опции до "
+                                                         f"{payment['copie_to'][:10]}, {tiers.NAME[payment['tier']]}{_oameni(int(payment['copie']))}")
+        # до выдачи: после неё подписка уже не помнит, с какого дня и сверх чего куплено
+        what = rest_ce(con, payment)
+        _rest_platit(con, clinic, payment, who)
+        receipts.create(con, payment["id"], who, rest=what)
+        return 0, ""
     if payment["kind"] == CABINET:
         # общая нота: каждая клиника строки — своим продлением и своим файлом
         first, items = None, []
@@ -592,7 +1088,7 @@ def _prolong(con: sqlite3.Connection, clinic: sqlite3.Row, line: sqlite3.Row, pa
     grace = valid + timedelta(days=license.GRACE_DAYS)
     tier, price, sms_until, gdoc_until, switch = tier_after(sub, line, now)
     db.audit(con, who, "payment_paid", clinic["id"],
-             f"{payment['reference']}{note}: {line['amount']} MDL, {tiers.NAME[tier]}, срок до {valid.strftime(db.TS)}"
+             f"{payment['reference']}{note}: {line['amount']} MDL, {tiers.NAME[tier]}{_oameni(int(line['copie']))}, срок до {valid.strftime(db.TS)}"
              + (f"; {switch}" if switch else ""))
     # клиника, отмеченная «отказалась», заплатила — новый срок без напоминаний кончился бы молча
     renounce.lift(con, clinic["id"], who, f"оплата {payment['reference']}")
@@ -602,6 +1098,15 @@ def _prolong(con: sqlite3.Connection, clinic: sqlite3.Row, line: sqlite3.Row, pa
                            tier=tier, sms_until=sms_until, gdoc_until=gdoc_until)
     con.execute("UPDATE subscriptions SET anchor_day=?, price=? WHERE clinic_id=?",
                 (day, price, clinic["id"]))
+    # считается по подписке ДО оплаты: прежнее число людей живёт до конца прежнего срока
+    before, n, pana = sub, int(line["copie"]), None
+    if n > tiers.copie(sub) and mai_mult_de_14(sub, now):
+        # нота ждала, а срок тем временем продлила другая: новые места — на купленные месяцы, не на весь срок
+        before, pana = {**{k: sub[k] for k in sub.keys()}, "valid_until": valid.strftime(db.TS)}, add_months(now, int(line["months"]), now.day)
+    _scrie_copie(con, clinic["id"], tiers.copie_dupa(before, n, now, pana))
+    old = open_of(con, clinic["id"], COPIE)
+    if old is not None and (_urca(tier, old["tier"]) or tier != tiers.current(sub) or int(line["copie"]) >= int(old["copie"])):
+        reject(con, old, f"абонемент продлён нотой {payment['reference']}", who)
     if tier in tiers.GIFT_TIERS:
         # подарки Premium: SMS_PREMIUM_UNITS один раз на клинику — при первой оплате Premium;
         # Premium на год — своё имя отправителя без оплаты года до конца этого года (sms.name_free)
@@ -654,7 +1159,10 @@ def tier_after(sub: sqlite3.Row | None, payment: sqlite3.Row,
     вариантами без них — прежний остаток."""
     tier = payment["tier"] if payment["tier"] in tiers.TIERS else tiers.PLUS
     months = int(payment["months"] or 1)
-    price = tiers.price(sub, tier) or int(payment["amount"]) // BILLED.get(months, months)
+    # в сумме ноты с опцией цена варианта не одна: без прайса остаётся прежняя запись
+    copie = int(payment["copie"] or 0) if "copie" in payment.keys() else 0
+    price = tiers.price(sub, tier) or (int(sub["price"] or 0) if copie and sub is not None else 0) or (
+        0 if copie else int(payment["amount"]) // BILLED.get(months, months))
     before = tiers.current(sub)
     sms_had, sms_has = before in tiers.SMS_TIERS, tier in tiers.SMS_TIERS
     doc_had, doc_has = before in tiers.GDOC_TIERS, tier in tiers.GDOC_TIERS
@@ -697,6 +1205,7 @@ def set_tier(con: sqlite3.Connection, clinic_id: str, tier: str, who: str) -> st
         con.execute("UPDATE subscriptions SET copie=?, copie_rest='[]', copie_gratie=0 WHERE clinic_id=?", (fit, clinic_id))
     con.execute("UPDATE subscriptions SET tier=?, price=?, sms_until=NULL, gdoc_until=NULL, updated_at=? "
                 "WHERE clinic_id=?", (tier, p, db.now_iso(), clinic_id))
+    _rest_vechi(con, clinic_id, f"вариант поставлен вручную: {tiers.NAME[tier]}", who)
     clinic = con.execute("SELECT * FROM clinics WHERE id=?", (clinic_id,)).fetchone()
     seq = reissue(con, clinic, "вариант вручную", who)
     db.audit(con, who, "tier_set", clinic_id,
@@ -733,6 +1242,7 @@ def set_copie(con: sqlite3.Connection, clinic_id: str, n: int, who: str, why: st
                     (json.dumps([[old, now.strftime(db.TS)]]), db.now_iso(), clinic_id))
     else:
         return "copie_none"
+    _rest_vechi(con, clinic_id, f"число людей поставлено вручную: {n}", who)
     paid = f"; было оплачено до {until:%Y-%m-%d}" if not n and until > now else ""
     db.audit(con, who, "copie_set", clinic_id, f"вручную: {old} → {n} чел." + (f"; причина: {why}" if why else "") + paid)
     return ""
@@ -774,15 +1284,15 @@ def credit_again(con: sqlite3.Connection, payment: sqlite3.Row, via: str, who: s
     if provider_id and provider_id == payment["provider_id"]:
         con.execute("UPDATE payments SET provider_id=NULL WHERE id=?", (payment["id"],))
     con.execute("""INSERT INTO payments(clinic_id, amount, currency, method, status, reference, months,
-                                        provider_id, pay_url, created_at, kind, sms_units, tier)
-                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                        provider_id, pay_url, created_at, kind, sms_units, tier, copie, copie_to)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (payment["clinic_id"], payment["amount"], payment["currency"], via, PENDING, ref,
                  payment["months"], provider_id, pay_url, db.now_iso(), payment["kind"], payment["sms_units"],
-                 payment["tier"]))
+                 payment["tier"], payment["copie"], payment["copie_to"]))
     new = con.execute("SELECT * FROM payments WHERE reference=?", (ref,)).fetchone()
     # общая нота зачитывается вся, с теми же строками
-    con.execute("INSERT INTO payment_lines(payment_id, clinic_id, tier, months, amount) "
-                "SELECT ?, clinic_id, tier, months, amount FROM payment_lines WHERE payment_id=?",
+    con.execute("INSERT INTO payment_lines(payment_id, clinic_id, tier, months, amount, copie) "
+                "SELECT ?, clinic_id, tier, months, amount, copie FROM payment_lines WHERE payment_id=?",
                 (new["id"], payment["id"]))
     if att is not None:
         con.execute("UPDATE pay_attempts SET payment_id=? WHERE provider_id=?", (new["id"], provider_id))

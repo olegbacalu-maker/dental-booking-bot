@@ -275,6 +275,13 @@ def check() -> list[tuple[str, str]]:
         else:
             out.append((WARN, f"DP_PRICE_{t.upper()} пуст: {tiers.NAME[t]} не продаётся (страница оплаты его не "
                               f"предлагает и ноту за 14 дней в нём не выставить)"))
+    for t in tiers.TIERS:
+        for n in tiers.LOCURI[t]:
+            if (p := tiers.copie_price(t, n)):
+                out.append((OK, f"телефон сотрудника, {tiers.NAME[t]}, до {n} чел.: {p} MDL / мес., год {payments.amount(12, p)} MDL"))
+            else:
+                out.append((WARN, f"DP_PRICE_COPIE_{t.upper()}_{n} пуст: телефон сотрудника на {n} чел. с {tiers.NAME[t]} не "
+                                  f"продаётся; оплаченное работает до конца срока"))
     if maib.enabled():
         pairing = maib_pairing(config.MAIB_BASE_URL, config.BASE_URL)
         try:

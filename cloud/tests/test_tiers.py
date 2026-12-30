@@ -52,7 +52,7 @@ def _sub(plan: str = "standard", tier: str = P, price: int = 0, valid: datetime 
 
 
 def _note(tier: str | None = B, months: int = 1, amount: int = 0) -> dict:
-    return {"tier": tier, "months": months, "amount": amount or tiers.list_price(tier or P)}
+    return {"tier": tier, "months": months, "copie": 0, "amount": amount or tiers.list_price(tier or P)}
 
 
 def suite_rules(res: Result) -> None:
@@ -137,7 +137,7 @@ def suite_rules(res: Result) -> None:
     res.ok("ни один ответ программе не называет услугу «Pachetul SMS»",
            not [c for c, (_, t) in sms.CODES.items() if "Pachetul SMS" in t])
     res.check("cont de plată: предмет с вариантом",
-              receipts.item_for(None, {"kind": "license", "months": 12, "tier": B})["title"],
+              receipts.item_for(None, {"kind": "license", "months": 12, "tier": B, "copie": 0})["title"],
               "Abonament DentPilot Basic (fără modulul SMS)")
     # «DentPilot™ Basic» в условиях = «DentPilot Basic» сервера: знак ставит сайт, имя варианта то же
     terms = " ".join((ROOT / "docs" / "site" / "termeni.html").read_text(encoding="utf-8")

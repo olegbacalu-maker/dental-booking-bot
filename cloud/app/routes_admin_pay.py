@@ -52,9 +52,42 @@ def payments_pending(request: Request, msg: str = "", month: str = "") -> Respon
                                             month=month, months=months[:12], rejected=rejected, names=names))
 
 
+def _nota_noua(con, c, tier: str, sub, months: str, amount: str, copie: str, who: str, proba: bool) -> tuple:
+    """→ (нота, ждала ли она уже); ValueError — код ?msg=. Срок `copie` — нота остатка, остальное — нота абонемента."""
+    try:
+        if months == payments.COPIE:
+            suma = int(amount) if amount.strip() else None
+        else:
+            m = int(months)
+            # срок не из ряда — отказ даёт payments.create (bad_months), не KeyError здесь
+            a = (int(amount) if amount.strip()
+                 else payments.amount_for(sub, tier, m) if m in payments.MONTHS else 1)
+    except ValueError:
+        raise ValueError("bad_amount") from None
+    if months == payments.COPIE:
+        return payments.rest_admin(con, c, tier, web.oameni(copie) or 0, suma, who, proba), False
+    n = 0
+    if payments.debt_of(con, c["id"]) is None:
+        n = payments.copie_nota(con, c, sub, tier, web.oameni(copie), admin=True, proba=proba)
+        if n and not amount.strip():
+            a = payments.amount_for(sub, tier, m, n)
+    if a <= 0 and not amount.strip():
+        # вариант без цены в cloud.env — сумму только руками
+        raise ValueError("tier_not_sold")
+    # второй ожидающей ноты нет нигде, и здесь: долг клиники (своя нота или строка общей) — письмом
+    # по галочке
+    if (p := payments.debt_of(con, c["id"])) is not None:
+        return p, True
+    try:
+        return payments.create(con, c, m, a, who, tier=tier, copie=n, note=payments.fara_acord(con, c["id"]) if n else ""), False
+    except ValueError as e:
+        raise ValueError(f"bad_{e}") from None
+
+
 @router.post("/admin/clinics/{cid}/payments")
 def payment_new(request: Request, cid: str, months: str = Form("1"), amount: str = Form(""),
-                send: str = Form(""), method: str = Form(payments.TRANSFER), tier: str = Form("")) -> Response:
+                send: str = Form(""), method: str = Form(payments.TRANSFER), tier: str = Form(""),
+                copie: str = Form(""), proba: str = Form("")) -> Response:
     """Нота переводом или картой: вариант — из формы или текущий, сумма пусто — по прайсу; maib — после commit."""
     # maib не в транзакции: иначе замок записи держался бы до 2 × maib.TIMEOUT и падали бы callback-и;
     # maib не ответил — нота остаётся переводом, админ видит maib_failed и позже жмёт «Ссылка на карту»
@@ -78,34 +111,14 @@ def payment_new(request: Request, cid: str, months: str = Form("1"), amount: str
         if t not in tiers.TIERS:
             return RedirectResponse(f"/admin/clinics/{cid}?msg=tier_not_sold", status_code=303)
         try:
-            m = int(months)
-            # срок не из ряда — отказ даёт payments.create (bad_months), не KeyError здесь
-            a = (int(amount) if amount.strip()
-                 else payments.amount_for(sub, t, m) if m in payments.MONTHS else 1)
-        except ValueError:
-            return RedirectResponse(f"/admin/clinics/{cid}?msg=bad_amount", status_code=303)
-        if a <= 0 and not amount.strip():
-            # вариант без цены в cloud.env — сумму только руками
-            return RedirectResponse(f"/admin/clinics/{cid}?msg=tier_not_sold", status_code=303)
-        # второй ожидающей ноты нет нигде, и здесь: долг клиники (своя нота или строка общей) — письмом
-        # по галочке
-        p = payments.debt_of(con, cid)
-        if p is not None:
-            if card and not p["pay_url"]:
-                # карта к УЖЕ ожидающей ноте: ссылка maib к ней, reference прежний; maib молчит — maib_failed ниже
-                plan = payments.card_plan(con, p, c, web.ip(request))
-                code = "card_link"
-            else:
-                code = "note_pending"
-        else:
-            try:
-                p = payments.create(con, c, m, a, who, tier=t)
-            except ValueError as e:
-                return RedirectResponse(f"/admin/clinics/{cid}?msg=bad_{e}", status_code=303)
-            code = "payment_created"
-            if card:
-                plan = payments.card_plan(con, p, c, web.ip(request))
-                code = "card_created"
+            p, waits = _nota_noua(con, c, t, sub, months, amount, copie, who, proba == "1")
+        except ValueError as e:
+            return RedirectResponse(f"/admin/clinics/{cid}?msg={e}", status_code=303)
+        code = "note_pending" if waits else "payment_created"
+        if card and not p["pay_url"]:
+            # карта к УЖЕ ожидающей ноте: ссылка maib к ней, reference прежний; maib молчит — maib_failed ниже
+            plan = payments.card_plan(con, p, c, web.ip(request))
+            code = "card_link" if waits else "card_created"
         if send == "1":
             box.add([(True, web.payment_letter(con, c, p, who))])
     if send == "1":
@@ -241,8 +254,10 @@ def payment_confirm(request: Request, pid: int) -> Response:
         except RuntimeError:
             return RedirectResponse(f"{back}?msg=no_key", status_code=303)
         box.add(payments.notify_paid(con, p, who))
+        if p["kind"] == payments.COPIE and payments.fara_drept(con, p):
+            return RedirectResponse(f"{back}?msg=payment_confirmed_inapoi", status_code=303)
     # у ноты SMS срока и файла нет: свои слова, иначе админка говорит «срок продлён, файл выдан»
-    what = {payments.SMS: "_pack", payments.SMS_NAME: "_name"}.get(p["kind"], "")
+    what = {payments.SMS: "_pack", payments.SMS_NAME: "_name", payments.COPIE: "_copie"}.get(p["kind"], "")
     code = f"payment_confirmed{what}" + ("" if box.code else "_mailed")
     return RedirectResponse(f"{back}?msg={code}", status_code=303)
 
@@ -273,8 +288,27 @@ def payment_repeat(request: Request, pid: int, sure: str = Form("")) -> Response
         except RuntimeError:
             return RedirectResponse(f"{back}?msg=no_key", status_code=303)
         box.add(payments.notify_paid(con, new, who))
+        if p["kind"] == payments.COPIE and payments.fara_drept(con, new):
+            return RedirectResponse(f"{back}?msg=payment_confirmed_inapoi", status_code=303)
+    if p["kind"] == payments.COPIE:
+        return RedirectResponse(f"{back}?msg=payment_confirmed_copie", status_code=303)
     code = "payment_repeat" if box.code else "payment_repeat_mailed"
     return RedirectResponse(f"{back}?msg={code}", status_code=303)
+
+
+@router.post("/admin/payments/{pid}/inapoi")
+def payment_returned(request: Request, pid: int) -> Response:
+    """«Деньги вернул»: оплата опции, которая прав не прибавила, — отметка в журнале; самих денег программа не двигает."""
+    if (deny := web.guard(request)) is not None:
+        return deny
+    if not auth.same_origin_post(request):
+        return Response(status_code=403)
+    with db.connect(immediate=True) as con:
+        p = web.payment(con, pid)
+        if p is None:
+            return Response(status_code=404)
+        done = payments.intors(con, p, auth.current_user(request))
+    return RedirectResponse(f"/admin/clinics/{p['clinic_id']}?msg={'payment_returned' if done else 'payment_not_owed'}", status_code=303)
 
 
 @router.post("/admin/payments/{pid}/mail")

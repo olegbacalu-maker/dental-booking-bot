@@ -558,8 +558,8 @@ def suite_server(res: Result) -> None:
             say = lambda w: _post(prog, "/v1/app/copy/stare", {"kid": K1["kid"], "stare": w, "n": 0, "total": 1}, tok)      # noqa: E731
             res.check("опции нет", (take()["on"], say("prima")[1]["code"]), (False, "opt_off"))
             home = cab.get("/cont").body
-            res.ok("раздела в кабинете нет, приложение — в «Documente»", WAY not in home and "Acces de pe telefon</h2>" not in home
-                   and "/cont/documente/copie.pdf" in home, home[-3000:])
+            res.ok("раздел предлагает опцию: приложение, цены, ни слова об оплаченном", f"action='{WAY}'" in home and "până la 5 persoane · " in home
+                   and "Plătit până la" not in home and "/cont/documente/copie.pdf" in home, home[-3000:])
             seq = _sql(s, "SELECT max(seq) FROM issues")
             way = f"/admin/clinics/{cid}/copie"
             res.check("без входа админа — нет", Client(s.url).post(way, n="5").location, "/admin/login")
@@ -618,7 +618,8 @@ def suite_inchis(res: Result) -> None:
             words = ("Acces de pe telefon", "acces de pe telefon", "copia pe server", "copie.pdf", "value='copie'", "modele/impact", "telefonul echipei")
             res.check("кабинет о ней молчит", [w for w in words if w in home], [])
             page = admin.get(f"/admin/clinics/{cid}").body
-            res.check("карточка админки тоже", [w for w in ("Доступ с телефона", "/copie'", "copie.pdf") if w in page], [])
+            res.check("в карточке админки вручную — только снять, а поле ноты говорит, что раздел закрыт",
+                      ([w for w in ("Поставить</button>", "copie.pdf") if w in page], "Снять сейчас" in page, "раздел закрыт: клиника его не видит" in page), ([], True, True))
             res.check("двери закрыты", (cab.post(WAY, acord="1", versiune="27.12.2026").status, admin.post(f"/admin/clinics/{cid}/copie", n="5").status,
                                         cab.get("/cont/documente/copie.pdf").status), (404, 404, 404))
             res.check("и загрузить под неё нечего", _sql(s, "SELECT count(*) FROM clinic_contracts") if _upload(cab, _pdf("X"), doc="copie") else None, [(0,)])
