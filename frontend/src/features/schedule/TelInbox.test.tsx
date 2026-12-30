@@ -2,9 +2,9 @@ import { cleanup, fireEvent, render } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TelInboxModel, TelRow } from './dash'
-import { TelInbox } from './TelInbox'
+import { TelBadge, TelInbox } from './TelInbox'
 
-/* Полоса «пришло с телефона»: спорное раскрыто с кнопками, вошедшее — одной строкой. Слова — из `texts.md` › 11. */
+/* «Пришло с телефона»: значок у заголовка дня и список справа — спорное с кнопками, вошедшее одной строкой. */
 
 const TODAY = '2026-12-30'
 
@@ -21,9 +21,12 @@ const done = (id: string, name: string, viz: number, op = 'programeaza') =>
 const model = (open: TelRow[], over: Partial<TelInboxModel> = {}): TelInboxModel =>
   ({ open, n_open: open.length, done: [], n_done: 0, ...over })
 
-const show = (m: TelInboxModel | undefined, busy = false) => {
+const RAIL = { current: null }
+const list = (m: TelInboxModel, busy = false, onAct = vi.fn(), onClose = vi.fn()) =>
+  <MemoryRouter><TelInbox m={m} busy={busy} rail={RAIL} onAct={onAct} onClose={onClose} /></MemoryRouter>
+const show = (m: TelInboxModel, busy = false) => {
   const onAct = vi.fn()
-  render(<MemoryRouter><TelInbox m={m} busy={busy} onAct={onAct} /></MemoryRouter>)
+  render(list(m, busy, onAct))
   return onAct
 }
 const q = (s: string) => document.querySelector(s)?.textContent
@@ -39,11 +42,66 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-describe('полоса «пришло с телефона»', () => {
-  it('ничего не приходило — полосы нет', () => {
-    show(undefined)
-    expect(document.querySelector('.tel-in')).toBeNull()
+describe('значок «De pe telefon»', () => {
+  const badge = (m: TelInboxModel | undefined, open = false) => {
+    render(<TelBadge m={m} open={open} onToggle={vi.fn()} />)
+    return document.querySelector('.dp-dmark')
+  }
+
+  it('ничего не приходило — значка нет', () => {
+    expect(badge(undefined)).toBeNull()
+    expect(badge(model([]))).toBeNull()
   })
+
+  it('есть вопросы — янтарный с числом всех, а не строк конверта', () => {
+    const b = badge(model([row()], { n_open: 60 }))
+    expect([b?.className, b?.textContent, b?.getAttribute('aria-label')]).toEqual(['dp-dmark warn', 'De pe telefon60', 'De pe telefon: 60 de rezolvat'])
+  })
+
+  it('только вошедшие — спокойный и без числа', () => {
+    const b = badge(model([], { done: [done('x', 'Vera Probă', 8)], n_done: 1 }), true)
+    expect([b?.className, b?.textContent, b?.getAttribute('aria-expanded')]).toEqual(['dp-dmark', 'De pe telefon', 'true'])
+  })
+})
+
+describe('список «пришло с телефона» под мышью', () => {
+  const ids = () => [...document.querySelectorAll<HTMLElement>('.tel-l > li')].map((x) => `${x.dataset.telId}${x.className ? '!' : ''}`)
+  const abc = ['a', 'b', 'c'].map((id) => row({ id }))
+
+  it('пришло новое — встаёт в конец, строки на местах и те же узлы', () => {
+    const r = render(list(model(abc)))
+    const b = document.querySelector('[data-tel-id="b"]')
+    r.rerender(list(model([row({ id: 'n' }), ...abc])))
+    expect(ids()).toEqual(['a', 'b', 'c', 'n'])
+    expect(document.querySelector('[data-tel-id="b"]')).toBe(b)
+  })
+
+  it('решили в другом месте: под мышью строка ждёт запертой, ушла мышь — ушла и строка', () => {
+    const r = render(list(model(abc)))
+    const ul = document.querySelector('.tel-l') as HTMLElement
+    fireEvent.pointerEnter(ul)
+    r.rerender(list(model(abc.slice(1))))
+    expect(ids()).toEqual(['a!', 'b', 'c'])
+    expect(document.querySelector<HTMLButtonElement>('[data-tel-id="a"] button')?.disabled).toBe(true)
+    fireEvent.pointerLeave(ul)
+    expect(ids()).toEqual(['b', 'c'])
+  })
+
+  it('Esc закрывает; открытое окно забирает его себе', () => {
+    const onClose = vi.fn()
+    render(list(model(abc), false, vi.fn(), onClose))
+    const dlg = document.createElement('dialog')
+    dlg.setAttribute('open', '')
+    document.body.append(dlg)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+    dlg.remove()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('список «пришло с телефона»', () => {
 
   it('шапка: связи не было — срок словами; счёт называет всех, а не строки', () => {
     show(model([row()], { n_open: 60, from: '2026-12-29T19:02', to: `${TODAY}T08:05` }))
@@ -111,8 +169,8 @@ describe('полоса «пришло с телефона»', () => {
 
   it('вошедшее — одной строкой с именами; щелчок раскрывает, визит — ссылкой, отменённый — словом', () => {
     show(model([], { done: [done('x', 'Vera Probă', 8), done('y', 'Pavel Machetă', 9, 'anuleaza')], n_done: 2 }))
-    expect(document.querySelector('.tel-h')).toBeNull()
-    expect(q('.tel-dn')).toBe('De pe telefon · 2 au intrat singure în jurnal · Vera Probă, Pavel Machetă')
+    expect(document.querySelector('.tel-n')).toBeNull()
+    expect(q('.tel-dn')).toBe('2 au intrat singure în jurnal · Vera Probă, Pavel Machetă')
     expect(document.querySelector('.tel-e')).toBeNull()
     fireEvent.click(document.querySelector('.tel-d') as HTMLElement)
     const rows = [...document.querySelectorAll('.tel-e li')]

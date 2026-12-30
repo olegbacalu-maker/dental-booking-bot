@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from datetime import datetime
 
-from .conn import _execute, _fetch, _iso
+from .conn import _execute, _fetch, _fetchval, _iso
 from .plink import _STARTS_SQL
 from .porunci import POR_ASTEAPTA, POR_INTRAT
 from .slots import _HOLD_LIVE
@@ -104,8 +104,12 @@ async def notice_orders(since: datetime) -> list:
                         POR_ASTEAPTA, _iso(since))
 
 
+async def inbox_any() -> bool:
+    return bool(await _fetchval("SELECT EXISTS(SELECT 1 FROM phone_orders)"))
+
+
 async def inbox_waiting(since: datetime) -> list[dict]:
-    """То же невошедшее полосе над журналом: чего просили и что ответили; новые первыми."""
+    """То же невошедшее списку главной: чего просили и что ответили; новые первыми."""
     return [_inbox_row(r) for r in await _fetch(
         _INBOX_ROW + " WHERE o.st = ? AND o.done_at >= ? ORDER BY o.n DESC", POR_ASTEAPTA, _iso(since))]
 

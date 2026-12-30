@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +9,7 @@ import { clinicNow } from './dashFx'
 import { allowMotion } from '../../test/motion'
 import { ConfirmHost } from '../../components/ConfirmHost'
 import { Bell } from '../notices/Bell'
-import { seenOf, type DashAppt, type DashModel, type TelRow } from './dash'
+import { seenOf, type DashAppt, type DashModel, type TelInboxModel, type TelRow } from './dash'
 
 /* Панель дня целиком: ОДИН конверт кормит пять блоков, и экран живой.
    Фикстуры ТОЛЬКО этих проверок. */
@@ -2238,8 +2238,8 @@ describe('бронь с телефона без пациента', () => {
   })
 })
 
-/* «Пришло с телефона»: кнопки полосы — теми же командами журнала, `por` называет поручение, на которое ответили. */
-describe('полоса «пришло с телефона» на панели', () => {
+/* «Пришло с телефона»: кнопки списка — теми же командами журнала, `por` называет поручение, на которое ответили. */
+describe('«пришло с телефона» на панели', () => {
   const ASK = { la: `${TODAY}T16:00`, dk: 'd2', med: 'Dr. Ion', serv: '', mark: '', cine: 'pacient' }
   const VIZ = { id: 1, la: `${TODAY}T09:00`, dk: 'd2', med: 'Dr. Ion', st: 'confirmed' }
   const row = (over: Partial<TelRow>): TelRow => ({ id: 'p1', op: 'muta', by: 'Ana', who: { name: 'Ion Popa', phone: '' },
@@ -2261,19 +2261,70 @@ describe('полоса «пришло с телефона» на панели', 
     })
     vi.stubGlobal('fetch', f as unknown as typeof fetch)
     await show()
+    toggle()
     const sent = () => f.mock.calls.filter((c) => c[1]?.method === 'POST' && !String(c[0]).includes('sms-of'))
     return { f, sent }
   }
   const press = (text: string) => fireEvent.click(screen.getByRole('button', { name: text }))
+  const toggle = () => fireEvent.click(document.querySelector('.dp-dmark') as HTMLElement)
+  const list = () => document.querySelector('.tel-in')
 
-  it('полоса стоит над журналом; без ключа её нет', async () => {
-    await start(row({}))
-    const box = document.querySelector('.tel-in') as HTMLElement
-    expect(box.nextElementSibling?.className).toBe('dash')
+  /** Канал, чей ответ меняют по ходу; `poll` — следующий опрос. */
+  const channel = async (first: TelInboxModel | undefined, url?: string) => {
+    let now = first
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => (String(u).includes('/schedule/live')
+      ? reply(200, model(now ? { inbox: now } : {})) : reply(200, { rows: [], items: [] }))) as unknown as typeof fetch)
+    const { router } = mount(url)
+    await waitFor(() => expect(document.querySelector('.gridbody')).toBeTruthy())
+    return { router, poll: async (next: TelInboxModel | undefined) => { now = next; await act(async () => { await vi.advanceTimersByTimeAsync(12_000) }) } }
+  }
+  const WAIT: TelInboxModel = { open: [row({})], n_open: 1, done: [], n_done: 0 }
+
+  it('сам не открывается; значок открывает и закрывает, крестик закрывает, щелчок по сетке — нет', async () => {
+    await channel(WAIT)
+    expect(list()).toBeNull()
+    toggle()
+    expect(list()).toBeTruthy()
+    fireEvent.pointerDown(document.querySelector('.gridbody') as HTMLElement)
+    fireEvent.click(document.querySelector('.gridbody') as HTMLElement)
+    expect(list()).toBeTruthy()
+    toggle()
+    expect(list()).toBeNull()
+    toggle()
+    fireEvent.click(document.querySelector('.tel-x') as HTMLElement)
+    expect(list()).toBeNull()
+  })
+
+  it('между заголовком и журналом ничего не встаёт; без ключа нет и значка', async () => {
+    await channel(WAIT)
+    const kids = () => [...document.querySelectorAll('.dp-react-root > *')].map((x) => x.className)
+    const was = kids().slice(0, kids().indexOf('dash') + 1)
     cleanup()
-    vi.stubGlobal('fetch', vi.fn(async () => reply(200, model())) as unknown as typeof fetch)
-    await show()
-    expect(document.querySelector('.tel-in')).toBeNull()
+    await channel(undefined)
+    expect(was.filter((x) => x !== 'dp-dmarks')).toEqual(kids().slice(0, kids().indexOf('dash') + 1))
+    expect(document.querySelector('.dp-dmark')).toBeNull()
+  })
+
+  it('всё решили — закрыт, и следующее поручение его не открывает', async () => {
+    const { poll } = await channel(WAIT)
+    toggle()
+    await poll(undefined)
+    await waitFor(() => expect(document.querySelector('.dp-dmark')).toBeNull())
+    await poll(WAIT)
+    await waitFor(() => expect(document.querySelector('.dp-dmark')).toBeTruthy())
+    expect(list()).toBeNull()
+  })
+
+  it('строка колокольчика открывает список, повторная — снова; F5 на том же адресе — нет', async () => {
+    const at = `/admin?date=${TODAY}#de-pe-telefon`
+    const { router } = await channel(WAIT, at)
+    expect(list()).toBeNull()
+    await act(async () => { await router.navigate('/admin#de-pe-telefon') })
+    await waitFor(() => expect(list()).toBeTruthy())
+    toggle()
+    expect(list()).toBeNull()
+    await act(async () => { await router.navigate('/admin#de-pe-telefon') })
+    await waitFor(() => expect(list()).toBeTruthy())
   })
 
   it('«Rămâne» закрывает вопрос и спрашивает канал', async () => {
@@ -2281,6 +2332,7 @@ describe('полоса «пришло с телефона» на панели', 
     press('Rămâne 09:00')
     await waitFor(() => expect(sent().map((c) => c[0])).toEqual(['/api/schedule/inbox/p1/close']))
     await waitFor(() => expect(String(f.mock.calls.at(-1)![0])).toContain('/schedule/live'))
+    expect(list()).toBeTruthy()
   })
 
   it('«Mută la» — перенос на просимый час, «было» — каким визит в строке', async () => {

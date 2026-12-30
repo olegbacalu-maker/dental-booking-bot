@@ -120,7 +120,7 @@ async def _s_polosa(w: World) -> None:
     w.check("«Programări» рисует ту же канву", model["canvas"], (await w.live("u2", 5))["canvas"])
 
     lines = await w.bell("u2")
-    w.check("колокольчик — о трёх, о вошедшем молчит", [(x["title"], x["open"]) for x in lines], [("De pe telefon: 3 de rezolvat", "/admin")])
+    w.check("колокольчик — о трёх, о вошедшем молчит", [(x["title"], x["open"]) for x in lines], [("De pe telefon: 3 de rezolvat", "/admin#de-pe-telefon")])
     w.check("имени в строке нет", any(n in json.dumps(lines) for n in ("Ana", "Pavel", "Vera")), False)
     await w.notices.mark_read(w.me("u2"), [lines[0]["id"]])
     await w.door("u2", "api_inbox_close", c)
@@ -209,7 +209,7 @@ async def _s_medic(w: World) -> None:
     w.check("перенос к чужому врачу он сам не сделает", x["acts"], ["ramane", "alege"])
     w.check("регистратуре видно всё", (await w.polosa("u2"))["n_open"], 4)
     w.check("врач без привязки не видит ничего", ("inbox" in await w.live("u9"), await w.bell("u9")), (False, []))
-    w.check("счёт колокольчика — тот же, что у полосы", [(await w.bell(u))[0]["title"] for u in ("u2", "u3")],
+    w.check("счёт колокольчика — тот же, что у списка", [(await w.bell(u))[0]["title"] for u in ("u2", "u3")],
             ["De pe telefon: 4 de rezolvat", "De pe telefon: 2 de rezolvat"])
     for name, args, body in (("api_inbox_close", (a,), None), ("api_inbox", (a,), None)):
         w.check(f"чужой вопрос закрыт и для двери {name}", (await w.door("u3", name, *args, body=body))[0], 403)
@@ -245,7 +245,7 @@ async def _s_restul(w: World) -> None:
     w.check("фиша из картотеки приходит в окно строкой", (st, [p["name"] for p in r["data"]["people"]]), (200, ["Pac Sters"]))
     await w.db.anonymize_patient(pid["pac"]["id"])
     text = json.dumps(await w.polosa("u2"))
-    w.check("стёртого пациента в полосе нет", ("Pac Sters" in text, "069230002" in text), (False, False))
+    w.check("стёртого пациента в списке нет", ("Pac Sters" in text, "069230002" in text), (False, False))
 
     w.stand.cereri = {"visible": True, "on": True}
     await w.loop.tick()
@@ -268,11 +268,14 @@ async def _s_restul(w: World) -> None:
 
 
 async def _s_liniste(w: World) -> None:
-    """Телефонов нет: конверт, день и колокольчик прежние, поручений никто не читает построчно."""
+    """Телефонов нет: конверт, день и колокольчик прежние, о поручениях базу не спрашивают."""
+    from app.core import app_phones
+    w.stand.rez = {"on": False, "roles": [], "max": 0}
     await w.staffed()
+    w.check("якорь: сервер телефонов не открыл", app_phones.shown(), False)
     await w.visit("Pac Stoika", "069140001", w.at(0, 12))
     live = await w.live("u1")
-    w.check("ключа полосы нет", "inbox" in live, False)
+    w.check("ключа списка нет", "inbox" in live, False)
     w.check("значков нет", ["tel" in b for col in live["canvas"]["columns"] for b in col["blocks"]], [False])
     got = w.notices.bell(w.me("u1"))
     w.check("в колокольчике о телефонах ни слова", "telefon" in json.dumps([got["items"], got["empty"], got["foot"]], ensure_ascii=False).lower(), False)
@@ -282,9 +285,20 @@ async def _s_liniste(w: World) -> None:
     async def spy(sql: str, *a):
         seen.append(sql)
         return await real(sql, *a)
+    asked = lambda: len([s for s in seen if "phone_orders" in s])
     with mock.patch.object(w.db.notices, "_fetch", spy):
-        await w.live("u1")
-    w.check("журнал спрашивает о поручениях дважды", len([s for s in seen if "phone_orders" in s]), 2)
+        await w.notices.refresh()
+        again = await w.live("u1")
+        await w.routes._day_model(w.at(0, 0).date(), "", "", None)
+        w.check("ни опрос, ни день, ни колокольчик о поручениях не спрашивают", asked(), 0)
+        w.check("конверт тот же до байта", json.dumps(again, default=str), json.dumps(live, default=str))
+        with mock.patch.object(app_phones, "shown", lambda: True):
+            await w.live("u1")
+        w.check("телефоны открыли — один запрос о вошедшем на день, один о ждущих", asked(), 2)
+    w.notices._orders.update(rows=[], on=None)
+    await w.db.porunca_pune("ramas-0001", tel="t0", om="o0", nr=1, op="nota", cod="schimbat", st=w.db.POR_ASTEAPTA, at=datetime.now(timezone.utc))
+    await w.notices.refresh()
+    w.check("телефоны убрали, а вопрос от них остался — после перезапуска виден", len(await w.bell("u1")), 1)
 
 
 SCENES = {"polosa": _s_polosa, "raspuns": _s_raspuns, "medic": _s_medic, "restul": _s_restul, "liniste": _s_liniste}

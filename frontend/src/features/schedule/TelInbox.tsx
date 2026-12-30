@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
+import { layerOpen } from '../../app/layer'
 import { AppLink } from '../../components/AppLink'
 import { Icon } from '../../components/Icon'
 import { asApiError } from '../../services/api'
@@ -6,12 +7,13 @@ import { roCount } from '../../utils/plural'
 import { AddDialog, type AddPreset } from './AddDialog'
 import { canvasDrag, dash, type TelAct, type TelDone, type TelInboxModel, type TelRow, type TelWindowData } from './dash'
 import { clinicNow, clinicTz } from './dashFx'
+import { DayMark } from './DayMarks'
 import { day, type DayForm, type DayModel, type NewAppt } from './day'
 import type { Drag } from './move'
 import { Reschedule, type MoveBody } from './Reschedule'
 import { clockOf, dayOf, whenWall } from './telWhen'
 
-/* Пришедшее с телефонов сотрудников: спорное раскрыто и ждёт человека, вошедшее — одной строкой.
+/* Пришедшее с телефонов сотрудников: значок у заголовка дня и список справа — спорное ждёт человека, вошедшее одной строкой.
    Состояние — конвертом живого канала, без «сейчас»; «azi / ieri» считает экран. */
 const T = {
   offlineTitle: 'De pe telefon, cât programul nu a avut legătură',
@@ -36,6 +38,7 @@ const T = {
   anuleaza: (ora: string) => `Anulează vizita de la ${ora}`,
   cancelled: 'anulată',
   offline: 'Programul nu răspunde. Reîncercați.',
+  close: 'Închide',
 } as const
 
 const OPEN = { one: 'una de rezolvat', few: '{n} de rezolvat', many: '{n} de rezolvat' } as const
@@ -90,66 +93,180 @@ function actWord(a: TelAct, r: TelRow): string {
   return T.inteles
 }
 
-interface Props {
-  m: TelInboxModel | undefined
-  busy: boolean
-  onAct: (a: TelAct, r: TelRow) => void
+/** Якорь строки колокольчика: щелчок по ней открывает список. */
+export const TEL_HASH = '#de-pe-telefon'
+const LIST_ID = 'dp-tel-list'
+
+/** Значок в строке заголовка дня; ничего не приходило — его нет. */
+export function TelBadge({ m, open, onToggle }: { m: TelInboxModel | undefined; open: boolean; onToggle: () => void }) {
+  if (!hasTel(m)) return null
+  const n = m.n_open
+  return <DayMark icon="mobile" text={T.title} n={n} tip={n ? `${T.title}: ${roCount(n, OPEN)}` : `${T.title}: ${roCount(m.n_done, ENTERED)}`}
+    open={open} controls={LIST_ID} onToggle={onToggle} />
 }
 
-export function TelInbox({ m, busy, onAct }: Props) {
+export const hasTel = (m: TelInboxModel | undefined): m is TelInboxModel => !!m && m.n_open + m.n_done > 0
+
+interface Props {
+  m: TelInboxModel
+  busy: boolean
+  /** Правая колонка главной: список встаёт поверх неё, а без неё — справа под значком. */
+  rail: RefObject<HTMLElement | null>
+  onAct: (a: TelAct, r: TelRow) => void
+  onClose: () => void
+}
+
+/** Список справа. Не слой: сетка и клавиши дня при нём живы — с ней сверяют час. */
+export function TelInbox({ m, busy, rail, onAct, onClose }: Props) {
+  const box = useBeside(rail)
+  useEscClose(onClose)
   const [more, setMore] = useState(false)
-  if (!m || (!m.n_open && !m.n_done)) return null
   const today = clinicNow(clinicTz(), new Date()).day
   const wait = m.n_open > 0
   const span = m.from && m.to ? T.span(whenWall(m.from, today), whenWall(m.to, today)) : ''
   const title = span ? T.offlineTitle : T.title
   const names = m.done.map((x) => x.name).filter(Boolean).join(', ')
   return (
-    <section className={`tel-in${wait ? ' wait' : ''}`} aria-label={title}>
-      {wait && (
-        <header className="tel-h">
-          <Icon name="mobile" />
-          <span className="tel-t"><b>{title}</b>{span && <small>{span}</small>}</span>
-          <span className="tel-n">{roCount(m.n_open, OPEN)}</span>
-        </header>
-      )}
-      {wait && (
-        <ul className="tel-l">
-          {m.open.map((r) => {
-            const asked = askedLine(r, today)
-            const why = whyLine(r, asked, today)
-            return (
-              <li key={r.id} data-tel-id={r.id}>
-                <div className="tel-b">
-                  <span className="tel-w"><b>{r.who?.name || r.by || T.title}</b>
-                    {r.who?.nou && <> · {T.fresh}</>}{r.who?.phone && <> · {r.who.phone}</>}</span>
-                  {asked && <span className="tel-a">{asked}</span>}
-                  {why && <span className="tel-y">{why}</span>}
-                </div>
-                <div className="tel-g">
-                  {r.acts.map((a) => (
-                    <button key={a} type="button" className={`tel-btn${a === 'alege' ? ' go' : ''}`} disabled={busy}
-                      onClick={() => onAct(a, r)}>{actWord(a, r)}</button>
-                  ))}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
-      )}
+    <section ref={box} id={LIST_ID} className={`tel-in${wait ? ' wait' : ''}`} aria-label={T.title}>
+      <header className="tel-h">
+        <span className="tel-t"><b>{title}</b>{span && <small>{span}</small>}</span>
+        {wait && <span className="tel-n">{roCount(m.n_open, OPEN)}</span>}
+        <button type="button" className="tel-x" aria-label={T.close} title={T.close} onClick={onClose}><Icon name="close" /></button>
+      </header>
+      <Rows open={m.open} busy={busy} today={today} onAct={onAct} />
       {m.n_done > 0 && (
-        <>
-          <button type="button" className="tel-d" aria-expanded={more} title={wait ? undefined : span || undefined}
-            onClick={() => setMore((x) => !x)}>
+        <div className="tel-f">
+          <button type="button" className="tel-d" aria-expanded={more} onClick={() => setMore((x) => !x)}>
             <Icon name="check" />
-            <span className="tel-dn">{!wait && `${T.title} · `}<b>{roCount(m.n_done, ENTERED)}</b>{names && ` · ${names}`}</span>
+            <span className="tel-dn"><b>{roCount(m.n_done, ENTERED)}</b>{names && ` · ${names}`}</span>
             <Icon name="chev-r" />
           </button>
           {more && <ul className="tel-e">{m.done.map((x) => <li key={x.id}><DoneRow x={x} today={today} /></li>)}</ul>}
-        </>
+        </div>
       )}
     </section>
   )
+}
+
+interface Line { r: TelRow; gone: boolean }
+
+/** Порядок открытого списка держится: новое встаёт в конец, а решённое под мышью ждёт на своём месте, пока она не уйдёт. */
+function steady(was: Line[], open: TelRow[], over: boolean): Line[] {
+  const now = new Map(open.map((r) => [r.id, r]))
+  const kept = was.flatMap((l): Line[] => {
+    const r = now.get(l.r.id)
+    return r ? [{ r, gone: false }] : over ? [{ r: l.r, gone: true }] : []
+  })
+  const had = new Set(was.map((l) => l.r.id))
+  return [...kept, ...open.filter((r) => !had.has(r.id)).map((r) => ({ r, gone: false }))]
+}
+
+function Rows({ open, busy, today, onAct }: { open: TelRow[]; busy: boolean; today: string; onAct: Props['onAct'] }) {
+  const [over, setOver] = useState(false)
+  const [seen, setSeen] = useState({ open, over })
+  const [lines, setLines] = useState(() => steady([], open, false))
+  if (seen.open !== open || seen.over !== over) {
+    setSeen({ open, over })
+    setLines(steady(lines, open, over))
+  }
+  const ul = useRef<HTMLUListElement>(null)
+  const aim = useRef<{ id: string; top: number } | null>(null)
+  /* строка выше или шапка списка сменила высоту — прокрутка уезжает на столько же, и строка под мышью стоит */
+  useLayoutEffect(() => {
+    const at = aim.current
+    const li = at && rowOf(ul.current, at.id)
+    if (!at || !li || !ul.current) return
+    const top = ul.current.offsetTop + li.offsetTop
+    if (top !== at.top) ul.current.scrollTop += top - at.top
+    at.top = top
+  })
+  const point = (e: PointerEvent) => {
+    const li = (e.target as HTMLElement).closest<HTMLElement>('[data-tel-id]')
+    aim.current = li && ul.current ? { id: li.dataset.telId ?? '', top: ul.current.offsetTop + li.offsetTop } : null
+  }
+  if (!lines.length) return null
+  return (
+    <ul ref={ul} className="tel-l" onPointerEnter={() => setOver(true)} onPointerMove={point}
+      onPointerLeave={() => { aim.current = null; setOver(false) }}>
+      {lines.map(({ r, gone }) => {
+        const asked = askedLine(r, today)
+        const why = whyLine(r, asked, today)
+        return (
+          <li key={r.id} data-tel-id={r.id} className={gone ? 'gone' : undefined}>
+            <div className="tel-b">
+              <span className="tel-w"><b>{r.who?.name || r.by || T.title}</b>
+                {r.who?.nou && <> · {T.fresh}</>}{r.who?.phone && <> · {r.who.phone}</>}</span>
+              {asked && <span className="tel-a">{asked}</span>}
+              {why && <span className="tel-y">{why}</span>}
+            </div>
+            <div className="tel-g">
+              {r.acts.map((a) => (
+                <button key={a} type="button" className={`tel-btn${a === 'alege' ? ' go' : ''}`} disabled={busy || gone}
+                  onClick={() => onAct(a, r)}>{actWord(a, r)}</button>
+              ))}
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const rowOf = (ul: HTMLElement | null, id: string): HTMLElement | null =>
+  [...(ul?.children ?? [])].find((x): x is HTMLElement => x instanceof HTMLElement && x.dataset.telId === id) ?? null
+
+const GAP = 8
+const EDGE = 16
+
+/** Место списка: поверх правой колонки и её шириной; колонка ушла под сетку — справа, как панель колокольчика. */
+function placeBeside(el: HTMLElement, col: HTMLElement): void {
+  const dash = col.parentElement
+  if (!dash) return
+  const r = col.getBoundingClientRect()
+  const d = dash.getBoundingClientRect()
+  const low = (document.querySelector('.top')?.getBoundingClientRect().bottom ?? 0) + GAP
+  const top = Math.round(Math.max(low, d.top))
+  el.style.top = `${top}px`
+  el.style.right = `${Math.max(12, Math.round(document.documentElement.clientWidth - d.right))}px`
+  el.style.width = r.left > d.left ? `${Math.round(r.width)}px` : ''
+  el.style.maxHeight = `${Math.max(240, window.innerHeight - top - EDGE)}px`
+}
+
+function useBeside(rail: RefObject<HTMLElement | null>): RefObject<HTMLElement | null> {
+  const box = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const place = () => { if (box.current && rail.current) placeBeside(box.current, rail.current) }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, { passive: true })
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    const dash = rail.current?.parentElement
+    if (dash) ro?.observe(dash)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place)
+      ro?.disconnect()
+    }
+  }, [rail])
+  return box
+}
+
+/** Esc — последним слоем: окно, меню и поле ввода забирают его себе; захват — чтобы спросить о них, пока они открыты. */
+function useEscClose(onClose: () => void): void {
+  const close = useRef(onClose)
+  useEffect(() => { close.current = onClose })
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target
+      if (e.key !== 'Escape' || e.defaultPrevented || layerOpen()) return
+      if (t instanceof HTMLElement && t.matches('input, textarea, select, [contenteditable="true"]')) return
+      e.preventDefault()
+      close.current()
+      document.querySelector<HTMLElement>(`[aria-controls="${LIST_ID}"]`)?.focus()
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [])
 }
 
 function DoneRow({ x, today }: { x: TelDone; today: string }) {

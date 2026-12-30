@@ -439,6 +439,7 @@ READ_KEPT = timedelta(days=120)           # отметка «прочитано�
 OPEN_BACKUP = "/admin/settings/backup"
 OPEN_GCAL = "/admin/google"
 OPEN_CERERI = "/admin/cereri"
+OPEN_TELEFON = "/admin#de-pe-telefon"    # якорь открывает список сразу (`TelInbox.tsx`)
 TELL = "Spuneți directorului"
 # Кнопка обновления в строке версии — тому, кому директор дал право обновлять, но не
 # весь экран «Stare sistem». Маршрут в `auth.LOCAL_ONLY`: с другого устройства кнопки нет.
@@ -489,7 +490,7 @@ class Event:
 _seen: dict = {}                          # id состояния -> когда программа его впервые увидела
 _events: dict = {}                        # ключ события -> строки последнего `refresh`
 _holds: dict = {"rows": [], "top": None}  # живые брони без пациента и время самой поздней из виденных
-_orders: dict = {"rows": []}              # невошедшее с телефонов: чьё и когда, без слов и имён
+_orders: dict = {"rows": [], "on": None}  # невошедшее с телефонов: чьё и когда, без слов и имён; `on` — `orders_on`
 _lates: dict = {"rows": [], "top": None}  # незакрытые «Întârzii» — (когда, минуты), без имён — и последнее из виденных
 LATE_WINDOW = timedelta(hours=12)         # после перезапуска часы говорят только о недавнем
 _gcal: dict = {"view": None}              # крючок вкладки Google (`attach`): core модулей не знает
@@ -597,13 +598,22 @@ def order_seen(o: dict, uid: str | None, scope: str | None) -> bool:
     return scope is None or scope != "" and (bool(uid) and o["uid"] == uid or o["viz"] is not None and mine(o, scope))
 
 
+def orders_on() -> bool:
+    """Бывают ли здесь поручения; телефонов не было — журнал и колокольчик о них базу не спрашивают."""
+    if not _orders["on"]:
+        from . import app_phones            # отложенный: телефоны импортируют приложение, а не наоборот
+        if app_phones.shown():
+            _orders["on"] = True
+    return _orders["on"] is not False
+
+
 def _orders_row(rows: list) -> dict | None:
     """Невошедшее одной строкой, без имён; `id` — по последнему: решённое строку не обновляет."""
     if not rows:
         return None
     at = max(r["at"] for r in rows)
     return {"id": f"telefon:{_stamp(at)}", "title": f"De pe telefon: {len(rows) if len(rows) > 1 else 'una'} de rezolvat",
-            "text": "", "open": "/admin", "act": "Panoul principal", "at": at}
+            "text": "", "open": OPEN_TELEFON, "act": "Panoul principal", "at": at}
 
 
 def _cant_words(r: dict) -> tuple[str, str]:
@@ -711,7 +721,9 @@ async def _read_orders(at: datetime) -> None:
     if db._CONN is None:
         return
     try:
-        _orders["rows"] = await db.notice_orders(at - db.PORUNCI_ASTEAPTA)
+        if _orders["on"] is None:           # телефоны могли убрать до перезапуска, а вопросы от них остались
+            _orders["on"] = await db.inbox_any()
+        _orders["rows"] = await db.notice_orders(at - db.PORUNCI_ASTEAPTA) if orders_on() else []
     except Exception as e:  # noqa: BLE001
         log.warning("колокольчик: поручения не прочитаны: %s", type(e).__name__)
 

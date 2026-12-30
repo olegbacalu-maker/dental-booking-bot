@@ -2,7 +2,7 @@ import { DashLab } from '../lab/DashLab'
 import { DashStock } from '../stock/DashStock'
 import { layerOpen } from '../../app/layer'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { AppLink } from '../../components/AppLink'
 import { Icon } from '../../components/Icon'
 import { Notice } from '../../components/Notice'
@@ -24,7 +24,8 @@ import { NextVisit } from './NextVisit'
 import { NoteDialog } from './NoteDialog'
 import { Reschedule } from './Reschedule'
 import { SlotDialog } from './SlotDialog'
-import { TelInbox, TelWindow } from './TelInbox'
+import { DayMarks } from './DayMarks'
+import { hasTel, TEL_HASH, TelBadge, TelInbox, TelWindow } from './TelInbox'
 import { clinicNow, clinicTz, useClockTick } from './dashFx'
 import {
   canvasAppt, canvasBlocks, canvasColName, canvasColOf, canvasDrag, canvasHold, canvasNote, canvasOpenHours, canvasOthers,
@@ -139,7 +140,9 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   const [resched, setResched] = useState<Drag | null>(null)
   /* следующий визит: что окно завершённого визита отдало по кнопке блока */
   const [nextAsk, setNextAsk] = useState<NextAsk | null>(null)
-  /* «Alege altă oră» полосы: строка, какой её видели при нажатии */
+  /* список «пришло с телефона»: открывает его только человек — значком или строкой колокольчика */
+  const [telOpen, setTelOpen] = useState(false)
+  /* «Alege altă oră» списка: строка, какой её видели при нажатии */
   const [tel, setTel] = useState<TelRow | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
   const [busy, setBusy] = useState(false)
@@ -156,10 +159,24 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
     setDrag(d)
   }, [])
   /* повод колокольчика «loc liber» ведёт сюда якорем: раздел мест раскрывается сам */
-  const { hash } = useLocation()
+  const { hash, key: visit } = useLocation()
+  const how = useNavigationType()
   const { state, retry, refresh } = useLive<DashModel>(
     livePath(at), version,
     { hold: () => flying.current || dragging.current, seed })
+  /* щелчок по строке колокольчика — новый ключ перехода, даже при том же адресе; F5 и «назад» (`POP`) списка не открывают */
+  const [telVisit, setTelVisit] = useState('')
+  if (hash === TEL_HASH && how !== 'POP' && visit !== telVisit) {
+    setTelVisit(visit)
+    setTelOpen(true)
+  }
+  /* в новом конверте ничего нет — закрыт: иначе следующее поручение открыло бы список само */
+  const [telData, setTelData] = useState(state.data)
+  if (telData !== state.data) {
+    setTelData(state.data)
+    if (state.data && !hasTel(state.data.inbox)) setTelOpen(false)
+  }
+  useEffect(() => { if (telVisit) refresh() }, [telVisit, refresh])
   /* лоток «De mutat» — состояние компьютера: в канал не едет, сервер спрашивается с каждым новым конвертом */
   const tray = useTray(state.data ?? null, (text) => setToast({ tone: 'err', text }))
   const dock = useTrayDock(tray.items.length)
@@ -496,13 +513,13 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
   }
   return (
     <section className="dp-react-root">
+      {hasTel(d.inbox) && <DayMarks><TelBadge m={d.inbox} open={telOpen} onToggle={() => setTelOpen((x) => !x)} /></DayMarks>}
       {navNode()}
       {subNode(d)}
       {/* учётка врача без привязки: пустая панель и слова сервера */}
       <Notice n={d.notice} />
       <DashLab m={d.lab} />
       <DashStock m={d.stock} />
-      <TelInbox m={d.inbox} busy={busy} onAct={answerTel} />
       <div className="dash">
         <div className="dashmain">
           <DashCanvas model={d.canvas} rail={rail} waitTick={waitTick}
@@ -530,6 +547,10 @@ export function DashScreen({ reload = defaultReload }: Props = {}) {
             onPlaces={refresh} placesHash={hash} placesAsk={placesAsk} />
         </div>
       </div>
+      {/* после колонки: место списка меряется по ней, а её `ref` ставится раньше только стоящему ниже */}
+      {telOpen && hasTel(d.inbox) && (
+        <TelInbox m={d.inbox} busy={busy} rail={rail} onAct={answerTel} onClose={() => setTelOpen(false)} />
+      )}
       <TrayShelf tray={tray} dock={dock} today={d.slotform.birth_max} busy={busy} canTake={canTake}
         onDrag={(what) => { startDrag(what); if (!what) setHover('') }} onTake={takeDrag}
         onNote={trayNote} onRefuse={(text) => setToast({ tone: 'err', text })} />

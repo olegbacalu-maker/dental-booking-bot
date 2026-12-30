@@ -14,7 +14,7 @@ from ...core.auth import PERM_CERERI, request_user
 from ...core.cereri import STATE as CERERE_WORD
 from ...core.labels import CALL_LABEL, STATUS_LABEL
 from ...core.layout import msg_json
-from ...core.notices import order_seen
+from ...core.notices import order_seen, orders_on
 from ...core.visits import mine, my_scope
 from . import tel_orders as tel
 
@@ -60,6 +60,8 @@ def _parts(o: dict) -> tuple[dict, dict]:
 
 async def today(now: datetime) -> list[dict]:
     """Вошедшее за день клиники: в полночь строка и значки уходят сами."""
+    if not orders_on():
+        return []
     return await db.inbox_entered(now.astimezone(eng.TZ).replace(hour=0, minute=0, second=0, microsecond=0))
 
 
@@ -73,7 +75,9 @@ def mark(rows: list, entered: list[dict]) -> list:
 
 
 async def model(now: datetime, scope: str | None, entered: list[dict]) -> dict | None:
-    """Полоса целиком; None — ничего не приходило, и полосы нет."""
+    """Список целиком; None — ничего не приходило, и значка нет."""
+    if not orders_on():
+        return None
     uid = (request_user() or {}).get("id")
     wait = [o for o in await db.inbox_waiting(now - db.PORUNCI_ASTEAPTA) if order_seen(o, uid, scope)]
     done = [o for o in entered if order_seen(o, uid, scope)]
@@ -157,7 +161,7 @@ def _mark(op: str, nou: dict) -> str:
 
 
 async def _ask(o: dict, scope: str | None) -> dict:
-    """Строка полосы: кто, чего просил, почему не вошло и что с этим можно сделать."""
+    """Строка списка: кто, чего просил, почему не вошло и что с этим можно сделать."""
     ob, nou = _parts(o)
     op = o["op"] or ""
     v = await _visit(o, ob)
