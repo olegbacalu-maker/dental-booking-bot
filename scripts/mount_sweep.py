@@ -27,6 +27,7 @@ from parity_audit import audit  # noqa: E402
 WIDE = (1500, 950)
 # PIN лаборатории: с `auth.json` рядом вход по `ADMIN_KEY` не работает — подпись сессии из файла.
 PIN = "43219876"
+UID = "dir"
 # Свой порт отладки (9337–9341 — у соседних стендов): запуск на занятом
 # МОЛЧА подключается к чужому браузеру.
 PORT = 9342
@@ -67,7 +68,7 @@ def preconditions(dir_: pathlib.Path) -> None:
     """Предусловия «Rețea» (`dental.env`) и «Securitate» (`auth.json`) — до первого старта: иначе тревога подмены."""
     (dir_ / "dental.env").write_text("ADMIN_KEY=\n",
                                      encoding="utf-8")
-    users = [{"id": "dir", "role": auth.ROLE_DIRECTOR, "name": "Director",
+    users = [{"id": UID, "role": auth.ROLE_DIRECTOR, "name": "Director",
               **auth._secret_fields(PIN)}]
     (dir_ / "auth.json").write_text(
         json.dumps({"v": 2, "cookie_key": "sweep" * 12, "users": users}, indent=1),
@@ -132,8 +133,11 @@ def open_sections(dir_: pathlib.Path) -> None:
     try:
         con.execute("INSERT OR REPLACE INTO schema_meta(key, value) VALUES(?, ?)",
                     (app_loop.META_SEEN, json.dumps({"visible": True, "on": True})))
-        con.execute("INSERT OR IGNORE INTO app_phones(id, uid, role, name, pk, kid, linked_at) VALUES('t_mount', '', 'director', 'Proba', '', '', ?)",
-                    (datetime.now(timezone.utc).isoformat(),))
+        # телефон без живого человека уборка отключает на первом же проходе, и раздел закрылся бы снова
+        now = datetime.now(timezone.utc).isoformat()
+        con.execute("INSERT OR REPLACE INTO app_people(om, uid, on_at) VALUES('o_mount', ?, ?)", (UID, now))
+        con.execute("INSERT OR REPLACE INTO app_phones(id, uid, role, name, pk, kid, linked_at, om) VALUES('t_mount', ?, ?, 'Proba', '', '', ?, 'o_mount')",
+                    (UID, auth.ROLE_DIRECTOR, now))
         con.commit()
     finally:
         con.close()

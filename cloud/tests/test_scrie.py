@@ -447,7 +447,7 @@ S["отмена без сети"] = async () => {
 S["имя с разметкой"] = async () => {
   const RAU = "<img src=x onerror=alert(1)>", p = { id: 1, c: "9f3a11c0", n: "Vera " + RAU, t: "+37360000001" }, seen = [], look = () => { const t = text(); seen.push([t.includes("Vera " + RAU), t.includes("Exemplu" + RAU), document.querySelectorAll("img").length]); };
   const c = await clin({ rau: RAU, zi: { ana: { [MAI]: [VIZ(5, 600, { p, sn: "Proba " + RAU, nota: "Nota " + RAU })] } } }); await openViz(MAI, 5, W["V3/2"]); look(); const nota = text().includes("Nota " + RAU); await press(W["Z14/4"]);
-  for (const v of ["D2", "D2/2", "D2/3"]) { await press(W[v]); await idle(10); look(); }
+  for (const v of ["D2", "D2/2", "D2/3"]) { await press(W[v]); await until(() => document.querySelector(".ziua")?.a["aria-busy"] === "false", "день прочитан"); look(); }
   await openViz(MAI, 5, W["V3/2"]); await press(W["V3/3"]); await until(() => document.querySelector(".os")); await press("11:00"); await press("Mută · "); const { id } = await one(c, 1); await sentList(); look();
   await answer(c, id, { cod: "ocupat", ore: [{ la: MAI + "T12:00", med: "ana" }] }); await until(() => document.querySelector(".ref h2")); look(); out["имя с разметкой — текст: визит, день тремя видами, список ждущих и отказов"] = [seen, nota];
 };

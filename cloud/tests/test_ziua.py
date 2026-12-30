@@ -32,7 +32,8 @@ import { readFileSync } from "node:fs";
 process.env.TZ = "America/New_York";
 const page = JSON.parse(readFileSync("page.json", "utf8")), T = page.t, out = {}, timers = new Map();
 let tn = 0, at = Date.parse("2027-01-14T08:20:00Z");
-Date.now = () => at;
+// часы стенда — и у голого `new Date()`: по настоящим сценарий ночью обрывался бы раньше своей проверки
+globalThis.Date = class extends Date { constructor(...a) { super(...(a.length ? a : [at])); } static now() { return at; } };
 globalThis.setTimeout = (f, ms) => { timers.set(++tn, [f, ms]); return tn; }; globalThis.clearTimeout = (id) => timers.delete(id);
 globalThis.setInterval = (f) => { timers.set(++tn, [f, "tick"]); return tn; }; globalThis.clearInterval = (id) => timers.delete(id);
 Object.defineProperty(globalThis, "navigator", { value: { onLine: true, userAgent: "Android" }, configurable: true });
@@ -364,8 +365,8 @@ world(); await place("c1", "Clinica Unu", "AAAA1111", (c) => { c.grant(["fise", 
 await first(); await says("Vera Exemplu"); out["первый вид — список, на диске о нём ничего"] = [document.querySelectorAll(".grila").length, rowOf()];
 await press(W["D2/3"]); await until(() => rowOf()); out["вид дня лёг в строку телефона"] = rowOf();
 CTX.tine("vedere", "Vera Exemplu"); CTX.tine("pacient", "lista"); CTX.tine("constructor", "lista"); await idle(20); out["чужой ключ и чужое слово в открытую строку не попали"] = rowOf(); CTX.tine("vedere", "grila"); await idle(20);
-const run = open(); await typed("402917"); await run; await until(() => document.querySelector(".grila"), "сетка"); out["закрыли и открыли — тот же вид"] = text().includes("V. Exemplu");
-document.querySelectorAll(".gv").find((e) => e.a["data-v"] === "ion.6").fire("click"); await says(W["V3/2"]); out["визит: имя целиком, «Ziua» горит"] = [text().includes("Vera Exemplu"), lit()];
+const run = open(); await typed("402917"); await run; const ion6 = await until(() => document.querySelectorAll(".gv").find((e) => e.a["data-v"] === "ion.6"), "визит в сетке"); out["закрыли и открыли — тот же вид"] = text().includes("V. Exemplu");
+ion6.fire("click"); await says(W["V3/2"]); out["визит: имя целиком, «Ziua» горит"] = [text().includes("Vera Exemplu"), lit()];
 out["визит в адрес и в историю не попал"] = history.log.filter((x) => x !== null && !["/app/zi", "/app/leaga"].includes(x));
 await press(W["Z14/4"]); await until(() => document.querySelector(".grila"), "снова сетка"); out["«Назад» — тот же день тем же видом"] = lit();
 out["ни false, ни undefined"] = [...dirty]; out["отказов, которых никто не ждал, нет"] = lost;
