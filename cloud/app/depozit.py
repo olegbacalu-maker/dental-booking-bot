@@ -1,4 +1,4 @@
-"""Хранилище шифровок: файл SQLite на копию клиники; положить, отдать, перечислить, стереть. Прочесть карточку нечем."""
+"""Хранилище шифровок, рядом или на втором сервере: файл SQLite на копию клиники; положить, отдать, перечислить, стереть. Прочесть карточку нечем."""
 # «done» обещает «на диске», поэтому synchronous=FULL; имя файла после стирания второй раз не выдают: SQLite портит
 # базу, если её файл подменили под чужим открытым соединением
 from __future__ import annotations
@@ -10,14 +10,14 @@ import secrets
 import sqlite3
 import time
 
-from . import config, db
+from . import config, db, depozit_net
 
 log = logging.getLogger("cloud.depozit")
 
 V = 1                           # версия файла клиники, своя: в шаги облачной базы она не входит
 WAIT = 3.0                      # секунд ждать чужой замок
 WORK = 10.0                     # секунд на весь вызов
-SERVER = "1"                    # хранилище, где заводятся новые файлы: первая часть `copii.loc`
+AICI, DEPARTE = "1", depozit_net.DEPARTE     # где лежит файл: первая часть `copii.loc`; второй сервер включили — прежние копии остаются рядом
 CARD, PULS = "c", "u"
 ROW = 160                       # байт на строку сверх шифровки: мелкие карточки тоже занимают место
 EXT, TAILS = ".db", ("", "-wal", "-shm", "-journal")
@@ -46,7 +46,25 @@ class Stricat(Oprit):
 
 
 def new_loc() -> str:
-    return f"{SERVER}-{secrets.token_hex(16)}"
+    return f"{DEPARTE if config.DEPOZIT_URL else AICI}-{secrets.token_hex(16)}"
+
+
+def _retea(op: str, *args):
+    """Дверь второго сервера; его молчание — такой же сбой, как сбой своего диска."""
+    try:
+        return depozit_net.cere(op, *args)
+    except depozit_net.Tacere as e:
+        raise {"lipsa": Lipsa, "stricat": Stricat}.get(e.code, Oprit)(e.code or "net") from e
+
+
+def _usa(act):
+    """Дверь копии: файл рядом — сама функция, на втором сервере — тот же вызов по сети; `aici` зовёт служба хранилища."""
+    def door(loc: str, *args):
+        if not _LOC.fullmatch(loc):
+            raise Lipsa("loc")
+        return _retea(act.__name__, loc, *args) if loc.startswith(DEPARTE + "-") else act(loc, *args)
+    door.aici = act
+    return door
 
 
 def _path(loc: str):
@@ -104,6 +122,7 @@ def _start(con: sqlite3.Connection) -> None:
                         [("V", V), ("epoca", secrets.token_hex(16)), ("cur", 0), ("puls", 0), ("bytes", 0)])
 
 
+@_usa
 def put(loc: str, drop: list[str], cards: list[tuple], seen: tuple[str, int, int], most: int) -> dict:
     """Одна пачка одной транзакцией; `cards` — (fel, id, t, g, s, iv, ct, fp), `seen` — (epoca, cur, puls), как помнит облако."""
     done, full, alien, wiped = [], [], [], False
@@ -148,6 +167,7 @@ def put(loc: str, drop: list[str], cards: list[tuple], seen: tuple[str, int, int
     return {"done": done, "full": full, "alien": alien, **{k: m[k] for k in ("epoca", "cur", "puls", "bytes")}}
 
 
+@_usa
 def get(loc: str, asked: dict[str, int | None], marks, seen: tuple[str, int, int], most: int) -> dict:
     """Карточки из `asked` ({номер: `rev`, который уже есть}) с метками `marks`; прочие номера — `gone`, чьи бы они ни были."""
     cards, gone, size, rest = [], [], 0, False
@@ -173,6 +193,7 @@ def get(loc: str, asked: dict[str, int | None], marks, seen: tuple[str, int, int
     return {"cards": cards, "gone": gone, "cur": m["cur"], "rest": rest}
 
 
+@_usa
 def rows(loc: str, after: str, most: int) -> tuple[list[tuple], str]:
     """([(id, fp, g)], номер, после которого спрашивать дальше; '' — всё)."""
     with _file(loc) as con:
@@ -180,6 +201,7 @@ def rows(loc: str, after: str, most: int) -> tuple[list[tuple], str]:
     return got[:most], got[most - 1][0] if len(got) > most else ""
 
 
+@_usa
 def erase(loc: str) -> None:
     """Файл клиники и всё, что SQLite кладёт рядом; нет их — уже стёрто."""
     path = _path(loc)
@@ -191,10 +213,18 @@ def erase(loc: str) -> None:
         raise Oprit(type(e).__name__) from e
 
 
-def files() -> set[str]:
+def _lista() -> set[str]:
     """Имена всех копий, от которых в папке осталось хоть что-то."""
     try:
         names = [p.name.split(EXT)[0] for p in config.DEPOZIT.iterdir()] if config.DEPOZIT.is_dir() else []
     except OSError as e:
         raise Oprit(type(e).__name__) from e
     return {n for n in names if _LOC.fullmatch(n)}
+
+
+def files() -> set[str]:
+    """Имена копий рядом и на втором сервере; он молчит — сбой, а не «там пусто»."""
+    return _lista() | ({n for n in _retea("files", "") if _LOC.fullmatch(n)} if config.DEPOZIT_URL else set())
+
+
+files.aici = _lista

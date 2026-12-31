@@ -248,6 +248,95 @@ def _check_push(res: Result, s: Server) -> None:
     res.ok("стенд push у машины разработчика — без этого предупреждения", "DP_PUSH_STAND" not in out, out)
 
 
+def suite_vechi(res: Result, pull: str) -> None:
+    """Срок копий базы на ПК — 30 дней по дате в имени; половины PIN и карточки с сервера не увозит никто."""
+    res.check("pull-backups.ps1: срок — 30 дней, и считается он по обоим спискам", (re.search(r"\$KeepDays\s*=\s*(\d+)", pull).group(1), pull.count("([datetime]::UtcNow) $KeepDays")), ("30", 2))
+    takes = [ln for ln in (pull + (DEPLOY / "backup.sh").read_text(encoding="utf-8")).splitlines() if re.match(r"\s*(scp|rclone|if \[.*|elif \[.*)\b", ln)]
+    res.ok("якорь: строки вывоза нашлись", len(takes) >= 4, str(takes))
+    res.check("jumatati.db и папка depozit с сервера не уезжают", [ln for ln in pull.splitlines() if re.search(r"jumatati|depozit", ln)]
+              + [ln for ln in takes if re.search(r"/data/?\s|/data/\*|\*\.db(?!\")", ln)], [])
+    body = re.search(r"^function Get-OldCopies.*?^\}\n", pull.replace("\r\n", "\n"), re.M | re.S)
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if not res.ok("якорь: функция срока нашлась", body is not None) or shell is None:
+        print("    ПРОПУСК: PowerShell нет — срок копий не исполнен")
+        return
+
+    def old(*names: str) -> list[str]:
+        with tempfile.TemporaryDirectory(prefix="dp_pull_") as d:
+            f = pathlib.Path(d, "old.ps1")
+            f.write_text(body.group(0) + "$now = [datetime]::SpecifyKind([datetime]'2026-12-31T12:00:00', 'Utc')\nGet-OldCopies @("
+                         + ",".join(f"'{n}'" for n in names) + ") $now 30\n", encoding="utf-8-sig")
+            p = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(f)], capture_output=True, text=True, timeout=60)
+            return (p.stdout + p.stderr).split()
+    many = [f"cloud-20261231-05350{n}.db" for n in range(10)] * 1
+    res.check("старше 30 дней — удалить, ровно в срок и моложе — оставить, сколько бы их ни было",
+              old("cloud-20261122-053500.db", "cloud-20261201-115959.db", "cloud-20261201-120000.db", *many), ["cloud-20261122-053500.db", "cloud-20261201-115959.db"])
+    res.check("вторая копия той же секунды — по той же дате, чужое имя не трогать", old("cloud-20261122-053500-1.db", "cloud-vechi.db", "cloud-20261231-053500.db"), ["cloud-20261122-053500-1.db"])
+    res.check("самая свежая остаётся, даже просроченная", old("cloud-20261001-053500.db", "cloud-20261002-053500.db"), ["cloud-20261001-053500.db"])
+
+
+def suite_depozit(res: Result) -> None:
+    """Второй сервер: снаружи — только подписанные двери и только с адреса первого; `check` называет, чего ему не хватает."""
+    net = importlib.import_module("app.depozit_net")
+    compose, caddy, readme = ((DEPLOY / "depozit" / n).read_text(encoding="utf-8") for n in ("docker-compose.yml", "Caddyfile", "README.md"))
+    site = re.search(r"^\{\$DP_DEPOZIT_HOST\} \{\n(.*?)^\}", caddy, re.M | re.S)
+    site = site.group(1) if site else ""
+    res.ok("Caddyfile: к службе — только с адреса первого сервера и только в её двери",
+           f"\t@cloud {{\n\t\tremote_ip {{$DP_CLOUD_IP}}\n\t\tpath {net.PREFIX}*\n\t}}\n\thandle @cloud {{" in site and caddy.count("reverse_proxy") == 1
+           and re.search(r'^\thandle \{\n\t\trespond "" 404\n\t\}', site, re.M) is not None, site)
+    res.check("Caddyfile: предел тела — тот, что читает служба", [_caddy_bytes(x) for x in re.findall(r"max_size (\S+)", caddy)], [net.BODY_MAX])
+    res.check("Caddyfile: подпись и имя копии в журнал ошибок не идут", [f"request>headers>{h} delete" in caddy for h in (net.SEMN, net.LOC)], [True] * 2)
+    srv = compose.split("  caddy:")[0]
+    port = re.search(r'"--port", "(\d+)"', srv).group(1)
+    res.ok("compose: порт службы наружу не публикуется, Caddy ходит на него", "ports:" not in srv and f"reverse_proxy depozit:{port}" in caddy, srv)
+    res.ok("compose: процесс один — принятые числа помнит он", "app.depozit_srv:app" in srv and "--workers" not in srv and "WEB_CONCURRENCY" not in srv)
+    asked = set(re.findall(r"\$\{(DP_[A-Z_]+):\?", compose))
+    res.check("compose: без имени, адреса и секрета не стартует, README их называет", (asked, {n for n in asked if n + "=" in readme}),
+              ({"DP_DEPOZIT_HOST", "DP_CLOUD_IP", "DP_DEPOZIT_SECRET"},) * 2)
+    res.ok("compose: секрета облака и его ключей на втором сервере нет", not re.search(r"cloud\.env|/srv/keys|DP_LICENSE|DP_SECRET\b|env_file", re.sub(r"#.*", "", compose)))
+    res.ok("адресов серверов в файлах нет", not re.search(r"\b\d{1,3}(\.\d{1,3}){3}\b", re.sub(r"127\.0\.0\.1|0\.0\.0\.0", "", compose + caddy + readme)))
+    res.ok("README: DNS раньше Caddy, часы, проверка Caddyfile, `check`", all(x in readme for x in ("DNS only", "timedatectl", "caddy validate", "app.tools check", "semn")))
+    deploy_md = (CLOUD / "DEPLOY.md").read_text(encoding="utf-8")
+    res.ok("DEPLOY.md: чужая база стирает карточки, порядок второго сервера", "deploy/depozit/README.md" in deploy_md and "app.jobs cards" in deploy_md.split("## 6.")[1].split("## 7.")[0])
+    from test_depozit_srv import SECRET, Depozit
+    with Server() as s:
+        res.ok("check: второго сервера нет — ни слова о нём", "второй сервер" not in _tools(s, "check")[1])
+        with sqlite3.connect(s.dir / "cloud.db") as con:
+            con.execute("PRAGMA foreign_keys=OFF")
+            con.execute("INSERT INTO copii(clinic_id, loc, kid, stare) VALUES('c_x', '2-" + "a" * 32 + "', 'k', 'la_zi')")
+        con.close()
+        rc, out = _tools(s, "backup", "--dir", str(s.dir / "copie"))
+        made = next((s.dir / "copie").glob("cloud-*.db"), None)
+        seen = (
+            "import json, pathlib, sys\nfrom app import tools\n"
+            "def stop(*a, env, **kw):\n    print('ENV', json.dumps([env.get('DP_DEPOZIT'), env.get('DP_DEPOZIT_URL')]))\n    raise SystemExit(0)\n"
+            "tools.subprocess.Popen = stop\ntools.drill(pathlib.Path(sys.argv[1]))")
+        p = subprocess.run([sys.executable, "-c", seen, str(made)], cwd=str(CLOUD), capture_output=True, text=True, encoding="utf-8", timeout=120,
+                           env={**s.env, "DP_DEPOZIT": str(s.dir / "viu"), "DP_DEPOZIT_URL": "https://depozit.exemplu.md", "DP_DEPOZIT_SECRET": "z" * 40})
+        res.ok("drill: живых карточек не видит — ни рядом, ни на втором сервере", 'ENV ["", ""]' in p.stdout, out[-500:] + p.stdout[-500:] + p.stderr[-800:])
+        rc, out = _tools(s, "check")
+        res.ok("check: адрес пуст, а копии на втором — препятствие", rc == 1 and "копий на втором сервере 1" in out, out)
+        dep = Depozit(s.dir / "dep" / "carduri")
+        dep.box.parent.mkdir()
+        say = lambda **over: next((ln.strip() for ln in _tools(s, "check", env={**s.env, **dep.env, **over})[1].splitlines() if "второй сервер" in ln or "DP_DEPOZIT_URL" in ln), "")      # noqa: E731
+        try:
+            silent = say()
+            res.ok("check: служба не поднята — «не отвечает»", silent.startswith("✗") and "не отвечает" in silent, silent)
+            dep.start()
+            good = say()
+            res.ok("check: отвечает — сколько копий там и в базе", good.startswith("ok") and "копий на нём 0, в базе 1" in good, good)
+            bad = [say(DP_DEPOZIT_SECRET="x" * 40), say(DP_DEPOZIT_SECRET="scurt"), say(DP_DEPOZIT_URL="http://depozit.exemplu.md")]
+            with sqlite3.connect(s.dir / "cloud.db") as con:
+                con.execute("INSERT INTO copii(clinic_id, loc, kid, stare) VALUES('c_y', '1-" + "b" * 32 + "', 'k', 'la_zi')")
+            con.close()
+            left = next((ln.strip() for ln in _tools(s, "check", env={**s.env, **dep.env})[1].splitlines() if "на первом сервере" in ln), "")
+            res.ok("check: копии, оставшиеся на первом сервере, названы", "на первом сервере: 1 " in left and "на первом сервере" not in good, left)
+            res.check("check: секреты разные, секрет короток, адрес не https", [x[:1] + "/" + str(w in x) for x, w in zip(bad, ("секреты двух серверов разные", "короче", "не https"))], ["✗/True"] * 3)
+            res.ok("check секрета не печатает", not any(SECRET in x or "x" * 40 in x for x in (silent, good, *bad)))
+        finally:
+            dep.close()
+
+
 def suite_files(res: Result) -> None:
     config = (CLOUD / "app" / "config.py").read_text(encoding="utf-8")
     example = (DEPLOY / "cloud.env.example").read_text(encoding="utf-8")
@@ -349,6 +438,7 @@ def suite_files(res: Result) -> None:
            all(found and all("--require-hashes -r" in p and "requirements.lock" in p and "requirements.txt" not in p for p in found)
                for found in installs.values()),
            str(installs))
+    suite_vechi(res, pull)
     # Бит исполняемости живёт в git (100755) — его и получает VPS при clone. У
     # Windows прав на исполнение в файловой системе нет вовсе, поэтому там
     # спрашиваем индекс git, а не диск.

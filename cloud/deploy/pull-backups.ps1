@@ -11,7 +11,7 @@ param(
     [string]$Marker      = "/srv/dentpilot/data/last-pull",
     [string]$ContractsDir = "/srv/dentpilot/data/contracts",
     [string]$CloudDir    = "D:\DentProject\app\cloud",
-    [int]$KeepLocal      = 60
+    [int]$KeepDays       = 30
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,6 +21,16 @@ function Say([string]$text) {
     $line = "{0}  {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $text
     Write-Output $line
     try { Add-Content -Path $log -Value $line -Encoding UTF8 } catch {}
+}
+
+# срок обещан соглашением; самая свежая остаётся всегда: встанут копии на сервере — восстанавливать будет не из чего
+function Get-OldCopies([string[]]$Names, [datetime]$NowUtc, [int]$Days) {
+    $dated = foreach ($n in $Names) {
+        if ($n -match '^cloud-(\d{8}-\d{6})(-\d+)?\.db$') {
+            [pscustomobject]@{ Name = $n; At = [datetime]::ParseExact($Matches[1], 'yyyyMMdd-HHmmss', [cultureinfo]::InvariantCulture) }
+        }
+    }
+    @($dated | Sort-Object At, Name | Select-Object -SkipLast 1 | Where-Object { $_.At -lt $NowUtc.AddDays(-$Days) } | ForEach-Object { $_.Name })
 }
 
 if (-not (Test-Path $Destination)) {
@@ -34,6 +44,9 @@ if ($LASTEXITCODE -ne 0) { Say "ОШИБКА: не удалось получит
 $names = @($remote -split "`n" | Where-Object { $_ -match '\S' } | ForEach-Object { Split-Path $_.Trim() -Leaf })
 if ($names.Count -eq 0) { Say "ОШИБКА: на сервере нет ни одной копии (app.tools backup ещё не бежал?)"; exit 1 }
 Say ("на сервере копий: {0}" -f $names.Count)
+# просроченная ещё лежит на сервере: привезли бы её и тут же удалили
+$expired = Get-OldCopies $names ([datetime]::UtcNow) $KeepDays
+$names = @($names | Where-Object { $expired -notcontains $_ })
 
 $copied = 0
 foreach ($name in $names) {
@@ -103,10 +116,10 @@ if ((Test-Path $py) -and $newest) {
     Say "проверка пропущена: нет $py — копия лежит, но не проверена"
 }
 
-# ---- старые локальные: сервер держит 30, ПК — больше ----
-$all = Get-ChildItem (Join-Path $Destination "cloud-*.db") | Sort-Object Name
-if ($all.Count -gt $KeepLocal) {
-    $all | Select-Object -First ($all.Count - $KeepLocal) | ForEach-Object { Remove-Item $_.FullName -Force; Say ("удалена старая {0}" -f $_.Name) }
+$local = @(Get-ChildItem (Join-Path $Destination "cloud-*.db") | ForEach-Object { $_.Name })
+foreach ($name in (Get-OldCopies $local ([datetime]::UtcNow) $KeepDays)) {
+    Remove-Item (Join-Path $Destination $name) -Force
+    Say "удалена: старше $KeepDays дней — $name"
 }
 
 # ---- отметка на сервере: «копии вывезены тогда-то»; check её читает ----

@@ -40,9 +40,9 @@ import argparse
 import getpass
 import os
 import pathlib
+import re
 import shutil
 import smtplib
-import socket
 import sqlite3
 import subprocess
 import sys
@@ -56,7 +56,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from . import account, auth, config, contracts, db, keys, license, mail, maib, payments, pdf, phones, push, revoke, smsmd, tiers, trial
+from . import account, auth, config, contracts, db, depozit_net, keys, license, mail, maib, payments, pdf, phones, push, revoke, smsmd, tiers, trial
 
 OK, WARN, BAD = "ok", "⚠", "✗"
 PULL_MAX_DAYS = 3        # отметка вывоза копий старше — предупреждение (ПК выключен)
@@ -158,12 +158,10 @@ def backup_ok(rep: dict) -> bool:
 # ---------- учение по восстановлению ----------
 
 
-def _free_port() -> int:
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+def _port_of(log: pathlib.Path) -> int:
+    """Порт, который занял сам сервер, — из его журнала; 0 — ещё не занял."""
+    m = re.search(r"Uvicorn running on http://127\.0\.0\.1:(\d+)", log.read_text(encoding="utf-8", errors="replace"))
+    return int(m.group(1)) if m else 0
 
 
 def drill(backup_path: pathlib.Path, timeout: float = 40.0) -> tuple[bool, list[str]]:
@@ -177,12 +175,14 @@ def drill(backup_path: pathlib.Path, timeout: float = 40.0) -> tuple[bool, list[
     try:
         target = work / "cloud.db"
         shutil.copyfile(backup_path, target)
-        port = _free_port()
         env = dict(os.environ)
-        env.update({"DP_CLOUD_DB": str(target), "DP_SMTP_HOST": "", "DP_MAIL_OUTBOX": str(work / "outbox")})
-        log = (work / "server.log").open("wb")
-        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port),
-                                 "--log-level", "warning"],
+        # живых карточек учение не касается: ни рядом, ни на втором сервере
+        env.update({"DP_CLOUD_DB": str(target), "DP_SMTP_HOST": "", "DP_MAIL_OUTBOX": str(work / "outbox"),
+                    "DP_DEPOZIT": "", "DP_DEPOZIT_URL": ""})
+        said = work / "server.log"
+        log = said.open("wb")
+        # порт выбирает сам сервер: найденный заранее успевает занять сосед, и на /health ответил бы он
+        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", "0", "--log-level", "info"],
                                 cwd=str(pathlib.Path(__file__).resolve().parents[1]), env=env,
                                 stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -190,7 +190,10 @@ def drill(backup_path: pathlib.Path, timeout: float = 40.0) -> tuple[bool, list[
             health = None
             while time.time() < deadline and health is None:
                 if proc.poll() is not None:
-                    return False, lines + ["сервер упал при старте на копии — смотрите лог: " + str(work / "server.log")]
+                    return False, lines + ["сервер упал при старте на копии:", said.read_text(encoding="utf-8", errors="replace")[-1500:]]
+                if not (port := _port_of(said)):
+                    time.sleep(0.2)
+                    continue
                 try:
                     with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1) as r:
                         health = r.status
@@ -263,6 +266,7 @@ def check() -> list[tuple[str, str]]:
         out.append((WARN, "DP_SECURE_COOKIES не 1, а адрес https — кука пойдёт и по http"))
     if line := tel_line(config.BASE_URL, config.TEL_URL):
         out.append((BAD, line))
+    out.extend(depozit_lines())
     if license.renew_offered():
         out.append((OK, f"автообновление: программы спрашивают {license.renew_url()}"))
     else:
@@ -390,6 +394,35 @@ def tel_line(base_url: str, tel_url: str) -> str:
     if not tel_url.startswith("https://") or not _host(tel_url):
         return f"DP_TEL_URL={tel_url}: не https — кука телефона не встанет, QR программа не примет"
     return f"DP_TEL_URL={tel_url}: тот же адрес, что у кабинета, — чужой код в кабинете достанет до телефона" if _host(tel_url) == _host(base_url) else ""
+
+
+DEPOZIT_WHY = {"semn": "секреты двух серверов разные или запрос изменён по дороге",
+               "ora": "часы двух серверов расходятся больше чем на минуту или служба только что запущена — повторите",
+               "": "не отвечает; ответ 404 — служба или её Caddy не знают адреса этого сервера"}
+
+
+def depozit_lines() -> list[tuple[str, str]]:
+    """Где лежат шифровки карточек и отвечает ли второй сервер."""
+    url, here, there = config.DEPOZIT_URL, 0, 0
+    if config.DB_PATH.exists():
+        try:
+            with db.connect() as con:
+                there = con.execute("SELECT count(*) FROM copii WHERE loc LIKE ?", (depozit_net.DEPARTE + "-%",)).fetchone()[0]
+                here = con.execute("SELECT count(*) FROM copii WHERE loc<>''").fetchone()[0] - there
+        except sqlite3.Error:
+            pass                    # база прежней версии: таблицы ещё нет
+    if not url:
+        return [(BAD, f"DP_DEPOZIT_URL пуст, а копий на втором сервере {there}: телефоны этих клиник карточек не получают")] if there else []
+    if why := depozit_net.neajuns(url, config.DEPOZIT_SECRET):
+        return [(BAD, f"DP_DEPOZIT_URL / DP_DEPOZIT_SECRET: {why}")]
+    try:
+        n = len(depozit_net.cere("files", ""))
+    except depozit_net.Tacere as e:
+        return [(BAD, f"второй сервер {url}: {DEPOZIT_WHY.get(e.code, 'отказ «' + e.code + '»')}")]
+    out = [(OK, f"второй сервер {url} отвечает: копий на нём {n}, в базе {there}")]
+    if here:
+        out.append((WARN, f"копий, оставшихся на первом сервере: {here} — переедет та, которую клиника выключит и включит снова"))
+    return out
 
 
 def _host(url: str) -> str:

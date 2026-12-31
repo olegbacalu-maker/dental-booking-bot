@@ -1,14 +1,17 @@
-"""Хранилище шифровок: байт в байт, счётчики, новый и откатанный файл, предел, стирание без следа, сбой диска; чем оно не умеет читать."""
+"""Хранилище шифровок, рядом и через службу: байт в байт, счётчики, новый и откатанный файл, предел, стирание без следа, сбой диска; чем оно не умеет читать."""
 import ast
 import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
-from harness import CLOUD, Result
+import uvicorn
+
+from harness import CLOUD, Result, free_port, release_port
 
 sys.path.insert(0, str(CLOUD))
 from app import config, depozit  # noqa: E402
@@ -18,6 +21,33 @@ from test_tx import _closure, _connect, _funcs, _inject, _inside, _trees  # noqa
 T1, T2, T3 = "AAAAAAAA", "BBBBBBBB", "CCCCCCCC"
 BIG = 10 ** 9
 IV = bytes(range(12))
+SECRET = "secret-de-stand-" + "0" * 24
+_prin_srv = False
+
+
+@contextmanager
+def service():
+    """Служба хранилища в этом же процессе: папка и сроки у неё те, что ставит набор."""
+    was = config.DEPOZIT_URL, config.DEPOZIT_SECRET
+    config.DEPOZIT_SECRET = SECRET
+    from app import depozit_srv
+    port = free_port()
+    config.DEPOZIT_URL = f"http://127.0.0.1:{port}"
+    uv = uvicorn.Server(uvicorn.Config(depozit_srv.app, host="127.0.0.1", port=port, log_level="error"))
+    at = threading.Thread(target=uv.run, daemon=True)
+    at.start()
+    try:
+        until = time.monotonic() + 20
+        while not uv.started and at.is_alive() and time.monotonic() < until:
+            time.sleep(0.02)
+        if not uv.started:
+            raise RuntimeError("служба хранилища не поднялась")
+        yield depozit_srv
+    finally:
+        uv.should_exit = True
+        at.join(20)
+        release_port(port)
+        config.DEPOZIT_URL, config.DEPOZIT_SECRET = was
 
 
 @contextmanager
@@ -27,7 +57,8 @@ def folder():
     with tempfile.TemporaryDirectory(prefix="dp_depozit_", ignore_cleanup_errors=True) as d:
         config.DEPOZIT, depozit.WAIT = Path(d) / "depozit", 0.3
         try:
-            yield config.DEPOZIT
+            with service() if _prin_srv else nullcontext():
+                yield config.DEPOZIT
         finally:
             config.DEPOZIT, depozit.WAIT, depozit.WORK = was
 
@@ -66,6 +97,12 @@ def why(act, *args, **kw) -> str:
     return "ok"
 
 
+def pages(loc: str, after: str, most: int) -> tuple:
+    """Страница списка; по сети кортежи приезжают списками."""
+    got, urm = depozit.rows(loc, after, most)
+    return [tuple(r) for r in got], urm
+
+
 def raw(box: Path, loc: str) -> bytes:
     return b"".join(p.read_bytes() for p in sorted(box.glob(f"{loc}*")))
 
@@ -94,7 +131,7 @@ def suite_round(res: Result) -> None:
         res.check("файл соседней клиники — свой", [get(x, 1)["cards"][0]["ct"][:1] for x in (loc, near)], [b"\x05", b"\x08"])
         part = get(loc, 1, 2, most=1)
         res.check("предел ответа: хотя бы одна карточка и знак, что есть ещё", (revs(part), part["rest"], get(loc, 1, 2)["rest"]), ({1: 4}, True, False))
-        res.check("список: по номеру, страницами", (depozit.rows(loc, "", 2), depozit.rows(loc, _id(2), 2)),
+        res.check("список: по номеру, страницами", (pages(loc, "", 2), pages(loc, _id(2), 2)),
                   (([(_id(1), "fp1-05050505", 1), (_id(2), "fp2-00000000", 2)], _id(2)), ([(_id(4), "fp4-01010101", 1)], "")))
 
 
@@ -249,16 +286,29 @@ def _held(trees: dict) -> list[str]:
 def suite_sursa(res: Result) -> None:
     """Исходник: читать шифровку хранилищу нечем, и под замком `cloud.db` его не зовут."""
     trees = _trees()
-    if not res.ok("якорь: хранилище, правила и двери нашлись", {"depozit.py", "copii.py", "routes_copie.py"} <= set(trees)):
+    if not res.ok("якорь: хранилище, правила и двери нашлись", {"depozit.py", "depozit_net.py", "depozit_srv.py", "copii.py", "routes_copie.py"} <= set(trees)):
         return
     names = {n.name for n in trees["depozit.py"].body if isinstance(n, ast.FunctionDef)}
     res.check("якорь: двери хранилища названы как есть", TOUCH - names, set())
     res.check("сервер шифровку не читает: ни шифра, ни разбора в хранилище", _imports(trees["depozit.py"]) & READS, set())
     users = sorted(f for f, tree in trees.items() if "depozit" in _imports(tree))
-    res.check("хранилище зовут только правила копии и её двери", users, ["copii.py", "routes_copie.py"])
+    res.check("хранилище зовут только правила копии, её двери и служба второго сервера", users, ["copii.py", "depozit_srv.py", "routes_copie.py"])
+    res.check("провод и служба шифровку не читают: ни шифра, ни правил", [_imports(trees[f"depozit_{x}.py"]) & (READS - {"json", "base64", "hmac"}) for x in ("net", "srv")], [set()] * 2)
     res.check("хранилище зовут вне замка `cloud.db`", _held(trees) + _named(trees), [])
     res.ok("пара: вызов внутри транзакции виден", bool(_held(_inject(trees, "copii.py", "curata", "depozit.erase('x')"))))
     res.ok("пара: передача именем внутри транзакции видна", bool(_named(_inject(trees, "copii.py", "curata", "_ask(depozit.put, 1)"))))
+
+
+def prin_srv(suite):
+    """Тот же набор, но копии лежат на втором сервере."""
+    def run(res: Result) -> None:
+        global _prin_srv
+        _prin_srv = True
+        try:
+            suite(res)
+        finally:
+            _prin_srv = False
+    return run
 
 
 SUITES = [
@@ -269,6 +319,12 @@ SUITES = [
     ("Хранилище: стирание", suite_erase),
     ("Хранилище: сбой", suite_sbor),
     ("Хранилище: исходник", suite_sursa),
+    ("Хранилище через службу: туда и обратно", prin_srv(suite_round)),
+    ("Хранилище через службу: пульс", prin_srv(suite_puls)),
+    ("Хранилище через службу: новый и откатанный файл", prin_srv(suite_epoca)),
+    ("Хранилище через службу: предел", prin_srv(suite_quota)),
+    ("Хранилище через службу: стирание", prin_srv(suite_erase)),
+    ("Хранилище через службу: сбой", prin_srv(suite_sbor)),
 ]
 
 if __name__ == "__main__":
