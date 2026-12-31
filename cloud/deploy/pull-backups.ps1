@@ -16,6 +16,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $log = Join-Path $Destination "pull.log"
+# оборвалась связь посреди вызова — без срока ssh ждёт вечно, и Планировщик снимает задачу молча
+$limit = @("-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=4")
 
 function Say([string]$text) {
     $line = "{0}  {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $text
@@ -39,7 +41,7 @@ if (-not (Test-Path $Destination)) {
 Say "pull starting"
 
 # ---- копии базы: что есть на сервере ----
-$remote = ssh -o BatchMode=yes -o ConnectTimeout=15 $Server "ls -1 $RemoteDir/cloud-*.db 2>/dev/null"
+$remote = ssh -n @limit $Server "ls -1 $RemoteDir/cloud-*.db 2>/dev/null"
 if ($LASTEXITCODE -ne 0) { Say "ОШИБКА: не удалось получить список копий на $Server"; exit 1 }
 $names = @($remote -split "`n" | Where-Object { $_ -match '\S' } | ForEach-Object { Split-Path $_.Trim() -Leaf })
 if ($names.Count -eq 0) { Say "ОШИБКА: на сервере нет ни одной копии (app.tools backup ещё не бежал?)"; exit 1 }
@@ -52,7 +54,7 @@ $copied = 0
 foreach ($name in $names) {
     $local = Join-Path $Destination $name
     if (Test-Path $local) { continue }
-    scp -o BatchMode=yes -q "${Server}:${RemoteDir}/${name}" $local
+    scp @limit -q "${Server}:${RemoteDir}/${name}" $local
     if ($LASTEXITCODE -ne 0) {
         # полукопия хуже отсутствующей: выглядит как бэкап, а восстанавливается в ничто
         if (Test-Path $local) { Remove-Item $local -Force }
@@ -63,7 +65,8 @@ foreach ($name in $names) {
 }
 
 # размеры — по словам сервера: обрезанную передачу список файлов не покажет
-$remoteSizes = ssh -o BatchMode=yes $Server "stat -c '%n %s' $RemoteDir/cloud-*.db"
+$remoteSizes = ssh -n @limit $Server "stat -c '%n %s' $RemoteDir/cloud-*.db"
+if ($LASTEXITCODE -ne 0) { Say "ОШИБКА: размеры копий на сервере не получены"; exit 1 }
 foreach ($line in ($remoteSizes -split "`n" | Where-Object { $_ -match '\S' })) {
     $parts = $line.Trim() -split '\s+'
     $name = Split-Path $parts[0] -Leaf
@@ -81,10 +84,12 @@ foreach ($line in ($remoteSizes -split "`n" | Where-Object { $_ -match '\S' })) 
 # ---- не в ней — без этой папки копия базы ссылается на файлы, которых нет ----
 $contractsLocal = Join-Path $Destination "contracts"
 if (-not (Test-Path $contractsLocal)) { New-Item -ItemType Directory -Path $contractsLocal | Out-Null }
-ssh -o BatchMode=yes $Server "test -d $ContractsDir"
+ssh -n @limit $Server "test -d $ContractsDir"
+# 1 — папки нет; 255 говорит сам ssh, когда связи нет
+if ($LASTEXITCODE -gt 1) { Say "ОШИБКА: папку contracts на сервере не проверить"; exit 1 }
 if ($LASTEXITCODE -eq 0) {
     # «/.» — содержимое папки в $contractsLocal, а не вложенная contracts\contracts; повтор перезаписывает те же имена
-    scp -o BatchMode=yes -q -r "${Server}:${ContractsDir}/." $contractsLocal
+    scp @limit -q -r "${Server}:${ContractsDir}/." $contractsLocal
     if ($LASTEXITCODE -ne 0) { Say "ОШИБКА: папка contracts не скопирована"; exit 1 }
     Say ("экземпляры клиник: {0} файлов локально" -f (Get-ChildItem $contractsLocal -Recurse -File).Count)
 } else {
@@ -94,9 +99,9 @@ if ($LASTEXITCODE -eq 0) {
 # ---- cloud.env и ключ выдачи: две другие вещи для восстановления (DEPLOY.md § 6) ----
 $keys = Join-Path $Destination "keys"
 if (-not (Test-Path $keys)) { New-Item -ItemType Directory -Path $keys | Out-Null }
-scp -o BatchMode=yes -q "${Server}:/srv/dentpilot/src/cloud/deploy/cloud.env" (Join-Path $Destination "cloud.env")
+scp @limit -q "${Server}:/srv/dentpilot/src/cloud/deploy/cloud.env" (Join-Path $Destination "cloud.env")
 if ($LASTEXITCODE -ne 0) { Say "ОШИБКА: cloud.env не скопирован"; exit 1 }
-scp -o BatchMode=yes -q "${Server}:/srv/dentpilot/keys/2026a.pem" (Join-Path $keys "2026a.pem")
+scp @limit -q "${Server}:/srv/dentpilot/keys/2026a.pem" (Join-Path $keys "2026a.pem")
 if ($LASTEXITCODE -ne 0) { Say "ОШИБКА: ключ выдачи не скопирован"; exit 1 }
 
 # ---- проверка последней копии: целостность, схема, подписи выдач ключом ----
@@ -123,6 +128,6 @@ foreach ($name in (Get-OldCopies $local ([datetime]::UtcNow) $KeepDays)) {
 }
 
 # ---- отметка на сервере: «копии вывезены тогда-то»; check её читает ----
-ssh -o BatchMode=yes $Server "date -u +%Y-%m-%dT%H:%M:%SZ > $Marker"
+ssh -n @limit $Server "date -u +%Y-%m-%dT%H:%M:%SZ > $Marker"
 if ($LASTEXITCODE -ne 0) { Say "ОШИБКА: отметка на сервере не поставлена"; exit 1 }
 Say ("готово: новых {0}, всего локально {1}" -f $copied, (Get-ChildItem (Join-Path $Destination "cloud-*.db")).Count)

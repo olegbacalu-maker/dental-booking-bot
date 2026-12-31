@@ -282,6 +282,44 @@ def suite_vechi(res: Result, pull: str) -> None:
     res.check("самая свежая остаётся, даже просроченная", old("cloud-20261001-053500.db", "cloud-20261002-053500.db"), ["cloud-20261001-053500.db"])
 
 
+# вместо сервера: каждый вызов считается, вызов номер {n} отвечает как оборванная связь
+_PULL_STAND = """
+$global:calls = 0; $global:fara = 0
+function Reply($all) {{
+    $global:calls++
+    if (($all -join ' ') -notmatch 'ConnectTimeout=\\d+ .*ServerAliveInterval=\\d+ .*ServerAliveCountMax=\\d+') {{ $global:fara++ }}
+    $global:LASTEXITCODE = if ($global:calls -eq {n}) {{ 255 }} else {{ 0 }}
+    $global:LASTEXITCODE -eq 0
+}}
+function ssh {{ if (Reply $args) {{ switch -Wildcard ($args[-1]) {{ 'ls *' {{ '/x/cloud-20991231-053500.db' }} 'stat *' {{ '/x/cloud-20991231-053500.db 3' }} }} }} }}
+function scp {{ if ((Reply $args) -and $args[-1] -notlike '*contracts') {{ [IO.File]::WriteAllText($args[-1], 'abc') }} }}
+$out = & '{script}' -Destination '{box}' -CloudDir '{box}' -Server 'stand.invalid'
+"$out|calls=$global:calls|fara=$global:fara"
+"""
+
+
+def suite_pull(res: Result) -> None:
+    """Вывоз на ПК: связь оборвалась на любом вызове — строка «ОШИБКА», а не молчание и не «готово»."""
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if shell is None:
+        print("    ПРОПУСК: PowerShell нет — вывоз не исполнен")
+        return
+
+    def go(n: int) -> str:
+        with tempfile.TemporaryDirectory(prefix="dp_vyvoz_") as d:
+            box, f = pathlib.Path(d, "copii"), pathlib.Path(d, "stand.ps1")
+            f.write_text(_PULL_STAND.format(n=n, script=DEPLOY / "pull-backups.ps1", box=box), encoding="utf-8-sig")
+            subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", f"& '{f}' | Out-File -Encoding utf8 '{pathlib.Path(d, 'out')}'"],
+                           capture_output=True, timeout=60)
+            return (box / "pull.log").read_text(encoding="utf-8-sig") + pathlib.Path(d, "out").read_text(encoding="utf-8-sig")
+    good = go(0)
+    if not res.ok("якорь: без обрыва вывоз доходит до «готово», вызовов восемь", "готово: новых 1" in good and "ОШИБКА" not in good and "calls=8|" in good, good):
+        return
+    res.ok("срок стоит у каждого вызова", "fara=0" in good, good)
+    said = [go(n) for n in range(1, 9)]
+    res.check("обрыв на любом из восьми вызовов — «ОШИБКА» и конец", [n for n, x in enumerate(said, 1) if x.count("ОШИБКА") < 1 or "готово" in x], [])
+
+
 def suite_termen(res: Result) -> None:
     """Срок копий базы на сервере считается по дате в имени, не по штукам."""
     now = datetime(2026, 12, 31, 12, tzinfo=timezone.utc)
@@ -536,6 +574,10 @@ def suite_files(res: Result) -> None:
                for found in installs.values()),
            str(installs))
     suite_vechi(res, pull)
+    suite_pull(res)
+    host = [(DEPLOY / "depozit" / "README.md").read_text(encoding="utf-8"), deploy_md.split("## 1. ")[0]]
+    res.ok("снимков диска нет: Auto Backup отменяют на обоих серверах, перед обновлением — копия базы",
+           all("последний снимок остаётся" in x for x in host) and "ни Auto Backup Contabo, ни ручных снимков диска" in host[1] and "ручной снимок в панели" not in deploy_md)
     # Бит исполняемости живёт в git (100755) — его и получает VPS при clone. У
     # Windows прав на исполнение в файловой системе нет вовсе, поэтому там
     # спрашиваем индекс git, а не диск.
