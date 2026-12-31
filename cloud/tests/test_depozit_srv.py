@@ -18,6 +18,7 @@ from app import config, depozit  # noqa: E402
 from app import depozit_net as net  # noqa: E402
 import test_copii  # noqa: E402
 import test_depozit  # noqa: E402
+from test_branches import _sql  # noqa: E402
 from test_cereri import K1, _id, _post, _prog  # noqa: E402
 from test_copii import MARKS, _cur, _start, body, card  # noqa: E402
 from test_depozit import BIG, SECRET, folder, get, known, put, row, service, why  # noqa: E402
@@ -301,6 +302,24 @@ def suite_pana(res: Result) -> None:
         res.check("вернулось пустым: телефон не стирает, программе список пуст", (ask(1), lista()[1]["rand"]), (off, []))
         got = send(card(1))[1]
         res.check("первая пачка заводит файл заново, копия «догоняет»", (got["epoca"] != was, _cur(t1, a)[1]["stare"], ask(1, 2)[1]["gone"]), (True, "ramane", []))
+        s.dep.stop()
+        said = _post(prog, "/v1/app/copy/stare", {**kid, "stare": "se_sterge"}, _prog())[1]["stare"]
+        ora = lambda *code: subprocess.run([sys.executable, *(code or ("-m", "app.jobs", "cards"))], cwd=str(CLOUD), env=s.env, capture_output=True, text=True, encoding="utf-8", timeout=120)      # noqa: E731
+        stare = lambda: _sql(s, "SELECT stare, loc FROM copii")[0]      # noqa: E731
+        got = ora("-c", "from app import jobs\njobs._push = lambda rep: print('PUSH', [k for k, _ in rep.failed])\njobs.cards()")
+        res.check("ежечасная задача при молчащем хранилище доходит до уведомлений, копия ждёт", (got.returncode, got.stdout.split("PUSH")[-1].strip(), stare()[0]), (0, "['copii']", "se_sterge"))
+        s.dep.start()
+        ora()
+        res.check("стереть при молчащем: помечено, доделала ежечасная задача", (said, len(list(s.dep.box.glob("*.db"))), tuple(stare())), ("se_sterge", 0, ("oprita", "")))
+        _post(prog, "/v1/app/copy/stare", {**kid, "stare": "prima", "n": 0, "total": 1}, _prog())
+        back = send(card(1))[0]
+        s.dep.stop()
+        _post(prog, "/v1/app/copy/stare", {**kid, "stare": "se_sterge"}, _prog())
+        for p in s.dep.box.iterdir():
+            p.unlink()
+        s.dep.start()
+        ora()
+        res.check("ответ на стирание потерялся: повтор по стёртому файлу — удача", (back, tuple(stare())), (200, ("oprita", "")))
         res.ok("в логе облака ни адреса службы, ни трейсбека", "Traceback" not in s.log() and str(s.dep.port) not in s.log(), s.log()[-1500:])
 
 
