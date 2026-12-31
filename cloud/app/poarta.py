@@ -12,8 +12,9 @@ KEYS_MAX = 20_000               # имён в списке: сверх — ух�
 MINUTE = 60
 
 STRAIN, STRAIN_NET = 60, 300    # чужих запросов к дверям телефона в минуту: с адреса и с соседних адресов IPv6 вместе
-LID, LID_FOR = 600, 600         # вопросов о чужой или сгоревшей попытке с адреса и за сколько секунд
-LINK_ALL = 300                  # новых подключений и чужих попыток в минуту со всех адресов вместе
+LID, LID_NET, LID_FOR = 600, 3000, 600      # вопросов о чужой или сгоревшей попытке: с адреса, с соседних вместе и за сколько секунд
+LINK_NET = 60                   # кодов подключения в минуту с соседних адресов IPv6 вместе
+LINK_ALL = 300                  # незнакомых кодов и, отдельно, незнакомых попыток в минуту со всех адресов вместе
 LINK_ONE = 120                  # запросов одной начатой попытки в минуту: телефон спрашивает раз в полторы секунды
 PHONE, HALF = 120, 20           # запросов одного телефона в минуту: все двери и двери половины PIN
 TOKEN = 30                      # запросов программы с неизвестным токеном в минуту с адреса
@@ -25,7 +26,7 @@ class Lista(dict):
     swept = 0.0
 
 
-_strain, _net, _lid, _all, _link, _phone, _half, _token = (Lista() for _ in range(8))
+_strain, _net, _lid, _lid_net, _cod_net, _all, _link, _phone, _half, _token = (Lista() for _ in range(10))
 _stiuti = Lista()               # отпечатки узнанных: сами куки и токены в памяти не лежат
 
 
@@ -97,17 +98,24 @@ def _retea(ip: str) -> str:
     return str(ipaddress.ip_network(f"{addr}/48", strict=False)) if addr.version == 6 and not addr.scope_id else ""
 
 
+def _left_net(hits: dict, ip: str, most: int, window: int) -> int:
+    return left(hits, net, most, window) if (net := _retea(ip)) else 0
+
+
+def _note_net(hits: dict, ip: str, window: int) -> None:
+    if net := _retea(ip):
+        note(hits, net, window)
+
+
 def strain(ip: str) -> int:
     """Сколько секунд ждать чужому с этого адреса; 0 — можно спрашивать базу."""
-    net = _retea(ip)
-    return left(_strain, trial.bucket(ip), STRAIN, MINUTE) or (left(_net, net, STRAIN_NET, MINUTE) if net else 0)
+    return left(_strain, trial.bucket(ip), STRAIN, MINUTE) or _left_net(_net, ip, STRAIN_NET, MINUTE)
 
 
 def gresit(ip: str) -> None:
     """Запрос оказался чужим."""
     note(_strain, trial.bucket(ip), MINUTE)
-    if net := _retea(ip):
-        note(_net, net, MINUTE)
+    _note_net(_net, ip, MINUTE)
 
 
 def telefon(pid: str, half: bool) -> int:
@@ -118,20 +126,29 @@ def telefon(pid: str, half: bool) -> int:
 # ---------- подключение ----------
 
 
-def legatura(ip: str, who: str = "") -> int:
-    """Сколько ждать подключению: начатой попытке — по ней самой, прочим — по адресу и по всем вместе."""
-    if who and stiut(who):
+def legatura(ip: str, who: str) -> int:
+    """Сколько ждать двери попытки: начатой — по ней самой, прочим — по адресу и по всем чужим вместе."""
+    if stiut(who):
         return wait(_link, who, LINK_ONE, MINUTE)
-    return left(_lid, trial.bucket(ip), LID, LID_FOR) or left(_all, "", LINK_ALL, MINUTE)
-
-
-def legatura_noua() -> None:
-    note(_all, "", MINUTE)
+    return left(_lid, trial.bucket(ip), LID, LID_FOR) or _left_net(_lid_net, ip, LID_NET, LID_FOR) or left(_all, "lid", LINK_ALL, MINUTE)
 
 
 def legatura_straina(ip: str) -> None:
     note(_lid, trial.bucket(ip), LID_FOR)
-    note(_all, "", MINUTE)
+    _note_net(_lid_net, ip, LID_FOR)
+    note(_all, "lid", MINUTE)
+
+
+def cod(ip: str, who: str) -> int:
+    """Сколько ждать набравшему код: по своей сети, а с незнакомым кодом — и по всем таким вместе."""
+    # выданный код общего предела не знает: иначе один компьютер закрыл бы подключение всем клиникам
+    return _left_net(_cod_net, ip, LINK_NET, MINUTE) or (0 if stiut(who) else left(_all, "cod", LINK_ALL, MINUTE))
+
+
+def cod_nou(ip: str, who: str) -> None:
+    _note_net(_cod_net, ip, MINUTE)
+    if not stiut(who):
+        note(_all, "cod", MINUTE)
 
 
 # ---------- программа ----------

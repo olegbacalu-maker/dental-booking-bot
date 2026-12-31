@@ -96,12 +96,12 @@ async def _citeste(request: Request, tel: str, citit) -> tuple[int, dict]:
 
 
 def _incearca(ip: str, lid: str) -> tuple[int, dict] | None:
-    left = poarta.legatura(ip, poarta.nume("link", lid) if lid else "")
+    left = poarta.legatura(ip, poarta.nume("link", lid))
     return phones.refuse("slow_down", peste=left) if left else None
 
 
 def _a_lui(lid: str, ip: str, code: str | None) -> None:
-    """Запомнить исход: начатую попытку пределы адреса и общий больше не держат."""
+    """Запомнить исход: начатую попытку пределы чужих больше не держат."""
     who = poarta.nume("link", lid)
     if code != "gone":
         poarta.tine(who)
@@ -137,16 +137,18 @@ async def tel_link_start(request: Request) -> Response:
     at = trial.bucket(ip)
     if phones.over(_links, at, LINK_PER_HOUR):
         return _json(phones.refuse("slow_down"))
-    if (no := _incearca(ip, "")) is not None:
-        return _json(no)
-    phones.note(_links, at)
-    poarta.legatura_noua()
     body, no = await _body(request)
+    who = poarta.nume("cod", phones.curat((body or {}).get("code")))
+    if left := poarta.cod(ip, who):
+        return _json(phones.refuse("slow_down", peste=left))
+    phones.note(_links, at)
+    poarta.cod_nou(ip, who)
     if body is None:
         return _json(no)
     got = await run_in_threadpool(_scrie, lambda con: phones.cod(con, body, ua, ip, _now())[2],
                                   lambda con: phones.link_start(con, body, ua, secret, ip, _now()))
     if got[0] == 200:
+        poarta.uita(who)
         poarta.tine(poarta.nume("link", got[1]["lid"]))
     return _json(got)
 
@@ -181,6 +183,8 @@ async def tel_link_wait(request: Request, lid: str, x_link_key: str = Header("")
             return phones.link_wait(con, lid, x_link_key, cookie, _now())
     status, data, secret = await run_in_threadpool(work)
     _a_lui(lid, ip, data.get("code"))
+    if secret:
+        phones.tine(secret, data["phone"])
     return _json((status, data), secret)
 
 

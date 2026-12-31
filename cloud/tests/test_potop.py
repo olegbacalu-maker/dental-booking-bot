@@ -19,12 +19,12 @@ from test_catalog import NOW, _clinic, _mem  # noqa: E402
 from test_cereri import K1, KINDS, _id, _open, _post, _prog  # noqa: E402
 from test_copii import base  # noqa: E402
 from test_lock import Neighbour, _sql, held, waits  # noqa: E402
-from test_maib import BANK_ENV, D, FakeMaib, _payment  # noqa: E402
+from test_maib import BANK_ENV, D, FakeMaib, _pay_page, _payment  # noqa: E402
 from test_maib import _clinic as _platitor  # noqa: E402
 from test_porunci import parcel  # noqa: E402
 from test_phones import link, link_http, on, optiune_srv, pin, ready, switched  # noqa: E402
 
-LISTE = ("_strain", "_net", "_lid", "_all", "_link", "_phone", "_half", "_token", "_stiuti")
+LISTE = ("_strain", "_net", "_lid", "_lid_net", "_cod_net", "_all", "_link", "_phone", "_half", "_token", "_stiuti")
 IP, FAR = "203.0.113.7", "198.51.100.9"
 TAKE = {"kid": K1["kid"], "kinds": KINDS}
 NIMENI = "t_" + "0" * 16
@@ -175,13 +175,59 @@ def suite_dimineata(res: Result) -> None:
         c.now += 61
         for _ in range(poarta.LINK_ALL):
             poarta.legatura_straina(FAR)
-        res.check("общий предел занят чужим: новому подождать, начатому и живым телефонам — нет",
-                  (_cod(routes_telefon._incearca(IP, "")), routes_telefon._incearca(IP, "l1"), _bate(con, tels[1][1], tels[1][0], IP, 1)), ("slow_down", None, ["ok"]))
+        res.check("общий предел занят чужим: незнакомой попытке подождать, начатой, новому коду и живым телефонам — нет",
+                  (_cod(routes_telefon._incearca(IP, "x")), routes_telefon._incearca(IP, "l1"), poarta.cod(IP, "nou"), _bate(con, tels[1][1], tels[1][0], IP, 1)), ("slow_down", None, 0, ["ok"]))
         c.now += 61
         for _ in range(poarta.LID):
             poarta.legatura_straina(IP)
         c.now += 61
         res.check("чужие попытки с адреса: этому подождать, соседнему нет", (_cod(routes_telefon._incearca(IP, "x")), routes_telefon._incearca(FAR, "x")), ("slow_down", None))
+
+
+def suite_cota(res: Result) -> None:
+    """Доли подключений: выдуманное не трогает общий предел, сеть не выбирает больше своего."""
+    with ceas() as c:
+        for n in range(poarta.LID_NET):
+            poarta.legatura_straina(f"2001:db8:1:{n % 100:x}::1")
+        res.check("набрать код они не мешают никому, и своей сети тоже", [poarta.cod(ip, "x") for ip in ("2001:db8:1:1::1", IP, FAR)], [0, 0, 0])
+        c.now += 61
+        straina = lambda ip: routes_telefon._incearca(ip, "x")      # noqa: E731
+        res.check("выдуманные попытки: своя сеть IPv6 ждёт, соседняя и IPv4 — нет",
+                  (_cod(straina("2001:db8:1:ffff::1")), straina("2001:db8:2:1::1"), straina(IP)), ("slow_down", None, None))
+        for n in range(poarta.LINK_NET):
+            poarta.cod_nou(f"2001:db8:3:{n:x}::1", "x")
+        res.check("коды из одной сети /48: сеть ждёт минуту, соседняя и IPv4 — нет",
+                  (0 < poarta.cod("2001:db8:3:ffff::1", "x") <= 61, poarta.cod("2001:db8:4:1::1", "x"), poarta.cod(IP, "x")), (True, 0, 0))
+        c.now += 61
+        res.check("минута прошла — сеть снова может", poarta.cod("2001:db8:3:ffff::1", "x"), 0)
+        poarta.tine("dat")
+        for _ in range(poarta.LINK_ALL):
+            poarta.cod_nou(IP, "x")
+        res.check("незнакомые коды заняли общий предел: незнакомому подождать, выданному — нет", (0 < poarta.cod(FAR, "x") <= 61, poarta.cod(FAR, "dat")), (True, 0))
+
+
+def suite_nou(res: Result) -> None:
+    """Новый телефон, пока чужой шумит: код принят, и первый PIN проходит за занятым адресом."""
+    with switched(more="import app.poarta as p\np.LINK_ALL = 5\np.STRAIN = 5\n") as env, Server(env=env) as s:
+        _open(s)
+        optiune_srv(s)
+        prog = Client(s.url)
+        _post(prog, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
+        ask = lambda path, body, ip: _json(_bat(Client(s.url), "/app/api/" + path, body, ip).body).get("code")      # noqa: E731
+        got = {ask("link/key", {"lid": f"x{n}", "key": "y"}, FAR) for n in range(20)}, {ask("link/start", {"code": "AAAAAAAA"}, f"198.51.100.{n + 20}") for n in range(20)}
+        res.check("якорь: выдуманным попыткам и неверным кодам общий предел занят", got, ({"gone", "slow_down"}, {"bad_code", "slow_down"}))
+        res.check("сколько бы выдумок ни было, новый телефон подключается", _leaga(prog, Client(s.url)), "ok")
+        got = [ask("half/open", {"tel": NIMENI, "ce": "pin", "dovada": pin(1)}, "127.0.0.1") for _ in range(6)]
+        res.check("якорь: адрес занят чужим", got[-1], "slow_down")
+        res.check("только что подключённый заводит PIN за занятым адресом", _leaga(prog, Client(s.url)), "ok")
+
+
+def _leaga(prog: Client, tel: Client) -> str:
+    """Подключение целиком, до первого PIN: `ok` или на чём остановилось."""
+    try:
+        return "ok" if link_http(prog, tel) else ""
+    except (AssertionError, KeyError) as e:
+        return repr(e)
 
 
 def _telefon(con, n: int) -> tuple[str, str]:
@@ -335,6 +381,53 @@ def suite_banca(res: Result) -> None:
             res.check("банку — 503, ничего не зачислено", (r.status, seen()), (503, ("pending", 0, 0)))
             got = [json.loads(fake.post(Client(s.url), p["provider_id"]).body)["outcome"] for _ in range(2)]
             res.check("повторы банка: зачислено раз", (got, seen()), (["paid", "already"], ("paid", 1, 1)))
+    finally:
+        fake.close()
+
+
+def suite_intors(res: Result) -> None:
+    """Клиника заплатила, а база занята: «în curs de confirmare», второй раз банк её не ждёт."""
+    fake = FakeMaib()
+    try:
+        with switched(more="import app.db\napp.db.WAIT = 0.3\n") as env, Server(env={**BANK_ENV, **fake.env, **env}) as s:
+            c, om = Client(s.url).login(), Client(s.url)
+            cid = _platitor(c)
+            v = datetime.now(timezone.utc).date() + 60 * D
+            c.post(f"/admin/clinics/{cid}/issue", kind="dates", valid_until=f"{v:%Y-%m-%d}", grace_days="14")
+            path = _pay_page(s, c, cid)
+            apasa = lambda: om.post(path, tier="plus", months="1", method="card", terms="1")      # noqa: E731
+            res.check("якорь: первое нажатие ведёт в банк", (apasa().status, fake.calls["pay"]), (303, 1))
+            pay = _payment(s, cid)["provider_id"]
+            fake.set_status(pay, "Completed")
+            issues = _sql(s, "SELECT count(*) FROM issues WHERE clinic_id=?", cid)[0][0]
+            seen = lambda: (_payment(s, cid)["status"], _sql(s, "SELECT count(*) FROM issues WHERE clinic_id=?", cid)[0][0] - issues, _sql(s, "SELECT count(*) FROM payments WHERE clinic_id=?", cid)[0][0], fake.calls["pay"])      # noqa: E731
+            html = {"Accept": "text/html,*/*"}
+            vede = lambda r: (r.status, "în curs de confirmare" in r.body, "nu a fost finalizată" in r.body or "nu au fost retrași" in r.body)      # noqa: E731
+            for where in ("ok", "fail"):
+                r = held(s, lambda where=where: om.get(f"/pay/{where}?checkoutId={pay}", html), hold=5)[0]
+                res.check(f"вернулся на /pay/{where}, база занята: «în curs de confirmare», заплатить ещё раз не зовут", (vede(r), seen()), ((200, True, False), ("pending", 0, 1, 1)))
+            was, lock = fake.checkout, sqlite3.connect(s.dir / "cloud.db", isolation_level=None, check_same_thread=False, timeout=10)
+
+            def checkout(pid: str) -> dict:
+                if not lock.in_transaction:
+                    lock.execute("BEGIN IMMEDIATE")
+                return was(pid)
+            fake.checkout = checkout
+            try:
+                r = om.post(path, html, tier="plus", months="1", method="card", terms="1")
+                res.check("нажал «оплатить» ещё раз, и базу заняли, пока банк отвечал: на страницу возврата, не в банк", (r.status, r.location), (303, f"/pay/ok?checkoutId={pay}"))
+                res.check("там — «în curs de confirmare»", vede(om.get(f"/pay/ok?checkoutId={pay}", html)), (200, True, False))
+            finally:
+                fake.checkout = was
+                lock.close()
+            r = apasa()
+            res.check("база свободна, нажал снова: зачтено раз, новой ссылки банк не давал", (r.location, seen()), (f"{path}?msg=card_paid", ("paid", 1, 1, 1)))
+            got = json.loads(fake.post(Client(s.url), pay).body)["outcome"]
+            res.check("повтор банка ничего не прибавил", (got, seen()), ("already", ("paid", 1, 1, 1)))
+            r = om.get(f"/pay/fail?checkoutId={pay}", html)
+            res.ok("оплаченной ноте и /pay/fail не говорит «не прошла»", "plătită" in r.body and "nu au fost retrași" not in r.body, r.body[-600:])
+            log_ = s.log()
+            res.check("в журнале ни трассы, ни текста базы", ("Traceback" in log_, "locked" in log_), (False, False))
     finally:
         fake.close()
 
@@ -542,9 +635,12 @@ SUITES = [
     ("Поток: списки в памяти", suite_liste),
     ("Поток: предел чужого и телефона", suite_adresa),
     ("Поток: утро клиники", suite_dimineata),
+    ("Поток: доли подключений", suite_cota),
+    ("Поток: новый телефон рядом с чужим", suite_nou),
     ("Поток: отказ до замка записи", suite_zamok),
     ("Поток: база занята", suite_ocupat),
     ("Поток: банк и занятая база", suite_banca),
+    ("Поток: заплатил, а база занята", suite_intors),
     ("Поток: страница один раз", suite_pagina),
     ("Поток: токен сняли в пути", suite_pachet),
     ("Поток: пачка копии в пути", suite_drum),

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 from datetime import datetime, timezone
+from urllib.parse import urlencode
 
 from fastapi import Request
 from fastapi.responses import RedirectResponse, Response
@@ -27,10 +29,16 @@ def card_go(plan: payments.Card, who: str, back: str, gone: str = "note_gone", p
     «оплачено» — письмо об оплате после commit; или нота уже оплачена картой; у ноты SMS свой
     код — её слова не про срок), `gone` (нота закрылась иначе, пока maib думал), maib_failed."""
     payments.card_ask(plan)
-    with payments.outbox() as box, db.connect(immediate=True) as con:
-        outcome, url, p = payments.card_record(con, plan, who)
-        if outcome == payments.SETTLED_PAID:
-            box.add(payments.notify_paid(con, p, who))
+    try:
+        with payments.outbox() as box, db.connect(immediate=True) as con:
+            outcome, url, p = payments.card_record(con, plan, who)
+            if outcome == payments.SETTLED_PAID:
+                box.add(payments.notify_paid(con, p, who))
+    except sqlite3.OperationalError as e:
+        if not db.ocupata(e) or not payments.luat(plan.truth):
+            raise
+        # деньги у банка взяты: «запрос не удался» позвал бы заплатить второй раз
+        return RedirectResponse(f"{maib.OK_PATH}?{urlencode({'checkoutId': plan.last['provider_id']})}", status_code=303)
     if outcome == payments.LINK:
         return RedirectResponse(url, status_code=303)
     if outcome == payments.MAIB_FAILED:

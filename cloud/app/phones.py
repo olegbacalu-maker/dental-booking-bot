@@ -162,6 +162,7 @@ def link_new(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: date
     lid, code, until = secrets.token_urlsafe(16), "".join(secrets.choice(ALPHABET) for _ in range(CODE_LEN)), ts(now + LINK_FOR)
     con.execute("INSERT INTO phone_links(lid, clinic_id, code_hash, role, kid, step, until, om) VALUES(?,?,?,?,?,?,?,?)",
                 (lid, cid, _hash(code), role, body["kid"], WAIT, until, om))
+    poarta.tine(poarta.nume("cod", code))
     return 200, {"ok": True, "lid": lid, "code": code, "url": config.TEL_URL.rstrip("/") + PAGE + code, "until": until,
                  "ios": IOS_REZ}
 
@@ -292,6 +293,11 @@ def ios(ua: str, touch) -> bool:
     return pwa.label(ua, touch if type(touch) is int else 0) in IOS
 
 
+def curat(code) -> str:
+    """Код, как его выдали: без пробелов и чёрточек, заглавными; '' — не код."""
+    return re.sub(r"[\s-]", "", code).upper() if isinstance(code, str) and len(code) <= 40 else ""
+
+
 def cod(con: sqlite3.Connection, body: dict, ua: str, ip: str, now: datetime) -> tuple[sqlite3.Row | None, sqlite3.Row | None, tuple[int, dict] | None]:
     """(попытка, её клиника, None) по коду или отказ; ничего не пишет."""
     touch, code = body.get("touch"), body.get("code")
@@ -300,7 +306,7 @@ def cod(con: sqlite3.Connection, body: dict, ua: str, ip: str, now: datetime) ->
     at = trial.bucket(ip)
     if over(_misses, at, TRIES_PER_HOUR):
         return None, None, refuse("slow_down")
-    code = re.sub(r"[\s-]", "", code).upper() if isinstance(code, str) and len(code) <= 40 else ""
+    code = curat(code)
     row = con.execute("SELECT * FROM phone_links WHERE code_hash=? AND step=? AND until>?", (_hash(code), WAIT, ts(now))).fetchone()
     clinic = con.execute("SELECT * FROM clinics WHERE id=?", (row["clinic_id"],)).fetchone() if row is not None else None
     if clinic is None or row["role"] not in mode(con, clinic, now)["roles"] or _key_problem(con, clinic, row["kid"]) is not None \
@@ -443,6 +449,12 @@ def oprit(ip: str, secret: str, tel: str) -> tuple[int, dict] | None:
     return refuse("slow_down", peste=left) if left else None
 
 
+def tine(secret: str, tel: str) -> None:
+    """Запомнить живой телефон: предел адреса его больше не касается."""
+    poarta.tine(poarta.nume("telefon", secret, tel))
+    poarta.tine(poarta.nume("telefon", secret, ""))     # до тела запроса известна только кука
+
+
 def prag(con: sqlite3.Connection, secret: str, tel: str, ip: str, now: datetime, half: bool = False) -> tuple[int, dict] | None:
     """Отказ по частоте; None — пускать к двери, причину отказа чужому назовёт она сама. Ничего не пишет."""
     if (no := oprit(ip, secret, tel)) is not None:
@@ -455,8 +467,7 @@ def prag(con: sqlite3.Connection, secret: str, tel: str, ip: str, now: datetime,
             poarta.uita(poarta.nume("telefon", secret, ""))
         poarta.gresit(ip)
         return None
-    poarta.tine(who)
-    poarta.tine(poarta.nume("telefon", secret, ""))     # до тела запроса известна только кука
+    tine(secret, tel)
     left = poarta.telefon(row["id"], half)
     return refuse("slow_down", peste=left) if left else None
 
