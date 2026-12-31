@@ -699,7 +699,7 @@ def suite_atomic(res: Result) -> None:
                         payments.confirm(con, _p(con, ref), "olga")
                         raise LookupError
                 except LookupError:
-                    continue
+                    pass
                 except (_Rupt, sqlite3.OperationalError):
                     seen.append((word, name))
                 finally:

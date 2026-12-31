@@ -483,7 +483,7 @@ def suite_sign_late_pdf(res: Result) -> None:
 def suite_sign_sheets(res: Result) -> None:
     """Листы в режиме подписи (без сервера): картинка вместо линии, A4;
     без подписи — прежний лист; разбор тела — по белому списку."""
-    from app.core import app_loop, cereri
+    from app.core import app_loop, cereri, copy_words
     from app.modules.patients import acord as pacord
     from app.modules.patients import anamneza as panam
     from app.modules.patients import plan_acord as pplan
@@ -525,9 +525,10 @@ def suite_sign_sheets(res: Result) -> None:
             shut, said_text = sheets["закрыт"], pacord._T_CERERE[lang]
             name = f"acord ({lang}, {'с SMS' if sms else 'без SMS'})"
             res.ok(f"{name}: раздел заявок закрыт — о приложении ни слова", said not in shut and "{cerere}" not in shut, name)
-            res.check(f"{name}: раздел открыт или заявка ждёт — та же бумага и одна фраза",
-                      [(t.count(said_text), t.replace(said_text, "") == shut) for k, t in sheets.items() if k != "закрыт"],
-                      [(1, True), (1, True)])
+            few, more = copy_words._HOLDS[lang]
+            res.check(f"{name}: раздел открыт или заявка ждёт — та же бумага, одна фраза и заявки в перечне копии",
+                      [(t.count(said_text), t.count(more), t.replace(said_text, "").replace(more, few) == shut) for k, t in sheets.items() if k != "закрыт"],
+                      [(1, 1, True), (1, 1, True)])
     finally:
         pacord.sms_loop.active = keep[0]
         app_loop._seen.update(keep[1])

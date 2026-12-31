@@ -1117,7 +1117,7 @@ S["замок и открытие"] = async () => {
   out["замок, открытие и подключение при больной базе — экран есть"] = got;
 };
 S["обычный опрос"] = async () => {
-  const got = {}, c = () => N.by.AAAA1111, zi1 = new Date().toISOString().slice(0, 10), polls = () => sent("copy/cur").length, puls = () => { N.every[20000](); return true; };
+  const got = {}, c = () => N.by.AAAA1111, zi1 = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Chisinau" }).format(new Date()), polls = () => sent("copy/cur").length, puls = () => { N.every[20000](); return true; };
   for (const mode of ["молчит", "не открывается"]) {
     await start(); if (mode === "не открывается") { const r = open(); await until(() => document.querySelector("div.pad"), "PIN"); await typed("402917"); await r; await synced(); await idle(20); }
     broken(mode, cards); c().put("zi:ana", "zi", zi1, { zi: zi1, med: "ana", viz: [{ id: 91, c: "x", m: 600, d: 30, st: "confirmed", p: { id: 1, n: "Nou Venit" } }] }); c().pulse("zi:ana"); puls(); await until(() => polls() > 0, "опрос пошёл"); await new Promise((r) => real.set(r, 700));

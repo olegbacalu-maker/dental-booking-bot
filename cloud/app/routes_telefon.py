@@ -137,7 +137,8 @@ async def tel_link_start(request: Request) -> Response:
     at = trial.bucket(ip)
     if phones.over(_links, at, LINK_PER_HOUR):
         return _json(phones.refuse("slow_down"))
-    phones.note(_links, at)     # до тела: задержанные тела прошли бы предел все разом
+    # до тела: задержанные тела прошли бы предел все разом
+    phones.note(_links, at)
     body, no = await _body(request)
     who = poarta.nume("cod", phones.curat((body or {}).get("code")))
     if left := poarta.cod(ip, who):
