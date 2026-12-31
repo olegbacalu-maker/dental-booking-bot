@@ -708,6 +708,13 @@ S["замок на PIN"] = async () => {
   const { c } = await two(); await tab("Z1"); await list(); await pick("Clinica Doi"); const n = c.calls.length; await idleFor(300001); await says(W.P8); await calm(); await back(); await calm(); out["пять минут на PIN другой — прежняя заперта, «Назад» в неё не ведёт"] = [padOf("Clinica Doi"), strip(), text().includes("Ștefan")];
   N.every[20000](); await calm(); out["запертую не опрашивают"] = c.calls.length - n; await typed(DOI); await calm(); out["PIN другой после замка открывает её"] = [strip(), layers()];
 };
+S["срок под чужим PIN"] = async () => {
+  const touch = () => (on.pointerdown || []).forEach((f) => f({ type: "pointerdown" })), skip = (ms) => { ahead += ms; mono += ms; }, seen = () => [padOf("Clinica Unu"), strip(), text().includes("Ștefan"), layers()];
+  await two(); await tab("Z1"); await calm(); touch(); await list(); await pick("Clinica Doi"); skip(200000); touch(); await back(); await calm(); const early = [strip(), !!document.querySelector(".tabs")]; skip(100001); N.every[5000](); await calm(); out["вернулись вовремя — открыта, но касания на чужом PIN срока не прибавили"] = [early, seen()];
+  await typed(UNU); await calm(); touch(); await list(); await pick("Clinica Doi"); skip(299999); touch(); skip(2); await back(); await calm(); out["срок вышел под чужим PIN: «назад» телефона — на PIN прежней, а не в её день"] = seen();
+  await typed(UNU); await calm(); touch(); await list(); await pick("Clinica Doi"); skip(300001); touch(); await press(W["Z14/4"]); await calm(); out["то же стрелкой"] = seen();
+  await typed(UNU); await calm(); touch(); await list(); await pick("Clinica Doi"); await idleFor(300001); await says(W.P8); await calm(); const doi = padOf("Clinica Doi"); await press(W["Z14/4"]); await calm(); out["замок уже сработал: стрелка с чужого PIN — на PIN прежней"] = [doi, seen()];
+};
 S["телефон другой клиники отключён"] = async () => {
   const { d } = await two(); await list(); await pick("Clinica Doi"); delete N.phones[d.phone]; await pin(DOI); await until(() => find(W.M11), "экран отказа"); await calm(); out["другую отключили: стёрта она одна, сказано о ней"] = [phones().map((p) => p.name), text().includes("Clinica Doi"), has(W.M11)];
 };
@@ -764,6 +771,10 @@ _MOVE_WANT = {
     "пять минут на PIN другой — прежняя заперта, «Назад» в неё не ведёт": [True, "", False],
     "запертую не опрашивают": 0,
     "PIN другой после замка открывает её": ["Clinica Doi", 0],
+    "вернулись вовремя — открыта, но касания на чужом PIN срока не прибавили": [["Clinica Unu", True], [True, "", False, 0]],
+    "срок вышел под чужим PIN: «назад» телефона — на PIN прежней, а не в её день": [True, "", False, 0],
+    "то же стрелкой": [True, "", False, 0],
+    "замок уже сработал: стрелка с чужого PIN — на PIN прежней": [True, [True, "", False, 0]],
     "другую отключили: стёрта она одна, сказано о ней": [["Clinica Unu"], True, True],
     "филиалы с одним именем различимы по телефону": [[True, False], [False, True]],
     "позвонили в одной — вторая с тем же именем открывает свой сегодняшний день": [True, 0],

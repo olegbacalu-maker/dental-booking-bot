@@ -39,11 +39,12 @@ function cere(p, side) {
   return pin.enter(p, half.get(p.id), side, async (x) => await db.get("phones", x.id).catch(() => null) || x);
 }
 
-async function enter(p) {
+/** `din` — клиника, из которой шли сюда, когда её закрыл замок: «Назад» ведёт к её PIN, а не к списку. */
+async function enter(p, din = null) {
   cover(false);
   const list = await linked().catch(failed);
   if (!list) return refused(p, "");
-  const side = list.length > 1 ? back(() => { pin.leave(); choose(list); }, T["Z14/4"]) : null;
+  const side = list.length > 1 ? back(() => { pin.leave(); if (din) enter(din); else choose(list); }, T["Z14/4"]) : null;
   p = list.find((x) => x.id === p.id);
   if (!p) return location.replace(D.home);      // клинику стёрли в соседнем окне
   const got = await cere(p, side);
@@ -239,7 +240,7 @@ function lock() {
   const { p, deep, incolo } = ses;
   shut();
   if (deep > 0) history.go(-deep);
-  enter(incolo || p);
+  enter(incolo || p, incolo && p);
 }
 
 // ---------- переход в другую клинику ----------
@@ -297,6 +298,8 @@ async function treci(s, p) {
   Object.assign(s, { turning: true, incolo: p });
   const inapoi = () => {
     if (ses !== s || s.incolo !== p) return;
+    // срок вышел, а шаг часов ещё не прошёл: открытый день вместо PIN показать нельзя
+    if (expired()) { s.incolo = null; return lock(); }
     pin.leave();
     jos();
     Object.assign(s, { turning: false, incolo: null });
@@ -317,10 +320,10 @@ async function treci(s, p) {
 
 const cover = (on) => document.body.setAttribute("class", on ? "ascuns" : "");
 let left = null, away = 0;
+const expired = () => pin.stale(ses.held) || pin.since(ses.touched) >= IDLE || (left && pin.since(left) >= AWAY);
 /** Сроки проверяются до показа: проверка при касании опоздала бы. */
 function watch() {
-  if (!ses) return;
-  if (pin.stale(ses.held) || pin.since(ses.touched) >= IDLE || (left && pin.since(left) >= AWAY)) lock();
+  if (ses && expired()) lock();
 }
 function visible() {
   clearTimeout(away);
@@ -569,7 +572,8 @@ async function begin() {
   document.addEventListener("visibilitychange", visible);
   window.addEventListener("popstate", goBack);
   for (const on of ["online", "offline"]) window.addEventListener(on, () => { if (ses?.ready) { Object.assign(ses.copy.state, { net: navigator.onLine !== false, heard: false }); paint(); tick(); } });
-  for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, () => { if (ses) ses.touched = pin.mark(); }, { capture: true, passive: true });
+  // касания на чужом PIN открытую клинику не продлевают
+  for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, () => { if (ses && !ses.incolo) ses.touched = pin.mark(); }, { capture: true, passive: true });
   if (ui.isIos() && D.ios !== "1") return leaga.start({ done: () => {} });
   // под заготовкой страницы стоят слова «браузер не подходит»: медленная база довела бы до них
   const wait = clock();
