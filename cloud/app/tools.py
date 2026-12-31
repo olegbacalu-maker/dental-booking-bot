@@ -8,6 +8,7 @@
     python -m app.tools verify-backup /srv/data/backups/cloud-20260924-060500.db
     python -m app.tools drill /srv/data/backups/cloud-20260924-060500.db   # учение по восстановлению
     python -m app.tools reissue [--apply]             # файлы, чьи права (features) устарели: список / выдать
+    python -m app.tools telefoane-verifica            # сервер вернули из образа диска: телефоны ждут списка людей
     python -m app.tools vapid [--force]               # ключ уведомлений на телефон: строка DP_VAPID_PRIVATE
 
 `reissue` — после выкатки, меняющей правило прав в файле (`features`, license.features):
@@ -26,7 +27,8 @@ KEYS в bot/app/core/rsa_verify.py — единственное, что уезж
 своим нажатием на iPhone). `--force` делает пару и при живом ключе — с тем же словом.
 
 `backup` снимает согласованную копию живой базы (sqlite3 backup API, WAL не
-мешает), проверяет её целостность и оставляет `--keep` последних.
+мешает), проверяет её целостность и удаляет те, которым больше `--keep` дней
+(дата — в имени; самая свежая остаётся всегда).
 `verify-backup` открывает копию только для чтения: целостность, версия
 схемы, счётчики и подпись каждого выданного файла ключом из DP_LICENSE_KEY.
 `drill` — учение: копия разворачивается в чистой временной папке, на ней
@@ -37,6 +39,7 @@ KEYS в bot/app/core/rsa_verify.py — единственное, что уезж
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import os
 import pathlib
@@ -56,7 +59,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from . import account, auth, config, contracts, db, depozit_net, keys, license, mail, maib, payments, pdf, phones, push, revoke, smsmd, tiers, trial
+from . import account, auth, config, contracts, db, depozit_net, jumatati, keys, license, mail, maib, payments, pdf, phones, push, revoke, smsmd, tiers, trial
 
 OK, WARN, BAD = "ok", "⚠", "✗"
 PULL_MAX_DAYS = 3        # отметка вывоза копий старше — предупреждение (ПК выключен)
@@ -67,8 +70,21 @@ MAIB_SANDBOX_HOST = "sandbox.maibmerchants.md"
 # ---------- бэкап ----------
 
 
+_COPY = re.compile(r"cloud-(\d{8}-\d{6})(?:-\d+)?\.db")
+
+
+def vechi(names: list[str], now: datetime, days: int) -> list[str]:
+    """Копии старше `days` дней по дате в имени; самая свежая остаётся всегда, чужие имена не в счёт."""
+    dated = []
+    for n in names:
+        with contextlib.suppress(ValueError):       # цифры, но не дата
+            if m := _COPY.fullmatch(n):
+                dated.append((datetime.strptime(m[1], "%Y%m%d-%H%M%S").replace(tzinfo=timezone.utc), n))
+    return [n for at, n in sorted(dated)[:-1] if at < now - timedelta(days=days)]
+
+
 def backup(db_path: pathlib.Path, out_dir: pathlib.Path, keep: int = 30) -> pathlib.Path:
-    """Согласованная копия живой базы в out_dir/cloud-ГГГГММДД-ЧЧММСС.db; старше keep штук — удаляются."""
+    """Согласованная копия живой базы в out_dir/cloud-ГГГГММДД-ЧЧММСС.db; те, что старше keep дней, удаляются."""
     if not db_path.exists():
         raise FileNotFoundError(f"базы нет: {db_path}")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -91,9 +107,8 @@ def backup(db_path: pathlib.Path, out_dir: pathlib.Path, keep: int = 30) -> path
         dst_path.unlink(missing_ok=True)
         raise RuntimeError(f"копия не прошла проверку целостности: {rep['integrity']}")
     if keep > 0:
-        old = sorted(out_dir.glob("cloud-*.db"))[:-keep]
-        for f in old:
-            f.unlink()
+        for name in vechi([p.name for p in out_dir.iterdir()], datetime.now(timezone.utc), keep):
+            (out_dir / name).unlink()
     return dst_path
 
 
@@ -178,7 +193,7 @@ def drill(backup_path: pathlib.Path, timeout: float = 40.0) -> tuple[bool, list[
         env = dict(os.environ)
         # живых карточек учение не касается: ни рядом, ни на втором сервере
         env.update({"DP_CLOUD_DB": str(target), "DP_SMTP_HOST": "", "DP_MAIL_OUTBOX": str(work / "outbox"),
-                    "DP_DEPOZIT": "", "DP_DEPOZIT_URL": ""})
+                    "DP_DEPOZIT": "", "DP_DEPOZIT_URL": "", "DP_DEPOZIT_SECRET": ""})
         said = work / "server.log"
         log = said.open("wb")
         # порт выбирает сам сервер: найденный заранее успевает занять сосед, и на /health ответил бы он
@@ -527,6 +542,16 @@ def reissue(apply: bool, now: datetime | None = None) -> list[str]:
     return lines
 
 
+def telefoane_verifica() -> int:
+    """Базу и половины PIN вернули вместе, расхождения не видно: закрыть телефоны до полного списка людей → у скольких клиник."""
+    db.init()
+    with db.connect(immediate=True) as con:
+        jumatati.verifica(con)
+        con.execute("UPDATE copii_meta SET pas=pas+1")
+        jumatati.verifica(con)
+        return con.execute("SELECT count(*) FROM copii WHERE verif=1").fetchone()[0]
+
+
 # ---------- командная строка ----------
 
 
@@ -543,7 +568,7 @@ def main(argv=None) -> int:
     sub.add_parser("check", help="окружение готово к работе?")
     b = sub.add_parser("backup", help="согласованная копия базы")
     b.add_argument("--dir", required=True, help="папка копий")
-    b.add_argument("--keep", type=int, default=30, help="сколько последних копий оставить (0 — все)")
+    b.add_argument("--keep", type=int, default=30, help="сколько дней хранить копии (0 — все)")
     v = sub.add_parser("verify-backup", help="проверить копию: целостность, схема, подписи")
     v.add_argument("file")
     d = sub.add_parser("drill", help="учение: поднять сервер на копии в чистой папке")
@@ -557,6 +582,7 @@ def main(argv=None) -> int:
     who.add_argument("--clinic", help="номер клиники")
     who.add_argument("--all", action="store_true", help="у всех клиник")
     p.add_argument("--apply", action="store_true", help="отключить: подключать придётся заново, программы сменят ключи")
+    sub.add_parser("telefoane-verifica", help="сервер вернули из образа диска: телефоны закрыты, пока программа не пришлёт список людей")
     a = ap.parse_args(argv)
 
     if a.cmd == "hash-password":
@@ -626,6 +652,9 @@ def main(argv=None) -> int:
         db.init()
         for line in reissue(a.apply):
             print(line)
+        return 0
+    if a.cmd == "telefoane-verifica":
+        print(f"телефоны закрыты до списка из программы, клиник: {telefoane_verifica()}")
         return 0
     if a.cmd == "phones-off":
         db.init()

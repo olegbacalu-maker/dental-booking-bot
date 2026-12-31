@@ -316,6 +316,8 @@ SUITES = [
     ("Прод: проверка окружения", test_deploy.suite_check),
     ("Прод: файлы развёртывания согласованы", test_deploy.suite_files),
     ("Прод: второй сервер, его файлы и проверка", test_deploy.suite_depozit),
+    ("Прод: срок копий базы", test_deploy.suite_termen),
+    ("Прод: сервер вернули — телефоны и журнал базы", test_deploy.suite_disc),
     ("Договор и сайт: страницы говорят то же, что сервер и письма", test_contract.suite),
     ("Документы: приложение кабинета, счётчики, копии сервера", test_contract.suite_app_base),
     ("Документы: карточка, QR и заявки — сроки из кода", test_contract.suite_app_cereri),
