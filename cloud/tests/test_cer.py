@@ -51,6 +51,11 @@ S["запись из заявки"] = async () => {
   out["запись по заявке — одно поручение: визит и заявка в нём вместе"] = [sentN(c), b.op, b.ob, b.nou.la, b.nou.med]; await cerList(); out["в списке она ждёт, второй раз не записать"] = [cards1()[0].includes(W["S2/2"]), has(W.C12)];
   await raspuns(c, b.id, { cod: "ok", viz: { id: 540, c: "0c11d2e3" } }); out["записано — заявка уже среди закрытых"] = seg();
 };
+S["начали из заявки и ушли"] = async () => {
+  const c = await clin({ rights: POL }), both = [CER(A("a1"), { rev: 5 }), CER(A("b2"), { rev: 2, nume: "Vera Exemplu", fise: [2] })]; await cereri(c, both); const form = async (n) => { await cerList(); const e = document.querySelectorAll(".cer")[n]; await [...e.walk()].find((x) => x.tag === "button" && clean(x).startsWith(W.C12)).fire("click"); await says(W.C1); await calm(); }, nota = () => document.querySelector("textarea");
+  const nume = () => ["Ștefan Probă", "Vera Exemplu"].filter((x) => text().includes(x)); await form(0); const prima = nume(); await press("Dr. Ana"); await until(() => document.querySelector(".os"), "часы"); await press("10:30"); await until(nota, "заметка"); nota().value = "sună înainte"; document.querySelector("main.sc").fire("input", { type: "input", target: nota() }); await cereri(c, both, 1);
+  await press(W["Z1/3"]); await calm(); const tab = [text().includes(W.C1), nota()?.value || ""]; await form(1); const alta = [nume(), nota()?.value || ""]; await form(0); out["начатая из заявки ждёт в ней: ни вкладка, ни соседняя заявка её не берут"] = [prima.length, tab, alta[0].join() !== prima.join(), alta[1], nume().join() === prima.join(), nota()?.value, !!find("Programează · ")];
+};
 S["вошли не с первого раза"] = async () => {
   const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"), { rev: 5 })]); await cerList(); await press(W.C12); await press("Dr. Ana"); await until(() => document.querySelector(".os")); await press("10:30"); await press("Programează · "); const b = await one(c, 1);
   await raspuns(c, b.id, { cod: "ocupat", ore: [{ la: MAI + "T11:00", med: "ana" }] }); await cereri(c, [CER(A("a1"), { rev: 6, st: "sunat" })]); await sentList(); await press("11:00"); const b2 = await one(c, 2);
@@ -146,6 +151,7 @@ _CER_WANT = {
     "передумал — ничего не ушло; подтвердил — ушло с новой правкой": [1, {"cer": {"id": A("a1"), "rev": 4}}, {"cer": "fals"}],
     "решили в клинике — отказ назван и сказано, что с ней сейчас": [True],
     "окно знает заявку: пациент, день, услуга и только нужные часы": [True, True, True, True, "09:00", "11:45", True, True],
+    "начатая из заявки ждёт в ней: ни вкладка, ни соседняя заявка её не берут": [1, [False, ""], True, "", True, "sună înainte", True],
     "под кнопкой сказано, что заявка закроется": [True],
     "запись по заявке — одно поручение: визит и заявка в нём вместе": [1, "programeaza", {"pac": {"id": 1, "c": "9f3a11c0"}, "cer": {"id": A("a1"), "rev": 5}}, "MÂINET10:30", "ana"],
     "в списке она ждёт, второй раз не записать": [True, False],
