@@ -55,11 +55,12 @@ const model = () => { const o = {}; page.day.forEach(([m, a, d, n, sn, st, r], i
 const RECEPTIE = ["fise", "cont", "zi:ana", "zi:ion", "zi:vera"];
 
 /** Экран на своём ctx. `src(vid, pr, med)` → {cod, body}. */
-function scene({ drept = RECEPTIE, med = "", clinic = CLIN, days = { [DAY]: model() }, cards = {}, src = null, prefs = {}, arg = null, what = zi, find = () => {}, poate = false, sent = FARA } = {}) {
-  const s = { root: new El("main"), asked: [], went: [], heads: [], prefs, days, closed: false, drept, clinic };
+function scene({ drept = RECEPTIE, med = "", clinic = CLIN, days = { [DAY]: model() }, cards = {}, src = null, prefs = {}, arg = null, what = zi, find = () => {}, poate = false, sent = FARA, kasa = {} } = {}) {
+  const s = { kasa, root: new El("main"), asked: [], went: [], heads: [], prefs, days, closed: false, drept, clinic };
   s.src = src || ((vid, pr, m) => { if (vid !== "zi") return cards[`${vid}|${pr}`] ? { cod: "", body: cards[`${vid}|${pr}`] } : { cod: "nu_e", body: null };
     const v = s.days[pr]?.[m]; return v ? { cod: "", body: { h: { n: s.n || 1 }, viz: v } } : { cod: "nu_e", body: null }; });
   s.ctx = { t: T, arg, find, sent, poate: () => poate, vorba: (x) => scrie.vorba(T, x), fapte: (...a) => scrie.fapte(...a), card: async (vid, pr, m = "") => { s.asked.push(`${vid}|${pr}|${m}`); const got = await s.src(vid, pr, m); if (s.closed) throw new Error("Closed"); return got; },
+    bani: async (from, to) => { s.asked.push(`bani|${from}|${to}`); const got = []; for (let d = from; d <= to; d = ui.addDays(d, 1)) got.push([d, s.kasa && (d in s.kasa ? s.kasa[d] : 0)]); return got; },
     get me() { return { om: "o1", med, nume: med ? "Dr. Ana Exemplu" : "", drept: s.drept }; }, get clinic() { return s.clinic; }, today: () => ui.local(at, "Europe/Chisinau").zi,
     word: (cod, vid) => `${cod}!`, departe: (zi) => s.offline && zi > ui.addDays(s.ctx.today(), 30), peste: (off) => { s.over = off; return () => { s.over = null; }; }, head: (x) => { s.heads.push(x); }, go: (...a) => { s.went.push(a); }, back() {}, tine: (k, v) => { if (v !== undefined) s.prefs[k] = v; return s.prefs[k]; } };
   s.view = what.mount(s.root, s.ctx);
@@ -113,11 +114,17 @@ out["окна сегодня — не раньше «сейчас»"] = zi.free(
   out["врач видит только себя: чужого дня не спрашивали, переключателя нет"] = [s.head().title, s.head().sub, s.head().right.length, [...new Set(s.asked.map((x) => x.split("|")[2]))], s.all(".flt").length, s.all(".dsw").length, s.ids().length];
   s.off(); const two = await start({ drept: ["fise", "zi:ana"], med: "ana", prefs: { vedere: "grila" } }); out["врачу сетка не откроется, даже если её запомнили"] = two.all(".grila").length; two.off();
   const one = await start({ drept: ["fise", "cont", "zi:ion"] }); out["клиника с одним врачом: видов нет"] = [one.head().title, one.head().right.length, one.all(".flt").length, one.all(".dsw").length]; one.off();
-  const cash = { "bani|2027-01-14": { zi: DAY, total: 8450, n: 3 } }, d = await start({ drept: [...RECEPTIE, "bani"], cards: cash }), tiles = (x) => x.root.querySelector(".tls")?.kids.map((e) => clean(e.textContent)) ?? null;
-  out["директор: цифры дня и чем занят каждый врач"] = [tiles(d), d.all(".dc").map((e) => clean(e.textContent))]; d.off();
-  const r = await start({ cards: cash }); out["регистратуре кассы нет, её и не спрашивали"] = [tiles(r), r.asked.some((x) => x.startsWith("bani"))]; r.off();
-  const part = await start({ drept: [...RECEPTIE, "bani"], src: (vid, pr, m) => (m === "ion" ? { cod: "neprimit", body: null } : vid === "bani" ? { cod: "lipsa", body: null } : { cod: "", body: { viz: model()[m] } }) }); out["не всё пришло — прочерк, а не неверная сумма"] = tiles(part); part.off();
-  const nul = await start({ drept: [...RECEPTIE, "bani"], days: { [DAY]: { ana: [viz(1, 700, 30)] } } }); out["одна: форма слова, касса без оплат — ноль"] = tiles(nul); nul.off();
+  const DIR = [...RECEPTIE, "bani"], kasa = { [DAY]: 8450, "2027-01-11": 1000, "2027-01-10": 500, "2027-01-01": 2000 }, casa = (x) => { const b = x.root.querySelector(".bn"); return b && [clean(b.querySelector("h2").textContent), ...b.querySelector(".c3").kids.map((e) => clean(e.textContent)), ...b.querySelectorAll("p").map((e) => clean(e.textContent))]; };
+  const d = await start({ drept: DIR, kasa }), tiles = (x) => x.root.querySelector(".tls")?.kids.map((e) => clean(e.textContent)) ?? null;
+  out["директор: цифры дня и чем занят каждый врач"] = [tiles(d), d.all(".dc").map((e) => clean(e.textContent))]; out["деньги: сегодня, с понедельника, с первого числа"] = [casa(d), d.asked.filter((x) => x.startsWith("bani"))];
+  d.kasa = { ...kasa, "2027-01-13": 50 }; d.view.update([{ vid: "bani", pr: "2027-01-13", name: "bani" }]); await flush(); const more = casa(d)[2]; d.kasa = { ...kasa, "2027-01-12": 60 }; d.view.update([]); await flush(); out["оплату внесли — суммы новые, и от карточки, и от одного пульса"] = [more, casa(d)[2]]; d.off();
+  const r = await start({ kasa }), dr = await start({ kasa, drept: ["fise", "zi:ana"], med: "ana" }); out["регистратуре кассы нет, её и не спрашивали"] = [r, dr].flatMap((x) => [tiles(x), casa(x), x.asked.some((q) => q.startsWith("bani"))]); r.off(); dr.off();
+  const part = await start({ drept: DIR, kasa: null, src: (vid, pr, m) => (m === "ion" ? { cod: "neprimit", body: null } : { cod: "", body: { viz: model()[m] } }) }); out["не всё пришло — прочерк, а не неверная сумма"] = [tiles(part), casa(part)]; part.off();
+  const gap = async (...lipsa) => { const x = await start({ drept: DIR, kasa: { ...kasa, ...Object.fromEntries(lipsa.map((k) => [k, null])) } }), got = casa(x).slice(1); x.off(); return got; };
+  out["дня нет на телефоне: сумма не выдана за полную, дни сосчитаны"] = [await gap("2027-01-05"), await gap("2027-01-12"), await gap("2027-01-12", "2027-01-05", "2027-01-06"), await gap(DAY)];
+  const minus = await start({ drept: DIR, kasa: { [DAY]: -1500, "2027-01-02": 1234567 } }); out["вернули больше, чем взяли; семь цифр в месяце"] = casa(minus).slice(1); minus.off();
+  const an = (n) => (d) => [d, n]; out["первое число: неделя началась в прошлом месяце и больше месяца"] = zi.perioade(["2027-03-28", "2027-03-29", "2027-03-30", "2027-03-31", "2027-04-01"].map(an(10)), "2027-04-01");
+  const nul = await start({ drept: DIR, days: { [DAY]: { ana: [viz(1, 700, 30)] } } }); out["одна: форма слова, касса без оплат — ноль"] = [tiles(nul), casa(nul)]; nul.off();
 }
 // ---------- слова о пустом дне ----------
 {
@@ -208,7 +215,7 @@ out["окна сегодня — не раньше «сейчас»"] = zi.free(
   const busy = await start({ src: () => ({ cod: "slow_down", body: null }) }), k0 = busy.asked.length; for (let i = 0; i < 19; i++) { run("tick"); await flush(); } const k1 = busy.asked.length; run("tick"); await flush(); out["сервер просит подождать — не частим"] = [k1 - k0, busy.asked.length - k1]; busy.off();
   const m2 = await start({ prefs: { vedere: "medic" } }), w2 = m2.root.querySelector("select"); at += 50000; await w2.fire("pointerdown"); at += 15000; run("tick"); await flush(); const held = m2.root.querySelector("select") === w2; at += 60000; run("tick"); await flush(); out["открытый список врачей не закрываем, потом рисуем снова"] = [held, m2.root.querySelector("select") === w2]; at -= 125000; m2.off();
   const med = CLIN.med.map((x) => (x.id === "ana" ? { ...x, cab: ["c1", "c2"] } : x)), rooms = await start({ drept: ["fise", "bani", "cont", "zi:ana", "zi:ion"], clinic: { ...CLIN, med, orar: { ana: { s: Array(7).fill([[660, 900]]) }, ion: { s: Array(7).fill([]) } } }, days: { [DAY]: { ana: [viz(1, 660, 60, { cab: "c2" }), viz(2, 840, 60)] } } });
-  out["общий час двух кабинетов врача — один"] = clean(rooms.root.querySelector(".tls").textContent).includes("4 ore libere azi"); rooms.off();
+  out["общий час двух кабинетов врача — один"] = clean(rooms.root.querySelector(".tls").textContent).includes("4 ore libere"); rooms.off();
 }
 // ---------- запись в окно ----------
 {
@@ -273,12 +280,21 @@ _WANT = {
     "врачу сетка не откроется, даже если её запомнили": 0,
     "клиника с одним врачом: видов нет": ["Ziua clinicii", 0, 0, 0],
     "директор: цифры дня и чем занят каждый врач": [
-        ["22 vizite azi · 6 finalizate", "12,5 ore libere azi", "8 450 MDL încasat azi", "2 nu au venit"],
+        ["22 vizite azi", "12,5 ore libere", "2 nu au venit"],
         ["Dr. Ana Exemplu 5 vizite Acum: Ion Schiță · Tratament canal", "Dr. Ion Model 9 vizite Acum: Elena Probă · Extracție",
          "Dr. Vera Schiță 8 vizite Acum: liber până la 10:45"]],
-    "регистратуре кассы нет, её и не спрашивали": [None, False],
-    "не всё пришло — прочерк, а не неверная сумма": ["— vizite azi", "— ore libere azi", "— încasat azi", "— nu au venit"],
-    "одна: форма слова, касса без оплат — ноль": ["1 vizită azi", "22,5 ore libere azi", "0 MDL încasat azi", "0 nu au venit"],
+    "деньги: сегодня, с понедельника, с первого числа": [["Încasat, MDL", "8 450 azi", "9 450 săptămâna", "11 950 luna"], ["bani|2027-01-01|2027-01-14"]],
+    "оплату внесли — суммы новые, и от карточки, и от одного пульса": ["9 500 săptămâna", "9 510 săptămâna"],
+    "регистратуре кассы нет, её и не спрашивали": [None, None, False, None, None, False],
+    "не всё пришло — прочерк, а не неверная сумма": [["— vizite azi", "— ore libere", "— nu au venit"], ["Încasat, MDL", "— azi", "— săptămâna", "— luna"]],
+    "дня нет на телефоне: сумма не выдана за полную, дни сосчитаны": [
+        ["8 450 azi", "9 450 săptămâna", "11 950 luna", "Luna nu este completă: lipsește o zi."],
+        ["8 450 azi", "9 450 săptămâna", "11 950 luna", "Săptămâna și luna nu sunt complete: lipsește o zi."],
+        ["8 450 azi", "9 450 săptămâna", "11 950 luna", "Săptămâna nu este completă: lipsește o zi.", "Luna nu este completă: lipsesc 3 zile."],
+        ["— azi", "1 000 săptămâna", "3 500 luna", "Săptămâna și luna nu sunt complete: lipsește o zi."]],
+    "вернули больше, чем взяли; семь цифр в месяце": ["-1 500 azi", "-1 500 săptămâna", "1 233 067 luna"],
+    "первое число: неделя началась в прошлом месяце и больше месяца": {"azi": {"total": 10, "lipsa": 0}, "sapt": {"total": 40, "lipsa": 0}, "luna": {"total": 10, "lipsa": 0}},
+    "одна: форма слова, касса без оплат — ноль": [["1 vizită azi", "22,5 ore libere", "0 nu au venit"], ["Încasat, MDL", "0 azi", "0 săptămâna", "0 luna"]],
     "пусто, не прислано, не на телефоне, слишком давно — четыре разных слова": ["Nicio programare în această zi.", "neprimit!", "lipsa!", "departe!"],
     "не ответил один врач — назван он, «записей нет» не говорим": "I. Model neprimit!",
     "старая карточка: и день, и слово": "Toate · 1 De confirmat · 1 | A. Exemplu neprimit! | 11:40 Pacient P1 A. Exemplu · Consultație",
@@ -396,6 +412,29 @@ def suite_live(res: Result) -> None:
     _judge(res, _node(res, files.pop("run.js"), files), _LIVE_WANT, "день в приложении")
 
 
+# Образец общий с программой: `tests/test_kasa_tel.py` кладёт те же оплаты в базу и сверяет те же суммы со статистикой.
+_KASA_RUN = r"""
+const KASA = JSON.parse(readFileSync("kasa.json", "utf8")), clean = (e) => e.textContent.replace(/\u2060/g, "").replace(/\s+/g, " ").trim();
+for (const [i, v] of KASA.vederi.entries()) {
+  world(); ahead = Date.parse(v.acum) - real.now(); await place("c" + i, "Clinica Unu", "AAAA1111", (c) => { c.now = Date.now(); c.grant(["fise", "zi:ana", "zi:ion", "bani"]);
+    for (const [zi, total] of Object.entries(KASA.zile)) if (zi <= v.azi[1]) c.put("bani", "bani", zi, { zi, total, met: {}, n: 1 }); c.pulses(); });
+  await first(); const box = await until(() => { const b = document.querySelector(".bn"); return b && !clean(b).includes("—") && b; }, "касса"); out[v.azi[0]] = [...box.querySelector(".c3").kids, ...box.querySelectorAll("p")].map(clean);
+}
+out["ни false, ни undefined"] = [...dirty]; out["отказов, которых никто не ждал, нет"] = lost;
+console.log(JSON.stringify(out)); process.exit(0);
+"""
+
+
+def suite_kasa(res: Result) -> None:
+    """Касса на экране директора — те же числа, что в статистике программы за те же дни."""
+    kasa, head = json.loads((CLOUD.parent / "tests" / "fixtures" / "kasa_telefon.json").read_text(encoding="utf-8")), _APP_RUN.partition("const S = {};\n")[0]
+    files = {**_files(head + _KASA_RUN), "kasa.json": json.dumps(kasa)}
+    show = lambda n: f"{n:,}".replace(",", " ")  # noqa: E731
+    want = {v["azi"][0]: [f"{show(v[k][2])} {name}" for k, name in (("azi", "azi"), ("sapt", "săptămâna"), ("luna", "luna"))] for v in kasa["vederi"]}
+    res.check("касса: якорь — образцов два, неделя и месяц в них разные", [len(want), all(v["sapt"][0] != v["luna"][0] for v in kasa["vederi"])], [2, True])
+    _judge(res, _node(res, files.pop("run.js"), files), {**want, "ни false, ни undefined": [], "отказов, которых никто не ждал, нет": []}, "касса")
+
+
 def suite_styles(res: Result) -> None:
     """Политика страницы закрывает атрибут `style`: место блока ставится свойством, иначе сетка сложилась бы в кучу."""
     src, css = _src(tel_page.JS["zi"]), _src("/app/zi.css")
@@ -410,5 +449,6 @@ def suite_styles(res: Result) -> None:
 SUITES = [
     ("Телефон сотрудника: день тремя видами и визит в node", suite),
     ("Телефон сотрудника: день внутри приложения — память вида, визит, «Назад»", suite_live),
+    ("Телефон сотрудника: касса — те же суммы, что в программе", suite_kasa),
     ("Телефон сотрудника: день — место блоков и цвета врачей", suite_styles),
 ]

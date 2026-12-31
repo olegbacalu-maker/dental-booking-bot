@@ -51,6 +51,11 @@ S["запись из заявки"] = async () => {
   out["запись по заявке — одно поручение: визит и заявка в нём вместе"] = [sentN(c), b.op, b.ob, b.nou.la, b.nou.med]; await cerList(); out["в списке она ждёт, второй раз не записать"] = [cards1()[0].includes(W["S2/2"]), has(W.C12)];
   await raspuns(c, b.id, { cod: "ok", viz: { id: 540, c: "0c11d2e3" } }); out["записано — заявка уже среди закрытых"] = seg();
 };
+S["начали из заявки и ушли"] = async () => {
+  const c = await clin({ rights: POL }), both = [CER(A("a1"), { rev: 5 }), CER(A("b2"), { rev: 2, nume: "Vera Exemplu", fise: [2] })]; await cereri(c, both); const form = async (n) => { await cerList(); const e = document.querySelectorAll(".cer")[n]; await [...e.walk()].find((x) => x.tag === "button" && clean(x).startsWith(W.C12)).fire("click"); await says(W.C1); await calm(); }, nota = () => document.querySelector("textarea");
+  const nume = () => ["Ștefan Probă", "Vera Exemplu"].filter((x) => text().includes(x)); await form(0); const prima = nume(); await press("Dr. Ana"); await until(() => document.querySelector(".os"), "часы"); await press("10:30"); await until(nota, "заметка"); nota().value = "sună înainte"; document.querySelector("main.sc").fire("input", { type: "input", target: nota() }); await cereri(c, both, fresh1);
+  await press(W["Z1/3"]); await calm(); const tab = [text().includes(W.C1), nota()?.value || ""]; await form(1); const alta = [nume(), nota()?.value || ""]; await form(0); out["начатая из заявки ждёт в ней: ни вкладка, ни соседняя заявка её не берут"] = [prima.length, tab, alta[0].join() !== prima.join(), alta[1], nume().join() === prima.join(), nota()?.value, !!find("Programează · ")];
+};
 S["вошли не с первого раза"] = async () => {
   const c = await clin({ rights: POL }); await cereri(c, [CER(A("a1"), { rev: 5 })]); await cerList(); await press(W.C12); await press("Dr. Ana"); await until(() => document.querySelector(".os")); await press("10:30"); await press("Programează · "); const b = await one(c, 1);
   await raspuns(c, b.id, { cod: "ocupat", ore: [{ la: MAI + "T11:00", med: "ana" }] }); await cereri(c, [CER(A("a1"), { rev: 6, st: "sunat" })]); await sentList(); await press("11:00"); const b2 = await one(c, 2);
@@ -146,6 +151,7 @@ _CER_WANT = {
     "передумал — ничего не ушло; подтвердил — ушло с новой правкой": [1, {"cer": {"id": A("a1"), "rev": 4}}, {"cer": "fals"}],
     "решили в клинике — отказ назван и сказано, что с ней сейчас": [True],
     "окно знает заявку: пациент, день, услуга и только нужные часы": [True, True, True, True, "09:00", "11:45", True, True],
+    "начатая из заявки ждёт в ней: ни вкладка, ни соседняя заявка её не берут": [1, [False, ""], True, "", True, "sună înainte", True],
     "под кнопкой сказано, что заявка закроется": [True],
     "запись по заявке — одно поручение: визит и заявка в нём вместе": [1, "programeaza", {"pac": {"id": 1, "c": "9f3a11c0"}, "cer": {"id": A("a1"), "rev": 5}}, "MÂINET10:30", "ana"],
     "в списке она ждёт, второй раз не записать": [True, False],
@@ -279,6 +285,48 @@ _NOTIF_WANT = {
 }
 
 
+# Начатое из заявки и из невошедшего: пока их не закрыли, смена клиники о нём спрашивает, потом — нет.
+_LEFT_RUN = ts._MOVE_RUN.partition('S["одна клиника"] = ')[0] + _COMMON + r"""
+/** Нажатие доходит и до экрана: в стенде оно само не поднимается. */
+const apasa = async (e) => { e.closest = (q) => { for (let x = e; x; x = x.parentElement) if (q.split(", ").some((k) => (k[0] === "." ? (x.a.class || "").split(" ").includes(k.slice(1)) : x.tag === k))) return x; return null; }; const main = document.querySelector("main.sc"); await e.fire("click"); main.fire("click", { type: "click", target: e }); await calm(); };
+const tapOn = async (w) => apasa(await until(() => find(w), "кнопка " + w)), asks = async () => { await list(); await pick("Clinica Doi"); const q = !!sheet(); if (q) await press(W["M20/5"]); else await back(); await calm(); return q; };
+const start = async (n = 0) => { const { c } = await two({ c1: { rights: POL } }); await cereri(c, [CER(A("a1"), { rev: 5 })], n); await cerList(); await press(W.C12); await says(W.C1); await calm(); return c; }, hour1 = async () => { await tapOn("Dr. Ana"); await until(() => document.querySelector(".os"), "часы"); await tapOn("10:30"); };
+
+S["отметка"] = async () => { const c = await start(); await apasa(await until(() => [...app().walk()].find((e) => e.a["data-k"] === "m.sunat." + A("a1")), "отметка")); const b = await one(c, 1); await tab("Z1"); await calm(); out["позвонили и отметили из формы — о записи, которой нет, не спрашивают"] = [b.nou.cer, await asks()]; };
+S["отметка, а запись начата"] = async () => { const c = await start(); await hour1(); await apasa([...app().walk()].find((e) => e.a["data-k"] === "m.sunat." + A("a1"))); await one(c, 1); await tab("Z1"); await calm(); out["позвонили, а запись начата — она цела"] = await asks(); };
+S["отметка закрыла"] = async () => { const c = await start(); await hour1(); await apasa([...app().walk()].find((e) => e.a["data-k"] === "m.fals." + A("a1"))); await tapOn(W["cer/fals/m"]); const b = await one(c, 1); await tab("Z1"); await calm(); out["заявку закрыли из заполненной формы — вопроса нет, хотя список ещё прежний"] = [b.nou.cer, await asks()]; };
+S["закрыли в клинике"] = async () => {
+  const c = await start(); await hour1(); await tab("Z1"); await calm(); const before = await asks(); await cereri(c, [CER(A("a1"), { rev: 6, st: "sunat" })], fresh1); const sunat = await asks(); await cereri(c, [CER(A("a1"), { rev: 7, st: "refuzat" })], fresh1 + 1); const shut = await asks(); await cereri(c, [], fresh1 + 2); out["начатая из заявки: спрашивают, пока заявка открыта"] = [before, sunat, shut, await asks()];
+};
+S["список отрезан"] = async () => { const c = await start(); await hour1(); await tab("Z1"); await calm(); await cereri(c, [CER(A("b2"))], fresh1, { tot: 9 }); out["список отрезан, заявки в нём не видно — спрашивают"] = await asks(); };
+S["записали из заявки"] = async () => {
+  const c = await start(); await hour1(); await tab("Z1"); await calm(); await cerList(); await press(W.C12); await calm(); const go = await until(() => find("Programează · ")); await go.fire("click"); await one(c, 1); await calm(); await tab("Z1"); await calm(); out["из заявки записали — спрашивать не о чем"] = await asks();
+};
+S["невошедшее"] = async () => {
+  const c = await start(); await hour1(); await (await until(() => find("Programează · "))).fire("click"); const b = await one(c, 1); await raspuns(c, b.id, { cod: "ocupat", ore: [] }); await sentList(); await press(W.S32); await says(W.N1); await calm(); await hour1(); await tab("Z1"); await calm(); const before = await asks();
+  await sentList(); await press(W.S32); await calm(); const back1 = !!find("Programează · "); await tab("Z1"); await calm(); await sentList(); await press(W["Z14/3"]); await calm(); await tab("Z1"); await calm(); out["начатая из невошедшего ждёт в нём; его закрыли — вопроса нет"] = [before, back1, await asks()];
+};
+""" + ts._TAIL
+
+_LEFT_WANT = {
+    "позвонили и отметили из формы — о записи, которой нет, не спрашивают": ["sunat", False],
+    "позвонили, а запись начата — она цела": True,
+    "заявку закрыли из заполненной формы — вопроса нет, хотя список ещё прежний": ["fals", False],
+    "начатая из заявки: спрашивают, пока заявка открыта": [True, True, False, False],
+    "список отрезан, заявки в нём не видно — спрашивают": True,
+    "из заявки записали — спрашивать не о чем": False,
+    "начатая из невошедшего ждёт в нём; его закрыли — вопроса нет": [True, True, False],
+    "ни на одном экране нет false, undefined, null и пустых скобок": [],
+    "отказов, которых никто не ждал, нет": [],
+}
+
+
+def suite_left(res: Result) -> None:
+    """Вопрос перед сменой клиники называет только ту запись, которую ещё можно открыть."""
+    if res.ok("якорь: мир двух клиник на месте", "async function two(" in _LEFT_RUN and "process.stdout.write" in ts._TAIL and 'S["одна клиника"]' not in _LEFT_RUN):
+        ts._play(res, _LEFT_RUN, _LEFT_WANT, "начатое из заявки")
+
+
 def suite_cereri(res: Result) -> None:
     """Каждое нажатие — одно поручение с телом по договору; до ответа программы заявка и визит ждут."""
     if res.ok("якорь: сцены поручений на месте", "async function clin(" in _FROM and "process.stdout.write" in ts._TAIL):
@@ -316,6 +364,7 @@ def suite_words(res: Result) -> None:
 
 SUITES = [
     ("Телефон сотрудника: заявки и кому звонить в node", suite_cereri),
+    ("Телефон сотрудника: начатая из заявки запись и смена клиники", suite_left),
     ("Телефон сотрудника: уведомления в node", suite_notif),
     ("Телефон сотрудника: слова заявок и уведомлений", suite_words),
 ]

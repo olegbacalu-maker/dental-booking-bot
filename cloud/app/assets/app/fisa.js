@@ -10,9 +10,6 @@ const born = (p) => p.dn || p.an || "";
 
 // ---------- список: недавние, результаты ----------
 
-// набранное помнится, пока открыта копия клиники: её `find` новый после каждого PIN
-const typed = new WeakMap();
-
 /** Поле и список под ним. `pick(id)` — что делает нажатие; `mem` помнит набранное. */
 function lista(root, ctx, { pick, mem, extra = true }) {
   const t = ctx.t, prefix = () => ctx.clinic?.prefix || "", list = h("div", { class: "found", "aria-live": "polite" });
@@ -44,8 +41,8 @@ function lista(root, ctx, { pick, mem, extra = true }) {
 
 /** Экран «Pacienți». */
 export function pacienti(root, ctx) {
-  if (!typed.has(ctx.find)) typed.set(ctx.find, {});
-  const { update } = lista(root, ctx, { mem: typed.get(ctx.find), pick: (id) => ctx.go("fisa", id) });
+  // набранное живёт в сессии и уходит с замком
+  const { update } = lista(root, ctx, { mem: ctx.cautat, pick: (id) => ctx.go("fisa", id) });
   return { update };
 }
 

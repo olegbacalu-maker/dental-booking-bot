@@ -339,7 +339,7 @@ import { norod } from "./norod.mjs";
 const WIRE = JSON.parse(readFileSync("porunci.json", "utf8")), P60 = 60000, S = {};
 /** Экран затих: расшифровка и короткие таймеры кончились. Счёт кругов вместо этого врёт на медленной машине. */
 let busy = 0, began = 0; for (const k of ["digest", "encrypt", "decrypt", "importKey", "exportKey", "generateKey", "deriveBits", "deriveKey", "wrapKey", "unwrapKey", "sign", "verify"]) { const f = crypto.subtle[k].bind(crypto.subtle);
-  Object.defineProperty(crypto.subtle, k, { value: async (...a) => { busy += 1; began += 1; try { return await f(...a); } finally { busy -= 1; } } }); }
+  Object.defineProperty(crypto.subtle, k, { value: async (...a) => { if (N.tine && k === (N.ce || "encrypt")) await N.tine; busy += 1; began += 1; try { return await f(...a); } finally { busy -= 1; } } }); }
 const calm = async () => { for (let i = 0, still = 0; still < 2; i++) { if (i > 1000) throw new Error("экран не затих"); const was = began; await idle(10); await new Promise((r) => real.set(r, 6)); still = busy || began !== was ? 0 : still + 1; } };
 const zile = (n) => { const d = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Chisinau" }).format(real.now()); return new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10); };
 const AZI = zile(0), MAI = zile(1), WEEK = Array(7).fill([[540, 780], [840, 1080]]), fill1 = (w, v) => W[w].replace(/\{(\w+)\}/g, (_, k) => v[k]);
@@ -617,10 +617,281 @@ def suite_words(res: Result) -> None:
     codes = set(re.findall(r"[ {](\w+): \[", table)) | {x.split("/")[0] for x in re.findall(r"\"(\w+/\w+)\": \[", table)}
     res.check("у каждого отказа договора есть своя карточка", sorted(set(WIRE["coduri"]) - codes - {"ok", "inchis"}), [])
 
+# Мир экранов записи, клиник на телефоне две; у второй свои врачи и пациенты.
+_MOVE_RUN = _SCREEN_RUN.partition('S["запись"] = ')[0] + r"""
+const UNU = "402917", DOI = "135790", strip = () => { const e = document.querySelector(".cnm"); return e && !e.hidden ? clean(e) : ""; }, sheet = () => document.querySelector("dialog.foaie"), rows = () => (sheet()?.querySelectorAll("li") || []).map(clean);
+const row = (name) => sheet().querySelectorAll("li").find((x) => clean(x).includes(name)).querySelector("button"), list = async () => { await document.querySelector(".cnm").querySelector("button").fire("click"); await until(sheet, "лист клиник"); await calm(); }, pick = async (name) => { await row(name).fire("click"); await calm(); };
+const tap = (e) => [e, document.querySelector("main.sc")].forEach((x) => x.fire("click", { type: "click", target: e })), put = (label, v) => { const i = input(label); i.value = v; i.fire("input"); document.querySelector("main.sc").fire("input", { type: "input", target: i }); };
+const back = async () => { history.back(); await calm(); }, layers = () => N.depth, tab = (k) => press(W[k]), padOf = (name) => !!document.querySelector("div.pad") && text().includes(name), saved = (w) => idb.text().includes(w);
+/** Две клиники, открыта первая. */
+async function two({ name = "Clinica Doi", c1 = {} } = {}) {
+  const c = await clin(c1), d = await place("c2", name, "BBBB2222", (x) => { x.put("fise", "clinica", "", { nume: name, tel: "+37322000001", prefix: "373", fus: "Europe/Chisinau", cab: [], med: [{ id: "ana", nume: "Dr. Doina Alta", scurt: "D. Alta", activ: true }], serv: [], orar: {} }); x.pulses(); });
+  await first("BBBB2222", DOI); open(); await says(W.M11); await press("CU " + c.name); await typed(UNU); browser(); await synced(); await calm(); return { c, d };
+}
+const input1 = (label) => [...app().walk()].filter((e) => e.tag === "label").find((l) => clean(l).startsWith(label));
+const form = async () => { await tab("Z1/3"); await press(W.F6); put(W["N2/8"], "Proba Schimb"); await calm(); };
+
+S["одна клиника"] = async () => {
+  await clin(); const seen = []; for (const k of ["Z1", "Z1/2", "Z1/3", "Z1/4"]) { await tab(k); seen.push(strip()); } out["одна клиника: ни имени над шапкой, ни строки в «Mai mult»"] = [seen, has(W.M19)];
+};
+S["имя и список"] = async () => {
+  const { c } = await two(), seen = []; for (const k of ["Z1", "Z1/2", "Z1/3", "Z1/4"]) { await tab(k); seen.push(strip()); }
+  out["две клиники: имя открытой — на каждой вкладке, строка — в «Mai mult»"] = [seen, has(W.M19)];
+  await press(W.M19); await until(sheet, "лист"); await calm(); out["лист: открытая отмечена, обе на месте"] = [rows(), row(c.name).a["aria-current"], row("Clinica Doi").a["aria-current"] ?? null, layers()];
+  await back(); out["«Назад» закрывает лист, экран прежний"] = [!!sheet(), has(W.M19), layers()];
+  await list(); await pick(c.name); out["своя клиника — лист закрыт, PIN не спрошен"] = [!!sheet(), !!document.querySelector("div.pad"), layers()];
+};
+S["переход"] = async () => {
+  const { c, d } = await two(), alive = () => timers.filter((t) => !t._destroyed).length; await tab("Z1"); await calm(); const clocks = alive(); await tab("Z1/2"); await until(() => document.getElementById("cauta")); await list(); await pick("Clinica Doi");
+  const n = c.calls.length, asked = padOf("Clinica Doi"), clear = !text().includes("Ștefan") && !strip(); await pin("111222"); await says(W.P9.replace("{n}", 9)); const wrong = [padOf("Clinica Doi"), c.calls.length - n];
+  out["другая клиника: её PIN, на экране ничего от прежней; неверный не пускает"] = [asked, clear, wrong];
+  await typed(DOI); await synced(); await calm(); out["верный PIN — открыта другая, от прежней ничего"] = [strip(), text().includes("Dr. Ana Exemplu"), text().includes("A. Exemplu"), layers()];
+  const k = c.calls.length; await beat(); await beat(); out["прежняя закрыта: её сервер больше не спрашивают, её часы стоят"] = [c.calls.length - k, d.calls.length > 0, alive() - clocks];
+  await list(); await pick(c.name); const again = padOf(c.name); await typed(UNU); await synced(); out["обратно — снова PIN"] = [again, strip()];
+};
+S["«Назад» с PIN"] = async () => {
+  const { c } = await two(); await tab("Z1/4"); await list(); await pick("Clinica Doi"); const deep = layers(); await back(); out["«Назад» телефона с PIN — прежняя клиника без PIN"] = [deep, strip(), !!document.querySelector("div.pad"), layers()];
+  await tab("Z1/2"); await calm(); const lung = [document.querySelector("main.sc"), document.querySelector("main.sc").querySelector("div")]; lung[0].scrollTop = 340; lung[1].scrollLeft = 55; await list(); await pick("Clinica Doi"); lung[0].scrollTop = lung[1].scrollLeft = 0; await back(); out["вернулись на то же место списка"] = [lung[0].scrollTop, lung[1].scrollLeft]; await tab("Z1/4");
+  await list(); await pick("Clinica Doi"); await press(W["Z14/4"]); await calm(); c.zi("ana", AZI, [VIZ(77, 700, { p: { id: 9, c: "9f3a11c9", n: "Nou Venit" } })]); c.pulses(); await beat(); await tab("Z1"); await calm(); out["кнопка на экране — то же; копия дальше живёт"] = [strip(), text().includes("Nou Venit"), layers()];
+  await list(); await pick("Clinica Doi"); c.zi("ana", AZI, [VIZ(78, 700, { p: { id: 9, c: "9f3a11ca", n: "Pe Ascuns" } })]); c.pulses(); await beat(); const hid = text().includes("Pe Ascuns"); await back(); await calm(); out["визит пришёл, пока стоял PIN, — виден после возврата, не раньше"] = [hid, text().includes("Pe Ascuns")];
+};
+S["«Назад» сразу за шестой цифрой"] = async () => {
+  await two(); await tab("Z1/4"); await list(); await pick("Clinica Doi"); const pad = document.querySelector("div.pad"), six = async (d) => { for (const x of d) [...document.querySelector("div.pad").walk()].find((e) => e.a.class === "k" && e.textContent === x).fire("click"); };
+  await six("111222"); await back(); await calm(); const one = [strip(), document.querySelector("div.pad") === pad]; if (!strip()) { await until(() => document.querySelector("div.pad"), "PIN снова"); await back(); } await calm(); out["«Назад» сразу за шестой цифрой — прежняя клиника, а не вечное ожидание"] = [one[1], strip(), !!document.querySelector(".tabs"), layers()];
+  await list(); await pick("Clinica Doi"); let go; N.ce = "deriveBits"; N.tine = new Promise((r) => { go = r; }); await six(DOI); await calm(); await back(); const now = strip(); N.tine = N.ce = null; go(); await calm(); await beat(); out["верный PIN ещё считался, а человек ушёл: чужая клиника не открылась и ничего не нарисовала"] = [now, strip(), padOf("Clinica Doi"), layers()];
+};
+S["сеть пропала на PIN"] = async () => {
+  const { d } = await two(), arrow = () => find(W["Z14/4"]), here = () => [strip(), !!document.querySelector(".tabs"), !!document.querySelector("div.pad"), text().includes(W.P12), layers()]; await tab("Z1/4");
+  const stuck = async () => { await list(); await pick("Clinica Doi"); N.down = true; await pin(DOI); await says(W.P12); }; await stuck(); const has1 = !!arrow(); await arrow().fire("click"); await calm(); out["сеть пропала на чужом PIN: стрелка ведёт в прежнюю клинику"] = [has1, here()];
+  N.down = false; await stuck(); await back(); await calm(); out["кнопка «назад» телефона — туда же"] = here();
+  N.down = false; const n = d.calls.length, asks = N.log.filter(([x]) => x === "half/open").length; await beat(); await beat(); await idle(30); await calm(); out["сеть вернулась — брошенный вход молчит"] = [here(), d.calls.length - n, N.log.filter(([x]) => x === "half/open").length - asks];
+  await stuck(); nav.onLine = false; await press(W.Z14); await calm(); const two2 = [text().includes(W.P12), !!arrow()]; await arrow().fire("click"); await calm(); out["без сети до самого PIN: стрелка есть и ведёт туда же"] = [two2, here()]; nav.onLine = true; N.down = false;
+  await list(); await pick("Clinica Doi"); await typed(DOI); await synced(); await list(); await pick("Clinica Unu"); await typed(UNU); await synced(); await tab("Z1/4"); await list(); await pick("Clinica Doi"); N.down = true; for (let k = 0; k < 5; k += 1) await pin("111222"); await says(W.P12); const five = !!arrow(); await arrow().fire("click"); await calm(); out["пять неверных без сети: стрелка есть и ведёт туда же"] = [five, here()]; N.down = false;
+};
+S["одна клиника без сети"] = async () => {
+  await clin(); nav.onLine = false; N.down = true; open(); await says(W.P12); await calm(); const a = !!find(W["Z14/4"]); nav.onLine = true; await press(W.Z14); await pin("402917"); await says(W.P12); out["одна клиника: на экране без сети стрелки нет, возвращаться некуда"] = [a, !!find(W["Z14/4"])]; N.down = false;
+};
+S["поручение дописалось позже"] = async () => {
+  const { c } = await two(); N.answer = { "porunci/pune": "slow_down", "porunci/trimite": "slow_down", porunci: "slow_down" };
+  const slow = async (ora) => { await form(); await press("Dr. Ana"); await press("Consultație"); await day(MAI); await press(ora); typeIn(W["N2/4"], "060000078"); let go; N.tine = new Promise((r) => { go = r; }); find("Programează · ").fire("click"); await calm(); return async () => { N.tine = null; go(); await calm(); }; };
+  let end = await slow("10:00"); await list(); const was = !!sheet(); await end(); out["поручение дописалось, пока открыт список: листа без «Назад» не остаётся"] = [was, !!sheet(), strip(), layers()];
+  end = await slow("12:00"); await list(); await pick("Clinica Doi"); await press(W["M20/6"]); await calm(); const asked = padOf("Clinica Doi"); await end(); const still = padOf("Clinica Doi"); await back(); out["поручение дописалось под PIN: «Назад» ведёт в прежнюю клинику"] = [asked, still, strip(), !!document.querySelector("div.pad")]; void c;
+};
+S["поиск без выбора"] = async () => {
+  await two(); await tab("Z1/3"); const main = document.querySelector("main.sc"); main.querySelector("button.cauta").fire("click"); const i = await until(() => main.querySelector("div.alege")?.querySelector("input"), "поиск"); i.value = "un"; i.fire("input"); main.fire("input", { type: "input", target: i }); await calm(); await back();
+  await list(); await pick("Clinica Doi"); out["искали пациента и передумали — вопроса нет"] = padOf("Clinica Doi");
+};
+S["имя из поиска под чужим PIN"] = async () => {
+  await two(); await tab("Z1/2"); const i = await until(() => document.getElementById("cauta")); i.value = "Proba Secret"; i.fire("input"); await calm(); await press(W["F6/2"].replace("{nume}", "Proba Secret")); await calm(); const deep = layers(); await list(); await pick("Clinica Doi"); await back();
+  const forma = input(W["N2/8"]).value; await tab("Z1/2"); await calm(); out["вернулись с чужого PIN — имя из поиска на месте и в форме, и в поиске"] = [forma, layers(), deep, document.getElementById("cauta").value];
+};
+S["права под PIN"] = async () => {
+  const { c } = await two(); await list(); await pick("Clinica Doi"); c.grant(["fise", "cont", "zi:ana"]); c.pulses(); await beat(); const still = padOf("Clinica Doi"); await back(); await calm(); out["права сменились, пока стоял PIN: PIN на месте, экран новый после возврата"] = [still, !!document.querySelector("div.pad"), strip(), !!document.querySelector("main.sc").querySelector(".rx") || text().includes(W.D4)];
+};
+S["начатая запись"] = async () => {
+  const { c } = await two(); await tab("Z1/3"); await list(); await pick("Clinica Doi"); out["форма открыта и не тронута — вопроса нет"] = padOf("Clinica Doi"); await back();
+  await form(); await list(); await pick("Clinica Doi"); out["набрано — сперва вопрос, PIN не спрошен"] = [clean(sheet().querySelector("h2")) === W.M20, clean(sheet()).includes("Clinica Doi"), !!document.querySelector("div.pad")];
+  await press(W["M20/5"]); await calm(); out["«Rămâi aici» — форма цела"] = [!!sheet(), input(W["N2/8"]).value, layers()];
+  await list(); await pick("Clinica Doi"); await back(); out["«Назад» на вопросе — тоже остались"] = [!!sheet(), input(W["N2/8"]).value];
+  await list(); await pick("Clinica Doi"); await press(W["M20/6"]); await calm(); const ask = padOf("Clinica Doi"); await back(); out["«Treci» ведёт к PIN; с PIN вернулись — форма цела"] = [ask, input(W["N2/8"]).value];
+  await list(); await pick("Clinica Doi"); await press(W["M20/6"]); await calm(); await typed(DOI); await synced(); await tab("Z1/3"); await calm(); out["в другой клинике ни набранного, ни вопроса о нём"] = [text().includes("Proba Schimb"), saved("Proba Schimb"), sentN(c)];
+  await list(); await pick(c.name); out["там не набирали — вопроса нет"] = padOf(c.name);
+};
+S["вкладка сменилась"] = async () => { const { c } = await two(); await form(); await tab("Z1"); await calm(); await list(); await pick("Clinica Doi"); const ask = [clean(sheet().querySelector("h2")) === W.M20, padOf("Clinica Doi")]; await press(W["M20/6"]); await calm(); await typed(DOI); await synced(); await tab("Z1/3"); await calm(); const there = text().includes("Proba Schimb"); await list(); await pick(c.name); await typed(UNU); await synced(); await tab("Z1/3"); await calm(); out["начатая запись лежит на другой вкладке — вопрос есть; после «Treci» её нет нигде"] = [ask, there, !!input1(W["N2/8"])]; };
+S["перенос и заметка"] = async () => {
+  await two({ c1: { zi: { ana: { [MAI]: [VIZ(5, 600)] } } } }); await openViz(MAI, 5); await press(W.V4); const area = await until(() => document.querySelector("textarea")); area.value = "x"; document.querySelector("main.sc").fire("input", { type: "input", target: area }); await list(); await pick("Clinica Doi"); const note = clean(sheet().querySelector("h2")) === W["M20/3"]; await press(W["M20/5"]); await calm();
+  await press(W["V4/2"]); await calm(); await list(); await pick("Clinica Doi"); out["заметку сохранили — вопроса нет"] = [!!sheet(), padOf("Clinica Doi")]; await back();
+  await tab("Z1"); await openViz(MAI, 5); await press(W["V3/3"]); await until(() => document.querySelector(".os"), "часы"); const hour = [...document.querySelector(".os").walk()].find((e) => clean(e) === "11:00"); hour.closest = (q) => (q === "button" ? hour : null); tap(hour); await calm(); await list(); await pick("Clinica Doi"); out["заметка и перенос названы своими словами"] = [note, clean(sheet().querySelector("h2")) === W["M20/2"]];
+};
+S["неотправленное"] = async () => {
+  const { c } = await two(); await form(); await press("Dr. Ana"); await press("Consultație"); await day(MAI); await press("10:00"); typeIn(W["N2/4"], "060000078"); N.answer = { "porunci/pune": "slow_down", "porunci/trimite": "slow_down", porunci: "slow_down" }; nav.onLine = false; N.down = true; await press("Programează · "); await calm();
+  await list(); const own = rows().find((x) => x.includes(c.name)).includes(W["M19/5"]); await pick("Clinica Doi"); out["без сети: другую не открыть, сказано почему, прежняя на месте"] = [own, text().includes(W.P12), strip(), !!document.querySelector("div.pad"), layers()];
+  nav.onLine = true; await list(); await pick("Clinica Doi"); if (sheet()) { await press(W["M20/6"]); await calm(); } N.down = false; N.answer = null; await typed(DOI); await synced(); const before = sentN(c); await list(); out["ушли с неотправленным: лист другой клиники это говорит, само оно не ушло"] = [rows().find((x) => x.includes(c.name)).includes(W["M19/3"]), before];
+  await pick(c.name); await typed(UNU); await arrived(c, 1); out["открыли снова — поручение ушло"] = (await c.n.ia()).at(-1).nou.la === MAI + "T10:00";
+};
+S["замок на PIN"] = async () => {
+  const { c } = await two(); await tab("Z1"); await list(); await pick("Clinica Doi"); const n = c.calls.length; await idleFor(300001); await says(W.P8); await calm(); await back(); await calm(); out["пять минут на PIN другой — прежняя заперта, «Назад» в неё не ведёт"] = [padOf("Clinica Doi"), strip(), text().includes("Ștefan")];
+  N.every[20000](); await calm(); out["запертую не опрашивают"] = c.calls.length - n; await typed(DOI); await calm(); out["PIN другой после замка открывает её"] = [strip(), layers()];
+};
+S["срок под чужим PIN"] = async () => {
+  const touch = () => (on.pointerdown || []).forEach((f) => f({ type: "pointerdown" })), skip = (ms) => { ahead += ms; mono += ms; }, seen = () => [padOf("Clinica Unu"), strip(), text().includes("Ștefan"), layers()];
+  await two(); await tab("Z1"); await calm(); touch(); await list(); await pick("Clinica Doi"); skip(200000); touch(); await back(); await calm(); const early = [strip(), !!document.querySelector(".tabs")]; skip(100001); N.every[5000](); await calm(); out["вернулись вовремя — открыта, но касания на чужом PIN срока не прибавили"] = [early, seen()];
+  await typed(UNU); await calm(); touch(); await list(); await pick("Clinica Doi"); skip(299999); touch(); skip(2); await back(); await calm(); out["срок вышел под чужим PIN: «назад» телефона — на PIN прежней, а не в её день"] = seen();
+  await typed(UNU); await calm(); touch(); await list(); await pick("Clinica Doi"); skip(300001); touch(); await press(W["Z14/4"]); await calm(); out["то же стрелкой"] = seen();
+  await typed(UNU); await calm(); touch(); await list(); await pick("Clinica Doi"); await idleFor(300001); await says(W.P8); await calm(); const doi = padOf("Clinica Doi"); await press(W["Z14/4"]); await calm(); out["замок уже сработал: стрелка с чужого PIN — на PIN прежней"] = [doi, seen()];
+};
+S["телефон другой клиники отключён"] = async () => {
+  const { d } = await two(); await list(); await pick("Clinica Doi"); delete N.phones[d.phone]; await pin(DOI); await until(() => find(W.M11), "экран отказа"); await calm(); out["другую отключили: стёрта она одна, сказано о ней"] = [phones().map((p) => p.name), text().includes("Clinica Doi"), has(W.M11)];
+};
+S["одинаковые имена"] = async () => {
+  const { c } = await two({ name: "Clinica Unu" }); await until(() => phones().every((p) => p.tel), "телефоны клиник"); await list(); out["филиалы с одним именем различимы по телефону"] = rows().map((x) => [x.includes("+37322000000"), x.includes("+37322000001")]); void c;
+};
+S["звонок и филиал с тем же именем"] = async () => {
+  const p = { id: 1, c: "9f3a11c1", n: "Unu Proba", t: "+37360000001" }; await two({ name: "Clinica Unu", c1: { zi: { ana: { [MAI]: [VIZ(5, 600, { p })] } } } });
+  const go = async (zi) => { await (await until(() => [...app().walk()].find((e) => (e.a["data-zi"] || "") === zi), "день")).fire("click"); await calm(); }, head = () => clean(document.querySelector(".hd"));
+  await go(MAI); await press("De confirmat"); await calm(); document.querySelector(".cf").querySelector(".sn").fire("click"); await calm(); await list(); await row("37322000001").fire("click"); await calm(); await typed(DOI); await calm(); const h1 = head(); await go(AZI);
+  out["позвонили в одной — вторая с тем же именем открывает свой сегодняшний день"] = [h1 === head(), document.querySelectorAll(".cf").length];
+};
+""" + _TAIL
+
+_MOVE_WANT = {
+    "вернулись с чужого PIN — имя из поиска на месте и в форме, и в поиске": ["Proba Secret", 1, 1, "Proba Secret"],
+    "одна клиника: ни имени над шапкой, ни строки в «Mai mult»": [["", "", "", ""], False],
+    "две клиники: имя открытой — на каждой вкладке, строка — в «Mai mult»": [["Clinica Unu"] * 4, True],
+    "лист: открытая отмечена, обе на месте": [["CU Clinica Unu deschisă acum", "CD Clinica Doi"], "true", None, 2],
+    "«Назад» закрывает лист, экран прежний": [False, True, 1],
+    "своя клиника — лист закрыт, PIN не спрошен": [False, False, 1],
+    "другая клиника: её PIN, на экране ничего от прежней; неверный не пускает": [True, True, [True, 0]],
+    "верный PIN — открыта другая, от прежней ничего": ["Clinica Doi", False, False, 0],
+    "прежняя закрыта: её сервер больше не спрашивают, её часы стоят": [0, True, 0],
+    "обратно — снова PIN": [True, "Clinica Unu"],
+    "«Назад» телефона с PIN — прежняя клиника без PIN": [2, "Clinica Unu", False, 1],
+    "вернулись на то же место списка": [340, 55],
+    "кнопка на экране — то же; копия дальше живёт": ["Clinica Unu", True, 0],
+    "визит пришёл, пока стоял PIN, — виден после возврата, не раньше": [False, True],
+    "«Назад» сразу за шестой цифрой — прежняя клиника, а не вечное ожидание": [False, "Clinica Unu", True, 1],
+    "верный PIN ещё считался, а человек ушёл: чужая клиника не открылась и ничего не нарисовала": ["Clinica Unu", "Clinica Unu", False, 1],
+    "сеть пропала на чужом PIN: стрелка ведёт в прежнюю клинику": [True, ["Clinica Unu", True, False, False, 1]],
+    "кнопка «назад» телефона — туда же": ["Clinica Unu", True, False, False, 1],
+    "сеть вернулась — брошенный вход молчит": [["Clinica Unu", True, False, False, 1], 0, 0],
+    "без сети до самого PIN: стрелка есть и ведёт туда же": [[True, True], ["Clinica Unu", True, False, False, 1]],
+    "пять неверных без сети: стрелка есть и ведёт туда же": [True, ["Clinica Unu", True, False, False, 1]],
+    "одна клиника: на экране без сети стрелки нет, возвращаться некуда": [False, False],
+    "поручение дописалось, пока открыт список: листа без «Назад» не остаётся": [True, False, "Clinica Unu", 1],
+    "поручение дописалось под PIN: «Назад» ведёт в прежнюю клинику": [True, True, "Clinica Unu", False],
+    "искали пациента и передумали — вопроса нет": True,
+    "права сменились, пока стоял PIN: PIN на месте, экран новый после возврата": [True, False, "Clinica Unu", True],
+    "форма открыта и не тронута — вопроса нет": True,
+    "набрано — сперва вопрос, PIN не спрошен": [True, True, False],
+    "«Rămâi aici» — форма цела": [False, "Proba Schimb", 1],
+    "«Назад» на вопросе — тоже остались": [False, "Proba Schimb"],
+    "«Treci» ведёт к PIN; с PIN вернулись — форма цела": [True, "Proba Schimb"],
+    "в другой клинике ни набранного, ни вопроса о нём": [False, False, 0],
+    "там не набирали — вопроса нет": True,
+    "начатая запись лежит на другой вкладке — вопрос есть; после «Treci» её нет нигде": [[True, False], False, False],
+    "заметка и перенос названы своими словами": [True, True],
+    "заметку сохранили — вопроса нет": [False, True],
+    "без сети: другую не открыть, сказано почему, прежняя на месте": [True, True, "Clinica Unu", False, 1],
+    "ушли с неотправленным: лист другой клиники это говорит, само оно не ушло": [True, 0],
+    "открыли снова — поручение ушло": True,
+    "пять минут на PIN другой — прежняя заперта, «Назад» в неё не ведёт": [True, "", False],
+    "запертую не опрашивают": 0,
+    "PIN другой после замка открывает её": ["Clinica Doi", 0],
+    "вернулись вовремя — открыта, но касания на чужом PIN срока не прибавили": [["Clinica Unu", True], [True, "", False, 0]],
+    "срок вышел под чужим PIN: «назад» телефона — на PIN прежней, а не в её день": [True, "", False, 0],
+    "то же стрелкой": [True, "", False, 0],
+    "замок уже сработал: стрелка с чужого PIN — на PIN прежней": [True, [True, "", False, 0]],
+    "другую отключили: стёрта она одна, сказано о ней": [["Clinica Unu"], True, True],
+    "филиалы с одним именем различимы по телефону": [[True, False], [False, True]],
+    "позвонили в одной — вторая с тем же именем открывает свой сегодняшний день": [True, 0],
+    "ни на одном экране нет false, undefined, null и пустых скобок": [],
+    "отказов, которых никто не ждал, нет": [],
+}
+
+
+def suite_move(res: Result) -> None:
+    """Из клиники в клинику: чужой PIN, начатая запись, неотправленное, замок."""
+    if res.ok("якорь: мир экранов нашёлся", "async function clin(" in _MOVE_RUN and "process.stdout.write" in _MOVE_RUN and 'S["запись"]' not in _MOVE_RUN):
+        _play(res, _MOVE_RUN, _MOVE_WANT, "переход")
+
+
+# Начатая запись и другие вкладки: введённое живёт в памяти открытого приложения.
+_DRAFT_RUN = _MOVE_RUN.partition('S["одна клиника"] = ')[0] + r"""
+const change = (e, type) => document.querySelector("main.sc").fire(type, { type, target: e }), hour = async (h1) => { await press(h1); const b = document.createElement("button"); b.closest = (q) => (q === "button" ? b : null); change(b, "click"); };
+const gol = () => !input1(W["N2/8"]) && !text().includes("Consultație") && !document.querySelector(".jos")?.kids.length, on1 = () => [...app().walk()].filter((e) => e.tag === "button" && e.a["aria-pressed"] === "true").map((e) => e.a["data-zi"] || clean(e));
+const stare = () => [input1(W["N2/8"]) ? input(W["N2/8"]).value : null, input1(W["N2/4"]) ? input(W["N2/4"]).value : null, on1(), document.querySelector("textarea")?.value ?? null], send = () => press(W.N7.split(" · ")[0] + " · ");
+const full = async (nume = "Proba Cioarna", la = "10:00", zi = MAI) => { await tab("Z1/3"); if (!input1(W["N2/8"])) await press(W.F6); put(W["N2/8"], nume); put(W["N2/4"], "060000078"); await press("Dr. Ana"); await press("Consultație"); await day(zi); await hour(la); const a = await until(() => document.querySelector("textarea")); a.value = "durere mare"; change(a, "input"); await calm(); };
+const PLIN = ["Proba Cioarna", "060000078", ["Dr. Ana Exemplu", "Consultație", MAI, "10:00"], "durere mare"], inel1 = (e) => (e.a["aria-label"] || "").startsWith(W.N1 + ", ");
+
+S["вкладки"] = async () => {
+  const c = await clin(); await full(); const was = stare(), got = []; for (const k of ["Z1/2", "Z1", "Z1/4"]) { await tab(k); await calm(); await tab("Z1/3"); await calm(); got.push(JSON.stringify(stare()) === JSON.stringify(was)); }
+  await beat(); await tab("Z1"); await calm(); out["имя, номер, врач, услуга, день, час и заметка на месте после каждой вкладки"] = [was, got]; out["на диск и на сервер введённое не попало"] = [["Proba Cioarna", "060000078", "durere mare"].map((x) => idb.text().includes(x) || JSON.stringify(N.log).includes(x)), sentN(c), c.n?.rows.size || 0];
+  await tab("Z1/3"); await calm(); await send(); const b = await one(c, 1); out["уходит то, что ввели"] = [b.ob, b.nou];
+};
+S["форму только открыли"] = async () => { await clin(); await tab("Z1/3"); await calm(); await tab("Z1"); await calm(); await tab("Z1/3"); await calm(); out["ничего не ввели — и хранить нечего"] = gol(); };
+S["замок"] = async () => {
+  const c = await clin(); await full(); await tab("Z1/4"); await press(W["M1/6"]); await typed("402917"); await calm(); await tab("Z1/3"); await calm(); const a = gol(); await full(); await idleFor(300001); await typed("402917"); await calm(); await tab("Z1/3"); await calm(); const b = gol(); out["замок рукой и по времени: после PIN форма пустая"] = [a, b];
+  await full(); await tab("Z1"); open(); await typed("402917"); browser(); await calm(); await tab("Z1/3"); await calm(); out["страницу закрыли — форма пустая"] = [gol(), sentN(c)];
+};
+/** Сессию страница наружу не отдаёт: ловим её на записи `arg`, которого нет в начальном наборе полей. */
+const prinde = () => { const x = { s: null }; Object.defineProperty(Object.prototype, "arg", { configurable: true, set(v) { x.s = this; Object.defineProperty(this, "arg", { value: v, writable: true, enumerable: true, configurable: true }); } }); return x; };
+const cauta = async (nume) => { await tab("Z1/2"); const i = await until(() => document.getElementById("cauta")); i.value = nume; i.fire("input"); await calm(); await press(W["F6/2"].replace("{nume}", nume)); await calm(); };
+S["имя из поиска после замка"] = async () => {
+  const x = prinde(); await clin(); await cauta("Proba Secret"); const s = x.s, are = () => [s.stack, s.arg, s.cautat].map((v) => JSON.stringify(v ?? null).includes("Proba Secret")), inainte = are(); await tab("Z1/2"); await calm(); inainte.push(document.getElementById("cauta").value); await press("Proba Secret").catch(() => press(W["F6/2"].replace("{nume}", "Proba Secret"))); await calm();
+  await idleFor(5 * 60000 + 1); await until(() => document.querySelector("div.pad"), "PIN"); delete Object.prototype.arg; out["имя из поиска: замок стёр его из экранов, из формы и из поиска"] = [inainte, are()];
+  await typed("402917"); await calm(); await tab("Z1/2"); const i = await until(() => document.getElementById("cauta")); out["после PIN поиск пуст, а вкладки работают"] = [i.value, !!document.querySelector(".tabs")];
+};
+S["отправили"] = async () => {
+  const c = await clin(); await full(); await tab("Z1/2"); await calm(); await tab("Z1/3"); await calm(); await send(); await one(c, 1); await calm(); await tab("Z1"); await calm(); await tab("Z1/3"); await calm(); out["отправили — форма пустая, запись одна"] = [gol(), has(W.N7.split(" · ")[0] + " · "), sentN(c)];
+  await full("Proba Doi", "12:00"); let go; N.tine = new Promise((r) => { go = r; }); find(W.N7.split(" · ")[0] + " · ").fire("click"); await calm(); await tab("Z1/2"); await calm(); await tab("Z1/3"); await calm(); const seen = stare()[0]; await hour("11:00"); const b2 = !!find(W.N7.split(" · ")[0] + " · "); await send(); await calm(); N.tine = null; go(); await arrived(c, 2); await beat(); await tab("Z1"); await calm(); await tab("Z1/3"); await calm(); out["ушли, пока запись ложилась, вернулись и нажали снова — запись одна, форма пустая"] = [seen, b2, sentN(c), gol()];
+  await full("Proba Trei", "14:00"); N.tine = new Promise((r) => { go = r; }); await send(); await calm(); await tab("Z1/2"); await calm(); N.tine = null; go(); await arrived(c, 3); await calm(); await tab("Z1/3"); await calm(); out["запись легла, пока были на другой вкладке, — форма пустая"] = [sentN(c), gol()];
+};
+S["час"] = async () => {
+  const c = await clin(); await full(); await tab("Z1/2"); c.zi("ana", MAI, [VIZ(9, 600, { p: { id: 9, c: "9f3a11c9", n: "Alt Om" } })]); c.pulses(); await beat(); await tab("Z1/3"); await calm(); const list = [...document.querySelector(".os").walk()].filter((e) => e.tag === "button").map(clean);
+  out["час заняли: его нет, соседний сам не выбран, отправить нечего, прочее на месте"] = [list.includes("10:00"), list.includes("10:15") || list.includes("10:30"), stare().slice(0, 3), has(W.N7.split(" · ")[0] + " · ")];
+};
+S["час короткого визита"] = async () => {
+  const c = await clin(); await full(); const sel = document.querySelector("select"); sel.value = "10"; sel.fire("change", { target: sel }); await calm(); await hour("10:00"); await calm(); const was = stare()[2].at(-1); await tab("Z1/2"); c.zi("ana", MAI, [VIZ(9, 600, { d: 10, p: { id: 9, c: "9f3a11c9", n: "Alt Om" } })]); c.pulses(); await beat(); await tab("Z1/3"); await calm();
+  out["короткий визит: час заняли, до соседнего десять минут — сам он не выбран"] = [was, !!find("10:10"), on1().some((x) => /^\d\d:\d\d$/.test(x)), has(W.N7.split(" · ")[0] + " · ")];
+};
+S["день ещё читается"] = async () => {
+  const c = await clin(); await full(); await tab("Z1/2"); c.zi("ana", MAI, [VIZ(9, 600, { p: { id: 9, c: "9f3a11c9", n: "Alt Om" } })]); c.pulses(); await beat(); let go; N.ce = "decrypt"; N.tine = new Promise((r) => { go = r; }); await tab("Z1/3"); await idle(20); const early = [has(W.N7.split(" · ")[0] + " · "), stare()[0]]; N.tine = N.ce = null; go(); await calm(); out["пока день читается, прежний час отправить нельзя"] = [early, has(W.N7.split(" · ")[0] + " · "), sentN(c)];
+};
+S["«Programare nouă»"] = async () => {
+  const c = await clin(); await full(); await tab("Z1"); await calm(); await (await until(() => [...app().walk()].find((e) => e.a["data-zi"] === MAI), "завтра")).fire("click"); await calm(); await (await until(() => [...app().walk()].find(inel1), "окно дня")).fire("click"); await calm();
+  await press(W.F6); put(W["N2/8"], "Proba Doi"); put(W["N2/4"], "060000055"); if (has("Dr. Ana")) await press("Dr. Ana"); await press("Consultație"); await day(MAI); await hour("11:00"); await send(); await one(c, 1); await press(W["S32/2"]); await calm(); const noua = [!!input1(W["N2/8"]), text().includes("Proba Cioarna")]; await tab("Z1/3"); await calm(); out["«Programare nouă» — форма новая, а начатая ждёт на вкладке"] = [noua, JSON.stringify(stare()) === JSON.stringify(PLIN)];
+};
+S["час прошёл"] = async () => {
+  await clin(); const now = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Chisinau", hour: "2-digit", hourCycle: "h23" }).format(new Date(Date.now()))); ahead += (32 - now) * 3600000 - (now < 8 ? 24 * 3600000 : 0); await beat(); const zi = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Chisinau" }).format(new Date(Date.now()));
+  await full("Proba Tarziu", "10:00", zi); const was = stare()[2]; await tab("Z1/2"); await calm(); ahead += 3 * 3600000; await tab("Z1/3"); await calm(); out["час прошёл: его больше нет и отправить нечего"] = [was.at(-1), on1().includes("10:00"), has(W.N7.split(" · ")[0] + " · "), stare()[0]];
+  await full("Proba Tarziu", "14:00", zi); await tab("Z1/2"); await calm(); ahead += 24 * 3600000; await tab("Z1/3"); await calm(); out["прошёл весь день: стоит сегодняшний, часа нет"] = [on1().includes(zi), on1().some((x) => /^\d\d:\d\d$/.test(x)), stare()[0]];
+};
+S["из дня и из поиска"] = async () => {
+  const c = await clin(); await full(); await tab("Z1"); await calm(); await (await until(() => [...app().walk()].find((e) => e.a["data-zi"] === MAI), "завтра")).fire("click"); await calm(); const g = await until(() => [...app().walk()].find(inel1), "окно дня"); await g.fire("click"); await calm();
+  const dinZi = [input1(W["N2/8"]) ? "форма прежняя" : "новая", document.querySelector("textarea")?.value ?? null]; await tab("Z1/2"); await calm(); await tab("Z1/3"); await calm(); out["с часа дня — форма новая, а начатая ждёт на своей вкладке"] = [dinZi, JSON.stringify(stare()) === JSON.stringify(PLIN)];
+  await tab("Z1/2"); const i = await until(() => document.getElementById("cauta")); i.value = "Zoe Noua"; i.fire("input"); await calm(); await press("Zoe Noua").catch(() => press(W["F6/2"].split("{")[0])); await calm(); const noua = input(W["N2/8"]).value; put(W["N2/4"], "060000055"); await calm(); await tab("Z1"); await calm(); await tab("Z1/3"); await calm(); const intai = stare().slice(0, 2);
+  await press("Dr. Ana"); await press("Consultație"); await day(MAI); await hour("11:00"); await send(); await one(c, 1); await calm(); await tab("Z1/3"); await calm(); out["из поиска — новый пациент; начаты две — ни одна не пропала: сперва последняя, после отправки прежняя"] = [noua, intai, JSON.stringify(stare()) === JSON.stringify(PLIN)];
+};
+S["день словом"] = async () => { for (const k of Object.keys(out)) out[k] = JSON.parse(JSON.stringify(out[k]).replaceAll(MAI, "MÂINE")); };
+""" + _TAIL
+
+_DRAFT_WANT = {
+    "имя из поиска: замок стёр его из экранов, из формы и из поиска": [[True, True, True, "Proba Secret"], [False] * 3],
+    "после PIN поиск пуст, а вкладки работают": ["", True],
+    "имя, номер, врач, услуга, день, час и заметка на месте после каждой вкладки": [["Proba Cioarna", "060000078", ["Dr. Ana Exemplu", "Consultație", "MÂINE", "10:00"], "durere mare"], [True] * 3],
+    "на диск и на сервер введённое не попало": [[False] * 3, 0, 0],
+    "уходит то, что ввели": [{"nou_pac": {"nume": "Proba Cioarna", "tel": "+37360000078"}}, {"la": "MÂINET10:00", "med": "ana", "serv": "consult", "dur": 30, "nota": "durere mare", "sms": True}],
+    "ничего не ввели — и хранить нечего": True,
+    "замок рукой и по времени: после PIN форма пустая": [True, True],
+    "страницу закрыли — форма пустая": [True, 0],
+    "отправили — форма пустая, запись одна": [True, False, 1],
+    "ушли, пока запись ложилась, вернулись и нажали снова — запись одна, форма пустая": ["Proba Doi", True, 2, True],
+    "запись легла, пока были на другой вкладке, — форма пустая": [3, True],
+    "час заняли: его нет, соседний сам не выбран, отправить нечего, прочее на месте": [False, True, ["Proba Cioarna", "060000078", ["Dr. Ana Exemplu", "Consultație", "MÂINE"]], False],
+    "короткий визит: час заняли, до соседнего десять минут — сам он не выбран": ["10:00", True, False, False],
+    "пока день читается, прежний час отправить нельзя": [[False, "Proba Cioarna"], False, 0],
+    "«Programare nouă» — форма новая, а начатая ждёт на вкладке": [[False, False], True],
+    "час прошёл: его больше нет и отправить нечего": ["10:00", False, False, "Proba Tarziu"],
+    "прошёл весь день: стоит сегодняшний, часа нет": [False, False, "Proba Tarziu"],
+    "с часа дня — форма новая, а начатая ждёт на своей вкладке": [["новая", ""], True],
+    "из поиска — новый пациент; начаты две — ни одна не пропала: сперва последняя, после отправки прежняя": ["Zoe Noua", ["Zoe Noua", "060000055"], True],
+    "ни на одном экране нет false, undefined, null и пустых скобок": [],
+    "отказов, которых никто не ждал, нет": [],
+}
+
+
+def suite_draft(res: Result) -> None:
+    """Начатая запись переживает смену вкладки и не переживает замок, клинику и страницу."""
+    if res.ok("якорь: мир экранов нашёлся", "const form = async" in _DRAFT_RUN and "process.stdout.write" in _DRAFT_RUN and 'S["одна клиника"]' not in _DRAFT_RUN):
+        _play(res, _DRAFT_RUN, _DRAFT_WANT, "черновик")
+
+
 
 SUITES = [
     ("Поручения с телефона: свободные часы как у программы", suite_free),
     ("Поручения с телефона: очередь в node", suite_queue),
     ("Поручения с телефона: слова экранов", suite_words),
     ("Поручения с телефона: экраны в приложении", suite_screens),
+    ("Поручения с телефона: переход между клиниками", suite_move),
+    ("Поручения с телефона: начатая запись ждёт на своей вкладке", suite_draft),
 ]

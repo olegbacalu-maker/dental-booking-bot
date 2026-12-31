@@ -3,10 +3,15 @@ const NAME = "dentpilot-rez", STORES = { phones: "id", snaps: "phone", rez: "id"
 export const KEEP_SNAP = 3 * 86400000, KEEP_REZ = 30 * 86400000;
 
 const WAIT = 4000;
-/** Дождаться базы не дольше срока: браузер может не ответить вовсе, ни успехом, ни отказом. */
-export const soon = (work, ms = WAIT) => {
+// одно обращение к базе клиники: на слабом телефоне порция пишется секундами; весь приём сроком не меряем
+const STEP = 5000, STEPS = 6;
+/** Дождаться базы не дольше срока: браузер может не ответить вовсе, ни успехом, ни отказом. Срок шагами — весь сон телефона сойдёт за один шаг. */
+export const soon = (work, ms = WAIT, steps = 1) => {
   let t;
-  return Promise.race([work, new Promise((_, no) => { t = setTimeout(() => no(new Error("timeout")), ms); })]).finally(() => clearTimeout(t));
+  return Promise.race([work, new Promise((_, no) => {
+    const step = (left) => { t = setTimeout(() => (left > 1 ? step(left - 1) : no(new Error("timeout"))), ms); };
+    step(steps);
+  })]).finally(() => clearTimeout(t));
 };
 
 const done = (req) => new Promise((ok, no) => { req.onsuccess = () => ok(req.result); req.onerror = () => no(req.error); });
@@ -25,9 +30,12 @@ function open(name, stores) {
   return bases.get(name);
 }
 
-/** Одна транзакция; запись считается сделанной, когда закончена вся транзакция. */
-async function runIn(db, stores, mode, act) {
-  const tx = (await db).transaction(stores, mode);
+/** Одна транзакция; запись считается сделанной, когда закончена вся транзакция. `cut` — её больше не ждут: о записи уже сказано «не вышло». */
+async function runIn(db, stores, mode, act, cut = null) {
+  const base = await db;
+  cut?.throwIfAborted();
+  const tx = base.transaction(stores, mode);
+  cut?.addEventListener("abort", () => { try { tx.abort(); } catch { /* уже закончена */ } });
   const end = new Promise((ok, no) => { tx.oncomplete = ok; tx.onabort = tx.onerror = () => no(tx.error || new Error("abort")); });
   end.catch(() => {});
   const out = await act(...[].concat(stores).map((s) => tx.objectStore(s)));
@@ -108,7 +116,11 @@ async function drop(id) {
 
 /** База одной клиники на телефоне. `save` — одна порция одной транзакцией. */
 export function copy(id) {
-  const at = (stores, mode, act) => runIn(open(COPY + id, COPY_STORES), stores, mode, act);
+  const name = COPY + id;
+  const at = (stores, mode, act) => {
+    const cut = new AbortController();
+    return soon(runIn(open(name, COPY_STORES), stores, mode, act, cut.signal), STEP, STEPS).catch((e) => { cut.abort(); bases.delete(name); throw e; });
+  };
   return {
     all: (s) => at(s, "readonly", (o) => done(o.getAll())),
     get: (s, k) => at(s, "readonly", (o) => done(o.get(k))),

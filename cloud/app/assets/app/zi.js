@@ -68,6 +68,14 @@ const span = (wins) => { let sum = 0, at = 0; for (const [a, b] of wins) { sum +
 const byTime = (a, b) => a.v.m - b.v.m || (a.v.id < b.v.id ? -1 : a.v.id > b.v.id ? 1 : 0);
 /** «Ion Vasile Schiță» → «I. V. Schiță»: колонка сетки уже имени. */
 const brief = (name) => { const w = name.split(/\s+/).filter(Boolean), last = w.pop() || ""; return [...w.map((x) => x[0] + "."), last].join(" "); };
+/** Недели и месяцы — календарные: в первых числах неделя бывает больше месяца. */
+export function perioade(zile, today) {
+  const from = { azi: today, sapt: monday(today), luna: today.slice(0, 8) + "01" };
+  return Object.fromEntries(Object.entries(from).map(([k, zi]) => {
+    const all = zile.filter(([d]) => d >= zi && d <= today).map(([, n]) => n), known = all.filter((n) => n !== null);
+    return [k, { total: known.length ? known.reduce((a, b) => a + b, 0) : null, lipsa: all.length - known.length }];
+  }));
+}
 const money = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, "\u00a0");
 
 // ---------- общее у дня и визита ----------
@@ -109,9 +117,9 @@ export function mount(root, ctx) {
   let was = called ? { day: ctx.arg.zi, med: ctx.arg.med, pick: ctx.arg.med } : left.get(ctx.find) || null;
   if (called) came.add(ctx.arg);
   left.delete(ctx.find);
-  let today = ctx.today(), day = was?.day || today, minute = -1, dead = false, bani = null, drawn = false, soon = 0;
+  let today = ctx.today(), day = was?.day || today, minute = -1, dead = false, bani = null, baniN = 0, drawn = false, soon = 0;
   let pick = was?.pick || "", med = was?.med || "", open = new Set(was?.open), x = was?.x || 0, picking = 0, beat = 0, suna = !!was?.suna, called1 = "", busyCall = false, callErr = "";
-  if (!called && !was && apel && Date.now() - apel.at < APEL && apel.la === ctx.clinic?.nume) { day = apel.day; suna = true; called1 = apel.k; }
+  if (!called && !was && apel && Date.now() - apel.at < APEL && apel.la === ctx.loc) { day = apel.day; suna = true; called1 = apel.k; }
   apel = null;
   let view = VIEWS.some(([k]) => k === ctx.tine("vedere")) ? ctx.tine("vedere") : "lista";
   const strip = h("div", { class: "wks" }), box = h("div", { class: "ziua", "aria-busy": "true" }), sus = antet(t, "", alta);
@@ -160,9 +168,9 @@ export function mount(root, ctx) {
   }
   async function readBani() {
     if (!ctx.me.drept.includes("bani")) return;
-    const got = await ctx.card("bani", ctx.today()).catch(() => null);
-    if (dead || !got) return;
-    bani = got;
+    const zi = ctx.today(), n = ++baniN, got = await ctx.bani([monday(zi), zi.slice(0, 8) + "01"].sort()[0], zi).catch(() => null);
+    if (dead || !got || n !== baniN) return;
+    bani = perioade(got, zi);
     later();
   }
   /** Список врачей открыт под пальцем: перерисовка закрыла бы его. */
@@ -363,16 +371,26 @@ export function mount(root, ctx) {
     return [...notices(docs), el, cancelled(docs, now)];
   }
 
+  /** Деньги: сегодня, с понедельника, с первого числа. Дня нет на телефоне — неполная сумма так и названа. */
+  function casa() {
+    const { azi, sapt, luna } = bani || {}, part = (x) => x && x.total !== null && x.lipsa > 0, days = (n) => (n === 1 ? t["D21/7"] : say(t["D21/8"], { n: many(n) }));
+    const one = (x, text) => h("div", {}, h("b", {}, x && x.total !== null ? money(x.total) : "—"), h("small", {}, text));
+    const same = part(sapt) && part(luna) && sapt.lipsa === luna.lipsa;
+    const notes = same ? [[t["D21/6"], sapt]] : [[t["D21/4"], sapt], [t["D21/5"], luna]].filter(([, x]) => part(x));
+    return h("section", { class: "bn" }, h("h2", {}, [t["D16/3"], ctx.clinic?.valuta].filter(Boolean).join(", ")),
+      h("div", { class: "c3" }, one(azi, t.D21), one(sapt, t["D21/2"]), one(luna, t["D21/3"])), notes.map(([text, x]) => h("p", {}, `${text}: ${days(x.lipsa)}.`)));
+  }
+
   /** Директору сверху — цифры дня и чем занят каждый врач. Не ответил хоть один врач — вместо неверной суммы прочерк. */
   function director(docs, now) {
     const sure = docs.every((d) => d.cod === "" || d.cod === "nu_e"), all = docs.flatMap((d) => d.rows).map(({ v }) => v).filter((v) => !v.tip && !v.nou), n = (st) => all.filter((v) => v.st === st).length;
     const spare = docs.every((d) => d.wins) && Math.floor(docs.reduce((s, d) => s + span(d.free), 0) / 30) / 2;
-    const cash = bani?.cod === "" && bani.body ? bani.body.total : bani?.cod === "nu_e" ? 0 : null, fin = n("done"), no = n("noshow");
+    const no = n("noshow");
     const box1 = (value, text) => h("div", {}, h("b", {}, value), h("small", {}, text)), or = (ok, value) => (ok ? value : "—");
     const tiles = h("div", { class: "tls" },
-      box1(or(sure, String(all.length)), [sure && all.length === 1 ? t["D16/5"] : t.D16, sure && fin > 0 && (fin === 1 ? t["D7/3"] : say(t["D7/2"], { n: many(fin) }))].filter(Boolean).join(" · ")),
+      box1(or(sure, String(all.length)), sure && all.length === 1 ? t["D16/5"] : t.D16),
       box1(or(sure && spare !== false, String(spare).replace(".", ",")), sure && spare === 1 ? t["D16/6"] : t["D16/2"]),
-      box1(or(cash !== null, `${money(cash || 0)} ${ctx.clinic?.valuta || ""}`.trim()), t["D16/3"]), box1(or(sure, String(no)), sure && no === 1 ? t["D16/7"] : t["D16/4"]));
+      box1(or(sure, String(no)), sure && no === 1 ? t["D16/7"] : t["D16/4"]));
     const ends = docs.flatMap((d) => [...(d.wins || []), ...d.rows.map(({ v }) => [v.m, v.m + v.d])]), a = Math.min(...ends.map((e) => e[0])), b = Math.max(...ends.map((e) => e[1]));
     const bar = (d) => {
       const el = h("div", { class: "bar", "aria-hidden": "true" }), part = (tag, m, len) => { const e = h(tag); e.style.left = 100 * (m - a) / (b - a) + "%"; if (len) e.style.width = 100 * len / (b - a) + "%"; el.append(e); };
@@ -387,7 +405,7 @@ export function mount(root, ctx) {
     };
     const cards = docs.map((d) => h("button", { type: "button", class: "dc", "data-k": "d" + d.id, onclick: () => { med = d.id; show("medic"); } },
       h("span", { class: "r" }, h("b", {}, d.nume), h("small", {}, d.n > 0 && visits(t, d.n))), b > a && bar(d), h("small", {}, doing(d))));
-    return [tiles, ...(docs.length < 2 ? [] : docs.length > FOLD_FROM ? [fold("med", `${t["D2/2"]} · ${docs.length}`, cards)] : cards)];
+    return [tiles, casa(), ...(docs.length < 2 ? [] : docs.length > FOLD_FROM ? [fold("med", `${t["D2/2"]} · ${docs.length}`, cards)] : cards)];
   }
 
   // ---------- кому звонить ----------
@@ -424,7 +442,7 @@ export function mount(root, ctx) {
       h("button", { type: "button", class: "om1", "data-k": "o" + k, onclick: () => see(it) }, h("span", { class: "h" }, hm(v.m)), h("span", { class: "m" }, h("b", {}, title(t, v)),
         h("small", {}, asks ? t.D14 : [m.scurt || m.nume, phone(v.p.t, ctx.clinic?.prefix)].filter(Boolean).join(" · ")), note && h("small", { class: r === "ok" ? "bine" : "atent" }, note),
         x && h("small", { class: "atent" }, [t["st/" + r] || t["D15/3"], ctx.vorba(x.s)].join(" · ")))),
-      v.p.t && h("a", { class: "sn", href: "tel:" + v.p.t, "data-k": "s" + k, "aria-label": `${t.V3}: ${title(t, v)}`, onclick: () => { if (!x && can) { called1 = k; apel = { day, k, la: ctx.clinic?.nume, at: Date.now() }; setTimeout(draw, 0); } } }, icon("call", 22))),
+      v.p.t && h("a", { class: "sn", href: "tel:" + v.p.t, "data-k": "s" + k, "aria-label": `${t.V3}: ${title(t, v)}`, onclick: () => { if (!x && can) { called1 = k; apel = { day, k, la: ctx.loc, at: Date.now() }; setTimeout(draw, 0); } } }, icon("call", 22))),
     !x && can && (asks || (!v.p.t && r !== "ok")) && h("div", { class: "two" }, btn(t.D15, () => answer(it, "ok")), btn(t["D15/2"], () => answer(it, "noanswer"), "w")),
     !x && can && !asks && ["ok", "noanswer"].includes(r) && h("button", { type: "button", class: "lk", "data-k": "a" + k, onclick: () => answer(it, "") }, t["D15/3"]),
     x && ["in_telefon", "trimis"].includes(x.s.k) && h("button", { type: "button", class: "lk", "data-k": "r" + k, onclick: () => ctx.drop(x.o.id) }, t["Z14/3"]));
@@ -519,7 +537,8 @@ export function mount(root, ctx) {
       const ask = [...new Set([...fresh, ...bad])].filter((id) => mine.includes(id));
       if (ask.length) read(ask);
       onStrip();
-      if (what.some((s) => s.vid === "bani")) readBani();
+      // пустой список — догнали копию: день без оплат приходит пульсом, без карточки
+      if (!what.length || what.some((s) => s.vid === "bani")) readBani();
       if (what.some((s) => s.vid === "porunci")) later();
     },
     close() {

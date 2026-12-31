@@ -35,7 +35,7 @@ function world(cards, drept = ["fise", "cont"], over = {}) {
   w.idx.add([[7, "c7", "Ion Schiță", "+37360000012", 1985, "128", false], [8, "c8", "Vera Probă", null, null, null, false], [9, "c9", "Ana Schiță", "+37360000013", "1990-02-03", "129", true]]);
   w.cards = cards;
   w.ctx = { t: W, arg: 7, clinic: CLINIC, me: { drept }, today: () => "2027-01-15", card: async (vid, pr) => { w.asked.push(`${vid}|${pr}`); const c = w.cards[vid]; if (c instanceof Error) throw c; return typeof c === "string" ? { cod: c, body: null } : c?.body ? c : c ? { cod: "", body: c } : { cod: "nu_e", body: null }; },
-    word: (cod, vid) => `<${cod}:${vid || ""}>`, head: (x) => w.heads.push([x.title, (x.sub || "").replace(/\u00a0/g, " ")]), go: (...a) => w.went.push(a), back() {}, peste, vazut: (x) => w.seen.push(x), find: w.idx.find, patient: w.idx.get, recent: () => w.recent.map(w.idx.get).filter(Boolean), whole: () => (w.whole ? w.idx.size() : null), line: () => ({ cod: "proaspat", at: NOW }), ...over };
+    word: (cod, vid) => `<${cod}:${vid || ""}>`, head: (x) => w.heads.push([x.title, (x.sub || "").replace(/\u00a0/g, " ")]), go: (...a) => w.went.push(a), back() {}, peste, vazut: (x) => w.seen.push(x), find: w.idx.find, cautat: {}, patient: w.idx.get, recent: () => w.recent.map(w.idx.get).filter(Boolean), whole: () => (w.whole ? w.idx.size() : null), line: () => ({ cod: "proaspat", at: NOW }), ...over };
   MAIN.replaceChildren(); w.root = new El("div"); MAIN.append(w.root); w.text = () => clean(w.root);
   return w;
 }

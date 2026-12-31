@@ -23,6 +23,10 @@ export const weak = (pin) => { const step = [...pin].slice(1).map((c, i) => c - 
 /** «Назад» открытого экрана PIN: его же зовёт кнопка самого телефона. */
 export let quit = null;
 
+let turn = 0;
+/** С экрана PIN ушли: начатый `enter` больше ничего не рисует и не отвечает, что бы ни ответила сеть. */
+export const leave = () => { turn += 1; };
+
 /** Экран с цифрами → PIN. `left` — кнопка в пустом месте клавиатуры, `extra` — что стоит под ней. */
 function pad({ head, title, text = "", err = "", foot = "", extra = null, left = null, side = null }) {
   return new Promise((ok) => {
@@ -118,26 +122,27 @@ async function addFinger(row, now, held, save) {
 const wrong = (n) => (n === 1 ? T.P10 : say(T.P9, { n }));
 
 /** Нет сети, а половины в памяти нет: цифры спрашивать не о чем. */
-const offline = (p, day) => new Promise((ok) => screen({ title: p.name }, h("main", { class: "pg" },
+const offline = (p, day, side) => new Promise((ok) => screen({ title: p.name, back: side }, h("main", { class: "pg" },
   warn("nonet", T.P12, day ? T.P14 : T.P13), btn(T.Z14, () => ok()), p.tel && link(T["Z14/2"], "tel:" + p.tel, "w", "call"), forgot())));
 
 // есть сеть — PIN сверяет сервер; нет — половина из памяти, и пять неверных её стирают
 /** Вход после открытия приложения или замка; `held` — половины из памяти, `fresh(p)` — строка с диска. → {p, box, held} или {code}. */
 export async function enter(p, held = halves(), side = null, fresh = async (x) => x) {
+  const my = ++turn, live = async (work) => { const got = await work; return my === turn ? got : new Promise(() => {}); };
   let err = "", day = false;
   quit = null;
   for (;;) {
     if (Object.keys(held.keys).length && stale(held)) { drop(held); day = true; }
-    if (navigator.onLine === false && !Object.keys(held.keys).length) { await offline(p, day); err = ""; continue; }
-    const got = await ask(p, err, side, fresh);
+    if (navigator.onLine === false && !Object.keys(held.keys).length) { await live(offline(p, day, side)); err = ""; continue; }
+    const got = await live(ask(p, err, side, fresh));
     busy(p.name);
     if (!got) { err = T.P18; continue; }
     const { ce, secret, wd } = got;
     p = got.p || p;
     const open = (halfKey) => inel.unlock({ secret, halfKey, ...who(p), pk: p.my, wd, wsk: p.wsk });
-    const r = await api("half/open", { tel: p.id, ce, dovada: await inel.dovada(secret, who(p)) });
+    const r = await live(api("half/open", { tel: p.id, ce, dovada: await inel.dovada(secret, who(p)) }));
     if (r.ok) {
-      const halfKey = await inel.half(r.data.s), box = await open(halfKey).catch(() => null);
+      const halfKey = await inel.half(r.data.s), box = await live(open(halfKey).catch(() => null));
       // сервер принял, а обёртка от другого PIN: смену оборвало на полпути, открывает прежний
       if (!box) { err = ce === PIN ? T.P19 : T.P18; continue; }
       Object.assign(held, { at: mark(), fails: 0 });
@@ -145,10 +150,10 @@ export async function enter(p, held = halves(), side = null, fresh = async (x) =
       return { p, box, held };
     }
     if (r.net) {
-      const halfKey = held.keys[ce], box = halfKey && !stale(held) && await open(halfKey).catch(() => null);
+      const halfKey = held.keys[ce], box = halfKey && !stale(held) && await live(open(halfKey).catch(() => null));
       if (box) { held.fails = 0; return { p, box, held }; }
-      if (!halfKey) { await offline(p, day); err = ""; continue; }
-      if (++held.fails >= LOCAL_TRIES) { drop(held); await offline(p, day); err = ""; } else err = ce === PIN ? wrong(LOCAL_TRIES - held.fails) : T.P18;
+      if (!halfKey) { await live(offline(p, day, side)); err = ""; continue; }
+      if (++held.fails >= LOCAL_TRIES) { drop(held); await live(offline(p, day, side)); err = ""; } else err = ce === PIN ? wrong(LOCAL_TRIES - held.fails) : T.P18;
     } else if (r.code === "pin_gresit") err = ce === PIN ? `${wrong(r.ramase)}${p.schimb ? " " + T.P19 : ""}` : T.P18;
     else if (LATER.includes(r.code)) err = later(r.code);
     // половины пальца на сервере нет, а телефон может быть цел: это скажет PIN
