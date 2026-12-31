@@ -79,8 +79,8 @@ def _al_lui(con, body: dict, secret: str, now: datetime) -> tuple[int, dict] | N
     return phones.strain(con, secret, body.get("tel"), now)
 
 
-async def _citeste(request: Request, tel: str, act) -> tuple[int, dict]:
-    """Дверь, которая ничего не пишет: те же пределы, `act(con, secret, now)`."""
+async def _citeste(request: Request, tel: str, citit) -> tuple[int, dict]:
+    """Дверь, которая ничего не пишет: те же пределы, `citit(con, secret, now)`."""
     secret, ip = auth.phone_secret(request), web.ip(request)
     if (no := phones.oprit(ip, secret, tel)) is not None:
         return no
@@ -88,7 +88,7 @@ async def _citeste(request: Request, tel: str, act) -> tuple[int, dict]:
     def work() -> tuple[int, dict]:
         with db.connect() as con:
             no = phones.prag(con, secret, tel, ip, _now())
-            return act(con, secret, _now()) if no is None else no
+            return citit(con, secret, _now()) if no is None else no
     return await run_in_threadpool(work)
 
 
