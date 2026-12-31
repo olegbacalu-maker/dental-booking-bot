@@ -8,6 +8,8 @@
     python -m app.tools verify-backup /srv/data/backups/cloud-20260924-060500.db
     python -m app.tools drill /srv/data/backups/cloud-20260924-060500.db   # учение по восстановлению
     python -m app.tools reissue [--apply]             # файлы, чьи права (features) устарели: список / выдать
+    python -m app.tools telefoane-verifica            # сервер вернули из образа диска: телефоны ждут списка людей
+    python -m app.tools depozit-baza [--apply]        # второй сервер служит другой базе: отдать его этой
     python -m app.tools vapid [--force]               # ключ уведомлений на телефон: строка DP_VAPID_PRIVATE
 
 `reissue` — после выкатки, меняющей правило прав в файле (`features`, license.features):
@@ -26,7 +28,8 @@ KEYS в bot/app/core/rsa_verify.py — единственное, что уезж
 своим нажатием на iPhone). `--force` делает пару и при живом ключе — с тем же словом.
 
 `backup` снимает согласованную копию живой базы (sqlite3 backup API, WAL не
-мешает), проверяет её целостность и оставляет `--keep` последних.
+мешает), проверяет её целостность и удаляет те, которым больше `--keep` дней
+(дата — в имени; самая свежая остаётся всегда).
 `verify-backup` открывает копию только для чтения: целостность, версия
 схемы, счётчики и подпись каждого выданного файла ключом из DP_LICENSE_KEY.
 `drill` — учение: копия разворачивается в чистой временной папке, на ней
@@ -37,12 +40,13 @@ KEYS в bot/app/core/rsa_verify.py — единственное, что уезж
 from __future__ import annotations
 
 import argparse
+import contextlib
 import getpass
 import os
 import pathlib
+import re
 import shutil
 import smtplib
-import socket
 import sqlite3
 import subprocess
 import sys
@@ -56,7 +60,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
-from . import account, auth, config, contracts, db, keys, license, mail, maib, payments, pdf, phones, push, revoke, smsmd, tiers, trial
+from . import account, auth, config, contracts, db, depozit_net, jumatati, keys, license, mail, maib, payments, pdf, phones, push, revoke, smsmd, tiers, trial
 
 OK, WARN, BAD = "ok", "⚠", "✗"
 PULL_MAX_DAYS = 3        # отметка вывоза копий старше — предупреждение (ПК выключен)
@@ -67,8 +71,21 @@ MAIB_SANDBOX_HOST = "sandbox.maibmerchants.md"
 # ---------- бэкап ----------
 
 
+_COPY = re.compile(r"cloud-(\d{8}-\d{6})(?:-\d+)?\.db")
+
+
+def vechi(names: list[str], now: datetime, days: int) -> list[str]:
+    """Копии старше `days` дней по дате в имени; самая свежая остаётся всегда, чужие имена не в счёт."""
+    dated = []
+    for n in names:
+        with contextlib.suppress(ValueError):       # цифры, но не дата
+            if m := _COPY.fullmatch(n):
+                dated.append((datetime.strptime(m[1], "%Y%m%d-%H%M%S").replace(tzinfo=timezone.utc), n))
+    return [n for at, n in sorted(dated)[:-1] if at < now - timedelta(days=days)]
+
+
 def backup(db_path: pathlib.Path, out_dir: pathlib.Path, keep: int = 30) -> pathlib.Path:
-    """Согласованная копия живой базы в out_dir/cloud-ГГГГММДД-ЧЧММСС.db; старше keep штук — удаляются."""
+    """Согласованная копия живой базы в out_dir/cloud-ГГГГММДД-ЧЧММСС.db; те, что старше keep дней, удаляются."""
     if not db_path.exists():
         raise FileNotFoundError(f"базы нет: {db_path}")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -91,9 +108,8 @@ def backup(db_path: pathlib.Path, out_dir: pathlib.Path, keep: int = 30) -> path
         dst_path.unlink(missing_ok=True)
         raise RuntimeError(f"копия не прошла проверку целостности: {rep['integrity']}")
     if keep > 0:
-        old = sorted(out_dir.glob("cloud-*.db"))[:-keep]
-        for f in old:
-            f.unlink()
+        for name in vechi([p.name for p in out_dir.iterdir()], datetime.now(timezone.utc), keep):
+            (out_dir / name).unlink()
     return dst_path
 
 
@@ -158,12 +174,10 @@ def backup_ok(rep: dict) -> bool:
 # ---------- учение по восстановлению ----------
 
 
-def _free_port() -> int:
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
+def _port_of(log: pathlib.Path) -> int:
+    """Порт, который занял сам сервер, — из его журнала; 0 — ещё не занял."""
+    m = re.search(r"Uvicorn running on http://127\.0\.0\.1:(\d+)", log.read_text(encoding="utf-8", errors="replace"))
+    return int(m.group(1)) if m else 0
 
 
 def drill(backup_path: pathlib.Path, timeout: float = 40.0) -> tuple[bool, list[str]]:
@@ -177,12 +191,14 @@ def drill(backup_path: pathlib.Path, timeout: float = 40.0) -> tuple[bool, list[
     try:
         target = work / "cloud.db"
         shutil.copyfile(backup_path, target)
-        port = _free_port()
         env = dict(os.environ)
-        env.update({"DP_CLOUD_DB": str(target), "DP_SMTP_HOST": "", "DP_MAIL_OUTBOX": str(work / "outbox")})
-        log = (work / "server.log").open("wb")
-        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", str(port),
-                                 "--log-level", "warning"],
+        # живых карточек учение не касается: ни рядом, ни на втором сервере
+        env.update({"DP_CLOUD_DB": str(target), "DP_SMTP_HOST": "", "DP_MAIL_OUTBOX": str(work / "outbox"),
+                    "DP_DEPOZIT": "", "DP_DEPOZIT_URL": "", "DP_DEPOZIT_SECRET": ""})
+        said = work / "server.log"
+        log = said.open("wb")
+        # порт выбирает сам сервер: найденный заранее успевает занять сосед, и на /health ответил бы он
+        proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "app.main:app", "--port", "0", "--log-level", "info"],
                                 cwd=str(pathlib.Path(__file__).resolve().parents[1]), env=env,
                                 stdout=log, stderr=subprocess.STDOUT)
         try:
@@ -190,7 +206,10 @@ def drill(backup_path: pathlib.Path, timeout: float = 40.0) -> tuple[bool, list[
             health = None
             while time.time() < deadline and health is None:
                 if proc.poll() is not None:
-                    return False, lines + ["сервер упал при старте на копии — смотрите лог: " + str(work / "server.log")]
+                    return False, lines + ["сервер упал при старте на копии:", said.read_text(encoding="utf-8", errors="replace")[-1500:]]
+                if not (port := _port_of(said)):
+                    time.sleep(0.2)
+                    continue
                 try:
                     with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=1) as r:
                         health = r.status
@@ -263,6 +282,7 @@ def check() -> list[tuple[str, str]]:
         out.append((WARN, "DP_SECURE_COOKIES не 1, а адрес https — кука пойдёт и по http"))
     if line := tel_line(config.BASE_URL, config.TEL_URL):
         out.append((BAD, line))
+    out.extend(depozit_lines())
     if license.renew_offered():
         out.append((OK, f"автообновление: программы спрашивают {license.renew_url()}"))
     else:
@@ -392,6 +412,59 @@ def tel_line(base_url: str, tel_url: str) -> str:
     return f"DP_TEL_URL={tel_url}: тот же адрес, что у кабинета, — чужой код в кабинете достанет до телефона" if _host(tel_url) == _host(base_url) else ""
 
 
+DEPOZIT_WHY = {"semn": "секреты двух серверов разные или запрос изменён по дороге",
+               "ora": "часы двух серверов расходятся больше чем на минуту или служба только что запущена — повторите",
+               depozit_net.ALTA: "хранит карточки другой базы облака; эта — настоящая после восстановления? тогда `app.tools depozit-baza`, "
+                                 "а стенду и пробе его адрес не давать",
+               "fara_baza": "база облака не читается",
+               "": "не отвечает; ответ 404 — служба или её Caddy не знают адреса этого сервера"}
+
+
+def depozit_lines() -> list[tuple[str, str]]:
+    """Где лежат шифровки карточек и отвечает ли второй сервер."""
+    url, here, there = config.DEPOZIT_URL, 0, 0
+    if config.DB_PATH.exists():
+        try:
+            with db.connect() as con:
+                there = con.execute("SELECT count(*) FROM copii WHERE loc LIKE ?", (depozit_net.DEPARTE + "-%",)).fetchone()[0]
+                here = con.execute("SELECT count(*) FROM copii WHERE loc<>''").fetchone()[0] - there
+        except sqlite3.Error:
+            pass                    # база прежней версии: таблицы ещё нет
+    if not url:
+        return [(BAD, f"DP_DEPOZIT_URL пуст, а копий на втором сервере {there}: телефоны этих клиник карточек не получают")] if there else []
+    if why := depozit_net.neajuns(url, config.DEPOZIT_SECRET):
+        return [(BAD, f"DP_DEPOZIT_URL / DP_DEPOZIT_SECRET: {why}")]
+    try:
+        got = depozit_net.cere("files", "")
+    except depozit_net.Tacere as e:
+        return [(BAD, f"второй сервер {url}: {DEPOZIT_WHY.get(e.code, 'отказ «' + e.code + '»')}")]
+    if not isinstance(got, list):
+        return [(BAD, f"второй сервер {url}: отвечает не по форме — там не служба хранилища или другая её версия")]
+    out = [(OK, f"второй сервер {url} отвечает: копий на нём {len(got)}, в базе {there}")]
+    if here:
+        out.append((WARN, f"копий, оставшихся на первом сервере: {here} — переедет та, которую клиника выключит и включит снова"))
+    return out
+
+
+def depozit_baza(apply: bool) -> tuple[int, list[str]]:
+    """Второй сервер служит одной базе облака; `apply` — отдать его этой (код выхода, строки)."""
+    if not config.DEPOZIT_URL:
+        return 1, ["DP_DEPOZIT_URL пуст: второго сервера нет"]
+    try:
+        got = depozit_net.cere("baza", "", apply)
+        with db.connect() as con:
+            mine = con.execute("SELECT count(*) FROM copii WHERE loc LIKE ?", (depozit_net.DEPARTE + "-%",)).fetchone()[0]
+    except depozit_net.Tacere as e:
+        return 1, [f"второй сервер: {DEPOZIT_WHY.get(e.code, 'отказ «' + e.code + '»')}"]
+    if not (isinstance(got, dict) and isinstance(got.get("a_ta"), bool) and type(got.get("copii")) is int):
+        return 1, ["второй сервер отвечает не по форме"]
+    n = f"копий на нём {got['copii']}, в этой базе {mine}"
+    if got["a_ta"]:
+        return 0, [f"второй сервер служит этой базе: {n}"]
+    return 1, [f"второй сервер служит другой базе: {n}",
+               "с --apply он перейдёт к этой, и ежечасная задача сотрёт на нём копии, которых в ней нет; прежняя база получит отказ"]
+
+
 def _host(url: str) -> str:
     return (urllib.parse.urlsplit(url).hostname or "").lower()
 
@@ -494,6 +567,16 @@ def reissue(apply: bool, now: datetime | None = None) -> list[str]:
     return lines
 
 
+def telefoane_verifica() -> int:
+    """Базу и половины PIN вернули вместе, расхождения не видно: закрыть телефоны до полного списка людей → у скольких клиник."""
+    db.init()
+    with db.connect(immediate=True) as con:
+        jumatati.verifica(con)
+        con.execute("UPDATE copii_meta SET pas=pas+1")
+        jumatati.verifica(con)
+        return con.execute("SELECT count(*) FROM copii WHERE verif=1").fetchone()[0]
+
+
 # ---------- командная строка ----------
 
 
@@ -510,7 +593,7 @@ def main(argv=None) -> int:
     sub.add_parser("check", help="окружение готово к работе?")
     b = sub.add_parser("backup", help="согласованная копия базы")
     b.add_argument("--dir", required=True, help="папка копий")
-    b.add_argument("--keep", type=int, default=30, help="сколько последних копий оставить (0 — все)")
+    b.add_argument("--keep", type=int, default=30, help="сколько дней хранить копии (0 — все)")
     v = sub.add_parser("verify-backup", help="проверить копию: целостность, схема, подписи")
     v.add_argument("file")
     d = sub.add_parser("drill", help="учение: поднять сервер на копии в чистой папке")
@@ -524,6 +607,9 @@ def main(argv=None) -> int:
     who.add_argument("--clinic", help="номер клиники")
     who.add_argument("--all", action="store_true", help="у всех клиник")
     p.add_argument("--apply", action="store_true", help="отключить: подключать придётся заново, программы сменят ключи")
+    sub.add_parser("telefoane-verifica", help="сервер вернули из образа диска: телефоны закрыты, пока программа не пришлёт список людей")
+    z = sub.add_parser("depozit-baza", help="чьей базе служит второй сервер; с --apply — отдать его этой")
+    z.add_argument("--apply", action="store_true", help="перейти к этой базе: копии, которых в ней нет, ежечасная задача сотрёт")
     a = ap.parse_args(argv)
 
     if a.cmd == "hash-password":
@@ -593,6 +679,14 @@ def main(argv=None) -> int:
         db.init()
         for line in reissue(a.apply):
             print(line)
+        return 0
+    if a.cmd == "depozit-baza":
+        code, lines = depozit_baza(a.apply)
+        for line in lines:
+            print(line)
+        return code
+    if a.cmd == "telefoane-verifica":
+        print(f"телефоны закрыты до списка из программы, клиник: {telefoane_verifica()}")
         return 0
     if a.cmd == "phones-off":
         db.init()

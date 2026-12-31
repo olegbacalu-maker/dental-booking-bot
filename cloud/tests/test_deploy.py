@@ -1,6 +1,8 @@
 """Прод: копия базы и учение по DEPLOY.md (файл лицензии из копии — байт в байт), окружение, файлы развёртывания."""
 import ast
+import contextlib
 import importlib
+import io
 import json
 import os
 import pathlib
@@ -10,6 +12,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 from harness import CLOUD, FIX, ROOT, Client, Result, Server, cid_from, free_port
@@ -17,7 +20,7 @@ from harness import CLOUD, FIX, ROOT, Client, Result, Server, cid_from, free_por
 sys.path.insert(0, str(CLOUD))
 from app.auth import make_hash  # noqa: E402
 from app.config import TEL_URL  # noqa: E402
-from app import push  # noqa: E402 — пара ключей из вывода `tools vapid`
+from app import config, push, tools  # noqa: E402 — пара ключей из вывода `tools vapid`
 
 DEPLOY = CLOUD / "deploy"
 
@@ -119,9 +122,13 @@ def suite_backup(res: Result) -> None:
             res.ok("обрезанный файл — не годится", rc == 1 and "НЕ годится" in out, out)
             rc, out = _tools(s, "verify-backup", str(s.dir / "нет-такого.db"))
             res.check("нет файла — код 1", rc, 1)
+            day = lambda n: f"cloud-{datetime.now(timezone.utc) - timedelta(days=n):%Y%m%d}-053500.db"      # noqa: E731
+            for n in (29, 32, 60):
+                shutil.copyfile(files[0], bdir / day(n))
             for _ in range(3):
-                _tools(s, "backup", "--dir", str(bdir), "--keep", "2")
-            res.check("--keep 2: остались две последние", len(list(bdir.glob("cloud-*.db"))), 2)
+                _tools(s, "backup", "--dir", str(bdir), "--keep", "30")
+            left = {p.name for p in bdir.glob("cloud-*.db")}
+            res.check("строка из cron: старше 30 дней удалены, прочие целы", ([day(n) in left for n in (29, 32, 60)], len(left)), ([True, False, False], 5))
             last = sorted(bdir.glob("cloud-*.db"))[-1]
             rc, out = _tools(s, "drill", str(last))
             res.ok("учение командой: сервер поднялся на копии, /health и вход",
@@ -248,6 +255,223 @@ def _check_push(res: Result, s: Server) -> None:
     res.ok("стенд push у машины разработчика — без этого предупреждения", "DP_PUSH_STAND" not in out, out)
 
 
+def suite_vechi(res: Result, pull: str) -> None:
+    """Срок копий базы на ПК — 30 дней по дате в имени; половины PIN и карточки с сервера не увозит никто."""
+    res.check("pull-backups.ps1: срок — 30 дней, и считается он по обоим спискам", (re.search(r"\$KeepDays\s*=\s*(\d+)", pull).group(1), pull.count("([datetime]::UtcNow) $KeepDays")), ("30", 2))
+    takes = [ln for ln in (pull + (DEPLOY / "backup.sh").read_text(encoding="utf-8")).splitlines() if re.match(r"\s*(scp|rclone|if \[.*|elif \[.*)\b", ln)]
+    res.ok("якорь: строки вывоза нашлись", len(takes) >= 4, str(takes))
+    res.check("jumatati.db и папка depozit с сервера не уезжают", [ln for ln in pull.splitlines() if re.search(r"jumatati|depozit", ln)]
+              + [ln for ln in takes if re.search(r"/data/?\s|/data/\*|\*\.db(?!\")", ln)], [])
+    body = re.search(r"^function Get-OldCopies.*?^\}\n", pull.replace("\r\n", "\n"), re.M | re.S)
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if not res.ok("якорь: функция срока нашлась", body is not None) or shell is None:
+        print("    ПРОПУСК: PowerShell нет — срок копий не исполнен")
+        return
+
+    def old(*names: str) -> list[str]:
+        with tempfile.TemporaryDirectory(prefix="dp_pull_") as d:
+            f = pathlib.Path(d, "old.ps1")
+            f.write_text(body.group(0) + "$now = [datetime]::SpecifyKind([datetime]'2026-12-31T12:00:00', 'Utc')\nGet-OldCopies @("
+                         + ",".join(f"'{n}'" for n in names) + ") $now 30\n", encoding="utf-8-sig")
+            p = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", str(f)], capture_output=True, text=True, timeout=60)
+            return (p.stdout + p.stderr).split()
+    many = [f"cloud-20261231-05350{n}.db" for n in range(10)] * 1
+    res.check("старше 30 дней — удалить, ровно в срок и моложе — оставить, сколько бы их ни было",
+              old("cloud-20261122-053500.db", "cloud-20261201-115959.db", "cloud-20261201-120000.db", *many), ["cloud-20261122-053500.db", "cloud-20261201-115959.db"])
+    res.check("вторая копия той же секунды — по той же дате, чужое имя не трогать", old("cloud-20261122-053500-1.db", "cloud-vechi.db", "cloud-20261231-053500.db"), ["cloud-20261122-053500-1.db"])
+    res.check("самая свежая остаётся, даже просроченная", old("cloud-20261001-053500.db", "cloud-20261002-053500.db"), ["cloud-20261001-053500.db"])
+
+
+# вместо сервера: каждый вызов считается, вызов номер {n} отвечает как оборванная связь
+_PULL_STAND = """
+$global:calls = 0; $global:fara = 0
+function Reply($all) {{
+    $global:calls++
+    if (($all -join ' ') -notmatch 'ConnectTimeout=\\d+ .*ServerAliveInterval=\\d+ .*ServerAliveCountMax=\\d+') {{ $global:fara++ }}
+    $global:LASTEXITCODE = if ($global:calls -eq {n}) {{ 255 }} else {{ 0 }}
+    $global:LASTEXITCODE -eq 0
+}}
+function ssh {{ if (Reply $args) {{ switch -Wildcard ($args[-1]) {{ 'ls *' {{ '/x/cloud-20991231-053500.db' }} 'stat *' {{ '/x/cloud-20991231-053500.db 3' }} }} }} }}
+function scp {{ if ((Reply $args) -and $args[-1] -notlike '*contracts') {{ [IO.File]::WriteAllText($args[-1], 'abc') }} }}
+$out = & '{script}' -Destination '{box}' -CloudDir '{box}' -Server 'stand.invalid'
+"$out|calls=$global:calls|fara=$global:fara"
+"""
+
+
+def suite_pull(res: Result) -> None:
+    """Вывоз на ПК: связь оборвалась на любом вызове — строка «ОШИБКА», а не молчание и не «готово»."""
+    shell = shutil.which("powershell") or shutil.which("pwsh")
+    if shell is None:
+        print("    ПРОПУСК: PowerShell нет — вывоз не исполнен")
+        return
+
+    def go(n: int) -> str:
+        with tempfile.TemporaryDirectory(prefix="dp_vyvoz_") as d:
+            box, f = pathlib.Path(d, "copii"), pathlib.Path(d, "stand.ps1")
+            f.write_text(_PULL_STAND.format(n=n, script=DEPLOY / "pull-backups.ps1", box=box), encoding="utf-8-sig")
+            subprocess.run([shell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", f"& '{f}' | Out-File -Encoding utf8 '{pathlib.Path(d, 'out')}'"],
+                           capture_output=True, timeout=60)
+            return (box / "pull.log").read_text(encoding="utf-8-sig") + pathlib.Path(d, "out").read_text(encoding="utf-8-sig")
+    good = go(0)
+    if not res.ok("якорь: без обрыва вывоз доходит до «готово», вызовов восемь", "готово: новых 1" in good and "ОШИБКА" not in good and "calls=8|" in good, good):
+        return
+    res.ok("срок стоит у каждого вызова", "fara=0" in good, good)
+    said = [go(n) for n in range(1, 9)]
+    res.check("обрыв на любом из восьми вызовов — «ОШИБКА» и конец", [n for n, x in enumerate(said, 1) if x.count("ОШИБКА") < 1 or "готово" in x], [])
+
+
+def suite_termen(res: Result) -> None:
+    """Срок копий базы на сервере считается по дате в имени, не по штукам."""
+    now = datetime(2026, 12, 31, 12, tzinfo=timezone.utc)
+    old = lambda *names: tools.vechi(list(names), now, 30)      # noqa: E731
+    many = [f"cloud-20261231-05{n:02}00.db" for n in range(40)]
+    res.check("ровно в срок и моложе — оставить, сколько бы их ни было", old("cloud-20261122-053500.db", "cloud-20261201-115959.db", "cloud-20261201-120000.db", *many),
+              ["cloud-20261122-053500.db", "cloud-20261201-115959.db"])
+    res.check("самая свежая остаётся, даже просроченная", old("cloud-20261002-053500.db", "cloud-20261001-053500.db"), ["cloud-20261001-053500.db"])
+    res.check("чужое имя не трогать, вторая копия той же секунды — по той же дате",
+              old("cloud-vechi.db", "cloud-20269999-000000.db", "cloud.db", "cloud-20261122-053500.db-wal", "cloud-20261122-053500-1.db", many[0]), ["cloud-20261122-053500-1.db"])
+
+
+def suite_disc(res: Result) -> None:
+    """Сервер вернули: из образа диска — отключённый телефон закрыт; из копии базы — оставшийся журнал её не портит."""
+    from app import db, jumatati
+    from test_oameni import NOW, T1, _real, _row, _with, om_row, phones, send, tel
+    with _real() as ((_, a, sa), (ob, b, sb)):
+        ask = lambda: (_with(lambda con: tel(con, sa, a)), _with(lambda con: tel(con, sb, b)))      # noqa: E731
+        both = [pathlib.Path(config.DB_PATH), pathlib.Path(jumatati._path())]
+        disc = {p: p.read_bytes() for p in both}
+        _with(lambda con: phones.phone_off(con, _row(con), {"id": a}, NOW))
+        res.check("якорь: телефон отключён", ask(), ("phone_off", "prima"))
+        for p, raw in disc.items():
+            for tail in ("-wal", "-shm"):
+                pathlib.Path(f"{p}{tail}").unlink(missing_ok=True)
+            p.write_bytes(raw)
+        db.init()
+        res.check("якорь: диск вернули целиком — отключённый снова открыт", ask(), ("prima", "prima"))
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            code = tools.main(["telefoane-verifica"])
+        res.check("telefoane-verifica: закрыты все, стирать никому не велено", (code, "клиник: 1" in said.getvalue(), ask()), (0, True, ("se_verifica", "se_verifica")))
+        db.init()
+        res.check("и после старта сервера закрыты", ask(), ("se_verifica", "se_verifica"))
+        _with(lambda con: send(con, om_row(ob, [T1], [b])))
+        res.check("программа прислала список: живой открыт, отключённый отключён", ask(), ("phone_off", "prima"))
+
+    doc = (CLOUD / "DEPLOY.md").read_text(encoding="utf-8")
+    block = re.search(r"```\ndocker compose down\n(.*?)```", doc, re.S)
+    steps = block.group(1).splitlines() if block else []
+    if not res.ok("якорь: шаги восстановления нашлись", any(x.startswith("cp ") for x in steps), str(steps)):
+        return
+    at = lambda what: next((i for i, x in enumerate(steps) if what in x), 99)      # noqa: E731
+    head, rest = doc.split("```\ndocker compose down\n", 1)
+    res.ok("DEPLOY.md: уборку карточек останавливают раньше первой команды, на вернувшейся машине тоже",
+           "`crontab -e`, `#` перед строкой `app.jobs cards`" in head.split("**Учение на чистой машине**")[-1] and "`app.jobs cards` и:\n\n```\ndocker compose stop cloud" in rest)
+    res.ok("DEPLOY.md: о копии, которая молча не вернулась, сказано", "копия молча не вернулась" in rest.split("⚠️ **Машину вернули")[0])
+    res.ok("DEPLOY.md: телефоны закрывают до запуска сервера", at("telefoane-verifica") < at("up -d") < 99, str(steps))
+    with tempfile.TemporaryDirectory(prefix="dp_wal_", ignore_cleanup_errors=True) as d:
+        data = pathlib.Path(d)
+        live, copy = data / "cloud.db", data / "copie.db"
+
+        def fill(con, start: int, n: int) -> None:
+            con.executemany("INSERT INTO t VALUES(?, ?)", [(f"k{i:05}", "x" * 200) for i in range(start, start + n)])
+            con.commit()
+        with contextlib.closing(sqlite3.connect(live)) as con:
+            con.execute("PRAGMA journal_mode=WAL")
+            con.execute("CREATE TABLE t(k TEXT PRIMARY KEY, v TEXT)")
+            fill(con, 0, 50)
+        shutil.copyfile(live, copy)
+        with contextlib.closing(sqlite3.connect(live)) as con:
+            fill(con, 50, 500)
+        with contextlib.closing(sqlite3.connect(live)) as con:
+            fill(con, 550, 300)
+            tails = {t: pathlib.Path(f"{live}{t}").read_bytes() for t in ("-wal", "-shm")}
+        res.ok("якорь: сервер упал посреди запроса, журнал остался", len(tails["-wal"]) > 0)
+        for t, raw in tails.items():
+            pathlib.Path(f"{live}{t}").write_bytes(raw)
+        for step in steps:
+            words = step.split()
+            if words[:2] == ["rm", "-f"]:
+                for w in words[2:]:
+                    (data / pathlib.PurePosixPath(w).name).unlink(missing_ok=True)
+            elif words[:1] == ["cp"]:
+                shutil.copyfile(copy, data / pathlib.PurePosixPath(words[2]).name)
+        try:
+            with contextlib.closing(sqlite3.connect(live)) as con:
+                got = con.execute("PRAGMA integrity_check").fetchone()[0], con.execute("SELECT count(*) FROM t").fetchone()[0]
+        except sqlite3.DatabaseError as e:
+            got = type(e).__name__, 0
+        res.check("шаги DEPLOY.md поверх упавшего сервера дают ровно копию", got, ("ok", 50))
+
+
+def suite_depozit(res: Result) -> None:
+    """Второй сервер: снаружи — только подписанные двери и только с адреса первого; `check` называет, чего ему не хватает."""
+    net = importlib.import_module("app.depozit_net")
+    compose, caddy, readme = ((DEPLOY / "depozit" / n).read_text(encoding="utf-8") for n in ("docker-compose.yml", "Caddyfile", "README.md"))
+    site = re.search(r"^\{\$DP_DEPOZIT_HOST\} \{\n(.*?)^\}", caddy, re.M | re.S)
+    site = site.group(1) if site else ""
+    res.ok("Caddyfile: к службе — только с адреса первого сервера и только в её двери",
+           f"\t@cloud {{\n\t\tremote_ip {{$DP_CLOUD_IP}}\n\t\tpath {net.PREFIX}*\n\t}}\n\thandle @cloud {{" in site and caddy.count("reverse_proxy") == 1
+           and re.search(r'^\thandle \{\n\t\trespond "" 404\n\t\}', site, re.M) is not None, site)
+    res.check("Caddyfile: предел тела — тот, что читает служба", [_caddy_bytes(x) for x in re.findall(r"max_size (\S+)", caddy)], [net.BODY_MAX])
+    res.check("Caddyfile: подпись и имя копии в журнал ошибок не идут", [f"request>headers>{h} delete" in caddy for h in (net.SEMN, net.LOC)], [True] * 2)
+    srv = compose.split("  caddy:")[0]
+    port = re.search(r'"--port", "(\d+)"', srv).group(1)
+    res.ok("compose: порт службы наружу не публикуется, Caddy ходит на него", "ports:" not in srv and f"reverse_proxy depozit:{port}" in caddy, srv)
+    res.ok("compose: процесс один — принятые числа помнит он", "app.depozit_srv:app" in srv and "--workers" not in srv and "WEB_CONCURRENCY" not in srv)
+    limits = {}
+    for name, text in (("первый", (DEPLOY / "docker-compose.yml").read_text(encoding="utf-8")), ("второй", compose)):
+        for svc in re.split(r"^  (?=[a-z]+:\n)", text.split("\nservices:\n")[1].split("\nvolumes:\n")[0], flags=re.M)[1:]:
+            got = re.search(r'^    logging:\n      driver: json-file\n      options:\n        max-size: "(\d+m)"\n        max-file: "(\d+)"$', svc, re.M)
+            limits[name, svc.split(":")[0]] = got.groups() if got else None
+    res.check("compose: предел журнала у каждой службы, у Caddy — как у соседа", limits,
+              {("первый", "cloud"): ("50m", "5"), ("первый", "caddy"): ("50m", "5"), ("второй", "depozit"): ("10m", "3"), ("второй", "caddy"): ("10m", "3")})
+    asked = set(re.findall(r"\$\{(DP_[A-Z_]+):\?", compose))
+    res.check("compose: без имени, адреса и секрета не стартует, README их называет", (asked, {n for n in asked if n + "=" in readme}),
+              ({"DP_DEPOZIT_HOST", "DP_CLOUD_IP", "DP_DEPOZIT_SECRET"},) * 2)
+    res.ok("compose: секрета облака и его ключей на втором сервере нет", not re.search(r"cloud\.env|/srv/keys|DP_LICENSE|DP_SECRET\b|env_file", re.sub(r"#.*", "", compose)))
+    res.ok("адресов серверов в файлах нет", not re.search(r"\b\d{1,3}(\.\d{1,3}){3}\b", re.sub(r"127\.0\.0\.1|0\.0\.0\.0", "", compose + caddy + readme)))
+    res.ok("README: DNS раньше Caddy, часы, проверка Caddyfile, `check`", all(x in readme for x in ("DNS only", "timedatectl", "caddy validate", "app.tools check", "semn")))
+    res.ok("README: что второй сервер может и как сменить базу", "Стереть карточки с телефонов он может" in readme and "depozit-baza --apply" in readme and net.ALTA in readme)
+    deploy_md = (CLOUD / "DEPLOY.md").read_text(encoding="utf-8")
+    res.ok("DEPLOY.md: проба на копии стирает карточки, порядок второго сервера", "deploy/depozit/README.md" in deploy_md and "заведённые после снимка" in deploy_md.split("## 6.")[1].split("## 7.")[0])
+    from test_depozit_srv import SECRET, Depozit
+    with Server() as s:
+        res.ok("check: второго сервера нет — ни слова о нём", "второй сервер" not in _tools(s, "check")[1])
+        with sqlite3.connect(s.dir / "cloud.db") as con:
+            con.execute("PRAGMA foreign_keys=OFF")
+            con.execute("INSERT INTO copii(clinic_id, loc, kid, stare) VALUES('c_x', '2-" + "a" * 32 + "', 'k', 'la_zi')")
+        con.close()
+        rc, out = _tools(s, "backup", "--dir", str(s.dir / "copie"))
+        made = next((s.dir / "copie").glob("cloud-*.db"), None)
+        seen = (
+            "import json, pathlib, sys\nfrom app import tools\n"
+            "def stop(*a, env, **kw):\n    print('ENV', json.dumps([env.get(x) for x in ('DP_DEPOZIT', 'DP_DEPOZIT_URL', 'DP_DEPOZIT_SECRET')]))\n    raise SystemExit(0)\n"
+            "tools.subprocess.Popen = stop\ntools.drill(pathlib.Path(sys.argv[1]))")
+        p = subprocess.run([sys.executable, "-c", seen, str(made)], cwd=str(CLOUD), capture_output=True, text=True, encoding="utf-8", timeout=120,
+                           env={**s.env, "DP_DEPOZIT": str(s.dir / "viu"), "DP_DEPOZIT_URL": "https://depozit.exemplu.md", "DP_DEPOZIT_SECRET": "z" * 40})
+        res.ok("drill: живых карточек не видит — ни рядом, ни на втором сервере", 'ENV ["", "", ""]' in p.stdout, out[-500:] + p.stdout[-500:] + p.stderr[-800:])
+        rc, out = _tools(s, "check")
+        res.ok("check: адрес пуст, а копии на втором — препятствие", rc == 1 and "копий на втором сервере 1" in out, out)
+        dep = Depozit(s.dir / "dep" / "carduri")
+        dep.box.parent.mkdir()
+        say = lambda **over: next((ln.strip() for ln in _tools(s, "check", env={**s.env, **dep.env, **over})[1].splitlines() if "второй сервер" in ln or "DP_DEPOZIT_URL" in ln), "")      # noqa: E731
+        try:
+            silent = say()
+            res.ok("check: служба не поднята — «не отвечает»", silent.startswith("✗") and "не отвечает" in silent, silent)
+            dep.start()
+            good = say()
+            res.ok("check: отвечает — сколько копий там и в базе", good.startswith("ok") and "копий на нём 0, в базе 1" in good, good)
+            bad = [say(DP_DEPOZIT_SECRET="x" * 40), say(DP_DEPOZIT_SECRET="scurt"), say(DP_DEPOZIT_URL="http://depozit.exemplu.md")]
+            with sqlite3.connect(s.dir / "cloud.db") as con:
+                con.execute("INSERT INTO copii(clinic_id, loc, kid, stare) VALUES('c_y', '1-" + "b" * 32 + "', 'k', 'la_zi')")
+            con.close()
+            left = next((ln.strip() for ln in _tools(s, "check", env={**s.env, **dep.env})[1].splitlines() if "на первом сервере" in ln), "")
+            res.ok("check: копии, оставшиеся на первом сервере, названы", "на первом сервере: 1 " in left and "на первом сервере" not in good, left)
+            res.check("check: секреты разные, секрет короток, адрес не https", [x[:1] + "/" + str(w in x) for x, w in zip(bad, ("секреты двух серверов разные", "короче", "не https"))], ["✗/True"] * 3)
+            res.ok("check секрета не печатает", not any(SECRET in x or "x" * 40 in x for x in (silent, good, *bad)))
+        finally:
+            dep.close()
+
+
 def suite_files(res: Result) -> None:
     config = (CLOUD / "app" / "config.py").read_text(encoding="utf-8")
     example = (DEPLOY / "cloud.env.example").read_text(encoding="utf-8")
@@ -349,6 +573,11 @@ def suite_files(res: Result) -> None:
            all(found and all("--require-hashes -r" in p and "requirements.lock" in p and "requirements.txt" not in p for p in found)
                for found in installs.values()),
            str(installs))
+    suite_vechi(res, pull)
+    suite_pull(res)
+    host = [(DEPLOY / "depozit" / "README.md").read_text(encoding="utf-8"), deploy_md.split("## 1. ")[0]]
+    res.ok("снимков диска нет: Auto Backup отменяют на обоих серверах, перед обновлением — копия базы",
+           all("последний снимок остаётся" in x for x in host) and "ни Auto Backup Contabo, ни ручных снимков диска" in host[1] and "ручной снимок в панели" not in deploy_md)
     # Бит исполняемости живёт в git (100755) — его и получает VPS при clone. У
     # Windows прав на исполнение в файловой системе нет вовсе, поэтому там
     # спрашиваем индекс git, а не диск.

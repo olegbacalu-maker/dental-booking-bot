@@ -1,0 +1,57 @@
+# Второй сервер DentPilot: только шифровки карточек (app/depozit_srv.py). Установка — README.md рядом.
+# Значения — в .env этой папки (в .gitignore): DP_DEPOZIT_HOST, DP_CLOUD_IP, DP_DEPOZIT_SECRET.
+name: dentpilot-depozit
+services:
+  depozit:
+    build: ../..
+    image: dentpilot-cloud
+    container_name: dentpilot-depozit
+    restart: unless-stopped
+    environment:
+      DP_DEPOZIT: /srv/data/carduri
+      DP_DEPOZIT_SECRET: ${DP_DEPOZIT_SECRET:?нет в .env}
+    volumes:
+      - /srv/depozit/data:/srv/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    # процесс один: принятые числа запросов и очередь записей — в его памяти, второй процесс о них не знал бы
+    command: ["python", "-m", "uvicorn", "app.depozit_srv:app", "--host", "0.0.0.0", "--port", "8090", "--no-proxy-headers"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+  caddy:
+    image: caddy:2
+    container_name: dentpilot-depozit-caddy
+    restart: unless-stopped
+    environment:
+      DP_DEPOZIT_HOST: ${DP_DEPOZIT_HOST:?нет в .env}
+      DP_CLOUD_IP: ${DP_CLOUD_IP:?нет в .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      - depozit
+
+volumes:
+  caddy_data:
+  caddy_config:

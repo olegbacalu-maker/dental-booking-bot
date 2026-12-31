@@ -1,0 +1,29 @@
+# Второй сервер: подписанные запросы первого и ничего больше. Имя и адрес — из окружения контейнера (docker-compose.yml).
+{
+	# при сбое службы Caddy пишет запрос в журнал целиком: подписи и имени копии там делать нечего
+	log default {
+		format filter {
+			request>headers>X-Dp-Semn delete
+			request>headers>X-Dp-Loc delete
+		}
+	}
+}
+
+{$DP_DEPOZIT_HOST} {
+	header -Server
+	# remote_ip — адрес самого соединения; X-Forwarded-For его не подменяет
+	@cloud {
+		remote_ip {$DP_CLOUD_IP}
+		path /depozit/*
+	}
+	handle @cloud {
+		# тот же предел, что у приложения (depozit_net.BODY_MAX)
+		request_body {
+			max_size 3MiB
+		}
+		reverse_proxy depozit:8090
+	}
+	handle {
+		respond "" 404
+	}
+}

@@ -17,6 +17,7 @@ import test_cer  # noqa: E402
 import test_cereri  # noqa: E402
 import test_copii  # noqa: E402
 import test_depozit  # noqa: E402
+import test_depozit_srv  # noqa: E402
 import test_phones  # noqa: E402
 import test_porunci  # noqa: E402
 import test_telpage  # noqa: E402
@@ -314,6 +315,9 @@ SUITES = [
     ("Прод: копия базы, её проверка, учение по восстановлению", test_deploy.suite_backup),
     ("Прод: проверка окружения", test_deploy.suite_check),
     ("Прод: файлы развёртывания согласованы", test_deploy.suite_files),
+    ("Прод: второй сервер, его файлы и проверка", test_deploy.suite_depozit),
+    ("Прод: срок копий базы", test_deploy.suite_termen),
+    ("Прод: сервер вернули — телефоны и журнал базы", test_deploy.suite_disc),
     ("Договор и сайт: страницы говорят то же, что сервер и письма", test_contract.suite),
     ("Документы: приложение кабинета, счётчики, копии сервера", test_contract.suite_app_base),
     ("Документы: карточка, QR и заявки — сроки из кода", test_contract.suite_app_cereri),
@@ -360,6 +364,7 @@ SUITES = [
     *test_fisatel.SUITES,
     *test_ziua.SUITES,
     *test_depozit.SUITES,
+    *test_depozit_srv.SUITES,
     *test_copii.SUITES,
     *test_adresa.SUITES,
     *test_inel.SUITES,

@@ -473,7 +473,7 @@ def cards(who: str = CARDS_WHO) -> Report:
         rep.failed.append(("porunci", type(e).__name__))
     try:
         # файл удалённой или погашенной копии, который не стёрся сразу; папки нет — копий ещё не было
-        if config.DEPOZIT.is_dir():
+        if config.DEPOZIT_URL or config.DEPOZIT.is_dir():
             rep.copii = copii.curata()
     except Exception as e:  # noqa: BLE001 — хранилище не должно остановить уведомления об оплате
         log.error("копии: уборка не удалась (%s)", type(e).__name__)
