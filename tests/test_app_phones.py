@@ -874,6 +874,99 @@ def _copy_world(d: pathlib.Path):
     return w
 
 
+async def _missed(w, copy) -> None:
+    """Не собралось взаправду — экран называет вид без имён и кодов; починили — строка уходит сама; фиши считаются отдельно."""
+    from app.core import app_copy
+    from app.core.app_cards_fisa import index
+    from test_copie_cereri import _add
+    run, val = w.db._execute, w.db._fetchval
+    aid = await w.appt("Proba Lipsa", 2)
+    pid = await val("SELECT patient_id FROM appointments WHERE id = ?", aid)
+    await w.db.add_payment(pid, 300, "numerar", "")
+    cid = await _add(w)
+    await w.drain()
+
+    async def said() -> tuple:
+        c = await copy()
+        return c["missing"], c["failed"]
+    w.check("всё собралось — сказать нечего", await said(), ([], 0))
+    name = w.eng.CLINIC_NAME
+
+    async def rename(to: str) -> None:
+        w.eng.CLINIC_NAME = to
+        w.eng.CLINIC_REV += 2
+
+    async def sql(*a) -> None:
+        await run(*a)
+    # значение, которое база держит, а карточка собрать не может
+    breaks = {
+        "zi": (lambda: sql("UPDATE appointments SET waiting_at = 'stricat' WHERE id = ?", aid),
+               lambda: sql("UPDATE appointments SET waiting_at = NULL WHERE id = ?", aid)),
+        "cereri": (lambda: sql("UPDATE cereri SET at = 'stricat' WHERE id = ?", cid),
+                   lambda: sql("UPDATE cereri SET at = ? WHERE id = ?", datetime.now(timezone.utc).isoformat(timespec="seconds"), cid)),
+        "bani": (lambda: sql("UPDATE payments SET method = X'FF' WHERE patient_id = ?", pid),
+                 lambda: sql("UPDATE payments SET method = 'numerar' WHERE patient_id = ?", pid)),
+        "clinica": (lambda: rename("Clinica \ud800"), lambda: rename(name)),
+    }
+    got, back = {}, {}
+    for kind, (spoil, heal) in breaks.items():
+        await spoil()
+        await w.drain()
+        got[kind] = (await said())[0], sorted({x.split("|")[0] for x in app_copy.status()["nu_s_au_strans"]} - {"fisa", "cont"})
+        await heal()
+        await w.drain()
+        back[kind] = await said()
+    w.check("испорчено в базе или профиле — экран называет вид", got, {k: ([k], [k]) for k in breaks})
+    w.check("починили — строка ушла сама", back, dict.fromkeys(breaks, ([], 0)))
+
+    index.pregateste = lambda *_a: 1 // 0
+    await run("UPDATE patients SET name = 'Proba Alta' WHERE id = ?", pid)
+    await w.drain()
+    w.check("указатель поиска", await said(), (["idx"], 0))
+    del index.pregateste
+
+    async def again() -> None:
+        for where in (app_copy._bad, app_copy._lost):
+            for k, x in where.items():
+                where[k] = (x[0], 0.0) if isinstance(x, tuple) else 0.0
+        await w.drain()
+    await again()
+    w.check("и он починился", await said(), ([], 0))
+
+    marks = {"a": ("zi", "zi", lambda: run("UPDATE appointments SET comment = 'x' WHERE id = ?", aid)),
+             "q": ("cereri", "cereri", lambda: run("UPDATE cereri SET motiv = 'consult' WHERE id = ?", cid)),
+             "m": ("bani", "bani", lambda: run("UPDATE payments SET amount_mdl = 400 WHERE patient_id = ?", pid)),
+             "p": ("fisa", "alte", lambda: run("UPDATE patients SET name = 'Proba Noua' WHERE id = ?", pid)),
+             w.cards.PROFIL: ("clinica", "clinica", lambda: rename(name))}
+    got = {}
+    for mark, (vid, _word, touch) in marks.items():
+        good = w.cards.KINDS[vid]
+
+        def torn(con, k, v, good=good, mark=mark):
+            if k == mark:
+                raise ValueError("Proba Rupt")
+            return good.plan(con, k, v)
+        w.cards.kind(vid, good.build, good.tables, torn, good.rank, good.fel)
+        await touch()
+        await w.drain()
+        got[mark] = await said()
+        w.cards.KINDS[vid] = good
+        await again()
+    w.check("сорвался разбор правки — названо и это", got, {m: ([word], 0) for m, (_v, word, _t) in marks.items()})
+    w.check("и после него экран чист", await said(), ([], 0))
+
+    await run("INSERT INTO bridges(patient_id, teeth, material, created_at) VALUES(?, 'stricat', 'x', ?)", pid, "2026-01-01T08:00:00+00:00")
+    await w.drain()
+    w.check("фиша — своим числом, не этой строкой", await said(), ([], 1))
+    await run("UPDATE appointments SET waiting_at = 'stricat' WHERE id = ?", aid)
+    await w.drain()
+    w.check("вместе — обе", await said(), (["zi"], 1))
+    await run("DELETE FROM bridges")
+    await run("UPDATE appointments SET waiting_at = NULL WHERE id = ?", aid)
+    await w.drain()
+    w.check("починили обе", await said(), ([], 0))
+
+
 async def _s_copie(w) -> None:
     """Раздел целиком: включили, первая отправка, связь людей, ключи по вопросу, откат файла, выключили — на сервере пусто."""
     from starlette.requests import Request
@@ -918,6 +1011,7 @@ async def _s_copie(w) -> None:
     w.check("связи нет — «la zi» экран не говорит", (late, (await copy())["late"]), ([False, True], False))
     w.check("проверить копию", (await do(api.api_copy_check))[0], "copie_se_verifica")
     await w.drain()
+    await _missed(w, copy)
 
     async def tie(uid: str, who: str) -> str:
         got = await do(api.api_phone_link, {"uid": uid, **ack})

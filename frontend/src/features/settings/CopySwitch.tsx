@@ -40,6 +40,20 @@ const FAILED: Record<RoForm, string> = {
   few: '{n} fișe nu s-au putut trimite. Pe telefon rămâne forma lor dinainte. Scrieți-ne: contact@dentpilot.md.',
   many: '{n} de fișe nu s-au putut trimite. Pe telefon rămâne forma lor dinainte. Scrieți-ne: contact@dentpilot.md.',
 }
+const MISSING: Record<string, string> = {
+  zi: 'programările din unele zile',
+  cereri: 'cererile pacienților',
+  bani: 'banii încasați pe zi',
+  clinica: 'datele clinicii (medici, servicii, orar)',
+  idx: 'numele noi pentru căutare',
+  alte: 'unele modificări recente',
+}
+const MISSED = 'Nu s-au putut trimite: {ce}. Pe telefon rămâne ce s-a trimis înainte. Scrieți-ne: contact@dentpilot.md.'
+/** «a, b și c» — одной формой для любого числа видов. */
+const missed = (kinds: string[]) => {
+  const all = [...new Set(kinds.map((k) => MISSING[k] ?? MISSING.alte))]
+  return MISSED.replace('{ce}', all.length > 1 ? `${all.slice(0, -1).join(', ')} și ${all.at(-1)}` : all.join(''))
+}
 /** «2 418»: тысячи неразрывным пробелом. */
 const nr = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, '\u00a0')
 const count = (n: number, forms: Record<RoForm, string>) => forms[roForm(n)].replace('{n}', nr(n))
@@ -124,6 +138,7 @@ export function CopySwitch({ copy, locked, readonly, refusal, account, onSwitch,
         </>
       )}
       {copy.on && copy.failed > 0 && <div className="banner warn" style={{ margin: '12px 0 0' }} role="status">{count(copy.failed, FAILED)}</div>}
+      {copy.on && copy.missing.length > 0 && <div className="banner warn" style={{ margin: '12px 0 0' }} role="status">{missed(copy.missing)}</div>}
       {copy.on && copy.at && (
         <p className="hint">{T.last.replace('{zi}', copy.at.zi).replace('{ora}', copy.at.ora)}{!readonly && ` ${T.lastAuto}`}</p>
       )}

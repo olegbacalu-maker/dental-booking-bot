@@ -26,6 +26,10 @@ READY = (app_copy.LA_ZI, app_copy.RAMANE)       # копия на сервере
 CALM = (*READY, app_copy.PRIMA, app_copy.SE_STERGE, app_copy.OPRITA)      # состояния, остальное — отказ
 WORDS = (app_keys.STALE, "opt_off", "opt_neplatit", "no_acord", "quota")
 
+FISE = ("fisa", "cont")      # к одной фише относятся и лист, и деньги: человек считает фиши, а не карточки
+# прочее, что телефон не получил: вид карточки или пометка → слово экрану
+LIPSA = {"zi": "zi", "a": "zi", "cereri": "cereri", "q": "cereri", "bani": "bani", "m": "bani", "clinica": "clinica", "profil": "clinica", "idx": "idx"}
+
 ALEGE_DAYS = 14             # столько сервер держит всех, когда людей стало больше, чем мест
 
 # дата текста едет экрану вместе с ним и возвращается отметкой: летопись называет то, что директор видел
@@ -85,14 +89,19 @@ def _notice(stare: str) -> dict | None:
     return msg_view("copie_key_fail" if stare == app_phones.KEY_FAIL else stare if stare in WORDS else "copie_asteapta")
 
 
+def _lipsa(kinds: set[str]) -> list[str]:
+    """Чего, кроме фиш, телефон не получил, по порядку экрана; незнакомое — «alte», а не молчание."""
+    said = {LIPSA.get(k, "alte") for k in kinds.difference(FISE)}
+    return [x for x in (*dict.fromkeys(LIPSA.values()), "alte") if x in said]
+
+
 async def _copy(elsewhere: bool = False) -> dict:
     st = app_copy.status()
     try:
         rekey = any(not x.get("scris") for x in await asyncio.to_thread(app_keys.nedus))
     except OSError:
         rekey = False
-    # к одной фише относятся и лист, и деньги: человек считает фиши, а не карточки
-    bad = {x.split("|", 1)[1] for x in st["nu_s_au_strans"] if x.startswith(("fisa|", "cont|"))}
+    lost = [x.split("|", 1) for x in st["nu_s_au_strans"]]
     e = await app_copy.ecran()
     away, erased = st["stare"] == app_copy.OPRITA, datetime.fromisoformat(e["stearsa"]) if e["stearsa"] else None
     stare = app_copy.SE_STERGE if away and e["stearsa"] == "" else st["stare"]
@@ -100,7 +109,8 @@ async def _copy(elsewhere: bool = False) -> dict:
         stare = app_copy.OPRITA         # приём у другого компьютера: этот до сервера не дойдёт и ждал бы вечно
     return {"on": st["on"], "stare": stare, "stale": st["stare"] == app_keys.STALE, "notice": _notice(st["stare"]),
             "rekey": st["on"] and rekey and st["stare"] == app_copy.RAMANE, "fise": e["fise"], "total": e["fise_total"],
-            "at": _moment(st["at"]), "failed": len(bad),
+            "at": _moment(st["at"]), "failed": len({v for k, v in lost if k in FISE}),
+            "missing": _lipsa({k for k, _v in lost}),
             # состояние меняет только проход, дошедший до сервера: без связи «la zi» стояло бы на экране днями
             "late": st["on"] and not app_loop.status()["works"], "left": away and e["la_server"] and e["stearsa"] != "",
             "erased": _moment(int(erased.timestamp() * 1000)) if away and erased and not e["la_server"] else None,

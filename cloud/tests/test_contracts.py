@@ -13,7 +13,7 @@ from test_receipts import _letters, _raw
 from test_sms_paper import _cabinet
 
 sys.path.insert(0, str(CLOUD))
-from app import contracts, db, mail, pdf, terms  # noqa: E402 — чистые функции сервера
+from app import contracts, db, mail, pdf, terms, views  # noqa: E402 — чистые функции сервера
 
 DEPLOY = CLOUD / "deploy"
 
@@ -120,8 +120,77 @@ def suite_rules(res: Result) -> None:
            contracts.folder().name == "contracts")
 
 
+def _lines(page: str) -> dict[str, list[tuple[str, str]]]:
+    """Прежние версии на странице: документ → (день в адресе, дата словами) по порядку."""
+    out: dict = {}
+    for doc, day, said in re.findall(r"/cont/documente/([a-z]+)\.pdf\?(?:c=\w+&amp;)?v=([\d-]+)'[^>]*>([^<]+)</a>", page):
+        out.setdefault(doc, []).append((day, said))
+    return out
+
+
+def _versions(res: Result) -> None:
+    """Прежние версии: бумаги в одной папке с базой и экземплярами клиник, как на сервере."""
+    from test_phones import switched  # noqa: PLC0415 — test_phones сам зовёт этот набор через test_optiune
+    row = {"key": "contract", "title": "T", "what": "W", "version": "31.12.2026", "ok": True, "previous": []}
+    bare = views._doc_line(row)
+    res.ok("прежних нет — строка документа прежняя до буквы", bare.startswith("<li><b>T</b> <span class='muted'>· versiunea 31.12.2026</span> — ")
+           and bare.endswith(" PDF</a><br><span class='muted'>W</span></li>") and "?v=" not in bare, bare)
+    one = views._doc_line({**row, "previous": [("2026-12-27", "27.12.2026")]}, "?c=c_1")
+    res.ok("прежняя одна — в единственном числе, клиника в адресе цела", "Versiunea anterioară: <a href='/cont/documente/contract.pdf?c=c_1&amp;v=2026-12-27'" in one, one)
+    with switched() as on:
+        for phones_on in (False, True):
+            s = Server(env=on if phones_on else {})
+            names = {"contract": "contract-licenta-%s.pdf", "dpa": "acord-prelucrare-%s.pdf", "declaratie": "declaratie-195-%s.pdf", "copie": "acord-copie-%s.pdf"}
+            body = {(k, day): _pdf(f"{k} {day}") for k in names for day in ("2026-12-03", "2026-12-27", "2026-12-31", "2027-01-15")}
+            for (k, day), b in body.items():
+                (s.dir / (names[k] % day)).write_bytes(b)
+            (s.dir / "declaratie-195-2026-12-03.pdf").write_bytes(b"SQLite format 3\0 secret")
+            for name in ("contract-licenta-2026-12-01-nesemnat.pdf", "contract-licenta-2026-12-02.pdf.bak", "ciorna-contract-licenta-2026-12-02.pdf"):
+                (s.dir / name).write_bytes(_pdf("CIORNA"))
+            (s.dir / "contract-licenta-2026-11-01.pdf").mkdir()
+            s.extra_env.update({v: str(s.dir / (names[k] % "2026-12-31")) for k, v in
+                                (("contract", "DP_CONTRACT"), ("dpa", "DP_DPA"), ("declaratie", "DP_DECLARATION"), ("copie", "DP_ACORD_COPIE"))})
+            with s:
+                cid = _clinic(Client(s.url).login(), "Clinica Versii", "versii@example.md")
+                cab = _cabinet(s, "versii@example.md")
+                both, last = [("2026-12-27", "27.12.2026"), ("2026-12-03", "03.12.2026")], [("2026-12-27", "27.12.2026")]
+                want = {"contract": both, "dpa": both, "declaratie": last, **({"copie": both} if phones_on else {})}
+                page = cab.get("/cont/documente").body
+                tag = "телефоны открыты" if phones_on else "телефоны закрыты"
+                res.check(f"{tag}: под каждым документом прежние версии, новые сверху; ни будущей, ни черновика, ни битой", _lines(page), want)
+                got = {(k, day): _raw(cab, f"/cont/documente/{k}.pdf?v={day}") for k in names for day in ("2026-12-27", "2026-12-03")}
+                res.check(f"{tag}: открываются ровно они, байт в байт", {x: r[2] == body[x] for x, r in got.items() if r[0] == 200},
+                          {(k, day): True for k, v in want.items() for day, _ in v})
+                if phones_on:
+                    continue
+                h = got["contract", "2026-12-27"][1]
+                res.check("имя при сохранении — со своей датой, в окно", h.get("content-disposition"), 'inline; filename="Contract-licenta-DentPilot-27-12-2026.pdf"')
+                res.check("без версии в адресе — нынешняя", _raw(cab, "/cont/documente/contract.pdf")[2] == body["contract", "2026-12-31"], True)
+                res.check("без входа прежняя — на вход", Client(s.url).get("/cont/documente/contract.pdf?v=2026-12-27").location, "/cont/login")
+                res.check("якорь: экземпляр клиники лежит рядом", (_msg(_upload(cab, body["contract", "2026-12-31"])), (s.dir / "contracts" / cid / "1.pdf").exists()), ("doc_ok", True))
+                alien = ("../cloud.db", "..%2Fcloud.db", "..%5Ccloud.db", "cloud.db", "2026-12-27/../cloud.db", "2026-12-27/../../cloud.db", f"contracts/{cid}/1", f"contracts/{cid}/1.pdf", f"../contracts/{cid}/1.pdf", "contract-licenta-2026-12-01-nesemnat.pdf",
+                         f"2026-12-27%2F..%2Fcontracts%2F{cid}%2F1.pdf", "2026-12-27.pdf", "27.12.2026", "2026-12-2%3F", "*", "%00", "2026-12-27%00", "2026-12-01", "2026-12-02",
+                         "2026-11-01", "2027-01-15", "2026-12-31", str(s.dir / "cloud.db").replace("\\", "%5C"), "C:%5CWindows%5Cwin.ini")
+                res.check("чужое имя вместо версии — 404", {x: st for x in alien if (st := _raw(cab, f"/cont/documente/contract.pdf?v={x}")[0]) != 404}, {})
+                paths = ("..%2Fcloud.db%3F", "contract-licenta-2026-12-27", "contracts%2F1", f"contracts%2F{cid}%2F1", "%2e%2e%2fcloud", "2026-12-27")
+                res.check("и вместо документа — 404", {x: st for x in paths for v in ("", "?v=2026-12-27") if (st := _raw(cab, f"/cont/documente/{x}.pdf{v}")[0]) != 404}, {})
+                rc, out = _tools(s, "check")
+                res.ok("check: прежние названы, битая — предупреждением, а не препятствием", rc == 0 and "Contract de licență DentPilot, прежние версии: 27.12.2026, 03.12.2026" in out
+                       and re.search(r"⚠.*Declarația furnizorului.*прежняя версия .*declaratie-195-2026-12-03\.pdf: не читается или не PDF", out) is not None
+                       and re.search(r"прежняя версия .*contract-licenta-2026-11-01\.pdf: не читается", out) is not None, out)
+                env = {**s.env, "DP_DECLARATION": str(s.dir / "declaratie-195.pdf")}
+                res.ok("check: нынешний файл без даты в имени — прежних не покажет", "в имени нет даты — прежние версии «Declarația furnizorului" in _tools(s, "check", env=env)[1])
+                other = s.dir / "contract-licenta-2026-12-31-semnat.pdf"
+                other.write_bytes(_pdf("ALT NUME"))
+                res.ok("check: имя сменилось не только датой — сказано, что прежних нет", "Contract de licență DentPilot, прежние версии: нет" in _tools(s, "check", env={**s.env, "DP_CONTRACT": str(other)})[1])
+                (s.dir / (names["contract"] % "2026-12-31")).unlink()
+                res.ok("нынешний файл пропал — прежние остаются", _lines(cab.get("/cont/documente").body)["contract"] == both)
+                res.ok("в логе ни трейсбека", "Traceback" not in s.log(), s.log()[-2000:])
+
+
 def suite_cabinet(res: Result) -> None:
-    """С файлами: раздел, три PDF, загрузка экземпляра, своя/чужая клиника, админка, письмо, check."""
+    """С файлами: раздел, три PDF и прежние версии, загрузка экземпляра, своя/чужая клиника, админка, письмо, check."""
+    _versions(res)
     with tempfile.TemporaryDirectory(prefix="dp_docs_") as d:
         docs = pathlib.Path(d)
         files = {"contract": docs / "contract-licenta-2026-10-29.pdf", "dpa": docs / "acord-prelucrare-29.10.2026.pdf",

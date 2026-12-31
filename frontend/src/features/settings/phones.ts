@@ -48,6 +48,8 @@ export interface CopyState {
   total: number
   at: { zi: string; ora: string; ms: number } | null
   failed: number
+  /** Чего ещё телефон не получил; слова — у экрана, незнакомое — `alte`. */
+  missing: string[]
   /** Последний проход до сервера не дошёл: «la zi» говорить нельзя. */
   late: boolean
   /** Выключена, а на сервере ещё лежит: файл ключей пропал. */
