@@ -4,7 +4,7 @@ let ses = null;
 // `oferta` — готовность браузера поставить значок: приходит до PIN и только раз, поэтому слушаем раньше, чем грузим остальное
 let oferta = null, tacut = false, pus = false, pastrate;
 window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); oferta = e; ecran(); });
-window.addEventListener("appinstalled", () => { oferta = null; pus = true; ecran(); keep(); });
+window.addEventListener("appinstalled", () => { oferta = null; pus = true; if (ses) raspuns(ses, "da"); ecran(); keep(); });
 const [db, ui, cards, pin, leaga] = await Promise.all([D.store, D.ui, D.cards, D.pin, D.leaga].map((x) => import(x)));
 const { h, icon, btn, link, big, end, warn, screen, tile, api, say, local, hm, long, short, cap, many, addDays, back } = ui;
 const DAY_SCREENS = Object.fromEntries(await Promise.all(["zi", "fisa", "scrie", "cer"].map(async (k) => [k, await import(D[k])])));
@@ -179,18 +179,19 @@ async function instaleaza() {
   if (!e) { s.sfat = true; return ecran(); }
   const got = await (async () => { await e.prompt(); return (await e.userChoice).outcome; })().catch(() => "");
   if (got === "accepted") pus = true;
-  else if (got) nevrut(s);
+  if (got) raspuns(s, pus ? "da" : "nu");
   else s.sfat = true;
   if (ses === s) ecran();
 }
-function nevrut(s) {
-  s.p.ecran = "nu";
-  db.patch(s.p.id, { ecran: "nu" }).catch(() => {});
+/** Поставили или отказались: и после того и после другого сами больше не предлагаем. */
+function raspuns(s, ecran) {
+  s.p.ecran = ecran;
+  db.patch(s.p.id, { ecran }).catch(() => {});
 }
-/** Предлагаем во вкладке, где данные не сбережены, и пока не отказались. */
-const propune = (s) => !ui.isIos() && !ui.standalone() && !pus && (pastrate === false || pastrate === null) && (oferta || tacut || s.sfat) && ![s.p, ...s.alte].some((x) => x.ecran === "nu");
-const banda = (s) => h("div", { class: "wa pune", role: "status" }, icon("plus", 23), h("div", {}, h("b", {}, T.M24), T[s.sfat ? "M24/3" : "M24/2"], !s.sfat && btn(T.M23, instaleaza)),
-  h("button", { type: "button", class: "b", "aria-label": T["Z14/5"], onclick: () => { nevrut(s); paint(); } }, icon("x", 18)));
+/** Предлагаем во вкладке, где данные не сбережены, и пока не ответили. */
+const propune = (s) => !ui.isIos() && !ui.standalone() && !pus && (pastrate === false || pastrate === null) && (oferta || tacut || s.sfat) && ![s.p, ...s.alte].some((x) => x.ecran);
+const banda = (s) => h("div", { class: "wa pune", role: "status" }, icon("plus", 23), h("div", {}, h("b", {}, T.M24), T[s.sfat && !oferta ? "M24/3" : "M24/2"], (oferta || !s.sfat) && btn(T.M23, instaleaza)),
+  h("button", { type: "button", class: "b", "aria-label": T["Z14/5"], onclick: () => { raspuns(s, "nu"); paint(); } }, icon("x", 18)));
 
 /** Строки «Mai mult»: сбережены ли данные и что сделать, если нет. */
 function pastrare(s) {
@@ -199,7 +200,7 @@ function pastrare(s) {
   const stare = [icon(pastrate ? "check" : "warn", 22), h("span", { class: "m" }, h("b", {}, T[pastrate ? "M21" : pastrate === null ? "M22/6" : "M22"]), text && h("small", {}, text))];
   // из значка второй раз просит сам человек
   const din = icoana && pastrate === false ? h("button", { type: "button", onclick: async () => { await keep(); s.refuz = !pastrate; if (ses === s) ecran(); } }, stare) : h("div", { class: "st" }, stare);
-  const sfat = pus ? T["M24/4"] : s.sfat && T["M24/3"];
+  const sfat = pus ? T["M24/4"] : s.sfat && !oferta && T["M24/3"];
   return [h("li", {}, din), !icoana && h("li", {}, sfat ? h("div", { class: "st" }, icon("plus", 22), h("span", { class: "m", role: "status" }, h("small", {}, sfat)))
     : h("button", { type: "button", onclick: instaleaza }, icon("plus", 22), h("span", { class: "m" }, h("b", {}, T.M23))))].filter(Boolean);
 }

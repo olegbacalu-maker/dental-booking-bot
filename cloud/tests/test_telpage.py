@@ -916,6 +916,8 @@ S["значок: событие после PIN, отказ"] = async () => {
 S["значок: крестик"] = async () => { world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); await first(); const e = bip("accepted"); await idle(20); await document.querySelector(".pune").querySelectorAll("button").at(-1).fire("click"); await idle(20); const shut = banda(); await mai(); out["крестик — тот же отказ: окно браузера не открывалось, пункт остался"] = [shut, e.cerut, !!find(W.M23), phones()[0].ecran]; };
 S["значок: браузер молчит"] = async () => {
   world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); await first(); await idle(20); const was = banda(); N.tace(); await idle(20); const seen = banda(); await press(W.M23); await idle(20); out["события нет — полоса ждёт четыре секунды, нажатие говорит, где это в меню"] = [was, seen, are("M24/3", "M23")]; await mai(); out["в «Mai mult» — та же подсказка"] = are("M22", "M24/3");
+  const e = bip("accepted"); await idle(20); const iar = are("M23", "M24/3"); await acasa(); const sus = are("M23", "M24/3"); await press(W.M23); await idle(20); out["событие пришло после подсказки — кнопка вернулась и зовёт окно браузера"] = [iar, sus, e.cerut];
+  void open(); await typed("402917"); await synced(); N.tace(); await idle(20); out["уже поставили — вкладка, открытая заново, не предлагает"] = [banda(), phones()[0].ecran];
 };
 S["значок: окно не открылось"] = async () => { world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); await first(); bip(""); await idle(20); await press(W.M23); await idle(20); out["браузер окна не дал — подсказка про меню, а не тишина"] = [banda(), ...are("M24/3")]; };
 S["значок: открыто из него"] = async () => {
@@ -1001,6 +1003,8 @@ _APP_WANT = {
     "крестик — тот же отказ: окно браузера не открывалось, пункт остался": [False, 0, True, "nu"],
     "события нет — полоса ждёт четыре секунды, нажатие говорит, где это в меню": [False, True, [True, False]],
     "в «Mai mult» — та же подсказка": [True, True],
+    "событие пришло после подсказки — кнопка вернулась и зовёт окно браузера": [[True, False], [True, False], 1],
+    "уже поставили — вкладка, открытая заново, не предлагает": [False, "da"],
     "браузер окна не дал — подсказка про меню, а не тишина": [True, True],
     "из значка — сразу PIN, подключать заново не просят; ставить не предлагают": [[True, False], 0, False, False],
     "браузер отказал — сказано и можно попросить снова": [True],
