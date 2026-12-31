@@ -6,7 +6,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 from ... import engine as eng
-from ...core import app_copy, cereri, sms_loop, theme
+from ...core import app_copy, cereri, copy_words, sms_loop, theme
 from ...core.layout import _ic, dmy
 
 _CSS = """
@@ -258,11 +258,6 @@ _T_UNDE = {
            "independent), который размещён у Contabo GmbH в центре данных в Европейском союзе; прочитать хранимую "
            "копию сервер не может."),
 }
-# что лежит в копии — место {copiat}: (раздела заявок нет, раздел есть)
-_T_COPIAT = {
-    "ro": ("programărilor, a fișelor și a plăților", "programărilor, a fișelor, a plăților și a cererilor de programare"),
-    "ru": ("записей, карт и платежей", "записей, карт, платежей и заявок на приём"),
-}
 _T_REST = {"ro": ("Datele pot fi transmise", "În rest, datele pot fi transmise"),
            "ru": ("Данные могут быть", "В остальном данные могут быть")}
 
@@ -274,7 +269,7 @@ def texts(lang: str) -> dict:
     if sms_loop.active():
         t.update(_T_SMS[lang])
     copy = app_copy.la_server()
-    unde = _T_UNDE[lang][copy].replace("{copiat}", _T_COPIAT[lang][cereri.shown()])
+    unde = _T_UNDE[lang][copy].replace("{copiat}", copy_words.holds(lang))
     t["store"] = (t["store"].replace("{unde}", unde).replace("{rest}", _T_REST[lang][copy])
                   .replace("{cerere}", _T_CERERE[lang] if cereri.shown() else ""))
     return t

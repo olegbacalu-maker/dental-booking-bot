@@ -5,7 +5,7 @@ import html
 
 from ... import engine as eng
 from ...core.layout import FEEDBACK_EMAIL, SECTION_TITLE, _ic, data_folder, msg_text
-from ...core import app_copy, app_phones, auth, autobackup, backup_loop, bitlocker, notices, recall, sms_plan, theme
+from ...core import app_copy, app_phones, auth, autobackup, backup_loop, bitlocker, copy_words, notices, recall, sms_plan, theme
 from ...core import backup as bkp
 from ...core import license as lic
 from .routes import CLINIC_BY_TITLE, clinic_grant
@@ -59,7 +59,7 @@ def _where() -> str:
     """Где лежит картотека: пока копии на сервере нет, ответ о ней молчит."""
     if not app_copy.la_server():
         return "Evidența stă <b>pe acest calculator</b>: fișele pacienților nu ajung pe serverele noastre."
-    return ("Evidența stă <b>pe acest calculator</b>. Pe serverul nostru ajunge o copie criptată a programărilor și a fișelor "
+    return (f"Evidența stă <b>pe acest calculator</b>. Pe serverul nostru ajunge o copie criptată a {copy_words.holds('ro')} "
             "numai dacă directorul a activat <b>Copia pe serverul DentPilot</b>, pentru telefoanele personalului.")
 
 

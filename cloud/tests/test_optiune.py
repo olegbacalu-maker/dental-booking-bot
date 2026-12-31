@@ -503,10 +503,12 @@ def suite_cabinet(res: Result) -> None:
         t = view()
         res.ok("принято, не включена: оплачено до, включите в программе", f"oprit Plătit până la {day(30)}, dar nepornit" in t and "Setări › Acces de pe telefon" in t
                and "este acceptat la" in t and "Am citit și accept" not in t, t)
-        res.check("после согласия списка и совета нет", [x for x in (*told, "Înainte de pornire") if x in t], [])
+        stays = lambda v: ([x for x in (told[0], "Înainte de pornire") if x in v], told[1] in v)      # noqa: E731
+        res.check("после согласия списка нет, совет о новом листе остался, и у сессии программы", [stays(v) for v in (t, view(scoped=True))], [([], True)] * 2)
         stare(con)
         t = view()
         res.ok("включена", "pornit" in t and "nepornit" not in t and "Înainte de pornire" not in t, t)
+        res.check("совет — пока опция действует: включена, в льготу, а закрыта — нет", [stays(view(n)) for n in (0, 35, 50)], [([], True), ([], True), ([], False)])
         put(copie=1, copie_rest=json.dumps([[5, _z(NOW + 10 * DAY)]]))
         t = view()
         res.ok("меньше людей со дня", f"Până la {day(10)} pot intra 5 persoane, după aceea — o persoană." in t, t)
@@ -518,6 +520,7 @@ def suite_cabinet(res: Result) -> None:
         con.execute("UPDATE clinics SET revoked_at=?", (_z(NOW),))
         t = view(1)
         res.ok("отозвана: про оплату ни слова", "suspendat" in t and "Dacă plătiți" not in t and "împreună cu licența" in t, t)
+        res.check("отозвана: совета о листе нет", stays(t), ([], False))
         con.execute("UPDATE clinics SET revoked_at=NULL")
         put(copie=0, copie_rest=json.dumps([[5, _z(NOW + 20 * DAY)]]), copie_gratie=14)
         t = view()

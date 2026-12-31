@@ -991,8 +991,7 @@ for stare, step in (('oprita', ''), ('lies', "INSERT INTO copy_state VALUES('la_
     for sms, cer in ((a, b) for a in (False, True) for b in (False, True)):
         sms_loop.active, cereri.shown = (lambda on=sms: on), (lambda on=cer: on)
         said.update({f'{lang}{sms:d}{cer:d}': acord.texts(lang)['store'] for lang in ('ro', 'ru')})
-    said['faq'] = ' '.join(i['answer'] for i in faq.entries())
-    said['sistem'] = system.privacy_html()
+        said[f'faq{cer:d}'], said[f'sistem{cer:d}'] = ' '.join(i['answer'] for i in faq.entries()), system.privacy_html()
     out[stare] = said
 print('RESULT ' + json.dumps(out))
 """
@@ -1032,10 +1031,14 @@ def suite_copy_words(res: Result) -> None:
             res.check(f"{stare}, лист {key}: где лежат фиши", (text.startswith(here if off else there), (there if off else here) in text), (True, False))
             res.check(f"{stare}, лист {key}: кому передаются", (_REST[lang][0 if off else 1] in text, "{" in text), (True, False))
             res.check(f"{stare}, лист {key}: о заявках — только когда раздел есть", {"ro": "cereri", "ru": "заявк"}[lang] in text, asked)
-        res.check(f"{stare}, справка", ("fișele pacienților nu ajung pe serverele noastre" in words["faq"], "Copia pe serverul DentPilot" in words["faq"]),
-                  (off, not off))
-        res.check(f"{stare}, «Stare sistem»", tuple(x in words["sistem"] for x in ("nu sunt stocate pe serverele acestuia", "не хранятся на его серверах",
-                  "Copia pe serverul DentPilot este activată", "Копия на сервере DentPilot включена")), (off, off, not off, not off))
+        for cer in (0, 1):
+            faq, sistem = words[f"faq{cer}"], words[f"sistem{cer}"]
+            res.check(f"{stare}, справка, заявки {cer}", ("fișele pacienților nu ajung pe serverele noastre" in faq, "Copia pe serverul DentPilot" in faq,
+                      f"copie criptată a {_IN_COPY['ro'][cer]} numai dacă" in faq), (off, not off, not off))
+            res.check(f"{stare}, «Stare sistem», заявки {cer}", tuple(x in sistem for x in ("nu sunt stocate pe serverele acestuia", "не хранятся на его серверах",
+                      "Copia pe serverul DentPilot este activată", "Копия на сервере DentPilot включена")), (off, off, not off, not off))
+            res.check(f"{stare}, «Stare sistem», заявки {cer}: что в копии", (f"copie criptată a {_IN_COPY['ro'][cer]}, pentru" in sistem,
+                      f"зашифрованная копия {_IN_COPY['ru'][cer]} для" in sistem), (not off, not off))
     every = " ".join(t for w in said.values() for t in w.values()).lower()
     res.check("лишнего не обещаем", [x for x in ("niciodată nu", "никогда не проч", "nu părăsesc ue", "не покинут ес", "nu poate citi nimeni") if x in every], [])
 
