@@ -325,6 +325,25 @@ def suite_pana(res: Result) -> None:
         ramas.write_bytes(b"x")
         ora()
         res.check("ничей файл, оставшийся на первом сервере, задача тоже убирает", ramas.exists(), False)
+
+        def stinsa() -> str:
+            _post(prog, "/v1/app/copy/stare", {**kid, "stare": "prima", "n": 0, "total": 1}, _prog())
+            send(card(1))
+            s.dep.stop()
+            _post(prog, "/v1/app/copy/stare", {**kid, "stare": "se_sterge"}, _prog())
+            return stare()[1]
+        loc = stinsa()
+        ramas.write_bytes(b"x")
+        aproape = ramas.with_name(f"{depozit.AICI}-{'c' * 32}.db")
+        aproape.write_bytes(b"x")
+        _sql(s, "UPDATE copii SET loc=? WHERE loc=?", aproape.stem, loc)
+        got = ora()
+        res.check("второй молчит: погашенное и ничьё на первом стёрты в тот же проход, сбой назван", (ramas.exists(), aproape.exists(), tuple(stare()), "ошибка copii: Oprit" in got.stdout),
+                  (False, False, ("oprita", ""), True))
+        _sql(s, "UPDATE copii SET stare='se_sterge', loc=? WHERE stare='oprita'", loc)
+        t = ora("-c", "from app import copii, depozit\ncalls = []\nreal = depozit.erase\ndepozit.erase = lambda x: (calls.append(x), real(x))\n"
+                "try:\n    copii.curata()\nexcept depozit.Oprit:\n    print('СБОЙ', calls)")
+        res.check("погашенная на втором ждёт; уборка каждую копию у него не спрашивает", (t.stdout.split("СБОЙ")[-1].strip(), stare()[0]), ("[]", "se_sterge"))
         res.ok("в логе облака ни адреса службы, ни трейсбека", "Traceback" not in s.log() and str(s.dep.port) not in s.log(), s.log()[-1500:])
 
 

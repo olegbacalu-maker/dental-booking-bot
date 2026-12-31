@@ -184,8 +184,12 @@ def sterge(con: sqlite3.Connection, clinic_id: str) -> bool:
 
 def curata() -> int:
     """Стереть файлы погашенных копий, копий прежнего ключа и тех, кого не называет ни одна строка; звать вне транзакции → сколько."""
+    mute = None
     # папка читается раньше базы: имя попадает в строку до того, как появляется файл
-    there = depozit.files()
+    try:
+        there = depozit.files()
+    except depozit.Oprit as e:      # второй сервер молчит: своё стирается сейчас, сбой — после
+        there, mute = depozit.files.aici(), e
     with db.connect(immediate=True) as con:
         # приём перевели на другой компьютер: прежнюю копию не прочтёт никто, а вернись её ключ — она ожила бы
         con.execute("UPDATE copii SET stare=? WHERE loc<>'' AND EXISTS(SELECT 1 FROM app_keys k WHERE k.clinic_id=copii.clinic_id "
@@ -193,6 +197,8 @@ def curata() -> int:
         named = {r["loc"]: r["stare"] for r in con.execute("SELECT loc, stare FROM copii WHERE loc<>''")}
     gone = []
     for loc in sorted(there - set(named) | {loc for loc, st in named.items() if st == SE_STERGE}):
+        if mute and loc.startswith(f"{depozit.DEPARTE}-"):
+            continue            # каждая ждала бы молчащий сервер заново
         try:
             depozit.erase(loc)
         except depozit.Oprit:
@@ -203,6 +209,8 @@ def curata() -> int:
             con.executemany("UPDATE copii SET stare=?, loc='', v='{}', n=0, total=0, bytes=0, cur=0, epoca='', puls=0, put_at=NULL, "
                             "gata_at=NULL WHERE loc=? AND stare=?", [(OPRITA, loc, SE_STERGE) for loc in gone])
         db.checkpoint()
+    if mute:
+        raise mute
     return len(gone)
 
 
