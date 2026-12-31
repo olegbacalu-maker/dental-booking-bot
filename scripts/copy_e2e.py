@@ -2,6 +2,7 @@
 """Полный круг копии для телефонов: программа, сервер и страница телефона в Edge — настоящие; хранилище рядом и вторым сервером."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import pathlib
@@ -191,7 +192,7 @@ class Telefon:
             except RuntimeError:
                 pass                                # страница как раз перезагружается
             if time.monotonic() > end:
-                raise AssertionError(f"телефон не дождался: {what or code}\n--- на экране ---\n{" ".join(self.text().split())[:900]}")
+                raise AssertionError(f"телефон не дождался: {what or code}\n--- на экране ---\n{" ".join(self.text().split())[-900:]}")
             if time.monotonic() > nudge:            # опрос страницы — раз в 20 секунд: торопит так же, как вернувшаяся сеть
                 self.ev("navigator.onLine && window.dispatchEvent(new Event('online'))")
                 nudge = time.monotonic() + 3
@@ -321,6 +322,8 @@ class Lume:
             put(f[0], {json.dumps(name)}); put(f.find((x) => x.type === "tel") || f[1], {json.dumps(nr)}); return true; }})()""", what="форма записи")
         tel.click(MEDIC)
         tel.click(SERVICIU)
+        # не сегодня: к вечеру свободные часы дня кончаются
+        tel.until("(() => { const e = document.querySelector('.wks .d:not(:disabled):not(.azi):not(.inchis)'); if (!e) return false; e.click(); return true; })()", what="следующий рабочий день")
         tel.until("(() => { const e = [...document.querySelectorAll('.os button')].find((x) => !x.disabled); if (!e) return false; e.click(); return true; })()", what="свободный час")
         tel.click("Programează", starts=True)
 
@@ -475,7 +478,8 @@ def main(argv: list[str]) -> int:
                     out.append((f"{fel}: сцена {name} дошла до конца", False))
                     print("  НЕТ  сцена упала\n" + traceback.format_exc(), flush=True)
                     if w is not None:
-                        print("--- сервер ---\n" + "\n".join(w.srv("log").splitlines()[-15:]))
+                        with contextlib.suppress(Exception):    # сервер мог упасть первым
+                            print("--- сервер ---\n" + "\n".join(w.srv("log").splitlines()[-15:]))
                 finally:
                     if w is not None:
                         w.close()
