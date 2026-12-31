@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sqlite3
 
 from fastapi import APIRouter, Form, Request
 from fastapi.concurrency import run_in_threadpool
@@ -172,26 +173,33 @@ async def maib_callback(request: Request) -> Response:
                                    request.headers.get("x-signature-timestamp", ""))
 
 
-def _returned(pay_id: str):
-    """Платёж возврата браузера по checkoutId; нота ждёт — спросить maib и применить (settle), как callback."""
+def _returned(pay_id: str) -> tuple[sqlite3.Row | None, bool]:
+    """(платёж возврата браузера по checkoutId, взял ли банк деньги); нота ждёт — спросить maib и применить (settle), как callback."""
     # не по orderId (= наш reference): он порядковый, и страница по нему показывала бы чужие ноты
     if not pay_id or len(pay_id) > 64:
-        return None
+        return None, False
     with db.connect() as con:
         p = payments.by_pay_id(con, pay_id)
     if p is None or p["status"] != payments.PENDING or not maib.enabled():
-        return p
+        return p, p is not None and p["status"] == payments.PAID
     try:
         truth = maib.info(pay_id)
     except maib.MaibError as e:
         log.warning("maib о возврате %s не ответил: %s", p["reference"], e)
-        return p
+        return p, False
     # callback того же платежа — в тот же миг; письмо — после commit
-    with payments.outbox() as box, db.connect(immediate=True) as con:
-        fresh = web.payment(con, p["id"])
-        if payments.settle(con, fresh, truth, "maib") == payments.SETTLED_PAID:
-            box.add(payments.notify_paid(con, fresh, "maib"))
-        return payments.by_pay_id(con, pay_id)
+    try:
+        with payments.outbox() as box, db.connect(immediate=True) as con:
+            fresh = web.payment(con, p["id"])
+            if payments.settle(con, fresh, truth, "maib") == payments.SETTLED_PAID:
+                box.add(payments.notify_paid(con, fresh, "maib"))
+    except sqlite3.OperationalError as e:
+        if not db.ocupata(e):
+            raise
+        # человеку — «în curs de confirmare», а не «запрос не удался»; зачислят повтор банка или jobs.settle_cards
+        log.warning("возврат %s: база занята, нота ждёт повтора банка", p["reference"])
+    with db.connect() as con:
+        return payments.by_pay_id(con, pay_id), payments.luat(truth)
 
 
 def _optiunea(p) -> str:
@@ -209,10 +217,12 @@ def pay_ok(checkoutId: str = "", checkoutStatus: str = "", orderId: str = "") ->
     checkoutStatus тоже: «plătită» страница говорит только о ноте, которую сервер уже
     закрыл по ответу maib (settle); иначе — «în curs de confirmare». № заказа, что
     оплачивается, сумма и дата — требование maib."""
-    p = _returned(checkoutId)
+    p, _ = _returned(checkoutId)
     return HTMLResponse(views.pay_page(True, p, _optiunea(p)))
 
 
 @router.get(maib.FAIL_PATH, response_class=HTMLResponse)
 def pay_fail(checkoutId: str = "", checkoutStatus: str = "", orderId: str = "") -> Response:  # noqa: N803
-    return HTMLResponse(views.pay_page(False, _returned(checkoutId)))
+    # деньги взяты — «banii nu au fost retrași» было бы неправдой, кто бы сюда ни привёл
+    p, luat = _returned(checkoutId)
+    return HTMLResponse(views.pay_page(luat, p, _optiunea(p)))

@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 
 from fastapi import BackgroundTasks, FastAPI, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from . import (adresa, auth, config, contlink, db, license, logmask, push, robots, smsmd, routes_admin, routes_admin_pay,
                routes_cont, routes_copie, routes_patient, routes_pay, routes_program, routes_public, routes_tel_pages,
-               routes_telefon, routes_vizite)
+               routes_telefon, routes_vizite, views)
 
 APP_VERSION = "0.1.0"
 log = logging.getLogger("cloud")
@@ -46,6 +47,24 @@ app.add_middleware(adresa.Adresa)
 # NoIndex — последним: Starlette первым исполняет добавленный последним, и ранний ответ посредника выше ушёл бы
 # без заголовка; почему заголовком, а не robots.txt, — robots.py
 app.add_middleware(robots.NoIndex)
+
+
+BUSY = "Serverul este ocupat", "Cererea nu a fost finalizată. Reîncercați peste un minut."
+
+
+@app.exception_handler(sqlite3.OperationalError)
+async def _ocupat(request: Request, exc: sqlite3.OperationalError) -> Response:
+    """Замка записи не дождались: запрос отменён целиком, его повторят; любая другая ошибка базы остаётся 500."""
+    if not db.ocupata(exc):
+        raise exc
+    path = request.url.path
+    log.warning("база занята: 503 на %s", logmask.mask(path))
+    headers = {"Retry-After": "30", "Cache-Control": "no-store"}
+    if path.startswith("/app/api/"):
+        return JSONResponse({"ok": False, "code": "depozit_off"}, status_code=503, headers=headers)
+    if "text/html" in request.headers.get("accept", ""):
+        return HTMLResponse(views._public(BUSY[0], f"<div class='card'><h1>{BUSY[0]}</h1><p>{BUSY[1]}</p></div>"), status_code=503, headers=headers)
+    return JSONResponse({"ok": False, "code": "busy"}, status_code=503, headers=headers)
 
 
 @app.on_event("startup")

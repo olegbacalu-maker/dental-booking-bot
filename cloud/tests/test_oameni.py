@@ -453,7 +453,8 @@ def suite_off_all(res: Result) -> None:
 
 def suite_server(res: Result) -> None:
     """По сети: врач открывает свой день, чужое — «нет», вошёл по PIN, отключили — 401; в журналах чисто."""
-    with switched() as env, Server(env=env, log_level="info") as s:
+    # пятьдесят входов разом — проверка половин, а не частоты
+    with switched(more="import app.poarta\napp.poarta.HALF = 100\n") as env, Server(env=env, log_level="info") as s:
         _open(s)
         optiune_srv(s)
         prog, med, dirt = Client(s.url), Client(s.url), Client(s.url)

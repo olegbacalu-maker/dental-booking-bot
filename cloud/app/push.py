@@ -62,6 +62,7 @@ log = logging.getLogger("cloud")
 HOSTS = {"fcm.googleapis.com": "Google", "*.push.apple.com": "Apple", "updates.push.services.mozilla.com": "Mozilla"}
 ENDPOINT_MAX = 1024
 PAYLOAD_MAX = 2000
+NOTE_MAX = 60               # знаков ответа службы в журнале: текст чужой
 PLAIN_MAX = 3993            # RFC 8291 § 4: тело с заголовком не длиннее 4 096 байт
 RECORD_SIZE = 4096
 TIMEOUT = 10
@@ -270,7 +271,7 @@ def _kind(status: int) -> str:
 
 
 def _note(status: int, text: bytes) -> str:
-    words = " ".join(text.decode("utf-8", "replace").split())[:200]
+    words = "".join(c for c in " ".join(text.decode("utf-8", "replace").split()) if c.isprintable())[:NOTE_MAX]
     return f"HTTP {status}" + (f" {words}" if words else "")
 
 

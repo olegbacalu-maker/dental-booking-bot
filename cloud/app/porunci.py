@@ -6,7 +6,7 @@ import hashlib
 import sqlite3
 from datetime import datetime, timedelta
 
-from . import copii, db, fleet, phones, plicuri, push
+from . import copii, db, fleet, phones, plicuri, poarta, push
 
 FEL, VAZUT = "p", "v"           # поручение; пачка «открыл фишу» — она никого не держит
 SETS = (1,)
@@ -25,7 +25,7 @@ STARE_MAX, STARE_BODY = 200, 16 * 1024
 AGAIN_MAX = 2000
 CERERI_MIN = 10                 # мест в заборе, которые поручения заявкам оставляют
 AGE_MAX = 10 ** 9
-_sent: dict[str, list[float]] = {}
+_sent = poarta.Lista()
 
 # снятое отзывом до первого забора: программе его отдавать нельзя, и «не дошло» о нём не говорят
 _HELD = ("(p.taken_at IS NULL AND EXISTS(SELECT 1 FROM porunci r WHERE r.clinic_id=p.clinic_id AND r.phone_id=p.phone_id "
@@ -67,6 +67,25 @@ def early(body: dict) -> tuple[int, dict] | None:
     return None if good else phones.refuse("unknown")
 
 
+def _asteapta(con: sqlite3.Connection, phone: sqlite3.Row, body: dict, now: datetime) -> int:
+    """Сколько поручений этого вида ждёт, не считая того, что это отзывает: отзыв место освобождает."""
+    return con.execute(f"SELECT count(*) FROM porunci p WHERE p.phone_id=? AND p.fel=? AND p.st='' AND p.at>? AND NOT {_HELD} "
+                       "AND NOT (p.id=? AND p.taken_at IS NULL)",
+                       (phone["id"], body["fel"], _since(now, LIVE_FOR), body.get("retrage") or "")).fetchone()[0]
+
+
+def refuz(con: sqlite3.Connection, secret: str, body: dict, now: datetime) -> tuple[int, dict] | None:
+    """Отказ `primeste` простым чтением; повтор принятого, всё прочее и любой случай сомнения — None: решит она под замком."""
+    phone, no = phones.al_lui(con, secret, body.get("tel"), now)
+    if phone is None:
+        return phones.refuse(no)
+    if early(body) is not None or copii.a_lui(con, phone, now)[1] is not None or _row(con, phone["clinic_id"], body["id"]) is not None:
+        return None
+    hour, most = QUOTA[body["fel"]]
+    left = FULL_WAIT if _asteapta(con, phone, body, now) >= most else poarta.left(_sent, phone["id"] + body["fel"], hour, 3600)
+    return phones.refuse("slow_down", peste=left) if left else None
+
+
 def primeste(con: sqlite3.Connection, secret: str, body: dict, now: datetime) -> tuple[int, dict]:
     """{tel, id, fel, varsta, s, enc, ct, retrage?} → {st, at, retras?}: принять поручение; повтор тех же байтов безвреден."""
     phone, _, no = _telefon(con, secret, body, now)
@@ -81,10 +100,7 @@ def primeste(con: sqlite3.Connection, secret: str, body: dict, now: datetime) ->
         return _primit(con, old, now) if same else phones.refuse("id_taken")
     hour, most = QUOTA[body["fel"]]
     back = body.get("retrage") or ""
-    # отзыв ждущего места не занимает: он его освобождает
-    if con.execute(f"SELECT count(*) FROM porunci p WHERE p.phone_id=? AND p.fel=? AND p.st='' AND p.at>? AND NOT {_HELD} "
-                   "AND NOT (p.id=? AND p.taken_at IS NULL)",
-                   (phone["id"], body["fel"], _since(now, LIVE_FOR), back)).fetchone()[0] >= most:
+    if _asteapta(con, phone, body, now) >= most:
         return phones.refuse("slow_down", peste=FULL_WAIT)
     if left := copii.wait(_sent, phone["id"] + body["fel"], hour, 3600):
         return phones.refuse("slow_down", peste=left)

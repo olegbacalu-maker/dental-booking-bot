@@ -908,10 +908,9 @@ def card_ask(card: Card, fresh: bool = False) -> Card:
             card.truth = maib.info(last["provider_id"])
         except maib.MaibError:
             card.truth = None
-        status = str((card.truth or {}).get("status") or "").upper()
-        if status == maib.STATUS_OK:
+        if luat(card.truth):
             return card
-        if young and (card.truth is None or status in maib.WAITING):
+        if young and (card.truth is None or str(card.truth.get("status") or "").upper() in maib.WAITING):
             card.reuse = last["pay_url"]
             return card
     try:
@@ -919,6 +918,11 @@ def card_ask(card: Card, fresh: bool = False) -> Card:
     except maib.MaibError as e:
         card.error = str(e)
     return card
+
+
+def luat(truth: dict | None) -> bool:
+    """Банк говорит, что деньги взял."""
+    return str((truth or {}).get("status") or "").upper() == maib.STATUS_OK
 
 
 def card_record(con: sqlite3.Connection, card: Card, who: str) -> tuple[str, str, sqlite3.Row]:

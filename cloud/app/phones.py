@@ -9,10 +9,9 @@ import hmac
 import re
 import secrets
 import sqlite3
-import time
 from datetime import datetime, timedelta, timezone
 
-from . import archive, config, db, jumatati, license, oameni, optiune, plicuri, pwa, revoke, trial
+from . import archive, config, db, jumatati, license, oameni, optiune, plicuri, poarta, pwa, revoke, trial
 
 ON = False                      # брони с телефона открыты; включать не раньше catalog.ON: страницы `/app` под ним
 IOS_REZ = False                 # подключение и новая бронь с iPhone и iPad
@@ -61,20 +60,15 @@ def ts(at: datetime) -> str:
 
 # ---------- частота: только память процесса ----------
 
-_misses: dict[str, list[float]] = {}
+_misses = poarta.Lista()
 
 
 def over(hits: dict[str, list[float]], key: str, most: int) -> bool:
-    now = time.time()
-    if len(hits) > 1000:
-        for k in [k for k, v in list(hits.items()) if now - v[-1] >= 3600]:
-            hits.pop(k, None)
-    return sum(now - t < 3600 for t in hits.get(key, ())) >= most
+    return poarta.left(hits, key, most, 3600) > 0
 
 
 def note(hits: dict[str, list[float]], key: str) -> None:
-    now = time.time()
-    hits[key] = [*(t for t in hits.get(key, ()) if now - t < 3600), now]
+    poarta.note(hits, key, 3600)
 
 
 # ---------- что разрешено клинике ----------
@@ -168,6 +162,7 @@ def link_new(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: date
     lid, code, until = secrets.token_urlsafe(16), "".join(secrets.choice(ALPHABET) for _ in range(CODE_LEN)), ts(now + LINK_FOR)
     con.execute("INSERT INTO phone_links(lid, clinic_id, code_hash, role, kid, step, until, om) VALUES(?,?,?,?,?,?,?,?)",
                 (lid, cid, _hash(code), role, body["kid"], WAIT, until, om))
+    poarta.tine(poarta.nume("cod", code), LINK_FOR.total_seconds())
     return 200, {"ok": True, "lid": lid, "code": code, "url": config.TEL_URL.rstrip("/") + PAGE + code, "until": until,
                  "ios": IOS_REZ}
 
@@ -298,21 +293,35 @@ def ios(ua: str, touch) -> bool:
     return pwa.label(ua, touch if type(touch) is int else 0) in IOS
 
 
-def link_start(con: sqlite3.Connection, body: dict, ua: str, cookie: str, ip: str, now: datetime) -> tuple[int, dict]:
-    """Код → попытка и её секрет; неверный, истёкший и использованный код — один ответ."""
+def curat(code) -> str:
+    """Код, как его выдали: без пробелов и чёрточек, заглавными; '' — не код."""
+    return re.sub(r"[\s-]", "", code).upper() if isinstance(code, str) and len(code) <= 40 else ""
+
+
+def cod(con: sqlite3.Connection, body: dict, ua: str, ip: str, now: datetime) -> tuple[sqlite3.Row | None, sqlite3.Row | None, tuple[int, dict] | None]:
+    """(попытка, её клиника, None) по коду или отказ; ничего не пишет."""
     touch, code = body.get("touch"), body.get("code")
     if not IOS_REZ and ios(ua, touch):
-        return refuse("ios_off")                # до кода: им ещё подключат другой телефон
+        return None, None, refuse("ios_off")    # до кода: им ещё подключат другой телефон
     at = trial.bucket(ip)
     if over(_misses, at, TRIES_PER_HOUR):
-        return refuse("slow_down")
-    code = re.sub(r"[\s-]", "", code).upper() if isinstance(code, str) and len(code) <= 40 else ""
+        return None, None, refuse("slow_down")
+    code = curat(code)
     row = con.execute("SELECT * FROM phone_links WHERE code_hash=? AND step=? AND until>?", (_hash(code), WAIT, ts(now))).fetchone()
     clinic = con.execute("SELECT * FROM clinics WHERE id=?", (row["clinic_id"],)).fetchone() if row is not None else None
     if clinic is None or row["role"] not in mode(con, clinic, now)["roles"] or _key_problem(con, clinic, row["kid"]) is not None \
             or _optiune(con, clinic, now):
         note(_misses, at)
-        return refuse("bad_code")
+        return None, None, refuse("bad_code")
+    return row, clinic, None
+
+
+def link_start(con: sqlite3.Connection, body: dict, ua: str, cookie: str, ip: str, now: datetime) -> tuple[int, dict]:
+    """Код → попытка и её секрет; неверный, истёкший и использованный код — один ответ."""
+    row, clinic, no = cod(con, body, ua, ip, now)
+    if no is not None:
+        return no
+    touch = body.get("touch")
     key = secrets.token_urlsafe(32)
     kept = _hash(cookie) if cookie and mine(con, cookie, now) else ""
     con.execute("UPDATE phone_links SET code_hash='', key_hash=?, cookie_hash=?, label=? WHERE lid=?",
@@ -327,6 +336,11 @@ def _held(con: sqlite3.Connection, lid, key, now: datetime) -> sqlite3.Row | Non
     row = _link(con, lid, now)
     good = row is not None and row["key_hash"] and isinstance(key, str) and hmac.compare_digest(row["key_hash"], _hash(key))
     return row if good else None
+
+
+def straina(con: sqlite3.Connection, body: dict, now: datetime) -> tuple[int, dict] | None:
+    """Отказ тому, кто этой попытки не начинал; None — его попытка."""
+    return refuse("gone") if _held(con, body.get("lid"), body.get("key"), now) is None else None
 
 
 def link_key(con: sqlite3.Connection, body: dict, now: datetime) -> tuple[int, dict]:
@@ -427,6 +441,43 @@ def fara(con: sqlite3.Connection, tel) -> tuple[int, dict]:
     return refuse(code if code in ("phone_off", "opt_off") else "phone_lipsa")
 
 
+def oprit(ip: str, secret: str, tel: str) -> tuple[int, dict] | None:
+    """Отказ чужому, чей адрес исчерпал предел; базы не касается. Узнанный раньше телефон проходит."""
+    if secret and poarta.stiut(poarta.nume("telefon", secret, tel)):
+        return None
+    left = poarta.strain(ip)
+    return refuse("slow_down", peste=left) if left else None
+
+
+def tine(secret: str, tel: str) -> None:
+    """Запомнить живой телефон: предел адреса его больше не касается."""
+    poarta.tine(poarta.nume("telefon", secret, tel))
+    poarta.tine(poarta.nume("telefon", secret, ""))     # до тела запроса известна только кука
+
+
+def prag(con: sqlite3.Connection, secret: str, tel: str, ip: str, now: datetime, half: bool = False) -> tuple[int, dict] | None:
+    """Отказ по частоте; None — пускать к двери, причину отказа чужому назовёт она сама. Ничего не пишет."""
+    if (no := oprit(ip, secret, tel)) is not None:
+        return no
+    rows, who = mine(con, secret, now), poarta.nume("telefon", secret, tel)
+    row = pick(rows, tel) if tel else rows[0] if rows else None
+    if row is None:
+        poarta.uita(who)
+        if not rows:
+            poarta.uita(poarta.nume("telefon", secret, ""))
+        poarta.gresit(ip)
+        return None
+    tine(secret, tel)
+    left = poarta.telefon(row["id"], half)
+    return refuse("slow_down", peste=left) if left else None
+
+
+def strain(con: sqlite3.Connection, secret: str, tel, now: datetime) -> tuple[int, dict] | None:
+    """Отказ `al_lui`; None — это телефон `tel`."""
+    row, no = al_lui(con, secret, tel, now)
+    return refuse(no) if row is None else None
+
+
 def problem(con: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> str:
     """Почему телефон сейчас не работает — первая причина по порядку; '' — можно."""
     clinic = con.execute("SELECT * FROM clinics WHERE id=?", (row["clinic_id"],)).fetchone()
@@ -472,6 +523,10 @@ def subscribe(con: sqlite3.Connection, secret: str, endpoint: str, p256dh: str, 
 def unsubscribe(con: sqlite3.Connection, secret: str) -> None:
     if secret:
         con.execute("UPDATE phones SET endpoint=NULL, p256dh=NULL, auth=NULL WHERE secret_hash=?", (_hash(secret),))
+
+
+def abonat(con: sqlite3.Connection, secret: str) -> bool:
+    return bool(secret) and con.execute("SELECT 1 FROM phones WHERE secret_hash=? AND endpoint IS NOT NULL", (_hash(secret),)).fetchone() is not None
 
 
 def endpoint(con: sqlite3.Connection, secret: str, now: datetime) -> str:
