@@ -3750,7 +3750,7 @@ def _copie_acord(v: dict, q: str, scoped: bool) -> str:
               "„Informarea pacienților”, cu bifa despre copie.</li>"
               "<li>Trece copia în registrul de prelucrare și notează evaluarea riscurilor.</li>"
               "<li>Modelele sunt în fila <a href='#documente'>„Documente”</a>.</li></ul>"
-              "<p style='margin:0 0 12px'>După pornire, la următoarea vizită, clinica dă foaia nouă „Informare și acord” "
+              "<p class='steps' style='margin:0 0 12px;padding:0'>După pornire, la următoarea vizită, clinica dă foaia nouă „Informare și acord” "
               "pacienților care au semnat-o pe cea veche.</p>")
     if not doc["ok"]:
         return before + "<p class='muted' style='margin:0'>Acordul privind copia pe server nu este încă publicat de furnizor.</p>"
