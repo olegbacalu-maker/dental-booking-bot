@@ -162,7 +162,7 @@ def link_new(con: sqlite3.Connection, clinic: sqlite3.Row, body: dict, now: date
     lid, code, until = secrets.token_urlsafe(16), "".join(secrets.choice(ALPHABET) for _ in range(CODE_LEN)), ts(now + LINK_FOR)
     con.execute("INSERT INTO phone_links(lid, clinic_id, code_hash, role, kid, step, until, om) VALUES(?,?,?,?,?,?,?,?)",
                 (lid, cid, _hash(code), role, body["kid"], WAIT, until, om))
-    poarta.tine(poarta.nume("cod", code))
+    poarta.tine(poarta.nume("cod", code), LINK_FOR.total_seconds())
     return 200, {"ok": True, "lid": lid, "code": code, "url": config.TEL_URL.rstrip("/") + PAGE + code, "until": until,
                  "ios": IOS_REZ}
 

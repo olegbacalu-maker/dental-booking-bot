@@ -2,6 +2,8 @@
 import asyncio
 import io
 import json
+import select
+import socket
 import sqlite3
 import sys
 import threading
@@ -22,7 +24,7 @@ from test_lock import Neighbour, _sql, held, waits  # noqa: E402
 from test_maib import BANK_ENV, D, FakeMaib, _pay_page, _payment  # noqa: E402
 from test_maib import _clinic as _platitor  # noqa: E402
 from test_porunci import parcel  # noqa: E402
-from test_phones import link, link_http, on, optiune_srv, pin, ready, switched  # noqa: E402
+from test_phones import link, link_http, new, on, optiune_srv, pin, ready, switched  # noqa: E402
 
 LISTE = ("_strain", "_net", "_lid", "_lid_net", "_cod_net", "_all", "_link", "_phone", "_half", "_token", "_stiuti")
 IP, FAR = "203.0.113.7", "198.51.100.9"
@@ -195,15 +197,22 @@ def suite_cota(res: Result) -> None:
         res.check("выдуманные попытки: своя сеть IPv6 ждёт, соседняя и IPv4 — нет",
                   (_cod(straina("2001:db8:1:ffff::1")), straina("2001:db8:2:1::1"), straina(IP)), ("slow_down", None, None))
         for n in range(poarta.LINK_NET):
-            poarta.cod_nou(f"2001:db8:3:{n:x}::1", "x")
+            poarta.cod(f"2001:db8:3:{n:x}::1", "x")
         res.check("коды из одной сети /48: сеть ждёт минуту, соседняя и IPv4 — нет",
                   (0 < poarta.cod("2001:db8:3:ffff::1", "x") <= 61, poarta.cod("2001:db8:4:1::1", "x"), poarta.cod(IP, "x")), (True, 0, 0))
         c.now += 61
         res.check("минута прошла — сеть снова может", poarta.cod("2001:db8:3:ffff::1", "x"), 0)
-        poarta.tine("dat")
+        c.now += 61
+        poarta.tine("dat", 600)
         for _ in range(poarta.LINK_ALL):
-            poarta.cod_nou(IP, "x")
+            poarta.cod(IP, "x")
         res.check("незнакомые коды заняли общий предел: незнакомому подождать, выданному — нет", (0 < poarta.cod(FAR, "x") <= 61, poarta.cod(FAR, "dat")), (True, 0))
+        got = [poarta.cod(f"2001:db8:5:{n:x}::1", "x") > 0 for n in range(poarta.LINK_NET)]
+        res.check("отказ по общему пределу своей сети посчитан: дальше ей не ответят и о выданном", (all(got), poarta.cod("2001:db8:5:ffff::1", "dat") > 0, poarta.cod("2001:db8:6::1", "dat")), (True, True, 0))
+        c.now += 599
+        got = poarta.stiut("dat")
+        c.now += 2
+        res.check("имя кода помнится десять минут, дальше он незнаком", (got, poarta.stiut("dat")), (True, False))
 
 
 def suite_nou(res: Result) -> None:
@@ -220,6 +229,47 @@ def suite_nou(res: Result) -> None:
         got = [ask("half/open", {"tel": NIMENI, "ce": "pin", "dovada": pin(1)}, "127.0.0.1") for _ in range(6)]
         res.check("якорь: адрес занят чужим", got[-1], "slow_down")
         res.check("только что подключённый заводит PIN за занятым адресом", _leaga(prog, Client(s.url)), "ok")
+
+
+def suite_termen(res: Result) -> None:
+    """Выданный код сервер помнит столько, сколько живёт сам код."""
+    with _mem() as con, on(), ceas() as c:
+        ready(con)
+        who = poarta.nume("cod", new(con)["code"])
+        c.now += phones.LINK_FOR.total_seconds() - 1
+        got = poarta.stiut(who)
+        c.now += 2
+        res.check("имя выданного кода уходит вместе с кодом", (got, poarta.stiut(who)), (True, False))
+
+
+def suite_cod(res: Result) -> None:
+    """Набравший код посчитан раньше, чем ему ответили: и с задержанным телом, и с отказом по общему пределу."""
+    with switched(more="import app.poarta as p, app.routes_telefon as r\np.LINK_ALL = 2\nr.LINK_PER_HOUR = 5\n") as env, Server(env=env) as s:
+        _open(s)
+        optiune_srv(s)
+        prog = Client(s.url)
+        _post(prog, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
+        raw = json.dumps({"code": "AAAAAAAA", "touch": 5}).encode()
+        head = f"POST /app/api/link/start HTTP/1.1\r\nHost: 127.0.0.1:{s.port}\r\nX-Forwarded-For: {FAR}\r\nContent-Type: application/json\r\nContent-Length: {len(raw)}\r\nConnection: close\r\n\r\n"
+        cons = [socket.create_connection(("127.0.0.1", s.port), timeout=30) for _ in range(12)]
+        for con in cons:
+            con.sendall(head.encode())
+        time.sleep(1)
+        # отказанным ответ пришёл раньше тела
+        got, gata = [], select.select(cons, [], [], 0)[0]
+        for con in cons:
+            if con not in gata:
+                con.sendall(raw)
+        for con in cons:
+            with con, con.makefile("rb") as f:
+                got.append(_json(f.read().partition(b"\r\n\r\n")[2].decode()))
+        # отказ по адресу срока не называет, общий предел — называет
+        trecut = sum(x.get("code") == "bad_code" or "peste" in x for x in got)
+        res.check("двенадцать тел отпущены разом: предел адреса прошли пять", (len(got), trecut, sum(x.get("code") == "bad_code" for x in got)), (12, 5, 2))
+        ask = lambda: _json(_bat(Client(s.url), "/app/api/link/start", {"code": "BBBBBBBB"}, IP).body)      # noqa: E731
+        res.check("общий предел занят: выдуманный код отказан и посчитан, шестой останавливает адрес",
+                  [(x.get("code"), "peste" in x) for x in (ask() for _ in range(6))], [("slow_down", True)] * 5 + [("slow_down", False)])
+        res.check("выданный код проходит", _leaga(prog, Client(s.url)), "ok")
 
 
 def _leaga(prog: Client, tel: Client) -> str:
@@ -637,6 +687,8 @@ SUITES = [
     ("Поток: утро клиники", suite_dimineata),
     ("Поток: доли подключений", suite_cota),
     ("Поток: новый телефон рядом с чужим", suite_nou),
+    ("Поток: срок имени кода", suite_termen),
+    ("Поток: набравший код посчитан", suite_cod),
     ("Поток: отказ до замка записи", suite_zamok),
     ("Поток: база занята", suite_ocupat),
     ("Поток: банк и занятая база", suite_banca),

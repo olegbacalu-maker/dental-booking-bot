@@ -76,10 +76,10 @@ def stiut(who: str) -> bool:
     return left(_stiuti, who, 1, KNOWN_FOR) > 0
 
 
-def tine(who: str) -> None:
+def tine(who: str, secs: float = KNOWN_FOR) -> None:
     if who not in _stiuti:
         _loc(_stiuti, KNOWN_FOR, time.time())
-    _stiuti[who] = [time.time()]
+    _stiuti[who] = [time.time() - KNOWN_FOR + secs]
 
 
 def uita(who: str) -> None:
@@ -140,15 +140,13 @@ def legatura_straina(ip: str) -> None:
 
 
 def cod(ip: str, who: str) -> int:
-    """Сколько ждать набравшему код: по своей сети, а с незнакомым кодом — и по всем таким вместе."""
-    # выданный код общего предела не знает: иначе один компьютер закрыл бы подключение всем клиникам
-    return _left_net(_cod_net, ip, LINK_NET, MINUTE) or (0 if stiut(who) else left(_all, "cod", LINK_ALL, MINUTE))
-
-
-def cod_nou(ip: str, who: str) -> None:
+    """Сколько ждать набравшему код: по своей сети, а с незнакомым кодом — и по всем таким вместе; запрос посчитан."""
+    if got := _left_net(_cod_net, ip, LINK_NET, MINUTE):
+        return got
+    # до общего предела: его отказ выдаёт, что код незнаком, и даром быть не должен
     _note_net(_cod_net, ip, MINUTE)
-    if not stiut(who):
-        note(_all, "cod", MINUTE)
+    # выданный код общего предела не знает: иначе один компьютер закрыл бы подключение всем клиникам
+    return 0 if stiut(who) else wait(_all, "cod", LINK_ALL, MINUTE)
 
 
 # ---------- программа ----------
