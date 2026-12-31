@@ -1144,16 +1144,16 @@ def cont_documents(request: Request, msg: str = "", c: str = "") -> Response:
 
 
 @router.get("/cont/documente/{doc}.pdf")
-def cont_document_pdf(request: Request, doc: str) -> Response:
-    """Подписанный поставщиком PDF — в окно браузера; документ общий, нужен только вход в кабинет."""
+def cont_document_pdf(request: Request, doc: str, v: str = "") -> Response:
+    """Подписанный поставщиком PDF, `v` — прежняя версия; документ общий, нужен только вход в кабинет."""
     with db.connect() as con:
         if _current_account(con, request) is None:
             return _cont_login_redirect()
-    data = contracts.provider_pdf(doc) if doc in contracts.DOCS and (phones.ON or doc != contracts.COPIE) else None
+    data = contracts.provider_pdf(doc, v) if doc in contracts.DOCS and (phones.ON or doc != contracts.COPIE) else None
     if data is None:
         return Response(status_code=404)
     return Response(data, media_type="application/pdf",
-                    headers={"Content-Disposition": f'inline; filename="{contracts.filename(doc)}"'})
+                    headers={"Content-Disposition": f'inline; filename="{contracts.filename(doc, v)}"'})
 
 
 @router.get("/cont/modele/{key}", response_class=HTMLResponse)

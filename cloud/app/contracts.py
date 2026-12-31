@@ -31,8 +31,9 @@ DOCS = {
                     "șterge, semnat de furnizor"},
 }
 UPLOAD_DOCS = (CONTRACT, DPA, COPIE)        # что клиника может загрузить со своей подписью
-_DATE = (re.compile(r"(20\d{2})-(\d{2})-(\d{2})"), re.compile(r"(\d{2})\.(\d{2})\.(20\d{2})"),
-         re.compile(r"(20\d{2})(\d{2})(\d{2})"))
+# вид даты в имени файла и какие группы в нём — год, месяц, день
+_DATE = ((re.compile(r"(20\d{2})-(\d{2})-(\d{2})"), (1, 2, 3)), (re.compile(r"(20\d{2})(\d{2})(\d{2})"), (1, 2, 3)),
+         (re.compile(r"(\d{2})\.(\d{2})\.(20\d{2})"), (3, 2, 1)))
 
 
 # ---------- документы поставщика ----------
@@ -48,16 +49,24 @@ def version(doc: str) -> str:
     return version_of(path(doc))
 
 
+def _dated(name: str) -> tuple[str, re.Pattern] | None:
+    """Дата в имени файла: (ГГГГ-ММ-ДД, образец того же имени с любой датой) или None."""
+    for rx, ymd in _DATE:
+        if m := rx.search(name):
+            return "-".join(m.group(*ymd)), re.compile(re.escape(name[:m.start()]) + rx.pattern + re.escape(name[m.end():]))
+    return None
+
+
+def _ro(day: str) -> str:
+    """ГГГГ-ММ-ДД → дд.мм.гггг."""
+    return ".".join(reversed(day.split("-")))
+
+
 def version_of(p: pathlib.Path | None) -> str:
     if p is None:
         return ""
-    name = p.name
-    m = _DATE[0].search(name) or _DATE[2].search(name)
-    if m:
-        return f"{m.group(3)}.{m.group(2)}.{m.group(1)}"
-    m = _DATE[1].search(name)
-    if m:
-        return m.group(0)
+    if hit := _dated(p.name):
+        return _ro(hit[0])
     try:
         at = datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc)
     except OSError:
@@ -65,9 +74,38 @@ def version_of(p: pathlib.Path | None) -> str:
     return sms.local(at).strftime("%d.%m.%Y")
 
 
-def provider_pdf(doc: str) -> bytes | None:
-    """Подписанный поставщиком PDF или None (не настроен, не читается, не PDF); читается каждый раз — без перезапуска."""
+def _before(doc: str) -> dict[str, pathlib.Path]:
+    """Соседи нынешнего файла с тем же именем и более ранней датой: {ГГГГ-ММ-ДД: файл}, новые сверху."""
     p = path(doc)
+    hit = _dated(p.name) if p else None
+    if hit is None:
+        return {}
+    now, same = hit
+    try:
+        old = [(_dated(f.name)[0], f) for f in p.parent.iterdir() if same.fullmatch(f.name)]
+    except OSError as e:
+        log.warning("папка документа %s не прочитана: %r", doc, e)
+        return {}
+    return {day: f for day, f in sorted(old, reverse=True) if day < now}
+
+
+def _opens(p: pathlib.Path) -> bool:
+    try:
+        with p.open("rb") as f:
+            return f.read(5) == b"%PDF-"
+    except OSError:
+        return False
+
+
+def previous(doc: str) -> list[tuple[str, str]]:
+    """Прежние версии, которые откроются: (ключ адреса ГГГГ-ММ-ДД, дд.мм.гггг), новые сверху."""
+    return [(day, _ro(day)) for day, f in _before(doc).items() if _opens(f)]
+
+
+def provider_pdf(doc: str, day: str = "") -> bytes | None:
+    """Подписанный поставщиком PDF или None (не настроен, не читается, не PDF); `day` — ключ прежней версии."""
+    # в папке лежат и база, и бумаги клиник: `day` ищется в списке найденного и в путь не попадает
+    p = _before(doc).get(day) if day else path(doc)
     if p is None:
         return None
     try:
@@ -81,9 +119,9 @@ def provider_pdf(doc: str) -> bytes | None:
     return data
 
 
-def filename(doc: str) -> str:
+def filename(doc: str, day: str = "") -> str:
     """Имя для «Сохранить как» — без диакритики, с версией."""
-    v = version(doc).replace(".", "-")
+    v = (_ro(day) if day else version(doc)).replace(".", "-")
     return f"{DOCS[doc]['file']}{('-' + v) if v else ''}.pdf"
 
 
@@ -94,12 +132,12 @@ def status(doc: str) -> dict:
 
 
 def statuses(copie: bool = False) -> list[dict]:
-    """Строки раздела; `copie` — показывать ли приложение о копии: пока телефоны закрыты, о нём ни слова."""
-    return [status(d) for d in DOCS if copie or d != COPIE]
+    """Строки раздела с прежними версиями; `copie` — показывать ли приложение о копии: пока телефоны закрыты, о нём ни слова."""
+    return [{**status(d), "previous": previous(d)} for d in DOCS if copie or d != COPIE]
 
 
 def check_lines() -> list[tuple[bool, str]]:
-    """Для `tools check`: (всё ли в порядке, строка) по договору и соглашению — как у декларации."""
+    """Для `tools check`: (всё ли в порядке, строка) по договору и соглашению — как у декларации; прежние версии — у всех."""
     out = []
     for doc in UPLOAD_DOCS:
         var = "DP_" + DOCS[doc]["env"]
@@ -110,6 +148,15 @@ def check_lines() -> list[tuple[bool, str]]:
             out.append((False, f"{var}={p}: файла нет или это не PDF — в кабинете документ ещё не выложен"))
         else:
             out.append((True, f"{DOCS[doc]['title']} {version(doc)}: {p} — в кабинете клиник"))
+    for doc in DOCS:
+        p, title = path(doc), DOCS[doc]["title"]
+        if p is None:
+            continue
+        if _dated(p.name) is None:
+            out.append((False, f"DP_{DOCS[doc]['env']}={p}: в имени нет даты — прежние версии «{title}» кабинет не покажет"))
+        out.append((True, f"{title}, прежние версии: {', '.join(v for _, v in previous(doc)) or 'нет'}"))
+        out += [(False, f"{title}, прежняя версия {f}: не читается или не PDF — в кабинете её нет")
+                for f in _before(doc).values() if not _opens(f)]
     return out
 
 

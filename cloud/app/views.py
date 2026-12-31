@@ -3595,7 +3595,16 @@ def _doc_line(d: dict, q: str = "") -> str:
         ver = f" <span class='muted'>· versiunea {esc(d['version'])}</span>" if d["version"] else ""
     else:
         link, ver = "<span class='tag mute'>încă nepublicat</span>", ""
-    return f"<li><b>{esc(d['title'])}</b>{ver} — {link}<br><span class='muted'>{esc(d['what'])}</span></li>"
+    return f"<li><b>{esc(d['title'])}</b>{ver} — {link}<br><span class='muted'>{esc(d['what'])}</span>{_doc_before(d, q)}</li>"
+
+
+def _doc_before(d: dict, q: str) -> str:
+    """Прежние версии документа датами-ссылками; нет — ''."""
+    if not d["previous"]:
+        return ""
+    links = " · ".join(f"<a href='/cont/documente/{d['key']}.pdf{q + '&amp;' if q else '?'}v={day}' style='display:inline-block;padding:4px 0'>{ver}</a>"
+                       for day, ver in d["previous"])
+    return f"<br><span class='muted'>{'Versiunea anterioară' if len(d['previous']) == 1 else 'Versiunile anterioare'}: {links}</span>"
 
 
 def _cont_modele(q: str = "", with_sms: bool = False) -> str:
