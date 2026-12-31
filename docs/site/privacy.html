@@ -36,7 +36,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
 </div></div>
 <div class="wrap">
   <h1>Politica de confidențialitate</h1>
-  <p class="upd">Ultima actualizare: 27.12.2026</p>
+  <p class="upd">Ultima actualizare: 31.12.2026</p>
 
   <h2>1. Cine suntem</h2>
   <p>Site-ul dentpilot.md este gestionat de Oleg Bacalu, antreprenor
@@ -139,6 +139,13 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   cererea se criptează în telefonul pacientului și trece prin serverul
   furnizorului, care nu poate citi datele stocate; pentru ea furnizorul este
   persoană împuternicită a clinicii (<a href="#cereri">punctul 7</a>).</p>
+  <p>Dacă versiunea instalată a programului are opțiunea „Copia pe serverul
+  DentPilot” și clinica a acceptat separat acordul despre ea, serverul
+  furnizorului păstrează o copie criptată a programărilor și a fișelor
+  pacienților, pentru telefoanele personalului clinicii. Serverul nu poate
+  citi datele stocate; pentru copie furnizorul este persoană împuternicită a
+  clinicii (<a href="#copia">punctul 5</a>). Fără acest acord copia nu se
+  face.</p>
   <p>Dacă versiunea instalată a programului o are, laboratorul poate răspunde
   la o comandă a clinicii pe o pagină a furnizorului; serverul vede numărul
   comenzii, nu și pacientul (<a href="#laborator">punctul 7</a>).</p>
@@ -169,19 +176,18 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   coduri s-au încheiat cu fiecare răspuns sau rezultat (de exemplu „Vin” sau
   „mutat”), fără codurile înseși, fără zi și oră și fără date ale pacienților.
   Dacă clinica își completează fișa în catalogul partenerilor — și fișa, codul
-  QR și, pe luni, numărul de scanări ale codului și de cereri venite prin el.
-  Dacă versiunea instalată a programului o are — și telefoanele conectate
-  pentru rezervări (mai jos).</p>
+  QR și, pe luni, numărul de scanări ale codului și de cereri venite prin el.</p>
   <ul>
-    <li><b>Scopul și temeiul:</b> emiterea și reînnoirea licenței, facturarea,
+    <li><b>Scopul și temeiul:</b> emiterea și reînnoirea licenței, facturarea, ajutorul la
+    instalarea programului,
     notificările privind expirarea și notificările pe telefon pe care le
     porniți — executarea contractului cu clinica
     (<a href="termeni.html">Termeni și condiții</a>).</li>
     <li><b>Unde:</b> pe serverul de licențe cloud.dentpilot.md, administrat de
     furnizor și găzduit de Contabo GmbH (Germania) într-un centru de date din
     Uniunea Europeană. Serverul nu pune cookie-uri vizitatorilor site-ului și
-    formularului de probă; singurele cookie-uri sunt cele ale contului
-    clinicii, descrise mai jos.</li>
+    formularului de probă; singurele cookie-uri sunt cele ale
+    contului clinicii și cel al telefoanelor personalului, descrise mai jos.</li>
     <li><b>Cât timp:</b> pe durata contractului; documentele de plată — pe
     termenul cerut de legislația contabilă. La cererea clinicii, după încetarea
     contractului, celelalte date ale contului sunt șterse.</li>
@@ -196,9 +202,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     mult 14 zile, cu starea lor, iar dacă versiunea instalată a programului o are — și a vizitelor de pe
     pagina „Vizitele mele” (punctul 7), cu ziua și ora lor, păstrate până la 3
     zile după începutul vizitei, și a răspunsurilor de la laborator (punctul
-    7), numai cu numărul comenzii. În afara lor și a stării cererilor (dacă versiunea instalată a
-    programului o are, și a orelor ocupate și rezervărilor de pe telefon,
-    criptate), programul nu transmite
+    7), numai cu numărul comenzii, și a copiei criptate a programărilor și a
+    fișelor, numai la clinica ce a acceptat separat acordul despre ea (mai
+    jos). În afara lor și a stării cererilor, programul nu transmite
     serverului nicio informație despre pacienți, programări sau tratamente;
     fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
     termenul abonamentului.</li>
@@ -259,9 +265,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     ce alegeți contul, primim de la Google identificatorul contului, adresa
     de e-mail confirmată de Google și numele; le păstrăm pentru a lega
     intrarea de datele clinicii. Parola nu ajunge la noi: nu există. Contul folosește
-    două cookie-uri strict necesare (dacă versiunea instalată a programului o
-    are, telefonul conectat pentru rezervări are încă unul, al conectării lui,
-    30 de zile de la ultima deschidere), fără urmărire: <code>dp_oauth</code>, pe
+    două cookie-uri strict necesare, fără urmărire (dacă
+    versiunea instalată a programului o are, telefoanele personalului
+    clinicii au un cookie al lor, descris <a href="#copia">mai jos</a>): <code>dp_oauth</code>, pe
     durata autentificării Google (10 minute), și <code>dp_cont</code>, sesiunea
     contului, ținută și pe server (7 zile de la intrare sau până la ieșire; în
     aplicația de pe telefon — 30 de zile de la ultima deschidere, până la ieșire
@@ -324,10 +330,11 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     numărată. Dacă aplicația are ecranul „Clinica mea”, pe telefon rămân și
     codul și denumirea clinicilor (una sau mai multe), iar la fiecare cerere — ziua și partea zilei
     cerute; le vede oricine folosește același telefon. Pacientul le scoate cu
-    butonul „Scoate clinica de pe telefon”; cererea rămâne la clinică. Serverul
-    nu primește prin acest ecran date noi despre pacient. Pe telefonul conectat pentru rezervări, dacă versiunea instalată a
-    programului o are, rămân și cheia lui, lista rezervărilor făcute de pe el
-    și ultima copie a orelor ocupate, cel mult 3 zile.</li>
+    butonul „Scoate clinica de pe telefon”; cererea rămâne la clinică. Dacă
+    programul clinicii are această funcție și pacientul a ales să păstreze vizitele,
+    pe telefon rămân și ele, cu numărul aleatoriu al telefonului. În afară de cele
+    descrise la <a href="#vizite">„Vizitele mele”</a>, serverul nu primește prin acest ecran
+    date noi despre pacient.</li>
     <li><b>Fișa clinicii în catalog:</b> dacă clinica pornește afișarea, fișa
     ei — denumirea, orașul, sectorul, adresa și indicațiile de acces,
     telefonul, limbile, programul, direcțiile — este publică: o vede oricine,
@@ -335,26 +342,65 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     schimbat-o, codul QR al clinicii și, pe luni, numărul de scanări ale
     codului și de cereri venite prin el; vizitatorii nu se identifică. Butonul
     „Cum ajung” deschide Google Maps numai la apăsare.</li>
-    <li><b>Telefoanele pentru rezervări</b>, dacă versiunea instalată a
-    programului o are: directorul clinicii poate conecta, de pe calculatorul
-    clinicii, telefoane de pe care personalul rezervă o oră în jurnal, fără
-    pacient. Pentru fiecare telefon serverul păstrează clinica, tipul
-    accesului (director sau recepție), tipul telefonului și browserul, cheia
-    lui publică, data conectării și a ultimei deschideri și, dacă notificările
-    sunt pornite, abonarea lui — nu numele, e-mailul sau numărul de telefon al
-    angajatului. Rezervările, răspunsurile și orele ocupate ale medicilor sunt
-    criptate între telefon și calculatorul clinicii; serverul nu poate citi
-    datele stocate. Rezervarea se păstrează pe server până la răspunsul
-    programului, cel mult 3 zile, iar răspunsul — până îl arată telefonul, cel
-    mult 3 zile de la apariția lui (împreună cel mult 6 zile); orele ocupate —
-    cel mult 24 de ore fără o nouă confirmare de la program. Notificarea spune
-    numai dacă rezervarea a reușit, fără zi, oră și medic. Pentru aceste date
-    operator este clinica.</li>
+    <li id="copia"><b>Copia pe serverul DentPilot și telefoanele
+    personalului</b>, dacă versiunea instalată a programului are această
+    opțiune și numai după ce clinica a acceptat separat acordul despre ea:
+    programul trimite pe serverul furnizorului o copie criptată a
+    programărilor și a fișelor pacienților (inclusiv date privind sănătatea,
+    plățile pacienților și cererile de programare), pentru ca personalul
+    clinicii să le vadă pe telefoanele conectate de director, să scrie de
+    acolo programările și să răspundă la cererile de programare. Programul criptează copia pe calculatorul clinicii,
+    iar telefonul — modificările scrise pe el; cheile se află la clinică și,
+    în partea la care are dreptul, pe fiecare telefon conectat. Serverul nu
+    poate citi datele stocate. Pagina care le decriptează pe telefon este
+    livrată tot de furnizor, de aceea securitatea depinde și de integritatea
+    serverului.<br>
+    Serverul vede clinica, un număr aleatoriu pentru fiecare persoană cu
+    acces, dreptul ales pentru ea la conectare (medic, recepție sau director),
+    grupurile de drepturi din care face parte, fără denumirea lor, câte fișe
+    poate descărca și câte a descărcat într-o zi, dacă își păstrează accesul
+    când locurile sunt mai puține decât persoanele, telefoanele ei (tipul
+    telefonului și browserul, cheia publică, data
+    conectării și a ultimei deschideri, dacă au cod PIN și câte încercări
+    greșite au fost, partea de cheie ținută pe server, abonarea la
+    notificări),
+    numărul și mărimea părților criptate, când se schimbă fiecare și când o
+    descarcă fiecare telefon, ordinea, ora și mărimea modificărilor scrise pe
+    telefon și ale însemnărilor despre fișele deschise, ce modificare o
+    retrage pe alta și dacă au fost înscrise, iar în jurnalul tehnic — adresa
+    IP; nu și numele, e-mailul sau numărul de telefon al angajatului. Notificările nu
+    conțin date ale pacienților.<br>
+    Copia se păstrează cât timp opțiunea este pornită și se șterge după
+    oprirea ei; dacă opțiunea nu este plătită ori contractul încetează, copia se
+    șterge după cel puțin 30 de zile de la închiderea accesului de pe telefoane
+    și numai după un anunț pe e-mail; ea nu intră în copiile de rezervă ale serverului. Modificările
+    scrise pe telefon se păstrează criptate cel mult 14 zile, iar datele
+    necriptate despre ele (numărul aleatoriu, telefonul, ora și rezultatul) —
+    cel mult 30 de zile; în copiile
+    de rezervă ale serverului ele mai rămân încă cel mult 30 de zile. Despre un telefon
+    oprit serverul mai păstrează, fără chei, datele conectării lui, cel mult 12
+    luni după oprire, iar numărul aleatoriu al persoanei căreia i s-a închis
+    accesul — tot cel mult 12 luni. Datele descărcate rămân pe
+    telefon, criptate, până la prima încercare de a deschide aplicația pe
+    telefonul oprit, când el are internet, sau până când sunt șterse din
+    aplicație; scoaterea pictogramei de pe ecran nu este de ajuns.<br>
+    Telefoanele personalului deschid adresa zi.dentpilot.md, care duce la
+    același server ca și contul clinicii. Acolo, și numai acolo, telefonul
+    conectat primește un cookie strict necesar, <code>__Host-dp_tel</code>,
+    care îl recunoaște: 30 de zile de la ultima deschidere, fără urmărire.
+    Copia stă pe un server separat, găzduit tot de Contabo GmbH (Germania)
+    într-un centru de date din Uniunea Europeană. Operator este clinica, iar
+    furnizorul — persoană împuternicită; pentru drepturile dvs. ca pacient
+    adresați-vă clinicii.</li>
     <li><b>Adresa IP:</b> serverul vede adresa IP de la care vine fiecare
     cerere. La trimiterea cererii de probă (din program, prin formular sau din
     cont), la activarea cu cod, la intrarea în cont și la descărcarea
     programului ea se păstrează împreună cu cererea, pentru a limita
-    abuzurile; în rest apare doar în jurnalele tehnice ale serverului, care se
+    abuzurile. La acceptarea Termenilor și condițiilor sau, dacă versiunea
+    instalată a programului are această opțiune, a acordului separat privind
+    copia pe serverul DentPilot, ea se păstrează în actul de acceptare,
+    împreună cu numele persoanei care a acceptat, data și versiunea textului.
+    În rest apare doar în jurnalele tehnice ale serverului, care se
     șterg automat.</li>
     <li><b>Cine le vede:</b> doar furnizorul, cu excepția fișei din catalog,
     care este publică dacă clinica o afișează. Datele nu se transmit terților,
@@ -365,14 +411,16 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     notificările interne ale furnizorului (Google, serviciul Gmail; de
     exemplu, cererea de probă ajunge la furnizor prin e-mail, cu datele de
     contact și adresa IP), care le prelucrează doar pentru a presta aceste
-    servicii; la plata cu cardul, a băncii maib (BC „MAIB” SA), care
-    primește suma, descrierea plății (referința și denumirea clinicii),
+    servicii; la plata online, a băncii maib (BC „MAIB” SA), care
+    primește suma, descrierea plății (referința, ce se plătește și denumirea clinicii),
     e-mailul clinicii și adresa IP a browserului. Plata — cu card Visa sau
-    Mastercard, cu Google Pay sau cu Apple Pay — se face pe pagina băncii:
+    Mastercard, cu Google Pay, cu Apple Pay, cu MIA sau cu altă metodă
+    afișată acolo — se face pe pagina băncii:
     numărul cardului, termenul lui și codul CVV nu ajung la furnizor. Banca
     ne confirmă plata; din confirmare păstrăm doar starea plății, suma și
     metoda de plată (confirmarea băncii poate conține și numele
-    plătitorului și numărul mascat al cardului — pe acestea nu le păstrăm);
+    plătitorului și numărul mascat al cardului sau numărul contului — pe
+    acestea nu le păstrăm);
     la actualizări, a GitHub, Inc. (adresa IP, punctul de
     mai sus); la notificările pe telefon, a serviciului de notificări al
     browserului telefonului — Google, Apple sau Mozilla (Google pentru Chrome,
@@ -752,9 +800,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
   vă puteți vedea vizitele pe o pagină a furnizorului
   DentPilot (v.dentpilot.md, apoi cloud.dentpilot.md): ziua și ora, denumirea
   și telefonul clinicii și, dacă clinica alege, adresa ei. Vizita ajunge acolo
-  din cererea pe care ați trimis-o și pe care clinica a înscris-o, prin codul
-  QR pe care vi-l arată recepția sau prin linkul din SMS. La clinicile cu
-  DentPilot™ Premium puteți și răspunde, din ajunul vizitei sau odată cu memento-ul SMS, dacă acesta a plecat mai devreme, „Vin” sau „Nu pot
+  din cererea pe care ați trimis-o și pe care clinica a înscris-o, dacă la
+  trimitere ați ales să păstrați vizitele, prin codul QR de pe talonul vizitei,
+  prin linkul trimis de recepție sau prin linkul din SMS. La clinicile cu
+  DentPilot™ Premium, după memento-ul SMS cu linkul vizitei, puteți și răspunde „Vin” sau „Nu pot
   veni”, iar în ziua vizitei — „Întârzii”; la celelalte sunați la
   clinică. Clinica poate opri pagina oricând, cu o bifă din setările programului.</p>
   <ul>
@@ -774,7 +823,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     numărul se șterge imediat de pe server. Puteți șterge și datele paginii din
     browser; atunci numărul rămâne pe server până la termenul de mai jos.</li>
     <li><b>Dacă vizita se mută:</b> pagina arată ora nouă, iar răspunsul dat
-    pentru ora veche nu mai este valabil. „Nu pot veni” nu anulează programarea.</li>
+    pentru ora veche nu mai este valabil; butoanele apar din nou după un memento
+    nou. „Nu pot veni” nu anulează programarea.</li>
     <li><b>Cât timp</b> (dacă programul clinicii are această funcție)<b>:</b>
     codul, ziua și ora vizitei și răspunsul se șterg de pe server la 3 zile
     după începutul vizitei, iar numărul aleatoriu al telefonului — după 180 de
@@ -866,7 +916,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     telefon rămân și codul și denumirea clinicilor (una sau mai multe), iar la fiecare
     cerere — ziua și partea zilei cerute; le vede oricine folosește același
     telefon. Le scoateți cu butonul „Scoate clinica de pe telefon”; cererea
-    rămâne la clinică. Serverul nu primește prin acest ecran date noi despre
+    rămâne la clinică. Dacă programul clinicii are această funcție și ați ales
+    să păstrați vizitele, în telefon rămân și ele, cu numărul aleatoriu al telefonului — vezi
+    <a href="#vizite">„Vizitele mele”</a>. În afară de cele descrise la
+    „Vizitele mele”, serverul nu primește prin acest ecran date noi despre
     dvs.</li>
     <li><b>Unde:</b> pe serverul furnizorului, găzduit de Contabo GmbH
     (Germania) într-un centru de date din Uniunea Europeană.</li>
@@ -912,10 +965,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     программе клиники есть эта функция, свои визиты можно видеть на странице
     поставщика DentPilot (v.dentpilot.md, затем cloud.dentpilot.md): день и час,
     название и телефон клиники и, если клиника так выбрала, её адрес. Визит
-    попадает туда из вашей заявки, по которой клиника вас записала, по коду QR,
-    который показала регистратура, или по ссылке из SMS. В клиниках с DentPilot™
-    Premium накануне визита или вместе с SMS-напоминанием, если оно пришло раньше,
-    там можно и ответить «Приду» или «Не смогу прийти»,
+    попадает туда из вашей заявки, по которой клиника вас записала, если при
+    отправке вы решили хранить визиты, по коду QR с талона визита, по ссылке,
+    которую прислала регистратура, или по ссылке из SMS. В клиниках с DentPilot™
+    Premium после SMS-напоминания со ссылкой на визит там можно и ответить «Приду» или «Не смогу прийти»,
     а в день визита — «Опаздываю»; в остальных — позвоните в клинику. Клиника
     может в любой момент отключить страницу галочкой в настройках программы. Сервер
     хранит код визита, язык страницы, день и час начала визита, название и
@@ -930,7 +983,8 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     визиты исчезнут из телефона, а номер сразу удалится с сервера. Можно стереть и
     данные страницы в браузере, но тогда номер останется на сервере до срока,
     указанного ниже. Если визит перенесли, страница показывает
-    новый час, а ответ на прежний час больше не действует. Код, день и час и
+    новый час, а ответ на прежний час больше не действует; кнопки появятся снова
+    после нового SMS-напоминания. Код, день и час и
     ответ удаляются с сервера через 3 дня после начала визита, а случайный номер
     — после 180 дней без визитов или сразу, если вы отказались от хранения кнопкой
     на странице. По кнопке «Открыть в Google Maps» телефон
@@ -981,7 +1035,9 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     или нескольких), а у каждой заявки — день и время дня,
     которые вы просили; их увидит любой, кто пользуется этим телефоном.
     Убрать их можно кнопкой «Убрать клинику с телефона»; заявка у клиники
-    остаётся. Новых данных о вас сервер через этот экран не получает. Сервер поставщика размещён у Contabo GmbH (Германия), в
+    остаётся. Если в программе клиники есть эта функция и вы решили
+    хранить визиты, в телефоне остаются и они, вместе со случайным номером телефона, см. <a href="#vizite-ru">«Мои визиты»</a>. Кроме
+    описанного там, новых данных о вас сервер через этот экран не получает. Сервер поставщика размещён у Contabo GmbH (Германия), в
     дата-центре в Европейском союзе. Удалённое из базы сервера остаётся в её
     резервных копиях, пока их не заменят более новые, а зашифрованные заявки и
     там остаются зашифрованными. Клиника обрабатывает заявку по вашей просьбе,

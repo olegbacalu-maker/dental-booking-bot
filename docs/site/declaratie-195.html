@@ -74,34 +74,35 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     <li><b>Unde se află datele pacienților.</b> Programul DentPilot rulează
     local, pe calculatoarele clinicii. Fișele pacienților, programările,
     documentele, jurnalele și copiile de rezervă se păstrează pe aceste
-    calculatoare și pe suporturile alese de clinică. Pe telefoanele conectate
-    de clinică pentru rezervări (dacă versiunea instalată a programului o are)
-    se află numai o copie a orelor ocupate și rezervările făcute de pe ele,
-    fără date ale pacienților.</li>
+    calculatoare și pe suporturile alese de clinică. La clinica ce a
+    acceptat separat acordul privind copia pe serverul DentPilot (dacă
+    versiunea instalată a programului are această opțiune) o copie criptată a
+    programărilor și a fișelor se află și pe serverul furnizorului, iar părți
+    din ea — pe telefoanele personalului (punctul 9).</li>
     <li><b>Furnizorul nu are acces la fișele pacienților.</b> Furnizorul nu
     are acces la fișele, programările, documentele și tratamentele pacienților
     și nu le prelucrează. În sensul Legii nr. 195/2024, operator pentru datele
     pacienților este clinica, iar furnizorul nu este persoană împuternicită
-    de operator. Excepțiile sunt șase, toate la inițiativa clinicii: Modulul
+    de operator. Excepțiile sunt cinci, toate la inițiativa clinicii: Modulul
     SMS (punctul 4), doar pentru clinicile care îl folosesc; răspunsul
     pacientului prin link și SMS-urile despre locurile eliberate (punctele 5
     și 6), doar pentru clinicile cu DentPilot Premium care le pornesc, iar dacă
     versiunea instalată a programului o are — și pagina „Vizitele mele”
     (punctul 5), în toate variantele programului; cererile de programare (punctul 7), doar pentru clinicile care le primesc,
-    criptate; rezervările de pe telefonul clinicii (punctul 8, dacă versiunea
-    instalată a programului o are), doar pentru clinicile care conectează
-    telefoane; răspunsul laboratorului prin link (punctul 9, dacă versiunea
+    criptate; răspunsul laboratorului prin link (punctul 8, dacă versiunea
     instalată a programului o are), numai cu numărul comenzii;
     și sesiunile de asistență la distanță cerute de
     clinică, prin aplicația „Asistență rapidă” din Windows: furnizorul vede
     ecranul clinicii doar în timpul sesiunii, cu acordul și în prezența
-    reprezentantului ei, și nu copiază și nu păstrează date ale
-    pacienților.</li>
+    reprezentantului ei, și nu copiază și nu păstrează date ale pacienților. Numai la clinica ce a
+    acceptat separat acordul privind copia pe serverul DentPilot se adaugă a
+    șasea excepție: păstrarea copiei criptate, pe care furnizorul nu o poate
+    citi (punctul 9).</li>
     <li><b>Ce primește furnizorul de la program.</b> În afara memento-urilor
     SMS, a răspunsului pacientului prin link, a SMS-urilor despre locurile
     eliberate și a stării cererilor de programare, iar dacă versiunea instalată a programului o are — și a vizitelor de pe
-    pagina „Vizitele mele”, a orelor ocupate și a rezervărilor de
-    pe telefon și a codurilor pentru laborator, programul nu transmite
+    pagina „Vizitele mele”, a codurilor pentru laborator și, după un acord separat, a
+    copiei criptate (punctul 9), programul nu transmite
     furnizorului nicio informație despre pacienți, programări sau
     tratamente. Legăturile programului cu
     furnizorul sunt următoarele și numai acestea:
@@ -169,16 +170,22 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
         <li>cererile de programare — doar dacă clinica le primește: programul
         trimite cheia publică a clinicii, preia de pe server cererile criptate
         de telefoanele pacienților și îi trimite starea lor;</li>
-        <li>rezervările de pe telefon — dacă versiunea instalată a programului
-        o are și doar dacă clinica conectează telefoane: programul preia
-        rezervările criptate și trimite, criptate, răspunsurile și orele
-        ocupate pe 14 zile, cu numele medicilor și fără pacienți; necriptat
-        pleacă numai dacă rezervarea a reușit;</li>
         <li>răspunsul laboratorului prin link — dacă versiunea instalată a
         programului o are: pentru fiecare comandă trimisă programul cere un
         cod aleatoriu și trimite numărul comenzii, termenul ei, momentul până
-        la care codul este valabil, denumirea și telefonul clinicii, apoi
-        preia răspunsurile.</li>
+        la care codul este valabil, denumirea și telefonul clinicii, apoi preia răspunsurile;</li>
+        <li>copia pe serverul DentPilot — dacă versiunea instalată a
+        programului are această opțiune și numai după acordul separat al
+        clinicii: programul trimite, criptate, programările,
+        fișele pacienților, plățile și cererile de programare, răspunsurile și
+        cheile pentru telefoane, iar necriptat — numerele aleatorii ale
+        persoanelor și ale telefoanelor, fără nume, dreptul ales pentru
+        fiecare persoană (medic, recepție sau director), grupurile de
+        drepturi, fără denumirea lor, câte fișe poate descărca ea într-o zi,
+        dacă își păstrează accesul când locurile sunt mai puține decât
+        persoanele, mărimea și ordinea părților criptate și dacă o modificare a fost
+        înscrisă;
+        preia modificările criptate scrise pe telefoane.</li>
       </ul>
     Fișierul de licență conține doar denumirea clinicii, IDNO, tipul și
     termenul abonamentului.</li>
@@ -199,9 +206,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     „Nu pot veni”. Dacă versiunea instalată a programului o are, linkul deschide în locul ei
     pagina „Vizitele mele”, care există în toate variantele și arată ziua și
     ora vizitei, denumirea și telefonul clinicii și, dacă clinica alege,
-    adresa ei; vizita ajunge acolo și din cererea înscrisă de clinică sau prin
-    codul QR arătat de recepție. Butoanele de răspuns, din ajunul vizitei sau odată cu memento-ul SMS, dacă acesta a plecat mai devreme,
-    și „Întârzii”, în ziua ei, există numai în DentPilot Premium. Clinica poate opri
+    adresa ei; vizita ajunge acolo și din cererea înscrisă de clinică, prin
+    codul QR de pe talonul vizitei sau prin linkul trimis de recepție. Butoanele
+    de răspuns există numai în DentPilot Premium și apar numai după memento-ul
+    SMS cu linkul vizitei, iar „Întârzii” — în ziua ei. Clinica poate opri
     pagina, în orice variantă, cu o bifă din setările programului. Vizitele se
     păstrează pe telefon numai dacă pacientul alege singur acest lucru, iar cele
     trecute se mai văd 3 zile după începutul lor; serverul păstrează atunci și un număr aleatoriu al telefonului, șters după
@@ -261,17 +269,6 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     Pentru aceste date furnizorul este persoană împuternicită a clinicii, în
     condițiile secțiunii 22 din <a href="termeni.html">Termeni și
     condiții</a>; serverul este găzduit de Contabo GmbH (Germania).</li>
-    <li><b>Rezervarea de pe telefonul clinicii</b>, dacă versiunea instalată a
-    programului o are. Rezervările, răspunsurile și orele ocupate sunt
-    criptate între telefon și calculatorul clinicii; serverul nu poate citi
-    datele stocate. Ele nu conțin date ale pacienților. Rezervarea se
-    păstrează pe server până la răspunsul programului, cel mult 3 zile, iar
-    răspunsul — până îl arată telefonul, cel mult 3 zile de la apariția lui
-    (împreună cel mult 6 zile); orele ocupate — cel mult 24 de ore fără o nouă
-    confirmare de la program. Despre telefon serverul știe clinica, tipul
-    accesului, tipul telefonului și browserul, cheia publică și datele
-    conectării, nu și numele angajatului (Termeni și condiții, secțiunea
-    23).</li>
     <li><b>Răspunsul laboratorului prin link</b>, dacă versiunea instalată a
     programului o are. Codul QR de pe fișa comenzii deschide o pagină a
     furnizorului, pe care laboratorul anunță că lucrarea este gata sau
@@ -279,6 +276,31 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     denumirea și telefonul clinicii, răspunsul și momentul lui și le șterge la
     3 zile după închiderea codului. Furnizorul nu primește numele pacientului,
     medicul sau descrierea lucrării (Termeni și condiții, secțiunea 24).</li>
+    <li><b>Copia pe serverul DentPilot</b>, dacă versiunea instalată a
+    programului are această opțiune și numai la clinica ce a acceptat separat
+    acordul despre ea. Programul trimite pe serverul furnizorului o copie a
+    programărilor, a fișelor pacienților (inclusiv date privind sănătatea), a
+    plăților și a cererilor de programare, pentru telefoanele personalului
+    conectate de director. Copia se criptează
+    pe calculatorul clinicii, iar cheile rămân la clinică și, în partea la
+    care are dreptul, pe fiecare telefon conectat; serverul nu poate citi
+    datele stocate. Pagina care decriptează datele pe telefon este livrată de
+    serverul furnizorului, de aceea securitatea depinde și de integritatea
+    lui. Serverul vede clinica, persoanele cu acces ca numere aleatorii și
+    dreptul ales pentru fiecare (medic, recepție sau director), telefoanele,
+    fără numele angajaților, numărul, mărimea și momentele părților criptate și
+    ale modificărilor scrise pe telefon, iar în jurnalul tehnic — adresa
+    IP. Copia se șterge după ce clinica oprește opțiunea; dacă opțiunea nu este
+    plătită ori contractul încetează, copia se șterge după cel puțin 30 de zile
+    de la închiderea accesului de pe telefoane și numai după un anunț pe e-mail;
+    datele conectării unui telefon oprit, fără chei, și numărul aleatoriu al
+    persoanei căreia i s-a închis accesul se păstrează cel mult 12 luni;
+    modificările scrise pe telefon se șterg după cel mult 14 zile, iar
+    datele necriptate despre ele —
+    după cel mult 30 de zile. Pentru copie furnizorul este persoană
+    împuternicită a clinicii, în condițiile acordului separat; serverul este
+    găzduit de Contabo GmbH (Germania), într-un centru de date din Uniunea
+    Europeană.</li>
     <li><b>Datele contului clinicii.</b> Pentru datele contului clinicii —
     denumirea, IDNO, persoana de contact, e-mailul, telefonul, adresa,
     fișierele de licență emise, notele de plată și plățile — furnizorul este
@@ -286,8 +308,10 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
     (<a href="termeni.html">Termeni și condiții</a>). Detaliile sunt în
     <a href="privacy.html">Politica de confidențialitate</a>.</li>
     <li><b>Copiile de rezervă.</b> Furnizorul nu deține copii ale evidenței
-    clinicii; copiile de rezervă ale serverului lui pot conține datele de la
-    punctele 5–9, până când sunt înlocuite.
+    clinicii, în afara copiei criptate de la punctul 9; copiile de rezervă
+    ale serverului lui pot conține datele de la punctele 5–8 și modificările
+    criptate scrise pe telefoane (punctul 9), nu și copia, până când sunt
+    înlocuite.
     Copiile de rezervă sunt făcute de clinică, cu instrumentele
     programului.</li>
     <li><b>Modificări.</b> Dacă faptele de mai sus se schimbă, furnizorul
@@ -297,7 +321,7 @@ footer{border-top:1px solid #E6EDEB;padding:20px 24px;text-align:center;font-siz
 
   <div class="sign">
     <div>
-      <p>Data: 27.12.2026</p>
+      <p>Data: 31.12.2026</p>
     </div>
     <div>
       <p>Oleg Bacalu, antreprenor independent</p>
