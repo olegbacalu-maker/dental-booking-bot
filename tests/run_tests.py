@@ -119,6 +119,7 @@ import test_copie  # noqa: E402
 import test_copie_cereri  # noqa: E402
 import test_copie_fisa  # noqa: E402
 import test_copie_trimite  # noqa: E402
+import test_kasa_tel  # noqa: E402
 import test_cereri  # noqa: E402
 import test_cereri_ecran  # noqa: E402
 import test_next_visit  # noqa: E402
@@ -736,6 +737,7 @@ SUITES = [
     ("Copia: оглавление не будит зря, пропажу видно без списка", test_copie_trimite.suite_puls),
     ("Copia: сервер отвечает без конца", test_copie_trimite.suite_strain),
     ("Copia: стойка правит без остановки", test_copie_trimite.suite_ocupat),
+    ("Copia: касса телефона — те же суммы, что в статистике", test_kasa_tel.suite_kasa),
     ("Copia: закрытие программы не ждёт сеть", test_restart.suite_oprire),
     ("Copia: шаг схемы 20", test_copie.suite_step),
     ("Copia: шаг схемы 20 на зашифрованной картотеке", test_copie.suite_step_crypt),

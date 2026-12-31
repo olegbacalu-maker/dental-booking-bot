@@ -20,6 +20,7 @@ import test_depozit  # noqa: E402
 import test_depozit_srv  # noqa: E402
 import test_phones  # noqa: E402
 import test_porunci  # noqa: E402
+import test_potop  # noqa: E402
 import test_telpage  # noqa: E402
 import test_fisatel  # noqa: E402
 import test_ziua  # noqa: E402
@@ -358,6 +359,7 @@ SUITES = [
     *test_cereri.SUITES,
     *test_phones.SUITES,
     *test_porunci.SUITES,
+    *test_potop.SUITES,
     *test_scrie.SUITES,
     *test_cer.SUITES,
     *test_telpage.SUITES,
