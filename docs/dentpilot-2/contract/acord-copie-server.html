@@ -54,7 +54,9 @@ opțiunea, programul DentPilot trimite pe serverul furnizorului o copie
 criptată a programărilor și a fișelor pacienților („copia”), pentru ca
 personalul clinicii să le vadă pe telefoanele conectate de clinică, iar
 programările să le poată și scrie de acolo. Programul de pe calculatorul
-clinicii rămâne cel principal și funcționează și fără internet.</p>
+clinicii rămâne cel principal și funcționează și fără internet. În contul
+clinicii, în program și în documentele de plată opțiunea se numește și „Acces
+de pe telefon”.</p>
 <p class="cl"><b class="n">1.2.</b> Pentru copie furnizorul este persoană
 împuternicită a clinicii: păstrarea datelor, chiar criptate, este prelucrare
 în sensul legii.</p>
@@ -67,7 +69,8 @@ nu ajung la furnizor sau nu ies din calculatorul clinicii ori din Republica
 Moldova, că nu se încarcă pe niciun server, că nu ajung pe telefoane, că pe
 telefon nu se văd fișele și numele pacienților, că de pe telefon se rezervă
 numai ore, fără pacient, că furnizorul nu este persoană împuternicită pentru
-fișe, că nu deține copii ale lor sau că nu șterge date ale clinicii. Tot numai
+fișe, că nu deține copii ale lor, că nu șterge și nu blochează datele clinicii
+sau că alte limitări în caz de neplată nu există. Tot numai
 acordul stabilește, pentru aceste telefoane, cine le poate folosi, ce arată și
 cât se păstrează datele. În rest documentele rămân neschimbate, iar pentru
 clinica fără opțiune se aplică întocmai.</p>
@@ -89,7 +92,8 @@ personalul clinicii.</p>
   dinților, tratamentele făcute, consemnările consultațiilor (acuze, examen,
   diagnostic, recomandări) și planul de tratament;</li>
   <li><b>datele de plată ale pacientului</b> (plățile, datoria și prețurile
-  din planul de tratament) și, pentru director, suma încasată pe zi;</li>
+  din planul de tratament) și, pentru director, sumele încasate în fiecare
+  zi, pe modalități de plată, și numărul plăților;</li>
   <li><b>cererile de programare</b>, deschise și închise în ultimele 30 de
   zile: numele, telefonul, ziua dorită, motivul și limba;</li>
   <li><b>numele medicilor</b>, programul lor de primire, serviciile fără
@@ -171,7 +175,7 @@ telefonul medicului deschide numai programările lui și fișele pacienților (�
 fișă se văd, ca în program, și vizitele la ceilalți medici); telefonul
 recepției — programările tuturor medicilor, fișele, cu plățile și datoria
 pacientului, și cererile de programare; telefonul directorului — toate acestea
-și suma încasată pe zi.</p>
+și sumele încasate pe zi, pe săptămână și pe lună.</p>
 <p class="cl"><b class="n">5.4.</b> Un telefon se conectează numai de pe
 calculatorul clinicii, de către director, cu un cod QR și un cod de
 confirmare, și se deschide cu un cod PIN sau, dacă angajatul alege, cu
@@ -215,7 +219,8 @@ numărul și mărimea aproximativă a părților criptate, când se schimbă fie
 parte și ce părți descarcă fiecare telefon și când; ordinea, ora și mărimea
 modificărilor scrise pe telefon și ale însemnărilor despre fișele deschise, ce
 modificare o retrage pe alta și dacă au fost înscrise; în jurnalul tehnic —
-adresa IP. Din aceste momente se poate bănui ce părți țin de aceeași vizită,
+adresa IP, care stă și în memoria serverului, de regulă cel mult o oră, fără a
+fi scrisă în baza de date, ca să oprească încercările repetate. Din aceste momente se poate bănui ce părți țin de aceeași vizită,
 iar comparate cu SMS-urile trimise prin serverul furnizorului ele ar putea
 arăta că o parte ține de un anumit pacient; conținutul părții rămâne criptat.
 Furnizorul nu face asemenea comparații. Serverul nu primește numele, e-mailul
@@ -242,10 +247,10 @@ Protecția principală rămâne blocarea ecranului telefonului (clauza 12.3).</p
 deschis și când, iar programul scrie aceasta în jurnalul de acces, cu numele
 angajatului. Însemnarea ajunge când aplicația este deschisă și are
 internet; dacă aplicația nu se mai deschide cu internet, ea nu ajunge. Fișele pacienților programați în zilele
-apropiate se descarcă pe telefon dinainte, fără însemnare. Dacă un telefon
-descarcă într-o zi neobișnuit de multe fișe, serverul nu îi mai dă alte fișe
-până a doua zi, iar programul îi arată directorului despre ce angajat este
-vorba.</p>
+apropiate se descarcă pe telefon dinainte, fără însemnare. Dacă de pe
+telefoanele unei persoane se descarcă într-o zi neobișnuit de multe fișe,
+serverul nu le mai dă alte fișe până a doua zi, iar programul îi arată
+directorului despre ce angajat este vorba.</p>
 <p class="cl"><b class="n">6.5.</b> Notificările pe telefon trec prin
 serviciul browserului (Google, Apple sau Mozilla) și nu conțin numele,
 telefonul sau alte date ale pacientului.</p>
@@ -311,15 +316,19 @@ poate deschide numai programul clinicii, cât timp are aceleași chei.</p>
 nu este plătită, după aceeași perioadă de plată ca la abonament (contractul,
 clauza 3.1) telefoanele nu mai deschid copia, iar după încă 30 de zile copia
 se șterge. Clinica primește pe e-mail un anunț cu data ștergerii, cu cel puțin
-7 zile înainte. La fel se procedează la încetarea contractului, dacă clinica
-nu a oprit opțiunea mai devreme.</p>
+7 zile înainte. Dacă la încetarea contractului furnizorul închide
+licența, iar clinica nu a oprit opțiunea mai devreme, telefoanele nu mai
+deschid copia din acea zi, iar copia se șterge după 30 de zile, cu același
+anunț.</p>
 <p class="cl"><b class="n">10.4.</b> Copia ștearsă nu rămâne în copiile de
 rezervă ale serverului. Modificările scrise pe telefon mai pot rămâne acolo,
 criptate, cel mult 30 de zile; din ele nu se reface nimic pentru o clinică ce
 a oprit opțiunea.</p>
 <p class="cl"><b class="n">10.5.</b> Varianta opțiunii stabilește câte persoane
 au acces de pe telefon, nu câte telefoane; ea este alta decât varianta
-abonamentului (DentPilot™ Basic, Plus sau Premium). Trecerea la o variantă a
+abonamentului (DentPilot™ Basic, Plus sau Premium). O parte din variantele
+opțiunii, cele cu mai multe persoane, se pot alege numai cu DentPilot™ Premium;
+contul clinicii arată ce se poate alege. Trecerea la o variantă a
 opțiunii cu mai puține persoane nu oprește accesul nimănui la întâmplare:
 directorul alege cine rămâne. Dacă timp de 14 zile nu alege, rămâne accesul
 directorilor, până la alegere.</p>
