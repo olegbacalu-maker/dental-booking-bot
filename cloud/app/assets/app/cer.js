@@ -14,6 +14,13 @@ export function fise(ctx, r) {
   const same = (p) => words(p.n) === words(r.nume), all = (r.fise || []).map((id) => ctx.patient(id)).filter(Boolean).sort((a, b) => same(b) - same(a));
   return { all, sigur: r.fise?.length === 1 && all.length === 1 && same(all[0]) && !all[0].arh ? all[0] : null };
 }
+/** Известно ли, что заявка закрыта, — по номерам, без имён; список отрезан — о пропавшей из него судить нельзя. */
+export const inchise = (body) => {
+  const rows = (body?.rand || []).map((r) => [r.id, OPEN.includes(r.st)]), st = new Map(rows), all = !!body?.rand && !body.tot;
+  return (id) => (st.has(id) ? !st.get(id) : all);
+};
+/** Закрывает ли заявку это поручение. */
+export const inchide = (o) => o.op === "programeaza" || (o.op === "cerere" && !OPEN.includes(o.nou.cer));
 export const noi = (body) => (body?.rand || []).filter((r) => r.st === "noua").map((r) => r.id);
 
 const nr = (t, p) => p.nr && say(t.dosar, { n: p.nr });

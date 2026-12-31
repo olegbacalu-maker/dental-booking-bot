@@ -157,6 +157,7 @@ async function numara(s) {
   const got = s.copy.names().includes("cereri") ? await s.copy.card("cereri").catch(() => null) : null;
   if (ses !== s) return;
   s.noi = DAY_SCREENS.cer.noi(got?.body);
+  s.cerInchisa = DAY_SCREENS.cer.inchise(got?.body);
   paint();
   if (s.stack.at(-1)?.name === "mai") s.view?.update?.();
 }
@@ -252,11 +253,17 @@ const incepe = (e) => {
   const name = ses?.stack.at(-1)?.name, note = name === "vizita";
   // поиск пациента поверх формы — ещё не запись: выбранный закрывает его раньше, чем нажатие дойдёт сюда
   if (ses?.peste) return;
-  if (SCRIU[name] && (note ? e.type === "input" : e.type !== "click" || e.target.closest?.("button"))) ses.scris = T[SCRIU[name]];
+  // отметка заявки — не запись: форма после неё закрывается сама
+  const b = e.type === "click" && e.target.closest?.("button");
+  if (SCRIU[name] && (note ? e.type === "input" : e.type !== "click" || (b && !b.closest(".mk, .ask2")))) ses.scris = T[SCRIU[name]];
 };
 
-/** Начатые записи ждут только в памяти и уходят с сессией. Пока поручение ложилось на диск, экран могли покинуть — отправленное отсеиваем. */
-const ciorne = (s) => (s.ciorne = s.ciorne.filter((x) => !x.dus));
+/** Начатые записи ждут только в памяти и уходят с сессией. Отправленное и то, чью заявку или поручение уже закрыли, не в счёт: открыть его негде. */
+const ciorne = (s) => s.ciorne.filter(({ dus, arg }) => {
+  const sent = s.coada.lista(), cer = arg?.cer?.id;
+  if (dus || (arg?.din && !sent.some((x) => x.o.id === arg.din && x.deschis))) return false;
+  return !cer || !(s.cerInchisa?.(cer) || sent.some((x) => x.o.ob.cer?.id === cer && (x.astept || x.s.k === "intrat") && DAY_SCREENS.cer.inchide(x.o)));
+});
 function pune(s) {
   const c = s.scris && s.view?.ciorna?.();
   if (c) s.ciorne.push(Object.assign(c, { arg: s.arg }));

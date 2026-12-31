@@ -387,7 +387,7 @@ T = {
     "M20": "Programarea nu este trimisă",
     "M20/2": "Mutarea nu este trimisă",
     "M20/3": "Notița nu este salvată",
-    "M20/4": "Dacă treceți la {nume}, ce ați completat aici se pierde.",
+    "M20/4": "Dacă treceți la {nume}, ce ați completat se pierde.",
     "M20/5": "Rămâi aici",
     "M20/6": "Treci la altă clinică",
     # «Notificări»

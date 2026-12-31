@@ -697,7 +697,7 @@ S["вкладка сменилась"] = async () => { const { c } = await two()
 S["перенос и заметка"] = async () => {
   await two({ c1: { zi: { ana: { [MAI]: [VIZ(5, 600)] } } } }); await openViz(MAI, 5); await press(W.V4); const area = await until(() => document.querySelector("textarea")); area.value = "x"; document.querySelector("main.sc").fire("input", { type: "input", target: area }); await list(); await pick("Clinica Doi"); const note = clean(sheet().querySelector("h2")) === W["M20/3"]; await press(W["M20/5"]); await calm();
   await press(W["V4/2"]); await calm(); await list(); await pick("Clinica Doi"); out["заметку сохранили — вопроса нет"] = [!!sheet(), padOf("Clinica Doi")]; await back();
-  await tab("Z1"); await openViz(MAI, 5); await press(W["V3/3"]); await until(() => document.querySelector(".os"), "часы"); const hour = [...document.querySelector(".os").walk()].find((e) => clean(e) === "11:00"); hour.closest = () => hour; tap(hour); await calm(); await list(); await pick("Clinica Doi"); out["заметка и перенос названы своими словами"] = [note, clean(sheet().querySelector("h2")) === W["M20/2"]];
+  await tab("Z1"); await openViz(MAI, 5); await press(W["V3/3"]); await until(() => document.querySelector(".os"), "часы"); const hour = [...document.querySelector(".os").walk()].find((e) => clean(e) === "11:00"); hour.closest = (q) => (q === "button" ? hour : null); tap(hour); await calm(); await list(); await pick("Clinica Doi"); out["заметка и перенос названы своими словами"] = [note, clean(sheet().querySelector("h2")) === W["M20/2"]];
 };
 S["неотправленное"] = async () => {
   const { c } = await two(); await form(); await press("Dr. Ana"); await press("Consultație"); await day(MAI); await press("10:00"); typeIn(W["N2/4"], "060000078"); N.answer = { "porunci/pune": "slow_down", "porunci/trimite": "slow_down", porunci: "slow_down" }; nav.onLine = false; N.down = true; await press("Programează · "); await calm();
@@ -792,7 +792,7 @@ def suite_move(res: Result) -> None:
 
 # Начатая запись и другие вкладки: введённое живёт в памяти открытого приложения.
 _DRAFT_RUN = _MOVE_RUN.partition('S["одна клиника"] = ')[0] + r"""
-const change = (e, type) => document.querySelector("main.sc").fire(type, { type, target: e }), hour = async (h1) => { await press(h1); const b = document.createElement("button"); b.closest = () => b; change(b, "click"); };
+const change = (e, type) => document.querySelector("main.sc").fire(type, { type, target: e }), hour = async (h1) => { await press(h1); const b = document.createElement("button"); b.closest = (q) => (q === "button" ? b : null); change(b, "click"); };
 const gol = () => !input1(W["N2/8"]) && !text().includes("Consultație") && !document.querySelector(".jos")?.kids.length, on1 = () => [...app().walk()].filter((e) => e.tag === "button" && e.a["aria-pressed"] === "true").map((e) => e.a["data-zi"] || clean(e));
 const stare = () => [input1(W["N2/8"]) ? input(W["N2/8"]).value : null, input1(W["N2/4"]) ? input(W["N2/4"]).value : null, on1(), document.querySelector("textarea")?.value ?? null], send = () => press(W.N7.split(" · ")[0] + " · ");
 const full = async (nume = "Proba Cioarna", la = "10:00", zi = MAI) => { await tab("Z1/3"); if (!input1(W["N2/8"])) await press(W.F6); put(W["N2/8"], nume); put(W["N2/4"], "060000078"); await press("Dr. Ana"); await press("Consultație"); await day(zi); await hour(la); const a = await until(() => document.querySelector("textarea")); a.value = "durere mare"; change(a, "input"); await calm(); };
@@ -815,6 +815,13 @@ S["отправили"] = async () => {
 S["час"] = async () => {
   const c = await clin(); await full(); await tab("Z1/2"); c.zi("ana", MAI, [VIZ(9, 600, { p: { id: 9, c: "9f3a11c9", n: "Alt Om" } })]); c.pulses(); await beat(); await tab("Z1/3"); await calm(); const list = [...document.querySelector(".os").walk()].filter((e) => e.tag === "button").map(clean);
   out["час заняли: его нет, соседний сам не выбран, отправить нечего, прочее на месте"] = [list.includes("10:00"), list.includes("10:15") || list.includes("10:30"), stare().slice(0, 3), has(W.N7.split(" · ")[0] + " · ")];
+};
+S["день ещё читается"] = async () => {
+  const c = await clin(); await full(); await tab("Z1/2"); c.zi("ana", MAI, [VIZ(9, 600, { p: { id: 9, c: "9f3a11c9", n: "Alt Om" } })]); c.pulses(); await beat(); let go; N.ce = "decrypt"; N.tine = new Promise((r) => { go = r; }); await tab("Z1/3"); await idle(20); const early = [has(W.N7.split(" · ")[0] + " · "), stare()[0]]; N.tine = N.ce = null; go(); await calm(); out["пока день читается, прежний час отправить нельзя"] = [early, has(W.N7.split(" · ")[0] + " · "), sentN(c)];
+};
+S["«Programare nouă»"] = async () => {
+  const c = await clin(); await full(); await tab("Z1"); await calm(); await (await until(() => [...app().walk()].find((e) => e.a["data-zi"] === MAI), "завтра")).fire("click"); await calm(); await (await until(() => [...app().walk()].find(inel1), "окно дня")).fire("click"); await calm();
+  await press(W.F6); put(W["N2/8"], "Proba Doi"); put(W["N2/4"], "060000055"); if (has("Dr. Ana")) await press("Dr. Ana"); await press("Consultație"); await day(MAI); await hour("11:00"); await send(); await one(c, 1); await press(W["S32/2"]); await calm(); const noua = [!!input1(W["N2/8"]), text().includes("Proba Cioarna")]; await tab("Z1/3"); await calm(); out["«Programare nouă» — форма новая, а начатая ждёт на вкладке"] = [noua, JSON.stringify(stare()) === JSON.stringify(PLIN)];
 };
 S["час прошёл"] = async () => {
   await clin(); const now = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Chisinau", hour: "2-digit", hourCycle: "h23" }).format(new Date(Date.now()))); ahead += (32 - now) * 3600000 - (now < 8 ? 24 * 3600000 : 0); await beat(); const zi = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Chisinau" }).format(new Date(Date.now()));
@@ -840,6 +847,8 @@ _DRAFT_WANT = {
     "отправили — форма пустая, запись одна": [True, False, 1],
     "ушли, пока запись ложилась, вернулись и нажали снова — запись одна, форма пустая": ["Proba Doi", 2, True],
     "час заняли: его нет, соседний сам не выбран, отправить нечего, прочее на месте": [False, True, ["Proba Cioarna", "060000078", ["Dr. Ana Exemplu", "Consultație", "MÂINE"]], False],
+    "пока день читается, прежний час отправить нельзя": [[False, "Proba Cioarna"], False, 0],
+    "«Programare nouă» — форма новая, а начатая ждёт на вкладке": [[False, False], True],
     "час прошёл: его больше нет и отправить нечего": ["10:00", False, False, "Proba Tarziu"],
     "прошёл весь день: стоит сегодняшний, часа нет": [False, False, "Proba Tarziu"],
     "с часа дня — форма новая, а начатая ждёт на своей вкладке": [["новая", ""], True],

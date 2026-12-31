@@ -104,7 +104,7 @@ function primaZi(ctx, med, zi) {
 /** Полоса недель и свободные часы. `f` — {med, dur, zi, m}, правится здесь; `viz` — переносимый визит; `fara` — своё поручение, вместо которого выбирают; `parte()` — {zi, de, la, text}, часть дня, которую просили; `fix` — час выбран человеком, заняли его — соседний не подставлять. */
 function orar(ctx, f, { viz = null, fara = "", parte = () => null, fix = false, ales }) {
   const t = ctx.t, strip = h("div", { class: "wks" }), box = h("div", { "aria-live": "polite" }), sus = antet(t, t.Z1, open), el = h("div", {}, sus.el, strip, box);
-  let got = null, turn = 0, all = false, dead = false, drawn = "", soft = f.m !== null && !fix, weeks1 = null, inchide = null, beat = 0;
+  let got = null, turn = 0, all = false, dead = false, drawn = "", soft = f.m !== null && !fix, sigur = !fix, weeks1 = null, inchide = null, beat = 0;
   const acum = () => local(Date.now(), ctx.clinic?.fus);
 
   function drawStrip() {
@@ -161,6 +161,7 @@ function orar(ctx, f, { viz = null, fara = "", parte = () => null, fix = false, 
     // из дня приходит начало окна, а часы предлагаем с шагом программы
     if (f.m !== null && !list.includes(f.m)) f.m = (soft ? list.find((m) => m >= was && m - was < NEAR) : null) ?? null;
     if (known) soft = false;
+    sigur = true;
     const at = ctx.line()?.at, want = parte(), asked = want && want.zi === f.zi ? list.filter((m) => m >= want.de && m < want.la) : [], mine = asked.length > 0 && !all && (f.m === null || asked.includes(f.m));
     const some = mine ? asked : all || list.length <= FEW || list.indexOf(f.m) >= FEW ? list : list.slice(0, FEW);
     const pick = (m) => { f.m = m; draw(); };
@@ -186,7 +187,8 @@ function orar(ctx, f, { viz = null, fara = "", parte = () => null, fix = false, 
     if (!document.hidden && got && !got.body && got.cod !== "nu_e" && (slowly || SOON.includes(got.cod))) read(true);
   }, TICK);
   strip.addEventListener("scroll", () => sus.pe(strip, f.zi), { passive: true });
-  return { el, read, draw, update: (what) => { if (what.some((x) => x.vid === "clinica" || (x.vid === "zi" && x.pr === f.zi))) read(true); else if (got && what.some((x) => x.vid === "porunci")) draw(); }, close: () => { dead = true; clearInterval(timer); inchide?.(); } };
+  // выбранный раньше час до чтения дня не предлагаем: его могли занять
+  return { el, read, draw, get sigur() { return sigur; }, update: (what) => { if (what.some((x) => x.vid === "clinica" || (x.vid === "zi" && x.pr === f.zi))) read(true); else if (got && what.some((x) => x.vid === "porunci")) draw(); }, close: () => { dead = true; clearInterval(timer); inchide?.(); } };
 }
 
 /** Экран, которому нужны часы и услуги клиники: пока их нет или программа поручений не понимает, говорит об этом словом. */
@@ -303,7 +305,7 @@ export function mount(root, ctx) {
     let shown = "";
     const ore = orar(ctx, f, { fara: arg.din, parte: () => cer?.parte, fix: !!vechi, ales: () => {
       // тот же час: кнопку и заметку под рукой не трогаем
-      const now = f.serv && f.m !== null ? laOf(f.zi, f.m) : "";
+      const now = f.serv && f.m !== null && ore.sigur ? laOf(f.zi, f.m) : "";
       if (now === shown) return;
       shown = now;
       go.replaceChildren(...(now ? [h("h2", { class: "ur" }, t.V4), nota, err, btn(say(t.N7, { zi: plain(f.zi), ora: hm(f.m) }), trimite), cer && h("p", { class: "fine c" }, t.C3)].filter(Boolean) : []));
@@ -418,7 +420,7 @@ export const asteapta = { mount(root, ctx) {
     box.replaceChildren(...[big(done ? "g" : s.k === "in_telefon" || !fresh ? "w" : "", done ? "check" : s.k === "in_telefon" ? "nonet" : "clock"), h("h2", { role: "status" }, text),
       done && o.r?.alt_nume && warn("user", "", say(t.N12, { nume: altul(o) })), done && o.r?.cabinet && warn("warn", "", t.N13),
       h("section", { class: "card alr" }, tile(o.vezi.n), h("div", { class: "m" }, h("b", {}, o.vezi.n), h("small", {}, ce(ctx, o)), o.vezi.sn && h("small", {}, o.vezi.sn)), !done && pill(t, s)),
-      ["in_telefon", "trimis"].includes(s.k) && btn(t["Z14/3"], () => ctx.drop(o.id), "r"), btn(t["S32/2"], () => ctx.go("scrie"), "w", "button", "plus"),
+      ["in_telefon", "trimis"].includes(s.k) && btn(t["Z14/3"], () => ctx.drop(o.id), "r"), btn(t["S32/2"], () => ctx.go("scrie", {}), "w", "button", "plus"),
       la && btn(t.S32, () => ctx.go("zi", { zi: la.slice(0, 10), med: o.nou.med }), "w", "button", "day")].filter(Boolean));
   }
   // уйти на другой экран можно, только когда этот уже встал
