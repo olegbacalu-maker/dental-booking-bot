@@ -8,14 +8,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
-from . import auth, copii, db, depozit, fleet, phones, plicuri, web
+from . import auth, copii, db, depozit, fleet, phones, plicuri, poarta, web
 
 BUSY_MAX = 12                   # вызовов хранилища разом: повисшее не займёт весь пул потоков, и `take` ответит
 _busy = 0
 _writes: set[str] = set()     # клиники, чья пачка сейчас пишется
 
 
-def _on() -> None:
+async def _on() -> None:
     # 404 без `code` программа понимает как «сервер прежний»
     if not phones.ON:
         raise HTTPException(404)
@@ -58,12 +58,18 @@ async def _alone(cid: str, act, *args):
 # ---------- программа ----------
 
 
+def _token(request: Request) -> str:
+    head = request.headers.get("authorization", "")
+    return head[7:].strip() if head[:7].lower() == "bearer " else ""
+
+
 def _clinic(request: Request) -> tuple[str, tuple[int, dict] | None]:
     """(номер клиники, None) по токену программы или ('', отказ)."""
-    head = request.headers.get("authorization", "")
-    token = head[7:].strip() if head[:7].lower() == "bearer " else ""
+    token = _token(request)
     if not token:
         return "", (401, {"ok": False, "code": "token_missing"})
+    if (no := poarta.program(token, web.ip(request))) is not None:
+        return "", no
     with db.connect(immediate=True) as con:
         c = con.execute("SELECT id FROM clinics WHERE renew_token=? AND renew_token<>''", (token,)).fetchone()
         if c is None:
@@ -93,15 +99,18 @@ async def copy_put(request: Request) -> Response:
     if no is not None:
         return _json(no)
     try:
-        return _json(await _alone(cid, _write, cid, body.get("kid"), pack))
+        return _json(await _alone(cid, _write, cid, _token(request), body.get("kid"), pack))
     except depozit.Oprit:
         return _json(copii.refuse("depozit_off"))
 
 
-async def _write(cid: str, kid, pack: dict) -> tuple[int, dict]:
+async def _write(cid: str, token: str, kid, pack: dict) -> tuple[int, dict]:
     def before():
         with db.connect(immediate=True) as con:
-            return copii.voie(con, web.clinic(con, cid), kid, _now(), pack["gen"])
+            c = con.execute("SELECT * FROM clinics WHERE id=? AND renew_token=?", (cid, token)).fetchone()
+            if c is None:       # пока тело ехало, токен сняли
+                return None, (401, {"ok": False, "code": "token_unknown"})
+            return copii.voie(con, c, kid, _now(), pack["gen"])
 
     row, no = await run_in_threadpool(before)
     if no is not None:
@@ -190,10 +199,14 @@ async def copy_stare(request: Request) -> Response:
 @router.get("/app/api/copy/cur")
 async def copy_cur(request: Request, tel: str = "") -> Response:
     """→ {cur, puls, chei, epoca, prog_at, stare, v} — всегда с телом: час связи программы нужен и без изменений."""
-    secret = auth.phone_secret(request)
+    secret, ip = auth.phone_secret(request), web.ip(request)
+    if (no := phones.oprit(ip, secret, tel)) is not None:
+        return _json(no)
 
     def look() -> tuple[int, dict]:
         with db.connect() as con:
+            if (no := phones.prag(con, secret, tel, ip, _now())) is not None:
+                return no
             return copii.cur(con, secret, tel, _now())
     return _json(await run_in_threadpool(look))
 
@@ -201,17 +214,25 @@ async def copy_cur(request: Request, tel: str = "") -> Response:
 @router.post("/app/api/copy/get")
 async def copy_get(request: Request) -> Response:
     """{tel, have:[[id, rev]], want:[id]} → {cards, gone, cur, rest}: чужое и несуществующее — одно и то же `gone`."""
-    secret = auth.phone_secret(request)
+    secret, ip = auth.phone_secret(request), web.ip(request)
+    if (no := phones.oprit(ip, secret, "")) is not None:
+        return _json(no)
     raw = await plicuri.read(request, copii.GET_BODY)
     if raw is None:
+        poarta.gresit(ip)
         return _json(copii.refuse("too_big"))
     body = plicuri.body_of(raw)
     asked, tel = (copii.cerut(body), body.get("tel")) if body is not None else (None, None)
     if asked is None or not isinstance(tel, str):
+        poarta.gresit(ip)
         return _json(copii.refuse("unknown"))
+    if (no := phones.oprit(ip, secret, tel)) is not None:
+        return _json(no)
 
     def look():
         with db.connect() as con:
+            if (no := phones.prag(con, secret, tel, ip, _now())) is not None:
+                return None, None, None, no
             phone, row, no = copii.telefon(con, secret, tel, _now())
             return (phone, copii.metki(con, phone), row, None) if no is None else (None, None, None, no)
 

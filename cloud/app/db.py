@@ -639,13 +639,21 @@ def after_commit(con: sqlite3.Connection, act) -> None:
         con.after.append(act)
 
 
+def ocupata(e: BaseException) -> bool:
+    """База занята соседом дольше ожидания: запрос цел, его повторят позже."""
+    return isinstance(e, sqlite3.OperationalError) and (getattr(e, "sqlite_errorcode", 0) or 0) & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
+WAIT = 10                       # сколько секунд ждать соседа, который держит замок записи
+
+
 @contextlib.contextmanager
 def connect(immediate: bool = False):
     """`immediate` — транзакция сразу берёт замок записи: для маршрута, который
     сперва читает, потом пишет по прочитанному (форма пробного — «уже есть?» →
     INSERT); две такие заявки одновременно иначе упирались бы в «database is
     locked» вместо того, чтобы вторая дождалась первой и увидела её строку."""
-    con = sqlite3.connect(config.DB_PATH, isolation_level=None, timeout=10, factory=Con)
+    con = sqlite3.connect(config.DB_PATH, isolation_level=None, timeout=WAIT, factory=Con)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
     con.execute("PRAGMA secure_delete=ON")      # свойство соединения, а не файла: иначе стёртая строка лежит в свободной странице
@@ -654,7 +662,8 @@ def connect(immediate: bool = False):
         yield con
         con.execute("COMMIT")
     except BaseException:
-        con.execute("ROLLBACK")
+        if con.in_transaction:      # замка не дождались — откатывать нечего
+            con.execute("ROLLBACK")
         raise
     finally:
         con.close()

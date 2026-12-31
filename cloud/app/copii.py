@@ -7,10 +7,9 @@ import json
 import logging
 import re
 import sqlite3
-import time
 from datetime import datetime
 
-from . import db, depozit, fleet, oameni, optiune, phones, plicuri
+from . import db, depozit, fleet, oameni, optiune, phones, plicuri, poarta
 
 log = logging.getLogger("cloud.copii")
 
@@ -34,25 +33,14 @@ HTTP = {"opt_off": 403, "opt_neplatit": 403, "no_acord": 403, "opt_inchis": 503,
         "too_big": 413, "unknown": 400, "se_verifica": 503, "prea_multe_fise": 429}
 _WHY = {"rez_off": "opt_off", "rez_limit": "prea_multi", "old_program": ""}     # отказ брони → отказ копии
 
-_puts: dict[str, list[float]] = {}
-_asks: dict[str, list[float]] = {}
+_puts, _asks = poarta.Lista(), poarta.Lista()
 
 
 def refuse(code: str, **extra) -> tuple[int, dict]:
     return HTTP[code], {"ok": False, "code": code, **extra}
 
 
-def wait(hits: dict[str, list[float]], key: str, most: int, window: int) -> int:
-    """0 — можно, и запрос посчитан; иначе — через сколько секунд повторить."""
-    now = time.time()
-    if len(hits) > 1000:
-        for k in [k for k, v in list(hits.items()) if now - v[-1] >= window]:
-            hits.pop(k, None)
-    fresh = [t for t in hits.get(key, ()) if now - t < window]
-    if len(fresh) >= most:
-        return int(window - (now - fresh[0])) + 1
-    hits[key] = [*fresh, now]
-    return 0
+wait = poarta.wait
 
 
 def slow_put(clinic_id: str) -> int:
@@ -300,19 +288,23 @@ def telefon(con: sqlite3.Connection, secret: str, tel: str, now: datetime) -> tu
     # считается узнанный телефон: по присланному снаружи список рос бы от чужих запросов
     if left := wait(_asks, phone["id"], ASKS, MINUTE):
         return None, None, refuse("slow_down", peste=left)
+    row, no = a_lui(con, phone, now)
+    return (phone, row, None) if no is None else (None, None, no)
+
+
+def a_lui(con: sqlite3.Connection, phone: sqlite3.Row, now: datetime) -> tuple[sqlite3.Row | None, tuple[int, dict] | None]:
+    """(копия клиники узнанного телефона, None) или отказ."""
     why = phones.problem(con, phone, now)
     # «программа старая» мешает только брони, а `problem` называет её раньше закрытого iPhone
     if why == "old_program" and phone["label"] in phones.IOS and not phones.IOS_REZ:
         why = "ios_off"
     if why := _WHY.get(why, why):
-        return None, None, refuse(why)
+        return None, refuse(why)
     # до PIN на телефоне нечем закрыть скачанное: ни связки, ни карточек
     if not phone["pin_at"]:
-        return None, None, refuse("phone_lipsa")
+        return None, refuse("phone_lipsa")
     row = _row(con, phone["clinic_id"])
-    if not _live(row, phone["kid"]):
-        return None, None, refuse("opt_off")
-    return phone, row, None
+    return (row, None) if _live(row, phone["kid"]) else (None, refuse("opt_off"))
 
 
 def cur(con: sqlite3.Connection, secret: str, tel: str, now: datetime) -> tuple[int, dict]:

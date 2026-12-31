@@ -11,7 +11,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, Response
 
 from . import (account, catalog, cereri, config, contlink, copii, db, emailconf, fleet, license, maib, mail, payments,
-               paylink, phones, plicuri, plink, porunci, revoke, sms, smsmd, terms, trial, updates, views, vizite,
+               paylink, phones, plicuri, plink, poarta, porunci, revoke, sms, smsmd, terms, trial, updates, views, vizite,
                web)
 from . import login as elogin  # не `login`: так зовётся маршрут входа админки (routes_admin)
 
@@ -27,6 +27,12 @@ def _bearer(request: Request) -> str:
     return h[7:].strip() if h[:7].lower() == "bearer " else ""
 
 
+def _strain(token: str, ip: str) -> Response | None:
+    """Ответ чужому токену без замка записи; None — токен чей-то."""
+    no = poarta.program(token, ip)
+    return JSONResponse(no[1], status_code=no[0]) if no is not None else None
+
+
 @router.get(license.RENEW_PATH)
 def license_renew(request: Request, seq: int = 0) -> Response:
     """`renew.url` из файла: последний выданный файл клинике, если он новее `seq`.
@@ -38,6 +44,8 @@ def license_renew(request: Request, seq: int = 0) -> Response:
     token = _bearer(request)
     if not token:
         return JSONResponse({"ok": False, "code": "token_missing"}, status_code=401)
+    if (no := _strain(token, web.ip(request))) is not None:
+        return no
     # замок записи с начала: маршрут пишет след на каждый запрос, а программа на старте шлёт три разом —
     # отложенная транзакция, уже прочитав, получала бы «database is locked» (tests/test_lock.py)
     with db.connect(immediate=True) as con:
@@ -73,6 +81,8 @@ def pay_link_api(request: Request) -> Response:
     token = _bearer(request)
     if not token:
         return JSONResponse({"ok": False, "code": "token_missing"}, status_code=401)
+    if (no := _strain(token, web.ip(request))) is not None:
+        return no
     with db.connect(immediate=True) as con:
         c = con.execute("SELECT * FROM clinics WHERE renew_token=? AND renew_token<>''",
                         (token,)).fetchone()
@@ -92,6 +102,8 @@ def cont_link_api(request: Request) -> Response:
     token = _bearer(request)
     if not token:
         return JSONResponse({"ok": False, "code": "token_missing"}, status_code=401)
+    if (no := _strain(token, web.ip(request))) is not None:
+        return no
     with db.connect(immediate=True) as con:
         c = con.execute("SELECT * FROM clinics WHERE renew_token=? AND renew_token<>'' AND declined_at IS NULL",
                         (token,)).fetchone()
@@ -119,6 +131,8 @@ def _sms_clinic(request: Request):
     token = _bearer(request)
     if not token:
         return None, JSONResponse({"ok": False, "code": "token_missing"}, status_code=401)
+    if (no := _strain(token, web.ip(request))) is not None:
+        return None, no
     with db.connect(immediate=True) as con:      # читает клинику, потом пишет флот (test_tx.suite_write_lock)
         c = con.execute("SELECT * FROM clinics WHERE renew_token=? AND renew_token<>''", (token,)).fetchone()
         if c is None:
@@ -679,6 +693,8 @@ def _email_answer(c, sent: bool = False) -> Response:
 
 def _email_send(token: str, ip: str, new_email: str = "") -> Response:
     """Новый код на ящик клиники; `new_email` — сперва сменить ящик («Schimbă adresa»). В потоке."""
+    if (no := _strain(token, ip)) is not None:
+        return no
     with db.connect(immediate=True) as con:
         c = con.execute("SELECT * FROM clinics WHERE renew_token=? AND renew_token<>''", (token,)).fetchone()
         if c is None:
@@ -744,6 +760,8 @@ async def email_change_api(request: Request) -> Response:
 
 
 def _email_check(token: str, code: str, ip: str) -> Response:
+    if (no := _strain(token, ip)) is not None:
+        return no
     with db.connect(immediate=True) as con:
         c = con.execute("SELECT * FROM clinics WHERE renew_token=? AND renew_token<>''", (token,)).fetchone()
         if c is None:
@@ -774,6 +792,8 @@ async def email_confirm_api(request: Request) -> Response:
 
 
 def _terms_accept(token: str, ip: str, body: dict, ident: dict | None) -> Response:
+    if (no := _strain(token, ip)) is not None:
+        return no
     with db.connect(immediate=True) as con:
         c = con.execute("SELECT * FROM clinics WHERE renew_token=? AND renew_token<>'' AND declined_at IS NULL",
                         (token,)).fetchone()
