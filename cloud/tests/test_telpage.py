@@ -388,7 +388,7 @@ await open({}, "#ABCD1234"); await settled(); S.step = "done"; await tick(); con
 await open({}, "#ABCD1234"); await settled(); S.yes = true; await compared(); early.push(!!document.querySelector(".code"), text().includes(W.L10)); S.step = "done"; await tick();
 out["«готово» и «да» от сервера без сверки цифр — не подключён"] = [...early, !!S.got, text().includes(W.L12)];
 await open({}, "#ABCD1234"); await compared(); await press(W.L7); out["цифры разные — отказ обоим"] = [text().includes(W.L12), S.calls.at(-1)[1].yes];
-await open({ da: "slow_down" }, "#ABCD1234"); await compared(); await press(W["L7/2"]); const asteapta = [text().includes(W.Z15), text().includes(W.L12), document.querySelectorAll(".two button").some((b) => b.disabled)]; S.da = ""; await press(W["L7/2"]); out["много попыток на «да» — просит подождать, цифры и кнопки на месте, второе нажатие проходит"] = [asteapta, text().includes(W.L10)];
+await open({ da: "slow_down" }, "#ABCD1234"); await compared(); await press(W["L7/2"]); const asteapta = [text().includes(W.Z15), text().includes(W.L12), document.querySelectorAll(".two button").some((b) => b.disabled)]; S.da = ""; if (document.querySelector(".two")) await press(W["L7/2"]); out["много попыток на «да» — просит подождать, цифры и кнопки на месте, второе нажатие проходит"] = [asteapta, text().includes(W.L10)];
 await open({ start: "bad_code" }, "#ABCD1234"); out["неверный код"] = [text().includes(W.L4), document.getElementById("cod").value];
 await open({ start: "slow_down" }, "#ABCD1234"); out["много попыток"] = [text().includes(W.Z15)];
 await open({}, "#ABCD1234"); await settled(); S.step = "gone"; await tick(); out["срок вышел"] = [text().includes(W.L13)];
