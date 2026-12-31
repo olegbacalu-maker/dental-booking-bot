@@ -25,7 +25,7 @@ export const shift = (day, n) => new Date(Date.parse(day) + n * 86400000).toISOS
 /** Экран закрыт замком посреди приёма: дописывать нечем и некому. */
 export class Closed extends Error {}
 
-/** Копия одной клиники. `box` — {d, pair} из памяти; `db` — её база; `ask(путь, тело)` → {ok, code, data}; `today()` — дата клиники. */
+/** Копия одной клиники. `box` — {d, pair} из памяти; `db` — её база; `ask(путь, тело)` → {ok, code, data}; `today(миг)` — дата клиники. */
 export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {}, pause = frame }) {
   const who = { clinic: p.clinic, phone: p.id };
   let keys = {}, bundle = null, idx = index(), loaded = null, built = null, clinic = null, opened = [], meta = {}, shut = false;
@@ -139,7 +139,8 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
       for (let i = 0; i < head.n; i++) add("fise", "idx", `${head.baza}|${i}`);
       for (let j = 0; j < head.urm; j++) add("fise", "idx", `${head.baza}|+${j}`);
     }
-    for (let i = -DAYS_BACK; i <= 0; i++) add("bani", "bani", shift(day, i));
+    // деньги — за всё, что шлёт программа: месяц длиннее недели, которую держит журнал
+    for (let i = -DAYS_SENT; i <= 0; i++) add("bani", "bani", shift(day, i));
     let seen = 0;
     for (const name of Object.keys(keys).filter((n) => n.startsWith("zi:"))) {
       for (let i = -DAYS_BACK; i <= DAYS_ON; i++) {
@@ -447,6 +448,19 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     return out(no ? "lipsa" : "se_pregateste");
   }
 
+  /** Касса по дням → [[день, сумма или null]]. Ноль — оплат не было, null — телефон не знает: разное. Сеть не нужна. */
+  async function bani(from, to) {
+    const out = [], x = pulses.get("bani"), until = x?.gata ? today(x.at) : "";
+    for (let d = from; d <= to; d = shift(d, 1)) {
+      const s = subject("bani", "bani", d), id = await heldId(s), body = id && await read(id), n = named(s);
+      alive();
+      // карточка, которой копия больше не называет: оплату дня удалили
+      const gone = !n && d <= until && !(body?.h.at > x.at);
+      out.push([d, gone ? 0 : usable(body) && !await missing(s) ? body.total : null]);
+    }
+    return out;
+  }
+
   /** Последние открытые фиши телефон держит и без визита. */
   async function touch(id) {
     opened = [[id, now()], ...opened.filter(([x]) => x !== id)].slice(0, KEEP_OPEN);
@@ -471,7 +485,7 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
     for (const m of [vers, subjects, ids, pulses, ready, people, money]) m.clear();
   }
 
-  return { load, sync: () => inTurn(() => { alive(); return sync(); }), card: open, line, close, find: (q, n) => idx.find(q, n), patient: (id) => idx.get(id),
+  return { load, sync: () => inTurn(() => { alive(); return sync(); }), card: open, bani, line, close, find: (q, n) => idx.find(q, n), patient: (id) => idx.get(id),
     recent: () => opened.map(([id]) => idx.get(id)).filter(Boolean), size: () => idx.size(), limited, whole: () => !!loaded, clinic: () => clinic, names: () => Object.keys(keys),
     om: () => bundle?.body.om || "", nume: () => bundle?.body.nume || "", state: st, FIRST };
 }

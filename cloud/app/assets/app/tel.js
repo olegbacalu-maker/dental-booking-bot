@@ -16,7 +16,7 @@ const STATE = { neprimit: "Z18", lipsa: "Z9", se_pregateste: "Z8", noua: "Z10", 
 let ses = null;
 const root = () => document.getElementById("app");
 const zone = () => ses?.copy.clinic()?.fus;
-const today = () => local(Date.now(), zone()).zi;
+const today = (at = Date.now()) => local(at, zone()).zi;
 const words = (cod, vid = "") => {
   if (cod === "nu_e") return vid === "zi" ? T.D4 : T.F14;
   if (cod === "lipsa" && vid === "zi") return T.D18;
@@ -33,15 +33,20 @@ const save = (row) => db.link(row, "");
 // половины клиник, открытых с запуска страницы: вернулись к клинике без сети — её PIN всё ещё сверяется
 const half = new Map();
 
+/** Спросить PIN клиники; просроченные половины прочих уходят из памяти. */
+function cere(p, side) {
+  for (const [id, h1] of half) if (id !== p.id && pin.stale(h1)) half.delete(id);
+  return pin.enter(p, half.get(p.id), side, async (x) => await db.get("phones", x.id).catch(() => null) || x);
+}
+
 async function enter(p) {
   cover(false);
   const list = await linked().catch(failed);
   if (!list) return refused(p, "");
   const side = list.length > 1 ? back(() => choose(list), T["Z14/4"]) : null;
-  for (const [id, h1] of half) if (id !== p.id && pin.stale(h1)) half.delete(id);
   p = list.find((x) => x.id === p.id);
   if (!p) return location.replace(D.home);      // клинику стёрли в соседнем окне
-  const got = await pin.enter(p, half.get(p.id), side, async (x) => await db.get("phones", x.id).catch(() => null) || x);
+  const got = await cere(p, side);
   if (got.code) return refused(p, got.code);
   await open(got.p, got.box, got.held);
 }
@@ -108,13 +113,13 @@ function stopped(p, code, gone, others) {
   const lost = code === "phone_lipsa", box = h("div");
   if (lost) box.append(btn(T.M2, () => erase(p, box, () => refused(p, code)), "w"));
   screen({ title: p.name }, h("main", { class: "pg" }, big(WIPE[code] ? "r" : "w", WIPE[code] ? "x" : "lock"),
-    h("h2", { role: "alert" }, T[title]), text && h("p", {}, T[text]), end(!gone && btn(T.M2, () => refused(p, code), "red"), again, lost && others && btn(T.M11, () => location.replace(D.home), "w"), lost && box, p.tel && link(T["Z14/2"], "tel:" + p.tel, "w", "call"))));
+    h("h2", { role: "alert" }, T[title]), text && h("p", {}, T[text]), end(!gone && btn(T.M2, () => refused(p, code), "red"), again, RELINK.includes(code) && others && btn(T.M11, () => location.replace(D.home), "w"), lost && box, p.tel && link(T["Z14/2"], "tel:" + p.tel, "w", "call"))));
 }
 
 // ---------- работа ----------
 
-async function open(p, box, held, note = "") {
-  const s = { p: { ...p, last: Date.now() }, held, stack: [], view: null, timers: [], touched: pin.mark(), note, band: "", until: 0, ready: false, turning: false, skip: false, deep: 0, peste: null };
+async function open(p, box, held, note = "", deep = 0) {
+  const s = { p: { ...p, last: Date.now() }, held, stack: [], view: null, timers: [], touched: pin.mark(), note, band: "", until: 0, ready: false, turning: false, skip: false, deep, peste: null, alte: [], incolo: null, scris: "", ratat: [] };
   s.copy = cards.copy({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body)), today, changed: (what) => ses === s && s.ready && fresh(what) });
   s.coada = coada({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body), false), changed: () => ses === s && s.ready && moved() });
   ses = s;
@@ -122,6 +127,7 @@ async function open(p, box, held, note = "") {
   try {
     await db.patch(p.id, { last: s.p.last });
     await db.soon(s.copy.load().then(() => s.coada.load()), LOAD);
+    s.alte = (await linked().catch(() => [])).filter((x) => x.id !== p.id);
   } catch (e) {
     if (ses !== s) return;             // замок закрыл экран посреди чтения
     console.error(e.name);
@@ -227,10 +233,81 @@ function shut() {
 
 /** Закрыть экран: ключи, карточки и указатель уходят из памяти, половина остаётся. */
 function lock() {
-  const { p, deep } = ses;
+  const { p, deep, incolo } = ses;
   shut();
   if (deep > 0) history.go(-deep);
-  enter(p);
+  enter(incolo || p);
+}
+
+// ---------- переход в другую клинику ----------
+
+/** На каких экранах набирают и что сказать о неотправленном. */
+const SCRIU = { scrie: "M20", cerere: "M20", muta: "M20/2", vizita: "M20/3" };
+const incepe = (e) => {
+  const name = ses?.stack.at(-1)?.name, note = name === "vizita";
+  if (SCRIU[name] && (note ? e.type === "input" : e.type !== "click" || e.target.closest?.("button"))) ses.scris = T[SCRIU[name]];
+};
+
+/** Список клиник поверх экрана. */
+async function clinici() {
+  const s = ses, off = s.peste;
+  if (s.incolo || el.foaie) return;
+  // слой экрана под листом закрывается сам, как от «Назад»
+  if (off) { s.peste = null; off(); }
+  const list = await linked().catch(() => null);
+  if (ses !== s || el.foaie) return;
+  if (list) s.alte = list.filter((x) => x.id !== s.p.id);
+  numele();
+  if (!s.alte.length) return settle(s);
+  const inner = h("div", { class: "fo" }), box = h("dialog", { class: "foaie", "aria-labelledby": "foaie-c" }, inner), twice = new Set([s.p, ...s.alte].map((x) => x.name)).size <= s.alte.length;
+  const gata = () => { if (el.foaie !== box) return; el.foaie = null; jos(); box.close(); box.remove(); };
+  const titlu = (text) => h("div", { class: "fo-h" }, h("h2", { id: "foaie-c" }, text), h("button", { type: "button", class: "sq x", "aria-label": T["Z14/5"], onclick: gata }, icon("x", 24)));
+  const rand = (x, act) => {
+    const own = x === s.p, small = h("small", { role: "status" }), first = [own && T["M19/2"], twice && x.tel].filter(Boolean).join(" · ");
+    small.textContent = first;
+    unsent(x.id).then((n) => { if (n) small.textContent = [first, n === 1 ? T[own ? "M19/5" : "M19/3"] : say(T[own ? "M19/6" : "M19/4"], { n: many(n) })].filter(Boolean).join(" · "); });
+    return h("li", {}, h("button", { type: "button", "aria-current": own ? "true" : null, onclick: act }, tile(x.name), h("span", { class: "m" }, h("b", {}, x.name), small), icon(own ? "check" : "go", 20)));
+  };
+  // заметку сохранили или закрыли — экран визита прежний, а терять нечего
+  const nescris = () => s.scris && (s.stack.at(-1).name !== "vizita" || el.main.querySelector("textarea"));
+  const pleaca = (x) => { gata(); treci(s, x); };
+  const intreaba = (x) => inner.replaceChildren(titlu(s.scris), h("p", {}, say(T["M20/4"], { nume: x.name })), h("div", { class: "ask2" }, btn(T["M20/5"], gata), btn(T["M20/6"], () => pleaca(x), "r")));
+  inner.replaceChildren(titlu(T.M19), h("ul", { class: "menu" }, rand(s.p, gata), s.alte.map((x) => rand(x, () => (nescris() ? intreaba(x) : pleaca(x))))));
+  box.addEventListener("close", gata);
+  box.addEventListener("click", (e) => { if (e.target === box) gata(); });
+  el.foaie = box;
+  root().append(box);
+  const jos = peste(s, gata);
+  box.showModal();
+}
+
+/** PIN другой клиники поверх открытой: до верного PIN прежняя цела, «Назад» возвращает в неё без PIN. */
+async function treci(s, p) {
+  if (ses !== s || s.turning) return;
+  const node = [...root().children], side = back(() => inapoi(), T["Z14/4"]), was = half.get(p.id);
+  // без сети и без половины в памяти PIN сверить не с чем
+  if (navigator.onLine === false && (!Object.keys(was?.keys || {}).length || pin.stale(was))) { s.note = T.P12; return paint(); }
+  // снятые со страницы узлы забывают прокрутку
+  const scrolls = [el.main, ...el.main.querySelectorAll("div")].map((e) => [e, e.scrollLeft, e.scrollTop]).filter(([, x, y]) => x || y);
+  Object.assign(s, { turning: true, incolo: p });
+  const inapoi = () => {
+    if (ses !== s || s.incolo !== p) return;
+    // ответа на PIN ждут: вернувшись сейчас, человек получил бы экран PIN поверх своей клиники
+    if (!side.isConnected) { s.peste = inapoi; return settle(s); }
+    jos();
+    Object.assign(s, { turning: false, incolo: null });
+    root().replaceChildren(...node);
+    for (const [e, x, y] of scrolls) Object.assign(e, { scrollLeft: x, scrollTop: y });
+    fresh([...s.ratat.splice(0), ...["porunci", "bani"].map((vid) => ({ vid, pr: "", name: "" }))]);
+  };
+  const jos = peste(s, inapoi);
+  const got = await cere(p, side);
+  // пока сверяли PIN, замок или отказ закрыл прежнюю клинику: открыть верно введённую можно, вторую поверх другой — нет
+  if (ses && (ses !== s || s.incolo !== p)) return;
+  const deep = ses ? s.deep : 0;
+  if (got.code) return refused(p, got.code);
+  if (ses) shut();
+  await open(got.p, got.box, got.held, "", deep);
 }
 
 const cover = (on) => document.body.setAttribute("class", on ? "ascuns" : "");
@@ -258,9 +335,17 @@ function visible() {
 const NAV = [["zi", "day", "Z1"], ["pacienti", "search", "Z1/2"], ["scrie", "plus", "Z1/3"], ["mai", "dots", "Z1/4"]];
 let el = {};
 function frameUp() {
-  el = { hd: h("header", { class: "hd" }), line: h("p", { class: "line", role: "status" }), band: h("div", { class: "bands" }), main: h("main", { class: "sc" }),
+  el = { cl: h("div", { class: "cnm", hidden: true }), hd: h("header", { class: "hd" }), line: h("p", { class: "line", role: "status" }), band: h("div", { class: "bands" }), main: h("main", { class: "sc" }),
     nav: h("nav", { class: "tabs" }) };
-  root().replaceChildren(el.hd, el.line, el.band, el.main, el.nav);
+  for (const on of ["input", "change", "click"]) el.main.addEventListener(on, incepe);
+  root().replaceChildren(el.cl, el.hd, el.line, el.band, el.main, el.nav);
+  numele();
+}
+
+/** Имя клиники над шапкой: только когда клиник больше одной. */
+function numele() {
+  el.cl.hidden = !ses.alte.length;
+  el.cl.replaceChildren(...(ses.alte.length ? [h("button", { type: "button", "aria-haspopup": "dialog", "aria-label": `${T.M19}: ${ses.p.name}`, onclick: clinici }, h("span", {}, ses.p.name), icon("go", 16))] : []));
 }
 
 /** Кто за телефоном: имя есть у врача, прочих называет только программа. */
@@ -311,7 +396,7 @@ function fresh(what) {
   const s = ses, may = rights(s);
   if (may !== s.may || what.some((x) => x.vid === "cereri")) numara(s);
   paint();
-  if (s.turning) return;
+  if (s.turning) { s.ratat.push(...what); return; }
   // права пришли или сменились, программа обновилась: экран рисовал себя без них; поиску хватит обновления, в нём печатают
   if (may !== s.may) {
     s.may = may;
@@ -357,6 +442,8 @@ function mount() {
   const { name, arg } = ses.stack.at(-1), s = ses;
   s.view?.close?.();
   s.view = null;
+  s.scris = "";
+  s.ratat = [];
   el.main.replaceChildren();
   el.main.scrollTop = 0;
   head({ title: s.copy.clinic()?.nume || s.p.name, sub: cap(long(today(), today())) });
@@ -365,13 +452,14 @@ function mount() {
   s.view = SCREENS[name].mount(el.main, ctx(arg)) || null;
 }
 function goBack() {
+  if (ses && !ses.ready) ses.deep = Math.max(0, ses.deep - 1);
   if (!ses?.ready) return;
   const s = ses, off = s.peste;
   if (s.skip) { s.skip = false; return settle(s); }
   s.deep = Math.max(0, s.deep - 1);
-  if (s.turning) { settle(s); return pin.quit?.(); }
   s.peste = null;
   if (off) return off();
+  if (s.turning) { settle(s); return pin.quit?.(); }
   if (s.stack.length < 2) return;
   s.stack.pop();
   mount();
@@ -410,7 +498,7 @@ const ctx = (arg) => {
     again: async (id, cu) => { const o = await s.coada.dinNou(id, cu).catch(() => null); if (ses !== s) return false; if (o) { s.ultim = o.id; sendNow(s); } return !!o; },
     drop: async (id) => { await s.coada.retrage(id).catch(() => {}); if (ses === s) sendNow(s); },
     close: async (id) => { await s.coada.inchide(id).catch(() => {}); if (ses === s) sendNow(s); },
-    sent: s.coada, get last() { return s.ultim; }, set last(v) { s.ultim = v; }, poate: () => poate(s), fapte: (...a) => DAY_SCREENS.scrie.fapte(...a), vorba: (x) => DAY_SCREENS.scrie.vorba(T, x), cerere(...a) { return DAY_SCREENS.cer.cerere(this, ...a); },
+    bani: async (...a) => { const got = await s.copy.bani(...a); live(); return got; }, loc: s.p.id, sent: s.coada, get last() { return s.ultim; }, set last(v) { s.ultim = v; }, poate: () => poate(s), fapte: (...a) => DAY_SCREENS.scrie.fapte(...a), vorba: (x) => DAY_SCREENS.scrie.vorba(T, x), cerere(...a) { return DAY_SCREENS.cer.cerere(this, ...a); },
     vazut: (x) => { s.coada.vazut(x).catch(() => {}); }, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head,
     /** Без сети: дальше этих дней телефон ничего не держит. */
     departe: (zi) => !s.copy.state.net && zi > addDays(today(), cards.DAYS_ON), go, back: () => history.back(), peste: (off) => peste(s, off),
@@ -444,7 +532,7 @@ function more(box, c) {
   const count = () => { badge(sent, s.coada.deschise()); if (cer) badge(cer, cereri(s)); };
   count();
   box.append(...[h("ul", { class: "menu" },
-    cer, notif.are() && item("bell", T["M1/3"], () => go("notif")), item("plus", T.M13, another), sent,
+    cer, notif.are() && item("bell", T["M1/3"], () => go("notif")), s.alte.length > 0 && item("move", T.M19, clinici), item("plus", T.M13, another), sent,
     item("key", T["M1/4"], () => turn(pin.change)), fingers,
     item("lock", T["M1/6"], lock)),
   c.me.drept.includes("bani") && h("ul", { class: "menu" }, h("li", {}, h("a", { href: D.cont, target: "_blank", rel: "noopener" }, icon("building", 22), h("span", { class: "m" }, h("b", {}, T.M12), h("small", {}, T["M12/2"])), icon("go", 18)))),

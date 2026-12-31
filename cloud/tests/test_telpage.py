@@ -424,7 +424,7 @@ let day = DAY, frames = 0;
 /** Телефон той же клиники: новый объект над тем же диском — «приложение закрыли и открыли». */
 function tel(c, over = {}) {
   const p = { id: c.phone, clinic: c.id, pk: "PK" };
-  return copy({ p, box: { d: D, pair: {} }, db: store.copy(p.id), ask: c.ask, today: () => day, now: () => c.now, pause: async () => { frames += 1; }, ...over });
+  return copy({ p, box: { d: D, pair: {} }, db: store.copy(p.id), ask: c.ask, today: (at) => (at ? new Date(at).toISOString().slice(0, 10) : day), now: () => c.now, pause: async () => { frames += 1; }, ...over });
 }
 const db = (c) => "dentpilot-zi-" + c.phone, cards = (c) => idb.rows(db(c), "cards");
 const fresh = (id, names = ["fise", "zi:ana"], people = 3) => { const c = clinic(id, "t_" + id); c.grant(names); c.rand = fill(c, people); return c; };
@@ -552,6 +552,22 @@ const gets = (c) => c.calls.filter(([p]) => p === "copy/get").length;
   day = "2027-03-20"; await t.sync();
   out["день сменился — старый день стёрт"] = [cards(c).some((x) => x.id === numar(c.keys["zi:ana"], "zi", DAY)), cards(c).some((x) => x.id === numar(c.keys["zi:ana"], "zi", "2027-03-01"))]; day = DAY;
 }
+// ---------- касса по дням: ноль и «не знаем» — разное ----------
+{
+  const c = fresh("casa", ["fise", "zi:ana", "bani"]), put = (zi, total) => c.put("bani", "bani", zi, { zi, total, n: 1 }), names = () => new Set(cards(c).map((x) => x.id)), held = (zi) => names().has(numar(c.keys.bani, "bani", zi));
+  put("2026-12-14", 7); put("2026-12-15", 70); put("2027-01-04", 400); put(DAY, 100); c.pulse("bani"); const t = tel(c); await t.load(); await t.sync();
+  const by = async (from, to = from) => (await t.bani(from, to)).map(([, n]) => n); out["касса: 31 день назад лежит, дальше — нет"] = [held("2026-12-15"), held("2026-12-14")];
+  out["касса: дни подряд, день без оплат — ноль"] = [await t.bani("2027-01-03", "2027-01-05"), await by(DAY)];
+  const n = gets(c); await by("2026-12-15", DAY); out["касса: сеть не нужна"] = gets(c) - n;
+  c.r.bani.set("bani|2027-01-06", 9999); c.pulse("bani"); await t.sync(); out["касса: день назван, а карточки нет — не знаем"] = await by("2027-01-05", "2027-01-07");
+  c.r.bani.set("bani|2027-01-04", 9999); c.pulse("bani"); await t.sync(); out["касса: прежняя сумма дня, когда названа новая, — не знаем"] = await by("2027-01-04"); put("2027-01-04", 400); c.r.bani.delete("bani|2027-01-06");
+  c.pulse("bani"); await t.sync(); c.now += 1000; put("2027-01-07", 90); await t.sync(); out["касса: новая карточка до пульса верна"] = await by("2027-01-07");
+  c.r.bani.delete("bani|2027-01-07"); c.now += 1000; c.pulse("bani"); await t.sync(); const kept = await by("2027-01-07"); c.gone("bani", "bani", "2027-01-07"); c.now += 1000; c.pulse("bani"); await t.sync(); out["касса: оплату удалили — ноль, даже пока карточка лежит"] = [kept, await by("2027-01-07")];
+  day = "2027-01-16"; out["касса: день позже последнего пульса — не знаем, а не ноль"] = await by(DAY, day); day = DAY;
+  c.pulse("bani", false); await t.sync(); out["касса: копия ещё едет — день без карточки не ноль"] = await by("2027-01-04", "2027-01-05");
+  t.close(); out["касса: после замка — отказ, а не сумма"] = await by(DAY).catch((e) => e instanceof Closed);
+  const f = fresh("fara"), t2 = tel(f); await t2.load(); await t2.sync(); out["касса: права нет — ни одного числа"] = (await t2.bani("2027-01-14", DAY)).map(([, x]) => x); t2.close();
+}
 {
   const c = fresh("maine"), t = tel(c); await t.load(); await t.sync(); t.close(); day = "2027-03-20"; const t1 = tel(c); await t1.load(); const r = await t1.sync().catch((e) => e.name);
   out["открыли через два месяца — догон прошёл, старый день стёрт"] = [r.ok, t1.size(), cards(c).some((x) => x.id === numar(c.keys["zi:ana"], "zi", DAY))]; day = DAY;
@@ -641,6 +657,17 @@ _CARDS_WANT = {
     "спрятанная страница догоняет до конца": [True, 3],
     "деньги — к фише дня; дальние дни не держим, но открываем": [True, False, ''],
     "день сменился — старый день стёрт": [False, False],
+    "касса: 31 день назад лежит, дальше — нет": [True, False],
+    "касса: дни подряд, день без оплат — ноль": [[["2027-01-03", 0], ["2027-01-04", 400], ["2027-01-05", 0]], [100]],
+    "касса: сеть не нужна": 0,
+    "касса: день назван, а карточки нет — не знаем": [0, None, 0],
+    "касса: прежняя сумма дня, когда названа новая, — не знаем": [None],
+    "касса: новая карточка до пульса верна": [90],
+    "касса: оплату удалили — ноль, даже пока карточка лежит": [[0], [0]],
+    "касса: день позже последнего пульса — не знаем, а не ноль": [100, None],
+    "касса: копия ещё едет — день без карточки не ноль": [400, None],
+    "касса: после замка — отказ, а не сумма": True,
+    "касса: права нет — ни одного числа": [None, None],
     "открыли через два месяца — догон прошёл, старый день стёрт": [True, 3, False],
     "предел дня: указатель не доехал — час прежний, второй раз не просим": [True, 0, True, True, 0],
     "предел снят — через час всё доехало": ['ora', 1, 'proaspat', False],
