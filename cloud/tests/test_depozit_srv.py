@@ -192,7 +192,7 @@ def _answers(status: int, raw: bytes, **head):
 def suite_tacere(res: Result) -> None:
     """Второй сервер молчит, врёт или отказывает — сбой, а не «копии нет»."""
     loc = f"{depozit.DEPARTE}-{'a' * 32}"
-    asks = lambda: [why(depozit.rows, loc, "", 5), why(get, loc, 1, seen=("", 0, 0)), why(put, loc, row(1)), why(depozit.erase, loc), why(depozit.files)]      # noqa: E731
+    asks = lambda: [why(depozit.rows, loc, "", 5), why(get, loc, 1, seen=("", 0, 0)), why(put, loc, row(1)), why(depozit.erase, loc), why(depozit._retea, "files", "")]      # noqa: E731
     with folder():
         for name, status, raw, head in (
                 ("страница 404 посредника", 404, b"<h1>Not Found</h1>", {}), ("200 не наш", 200, b"<html></html>", {}), ("200 без ответа", 200, b"{}", {}),
@@ -234,7 +234,7 @@ def suite_doua(res: Result) -> None:
             res.check("файл каждой — на своём сервере", [sorted(p.stem for p in x.glob("*.db")) for x in (box, dep.box)], [[here], [there]])
             res.check("прежняя копия читается рядом, список — с обоих", (why(depozit.rows, here, "", 5), depozit.files()), ("ok", {here, there}))
             dep.stop()
-            res.check("второй сервер молчит: прежние копии работают, а списка нет", (why(depozit.rows, here, "", 5), why(depozit.files)), ("ok", "Oprit"))
+            res.check("второй сервер молчит: прежние копии работают и видны уборке", (why(depozit.rows, here, "", 5), depozit.files()), ("ok", {here}))
             dep.start()
             res.check("стереть стёртое — удача на обоих", [why(depozit.erase, x) for x in (here, there, here, there)], ["ok"] * 4)
         finally:
@@ -306,8 +306,11 @@ def suite_pana(res: Result) -> None:
         said = _post(prog, "/v1/app/copy/stare", {**kid, "stare": "se_sterge"}, _prog())[1]["stare"]
         ora = lambda *code: subprocess.run([sys.executable, *(code or ("-m", "app.jobs", "cards"))], cwd=str(CLOUD), env=s.env, capture_output=True, text=True, encoding="utf-8", timeout=120)      # noqa: E731
         stare = lambda: _sql(s, "SELECT stare, loc FROM copii")[0]      # noqa: E731
+        ramas = s.dir / "aici" / f"{depozit.AICI}-{'b' * 32}.db"
+        ramas.parent.mkdir(exist_ok=True)
+        ramas.write_bytes(b"x")
         got = ora("-c", "from app import jobs\njobs._push = lambda rep: print('PUSH', [k for k, _ in rep.failed])\njobs.cards()")
-        res.check("ежечасная задача при молчащем хранилище доходит до уведомлений, копия ждёт", (got.returncode, got.stdout.split("PUSH")[-1].strip(), stare()[0]), (0, "['copii']", "se_sterge"))
+        res.check("ежечасная задача при молчащем хранилище доходит до уведомлений, своё стирает, копия там ждёт", (got.returncode, got.stdout.split("PUSH")[-1].strip(), stare()[0], ramas.exists()), (0, "[]", "se_sterge", False))
         s.dep.start()
         ora()
         res.check("стереть при молчащем: помечено, доделала ежечасная задача", (said, len(list(s.dep.box.glob("*.db"))), tuple(stare())), ("se_sterge", 0, ("oprita", "")))

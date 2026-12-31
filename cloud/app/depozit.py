@@ -223,8 +223,12 @@ def _lista() -> set[str]:
 
 
 def files() -> set[str]:
-    """Имена копий рядом и на втором сервере; он молчит — сбой, а не «там пусто»."""
-    return _lista() | ({n for n in _retea("files", "") if _LOC.fullmatch(n)} if config.DEPOZIT_URL else set())
+    """Имена копий рядом и на втором сервере; он молчит — только рядом: стирание здесь его не ждёт."""
+    here = _lista()
+    if config.DEPOZIT_URL:
+        with contextlib.suppress(Oprit):        # молчание уже в журнале; уборка по неполному списку лишнего не сотрёт
+            here |= {n for n in _retea("files", "") if _LOC.fullmatch(n)}
+    return here
 
 
 files.aici = _lista
