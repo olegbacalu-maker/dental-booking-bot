@@ -110,9 +110,9 @@ async function answer(yes) {
   link.yes = yes;
   const got = await call("yes", { ...who, yes });
   if (!yes) return refused();
-  if (got.code === "unsure" || got.code === "unsent") {
+  if (["unsure", "unsent", "slow_down"].includes(got.code)) {
     document.querySelectorAll(".two button").forEach((b) => { b.disabled = false; });
-    document.querySelector(".fine").textContent = T.Z12;
+    document.querySelector(".fine").textContent = got.code === "slow_down" ? T.Z15 : T.Z12;
     return;
   }
   if (got.code) return got.code === "gone" ? over(T.L13, T["L13/2"]) : refused();

@@ -681,6 +681,10 @@ S["поиск без выбора"] = async () => {
   await two(); await tab("Z1/3"); const main = document.querySelector("main.sc"); main.querySelector("button.cauta").fire("click"); const i = await until(() => main.querySelector("div.alege")?.querySelector("input"), "поиск"); i.value = "un"; i.fire("input"); main.fire("input", { type: "input", target: i }); await calm(); await back();
   await list(); await pick("Clinica Doi"); out["искали пациента и передумали — вопроса нет"] = padOf("Clinica Doi");
 };
+S["имя из поиска под чужим PIN"] = async () => {
+  await two(); await tab("Z1/2"); const i = await until(() => document.getElementById("cauta")); i.value = "Proba Secret"; i.fire("input"); await calm(); await press(W["F6/2"].replace("{nume}", "Proba Secret")); await calm(); const deep = layers(); await list(); await pick("Clinica Doi"); await back();
+  const forma = input(W["N2/8"]).value; await tab("Z1/2"); await calm(); out["вернулись с чужого PIN — имя из поиска на месте и в форме, и в поиске"] = [forma, layers(), deep, document.getElementById("cauta").value];
+};
 S["права под PIN"] = async () => {
   const { c } = await two(); await list(); await pick("Clinica Doi"); c.grant(["fise", "cont", "zi:ana"]); c.pulses(); await beat(); const still = padOf("Clinica Doi"); await back(); await calm(); out["права сменились, пока стоял PIN: PIN на месте, экран новый после возврата"] = [still, !!document.querySelector("div.pad"), strip(), !!document.querySelector("main.sc").querySelector(".rx") || text().includes(W.D4)];
 };
@@ -731,6 +735,7 @@ S["звонок и филиал с тем же именем"] = async () => {
 """ + _TAIL
 
 _MOVE_WANT = {
+    "вернулись с чужого PIN — имя из поиска на месте и в форме, и в поиске": ["Proba Secret", 1, 1, "Proba Secret"],
     "одна клиника: ни имени над шапкой, ни строки в «Mai mult»": [["", "", "", ""], False],
     "две клиники: имя открытой — на каждой вкладке, строка — в «Mai mult»": [["Clinica Unu"] * 4, True],
     "лист: открытая отмечена, обе на месте": [["CU Clinica Unu deschisă acum", "CD Clinica Doi"], "true", None, 2],
@@ -808,6 +813,14 @@ S["замок"] = async () => {
   const c = await clin(); await full(); await tab("Z1/4"); await press(W["M1/6"]); await typed("402917"); await calm(); await tab("Z1/3"); await calm(); const a = gol(); await full(); await idleFor(300001); await typed("402917"); await calm(); await tab("Z1/3"); await calm(); const b = gol(); out["замок рукой и по времени: после PIN форма пустая"] = [a, b];
   await full(); await tab("Z1"); open(); await typed("402917"); browser(); await calm(); await tab("Z1/3"); await calm(); out["страницу закрыли — форма пустая"] = [gol(), sentN(c)];
 };
+/** Сессию страница наружу не отдаёт: ловим её на записи `arg`, которого нет в начальном наборе полей. */
+const prinde = () => { const x = { s: null }; Object.defineProperty(Object.prototype, "arg", { configurable: true, set(v) { x.s = this; Object.defineProperty(this, "arg", { value: v, writable: true, enumerable: true, configurable: true }); } }); return x; };
+const cauta = async (nume) => { await tab("Z1/2"); const i = await until(() => document.getElementById("cauta")); i.value = nume; i.fire("input"); await calm(); await press(W["F6/2"].replace("{nume}", nume)); await calm(); };
+S["имя из поиска после замка"] = async () => {
+  const x = prinde(); await clin(); await cauta("Proba Secret"); const s = x.s, are = () => [s.stack, s.arg, s.cautat].map((v) => JSON.stringify(v ?? null).includes("Proba Secret")), inainte = are(); await tab("Z1/2"); await calm(); inainte.push(document.getElementById("cauta").value); await press("Proba Secret").catch(() => press(W["F6/2"].replace("{nume}", "Proba Secret"))); await calm();
+  await idleFor(5 * 60000 + 1); await until(() => document.querySelector("div.pad"), "PIN"); delete Object.prototype.arg; out["имя из поиска: замок стёр его из экранов, из формы и из поиска"] = [inainte, are()];
+  await typed("402917"); await calm(); await tab("Z1/2"); const i = await until(() => document.getElementById("cauta")); out["после PIN поиск пуст, а вкладки работают"] = [i.value, !!document.querySelector(".tabs")];
+};
 S["отправили"] = async () => {
   const c = await clin(); await full(); await tab("Z1/2"); await calm(); await tab("Z1/3"); await calm(); await send(); await one(c, 1); await calm(); await tab("Z1"); await calm(); await tab("Z1/3"); await calm(); out["отправили — форма пустая, запись одна"] = [gol(), has(W.N7.split(" · ")[0] + " · "), sentN(c)];
   await full("Proba Doi", "12:00"); let go; N.tine = new Promise((r) => { go = r; }); find(W.N7.split(" · ")[0] + " · ").fire("click"); await calm(); await tab("Z1/2"); await calm(); await tab("Z1/3"); await calm(); const seen = stare()[0]; await hour("11:00"); const b2 = !!find(W.N7.split(" · ")[0] + " · "); await send(); await calm(); N.tine = null; go(); await arrived(c, 2); await beat(); await tab("Z1"); await calm(); await tab("Z1/3"); await calm(); out["ушли, пока запись ложилась, вернулись и нажали снова — запись одна, форма пустая"] = [seen, b2, sentN(c), gol()];
@@ -843,6 +856,8 @@ S["день словом"] = async () => { for (const k of Object.keys(out)) out
 """ + _TAIL
 
 _DRAFT_WANT = {
+    "имя из поиска: замок стёр его из экранов, из формы и из поиска": [[True, True, True, "Proba Secret"], [False] * 3],
+    "после PIN поиск пуст, а вкладки работают": ["", True],
     "имя, номер, врач, услуга, день, час и заметка на месте после каждой вкладки": [["Proba Cioarna", "060000078", ["Dr. Ana Exemplu", "Consultație", "MÂINE", "10:00"], "durere mare"], [True] * 3],
     "на диск и на сервер введённое не попало": [[False] * 3, 0, 0],
     "уходит то, что ввели": [{"nou_pac": {"nume": "Proba Cioarna", "tel": "+37360000078"}}, {"la": "MÂINET10:00", "med": "ana", "serv": "consult", "dur": 30, "nota": "durere mare", "sms": True}],

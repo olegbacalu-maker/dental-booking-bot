@@ -357,6 +357,7 @@ globalThis.fetch = async (url, o) => {
   S.calls.push([p, b, o.headers["X-Link-Key"] || ""]);
   if (p === "link/start") return S.start ? reply(400, { ok: false, code: S.start }) : reply(200, { ok: true, lid: wire.link.lid, key: "KEY", clinic: "c1", name: "Clinica X", kid: S.kid, pk: S.pk, until: new Date(Date.now() + 6e5).toISOString() });
   if (p === "link/open") S.step = "compare";
+  if (p === "link/yes" && S.da) return reply(429, { ok: false, code: S.da });
   if (p === "link/" + wire.link.lid) return S.step === "gone" ? reply(404, { ok: false, code: "gone" }) : reply(200, { ok: true, step: S.step, nc: S.nc, yes: S.yes, phone: "t7", clinic: "c1" });
   return reply(200, { ok: true });
 };
@@ -387,6 +388,7 @@ await open({}, "#ABCD1234"); await settled(); S.step = "done"; await tick(); con
 await open({}, "#ABCD1234"); await settled(); S.yes = true; await compared(); early.push(!!document.querySelector(".code"), text().includes(W.L10)); S.step = "done"; await tick();
 out["«готово» и «да» от сервера без сверки цифр — не подключён"] = [...early, !!S.got, text().includes(W.L12)];
 await open({}, "#ABCD1234"); await compared(); await press(W.L7); out["цифры разные — отказ обоим"] = [text().includes(W.L12), S.calls.at(-1)[1].yes];
+await open({ da: "slow_down" }, "#ABCD1234"); await compared(); await press(W["L7/2"]); const asteapta = [text().includes(W.Z15), text().includes(W.L12), document.querySelectorAll(".two button").some((b) => b.disabled)]; S.da = ""; await press(W["L7/2"]); out["много попыток на «да» — просит подождать, цифры и кнопки на месте, второе нажатие проходит"] = [asteapta, text().includes(W.L10)];
 await open({ start: "bad_code" }, "#ABCD1234"); out["неверный код"] = [text().includes(W.L4), document.getElementById("cod").value];
 await open({ start: "slow_down" }, "#ABCD1234"); out["много попыток"] = [text().includes(W.Z15)];
 await open({}, "#ABCD1234"); await settled(); S.step = "gone"; await tick(); out["срок вышел"] = [text().includes(W.L13)];
@@ -410,6 +412,7 @@ _LINK_WANT = {
     "цифры разные — отказ обоим": [True, False],
     "неверный код": [True, 'ABCD1234'],
     "много попыток": [True],
+    "много попыток на «да» — просит подождать, цифры и кнопки на месте, второе нажатие проходит": [[True, False, False], True],
     "срок вышел": [True],
     "iPhone закрыт: код не тратится": [True, []],
     "iPhone вне значка: код внутри значка": [True, []],
