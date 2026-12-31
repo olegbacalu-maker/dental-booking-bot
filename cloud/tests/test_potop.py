@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from harness import CLOUD, ROOT, Client, Result, Server, load_by_path
 
 sys.path.insert(0, str(CLOUD))
-from app import copii, db, main, phones, poarta, push, routes_copie, routes_tel_pages, routes_telefon, tel_page  # noqa: E402
+from app import copii, db, depozit, main, phones, poarta, push, routes_copie, routes_tel_pages, routes_telefon, tel_page  # noqa: E402
 from test_catalog import NOW, _clinic, _mem  # noqa: E402
 from test_cereri import K1, KINDS, _id, _open, _post, _prog  # noqa: E402
 from test_copii import base  # noqa: E402
@@ -375,6 +375,83 @@ def suite_pachet(res: Result) -> None:
         res.check("прежний токен — 401, свой — дальше, к состоянию копии", (got[0], got[1] != "token_unknown"), ("token_unknown", True))
 
 
+def suite_drum(res: Result) -> None:
+    """Пачка копии в пути: копию погасили — к хранилищу не идут; пока хранилище пишет, замок записи свободен."""
+    calls, was = [], (depozit.put, routes_copie._now)
+
+    def put(*_args):
+        other = sqlite3.connect(db.config.DB_PATH, isolation_level=None, timeout=0)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+            other.execute("ROLLBACK")
+            calls.append("liber")
+        except sqlite3.OperationalError:
+            calls.append("ocupat")
+        finally:
+            other.close()
+        raise depozit.Oprit("proba")
+
+    def scrie() -> str:
+        try:
+            return asyncio.run(routes_copie._write("c1", "tok", K1["kid"], {"gen": 1, "drop": [], "cards": []}))[1]["code"]
+        except depozit.Oprit:
+            return "oprit"
+    with base(), on(), ceas():
+        with db.connect(immediate=True) as con:
+            ready(con)
+            con.execute("UPDATE clinics SET renew_token='tok'")
+            copii.stare(con, con.execute("SELECT * FROM clinics").fetchone(), {"kid": K1["kid"], "stare": "prima", "n": 0, "total": 0}, NOW)
+        depozit.put, routes_copie._now = put, lambda: NOW
+        try:
+            res.check("живая копия: хранилище зовут при свободном замке записи", (scrie(), calls), ("oprit", ["liber"]))
+            with db.connect(immediate=True) as con:
+                con.execute("UPDATE copii SET stare='oprita'")
+            res.check("копию погасили, пока ехала пачка: «отключено», хранилище не тронуто", (scrie(), len(calls)), ("opt_off", 1))
+        finally:
+            depozit.put, routes_copie._now = was
+
+
+def suite_razom(res: Result) -> None:
+    """Поручения разом: все прошли чтение до замка, и всё решает проверка под ним."""
+    more = "import app.porunci\napp.porunci.QUOTA = {'p': (60, 3), 'v': (12, 1)}\n"
+    with switched(more=more) as env, Server(env=env) as s:
+        _open(s)
+        optiune_srv(s)
+        prog, tel = Client(s.url), Client(s.url)
+        _post(prog, "/v1/app/key", {"kid": K1["kid"], "pk": K1["pk"], "kinds": KINDS}, _prog())
+        pid = link_http(prog, tel)
+        _sql(s, "UPDATE phones SET pin_at=created_at")
+        _post(prog, "/v1/app/copy/stare", {"kid": K1["kid"], "stare": "prima", "n": 0, "total": 0}, _prog())
+        go = lambda n: tel._do("/app/api/porunci", json.dumps({"tel": pid, **parcel(n)}).encode(), {"Content-Type": "application/json"})      # noqa: E731
+        got, waited = _razom(s, go, [1] * 6)
+        res.check("шесть одинаковых разом: ждали замка все, ответ один и тот же, поручение одно",
+                  (waited, {r.status for r in got}, len({r.body for r in got}), _sql(s, "SELECT count(*) FROM porunci")), (6, {200}, 1, [(1,)]))
+        first = got[0].body
+        got, waited = _razom(s, go, range(2, 8))
+        res.check("шесть разных разом при двух свободных местах: принято два, прочим «подождите»",
+                  (waited, sorted((r.status, _json(r.body).get("code")) for r in got if r.status != 200), _sql(s, "SELECT count(*) FROM porunci")), (6, [(429, "slow_down")] * 4, [(3,)]))
+        r = go(1)
+        res.check("повтор принятого сверх квоты — тот же ответ до знака", (r.status, r.body), (200, first))
+
+
+def _razom(s: Server, call, args) -> tuple[list, int]:
+    """Запросы разом при занятом замке записи → (ответы, сколько из них ждало замка)."""
+    out, n = [], Neighbour(s)
+    threads = [threading.Thread(target=lambda a=a: out.append(call(a)), daemon=True) for a in args]
+    try:
+        n.take()
+        for t in threads:
+            t.start()
+        time.sleep(1.5)
+        waited = sum(t.is_alive() for t in threads)
+        n.release()
+        for t in threads:
+            t.join(30)
+    finally:
+        n.close()
+    return out, waited
+
+
 def suite_usi(res: Result) -> None:
     """Каждая дверь телефона: чужой с одного адреса слышит правду, сверх предела — «подождите»; у каждой двери свой адрес."""
     more = "import app.poarta as p\np.STRAIN = p.LID = 3\n"
@@ -470,6 +547,8 @@ SUITES = [
     ("Поток: банк и занятая база", suite_banca),
     ("Поток: страница один раз", suite_pagina),
     ("Поток: токен сняли в пути", suite_pachet),
+    ("Поток: пачка копии в пути", suite_drum),
+    ("Поток: поручения разом", suite_razom),
     ("Поток: каждая дверь телефона", suite_usi),
     ("Поток: пределы по сети", suite_provod),
     ("Поток: программа с негодным токеном", suite_program),
