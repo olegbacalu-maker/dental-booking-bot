@@ -450,12 +450,12 @@ export function copy({ p, box, db, ask, today, now = Date.now, changed = () => {
 
   /** Касса по дням → [[день, сумма или null]]. Ноль — оплат не было, null — телефон не знает: разное. Сеть не нужна. */
   async function bani(from, to) {
-    const out = [], x = pulses.get("bani"), until = x?.gata ? today(x.at) : "";
+    const out = [], x = pulses.get("bani"), at = x?.gata ? x.at : ready.get("bani"), until = at ? today(at) : "";
     for (let d = from; d <= to; d = shift(d, 1)) {
       const s = subject("bani", "bani", d), id = await heldId(s), body = id && await read(id), n = named(s);
       alive();
-      // карточка, которой копия больше не называет: оплату дня удалили
-      const gone = !n && d <= until && !(body?.h.at > x.at);
+      // не названа полной копией — оплату дня удалили; неполная (сверка идёт каждый день) о лежащей карточке не судит
+      const gone = !n && d <= until && !(body && (!x?.gata || body.h.at > x.at));
       out.push([d, gone ? 0 : usable(body) && !await missing(s) ? body.total : null]);
     }
     return out;
