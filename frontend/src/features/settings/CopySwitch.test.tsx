@@ -4,7 +4,7 @@ import { CopySwitch } from './CopySwitch'
 import type { CopyState } from './phones'
 
 const COPY: CopyState = {
-  on: true, stare: 'la_zi', stale: false, notice: null, rekey: false, fise: 2418, total: 2418, failed: 0, late: false, left: false, erased: null, need: null,
+  on: true, stare: 'la_zi', stale: false, notice: null, rekey: false, fise: 2418, total: 2418, failed: 0, missing: [], late: false, left: false, erased: null, need: null,
   at: { zi: '28.12.2026', ora: '10:19', ms: 1 },
 }
 const calls = { onSwitch: vi.fn(), onCheck: vi.fn(), onKeys: vi.fn() }
@@ -35,6 +35,25 @@ describe('CopySwitch', () => {
     cleanup()
     show({ failed: 21, fise: 2397 })
     expect(screen.getByText(/^21 de fișe nu s-au putut trimite/)).toBeTruthy()
+  })
+
+  it('не собрались день, заявки или касса: отдельной строкой, без кодов; собралось — строки нет', () => {
+    const line = () => screen.queryAllByRole('status').map((e) => e.textContent)
+    const tail = ' Pe telefon rămâne ce s-a trimis înainte. Scrieți-ne: contact@dentpilot.md.'
+    const { rerender } = show({ missing: ['zi'] })
+    expect(line()).toEqual([`Nu s-au putut trimite: programările din unele zile.${tail}`])
+    const again = (copy: Partial<CopyState>) => rerender(<CopySwitch copy={{ ...COPY, ...copy }} locked={false} readonly={false} refusal={null} account={null} {...calls} />)
+    again({ missing: ['zi', 'cereri', 'bani'], failed: 2 })
+    expect(line()).toEqual([expect.stringMatching(/^2 fișe nu s-au putut trimite/),
+      `Nu s-au putut trimite: programările din unele zile, cererile pacienților și banii încasați pe zi.${tail}`])
+    again({ missing: ['clinica', 'idx'] })
+    expect(line()).toEqual([`Nu s-au putut trimite: datele clinicii (medici, servicii, orar) și numele noi pentru căutare.${tail}`])
+    again({ missing: ['ceva_nou', 'alte'] })
+    expect(line()).toEqual([`Nu s-au putut trimite: unele modificări recente.${tail}`])
+    again({ missing: [] })
+    expect(line()).toEqual([])
+    again({ missing: ['zi'], on: false, stare: 'oprita' })
+    expect(line()).toEqual([])
   })
 
   it('сколько фиш на сервере, ещё не известно — числа и «столько же» нет', () => {

@@ -25,7 +25,7 @@ const BOSS: PhonePerson = { ...PERSON, uid: 'u1', om: 'o_1', name: 'Director', r
 const WITH: PhonePerson = { ...PERSON, phones: [ROW] }
 const DATA: PhonesData = {
   max: 3, n: 0, until: '', people: [BOSS, PERSON], others: [], ack: '28.12.2026', elsewhere: null, readonly: false, account: '/cont/x', remote: null,
-  copy: { on: true, stare: 'la_zi', stale: false, notice: null, rekey: false, fise: 2418, total: 2418, failed: 0, late: false, left: false, erased: null, need: null,
+  copy: { on: true, stare: 'la_zi', stale: false, notice: null, rekey: false, fise: 2418, total: 2418, failed: 0, missing: [], late: false, left: false, erased: null, need: null,
     at: { zi: '28.12.2026', ora: '10:19', ms: 1 } },
 }
 const WIN: PhoneWindow = {
