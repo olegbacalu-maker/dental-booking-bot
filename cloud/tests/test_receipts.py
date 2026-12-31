@@ -8,6 +8,7 @@ import sqlite3
 import sys
 import urllib.request
 import zlib
+from datetime import datetime, timezone
 
 from harness import CLOUD, Client, Result, Server, cid_from
 
@@ -138,9 +139,84 @@ def suite_pdf(res: Result) -> None:
                      "IBAN MD24AG000225100013104168", "Zâmbet Sănătos", "IDNO 1012600012348", "5 489,00",
                      "plată cu cardul (maib)", "Data: 17.10.2026", "Fără TVA", "Legea nr. 228/2025",
                      "17.10.2026 – 17.10.2027", "fără semnătură și ștampilă"), _content(b)[:400].decode("latin-1"))
+    _many(res)
     for kind, title in (("sms", "Pachet SMS"), ("sms_name", "Nume de expeditor")):
         res.ok(f"предмет {kind} — по виду платежа", title in receipts.item_for(
             None if kind == "sms" else _FakeCon(), _FakeRow(kind))["title"])
+
+
+def _group(n: int, tier: str, copie: int, address: str) -> dict:
+    """Снимок общей ноты на `n` клиник."""
+    items = [receipts.line_item({"name": f"Clinica nr{i}", "address": address}, {"tier": tier, "months": 1, "copie": copie, "amount": 1000 + i},
+                                (datetime(2026, 12, 31, tzinfo=timezone.utc), datetime(2027, 1, 31, tzinfo=timezone.utc))) for i in range(1, n + 1)]
+    d = {**SNAPSHOT, "items": items, "amount": sum(x["amount"] for x in items), "item": {"title": "Abonament DentPilot — notă comună", "detail": f"{n} clinici"}}
+    return {"data": json.dumps(d, ensure_ascii=False), "number": d["number"]}
+
+
+def _sheets(row: dict) -> tuple[bytes, list[list[tuple[float, str]]]]:
+    """Документ и написанное на каждом листе по порядку: (высота, строка); черта — пустой строкой."""
+    doc, sheets = pdf.Document, [[]]
+
+    class Seen(doc):
+        def next_page(self):
+            sheets.append([])
+            super().next_page()
+
+        def text(self, x, y, s, *a, **kw):
+            sheets[-1].append((y, s))
+            return super().text(x, y, s, *a, **kw)
+
+        def line(self, x1, y1, x2, y2, *a, **kw):
+            sheets[-1].append((y1, ""))
+            super().line(x1, y1, x2, y2, *a, **kw)
+    pdf.Document = Seen
+    try:
+        return receipts.render(row), sheets
+    finally:
+        pdf.Document = doc
+
+
+def _many(res: Result) -> None:
+    """Общая нота: сколько бы ни было клиник, на листе видно всё; строка не рвётся, итог — с последней строкой."""
+    number, low = SNAPSHOT["number"], pdf.A4[1] - 12
+    many, bad = {}, []
+    for tier in ("basic", "plus", "premium"):
+        for copie in (0, 5):
+            for address in ("", "str. Independenței 12, Chișinău"):
+                for n in (1, 3, 4, 6, 7, 10, 25):
+                    b, sheets = _sheets(_group(n, tier, copie, address))
+                    k, case = len(sheets), (tier, copie, bool(address), n)
+                    many[case] = k
+                    said = [[s for _, s in sh] for sh in sheets]
+                    kids = re.search(rb"/Kids \[([^\]]*)\] /Count (\d+)", b)
+                    if _xref_ok(b) or b.count(b"/Type /Page ") != k or kids.group(1).count(b" R") != k or int(kids.group(2)) != k:
+                        bad.append((case, "файл"))
+                    if max(y for sh in sheets for y, _ in sh) > low:
+                        bad.append((case, "за краем листа"))
+                    if [s for sh in said for s in sh if s.isdigit() and s != "1"] != [str(i) for i in range(2, n + 1)]:
+                        bad.append((case, "строки не по порядку"))
+                    for i in range(1, n + 1):
+                        at = [j for j, sh in enumerate(said) if receipts.money(1000 + i) in sh]
+                        own = next((sh for sh in said if any(re.search(rf"\bnr{i}\b", s) for s in sh)), [])
+                        text = " ".join(own)
+                        if len(at) != 1 or said[at[0]] is not own or f"nr{i}" + (f", {address}" if address else "") not in text:
+                            bad.append((case, f"строка {i} порвана"))
+                    last = " ".join(said[-1])
+                    if not all(x in last for x in ("Total de plată:", "Achitat la", "Referința plății", "fără semnătură și ștampilă", receipts.money(1000 + n))):
+                        bad.append((case, "итог не с последней строкой"))
+                    if any("Denumirea serviciului" not in sh for sh in said):
+                        bad.append((case, "лист без шапки таблицы"))
+                    marks = [f"Cont de plată nr. {number} · pagina {j} din {k}" in sh for j, sh in enumerate(said, 1)]
+                    heads = [f"Cont de plată nr. {number} — continuare" in sh for sh in said]
+                    if (marks, heads) != (([True] * k, [False] + [True] * (k - 1)) if k > 1 else ([False], [False])):
+                        bad.append((case, "номер листа"))
+    res.check("общая нота: всё видно, целое и на своём месте", bad[:6], [])
+    res.check("что помещалось на один лист — на одном", [c for c, k in many.items() if k > 1 and (c[3] < 4 or c[3] <= 6 and c[0] != "premium")], [])
+    res.ok("якорь: десять клиник на один лист не входят", all(k > 1 for c, k in many.items() if c[3] == 10), repr(many))
+    long = {**_group(1, "plus", 0, "strada foarte lungă " * 130)}
+    b, sheets = _sheets(long)
+    res.ok("одна строка на весь лист: итог на следующем, шапки пустой таблицы там нет", len(sheets) == 2 and "Total de plată:" in [s for _, s in sheets[-1]]
+           and "Denumirea serviciului" not in [s for _, s in sheets[-1]] and _xref_ok(b) == "", repr(sheets[-1]))
 
 
 class _FakeRow(dict):

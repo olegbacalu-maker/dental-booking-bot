@@ -242,7 +242,7 @@ def _rgb(c: tuple) -> str:
 
 
 class Document:
-    """Один лист, по умолчанию A4; координаты — в пунктах от левого верхнего угла, ось вниз."""
+    """Листы одного размера, по умолчанию A4; координаты — в пунктах от левого верхнего угла, ось вниз."""
 
     def __init__(self, title: str, regular=None, bold=None, size: tuple[float, float] = A4):
         self.w, self.h = size
@@ -251,9 +251,15 @@ class Document:
             regular, bold = fonts()
         self._fonts = {"F1": regular, "F2": bold or regular}
         self.ops: list[str] = []
+        self._pages = [self.ops]
         self._objs: list[bytes] = []
 
     # ---------- рисование ----------
+
+    def next_page(self) -> None:
+        """Чистый лист: дальше рисуется на нём."""
+        self.ops = []
+        self._pages.append(self.ops)
 
     def _font(self, bold: bool):
         return ("F2", self._fonts["F2"]) if bold else ("F1", self._fonts["F1"])
@@ -332,17 +338,19 @@ class Document:
 
     def build(self) -> bytes:
         self._objs = []
-        content = zlib.compress("\n".join(self.ops).encode("latin-1"), 6)
         # шрифты первыми: они не ссылаются на страницу, страница ссылается на них
         f1 = self._fonts["F1"].objects(self)
         f2 = f1 if self._fonts["F2"] is self._fonts["F1"] else self._fonts["F2"].objects(self)
         font_refs = {"F1": f1, "F2": f2}
-        cont = self.add(f"<< /Length {len(content)} /Filter /FlateDecode >>".encode("ascii"), content)
         res = " ".join(f"/{fid} {n} 0 R" for fid, n in font_refs.items())
-        pages_no = len(self._objs) + 2          # страница ссылается на Pages, который идёт за ней
-        page = self.add((f"<< /Type /Page /Parent {pages_no} 0 R /MediaBox [0 0 {_n(self.w)} {_n(self.h)}] "
-                         f"/Resources << /Font << {res} >> >> /Contents {cont} 0 R >>").encode("ascii"))
-        pages = self.add(f"<< /Type /Pages /Kids [{page} 0 R] /Count 1 >>".encode("ascii"))
+        pages_no = len(self._objs) + 2 * len(self._pages) + 1       # страница ссылается на Pages, который идёт за всеми
+        kids = []
+        for ops in self._pages:
+            content = zlib.compress("\n".join(ops).encode("latin-1"), 6)
+            cont = self.add(f"<< /Length {len(content)} /Filter /FlateDecode >>".encode("ascii"), content)
+            kids.append(self.add((f"<< /Type /Page /Parent {pages_no} 0 R /MediaBox [0 0 {_n(self.w)} {_n(self.h)}] "
+                                  f"/Resources << /Font << {res} >> >> /Contents {cont} 0 R >>").encode("ascii")))
+        pages = self.add(f"<< /Type /Pages /Kids [{' '.join(f'{k} 0 R' for k in kids)}] /Count {len(kids)} >>".encode("ascii"))
         assert pages == pages_no
         # просмотрщик по умолчанию подгоняет лист под принтер, а размер наклейки и кода задан в миллиметрах
         scaling = "" if (self.w, self.h) == A4 else " /ViewerPreferences << /PrintScaling /None >>"

@@ -167,9 +167,24 @@ def ensure(con: sqlite3.Connection, payment: sqlite3.Row, who: str) -> sqlite3.R
     return create(con, payment["id"], who)
 
 
+def _split(tall: list[float], gap: float, start: float, again: float, tail: float, h: float) -> list[list[int]]:
+    """Номера строк по листам: первая — на высоте `start`, на продолжении — `again`; `tail` — высота итога с примечаниями."""
+    if start + sum(tall) + gap * (len(tall) - 1) + tail <= h - 12:
+        return [list(range(len(tall)))]
+    low = h - 48            # ниже — номер листа
+    pages, y = [[]], start
+    for i, t in enumerate(tall):
+        # итог не уходит на новый лист один: с ним едет последняя строка
+        if pages[-1] and y + t + (tail if i == len(tall) - 1 else 0) > low:
+            pages.append([])
+            y = again
+        pages[-1].append(i)
+        y += t + gap
+    return pages if y - gap + tail <= low else [*pages, []]
+
+
 def render(row: sqlite3.Row) -> bytes:
-    """PDF из снимка. Одна страница A4; порядок блоков — шапка, стороны, таблица,
-    итог, отметка об оплате, примечания."""
+    """PDF из снимка на листах A4: шапка, стороны, таблица, итог, отметка об оплате, примечания."""
     d = json.loads(row["data"])
     s, b, it = d["seller"], d["buyer"], d["item"]
     doc = pdf.Document(f"Cont de plată {d['number']} — DentPilot")
@@ -206,29 +221,55 @@ def render(row: sqlite3.Row) -> bytes:
     # колонки: Nr | Denumire | Cant. | Preț | Suma — правые края числовых колонок
     # с запасом: ширина «5 489,00» (10 pt) ≈ 34 pt, шапки «Preț, MDL» (8.5 pt) ≈ 38 pt
     name_x, name_end, qty_r, price_r, sum_r = L + 28, L + 310, L + 352, L + 424, R - 4
-    doc.rect(L, y - 12, width, 20, LIGHT)
-    doc.text(L + 4, y + 2, "Nr.", 8.5, bold=True, color=GREY)
-    doc.text(name_x, y + 2, "Denumirea serviciului", 8.5, bold=True, color=GREY)
-    doc.text(qty_r, y + 2, "Cant.", 8.5, bold=True, color=GREY, align="right")
-    doc.text(price_r, y + 2, "Preț, MDL", 8.5, bold=True, color=GREY, align="right")
-    doc.text(sum_r, y + 2, "Suma, MDL", 8.5, bold=True, color=GREY, align="right")
-    y += 26
+
+    def heads(y: float) -> float:
+        doc.rect(L, y - 12, width, 20, LIGHT)
+        doc.text(L + 4, y + 2, "Nr.", 8.5, bold=True, color=GREY)
+        doc.text(name_x, y + 2, "Denumirea serviciului", 8.5, bold=True, color=GREY)
+        doc.text(qty_r, y + 2, "Cant.", 8.5, bold=True, color=GREY, align="right")
+        doc.text(price_r, y + 2, "Preț, MDL", 8.5, bold=True, color=GREY, align="right")
+        doc.text(sum_r, y + 2, "Suma, MDL", 8.5, bold=True, color=GREY, align="right")
+        return y + 26
+
     amount = money(d["amount"])
     # строки: общая нота кабинета — по клинике на строку, иначе одна
     rows = d.get("items") or [{"title": it["title"], "detail": it["detail"], "amount": d["amount"]}]
     # имя опции удлиняет строку: мельче и плотнее, чтобы нота с ней занимала не больше места, чем без неё
     big, small, lead, gap = (8.5, 8, 1.25, 13) if len(rows) > 1 and any(x.get("copie") for x in rows) else (10, 9, 1.4, 18)
-    for n, x in enumerate(rows, 1):
-        each = money(x["amount"])
-        doc.text(L + 4, y, str(n), 10, color=INK)
-        doc.text(qty_r, y, "1", 10, color=INK, align="right")
-        doc.text(price_r, y, each, 10, color=INK, align="right")
-        doc.text(sum_r, y, each, 10, bold=True, color=INK, align="right")
-        y = doc.paragraph(name_x, y, x["title"], big, name_end - name_x, bold=True, color=INK, leading=big * lead)
-        y = doc.paragraph(name_x, y, x["detail"], small, name_end - name_x, color=GREY, leading=small * lead)
-        y += 4
-        doc.line(L, y, R, y, 0.6, (0.8, 0.82, 0.85))
-        y += gap if n < len(rows) else 0
+    notes = (
+        "Furnizorul activează în regimul fiscal al antreprenorului independent (Legea nr. 228/2025) și nu "
+        "emite factură fiscală; prezentul cont, împreună cu extrasul bancar al plății, confirmă serviciul și plata.",
+        "Document generat electronic de DentPilot Cloud și valabil fără semnătură și ștampilă. Îl găsiți oricând "
+        f"în contul clinicii, {config.BASE_URL.rstrip('/')}/cont.",
+    )
+    tall = [len(doc.wrap(x["title"], big, name_end - name_x, True)) * big * lead + len(doc.wrap(x["detail"], small, name_end - name_x)) * small * lead + 4
+            for x in rows]
+    # от черты последней строки до последней строки примечаний — теми же шагами, какими они рисуются ниже
+    tail = 22 + 16 + 26 + 56 + sum(len(doc.wrap(n, 8.5, width)) * 8.5 * 1.4 + 4 for n in notes) - 8.5 * 1.4 - 4
+    top = 92.0          # шапка таблицы на листе-продолжении
+    pages = _split(tall, gap, y + 26, top + 26, tail, doc.h)
+    for k, here in enumerate(pages, 1):
+        if k > 1:
+            doc.next_page()
+            doc.text(L, 56, f"Cont de plată nr. {d['number']} — continuare", 12, bold=True, color=INK)
+            doc.line(L, 66, R, 66, 0.8, TEAL)
+            y = top
+        if len(pages) > 1:
+            doc.text(R, doc.h - 24, f"Cont de plată nr. {d['number']} · pagina {k} din {len(pages)}", 8.5, color=GREY, align="right")
+        if here:
+            y = heads(y)
+        for i in here:
+            x = rows[i]
+            each = money(x["amount"])
+            doc.text(L + 4, y, str(i + 1), 10, color=INK)
+            doc.text(qty_r, y, "1", 10, color=INK, align="right")
+            doc.text(price_r, y, each, 10, color=INK, align="right")
+            doc.text(sum_r, y, each, 10, bold=True, color=INK, align="right")
+            y = doc.paragraph(name_x, y, x["title"], big, name_end - name_x, bold=True, color=INK, leading=big * lead)
+            y = doc.paragraph(name_x, y, x["detail"], small, name_end - name_x, color=GREY, leading=small * lead)
+            y += 4
+            doc.line(L, y, R, y, 0.6, (0.8, 0.82, 0.85))
+            y += gap if i != here[-1] else 0
     y += 22
     total = f"{amount} {d['currency']}"
     doc.text(sum_r, y, total, 13, bold=True, color=INK, align="right")
@@ -244,12 +285,6 @@ def render(row: sqlite3.Row) -> bytes:
              9, color=INK)
     # примечания
     y += 56
-    notes = (
-        "Furnizorul activează în regimul fiscal al antreprenorului independent (Legea nr. 228/2025) și nu "
-        "emite factură fiscală; prezentul cont, împreună cu extrasul bancar al plății, confirmă serviciul și plata.",
-        "Document generat electronic de DentPilot Cloud și valabil fără semnătură și ștampilă. Îl găsiți oricând "
-        f"în contul clinicii, {config.BASE_URL.rstrip('/')}/cont.",
-    )
     for note in notes:
         y = doc.paragraph(L, y, note, 8.5, width, color=GREY) + 4
     return doc.build()
