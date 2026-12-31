@@ -324,6 +324,10 @@ def suite_disc(res: Result) -> None:
     if not res.ok("якорь: шаги восстановления нашлись", any(x.startswith("cp ") for x in steps), str(steps)):
         return
     at = lambda what: next((i for i, x in enumerate(steps) if what in x), 99)      # noqa: E731
+    head, rest = doc.split("```\ndocker compose down\n", 1)
+    res.ok("DEPLOY.md: уборку карточек останавливают раньше первой команды, на вернувшейся машине тоже",
+           "`crontab -e`, `#` перед строкой `app.jobs cards`" in head.split("**Учение на чистой машине**")[-1] and "`app.jobs cards` и:\n\n```\ndocker compose stop cloud" in rest)
+    res.ok("DEPLOY.md: о копии, которая молча не вернулась, сказано", "копия молча не вернулась" in rest.split("⚠️ **Машину вернули")[0])
     res.ok("DEPLOY.md: телефоны закрывают до запуска сервера", at("telefoane-verifica") < at("up -d") < 99, str(steps))
     with tempfile.TemporaryDirectory(prefix="dp_wal_", ignore_cleanup_errors=True) as d:
         data = pathlib.Path(d)
@@ -375,14 +379,22 @@ def suite_depozit(res: Result) -> None:
     port = re.search(r'"--port", "(\d+)"', srv).group(1)
     res.ok("compose: порт службы наружу не публикуется, Caddy ходит на него", "ports:" not in srv and f"reverse_proxy depozit:{port}" in caddy, srv)
     res.ok("compose: процесс один — принятые числа помнит он", "app.depozit_srv:app" in srv and "--workers" not in srv and "WEB_CONCURRENCY" not in srv)
+    limits = {}
+    for name, text in (("первый", (DEPLOY / "docker-compose.yml").read_text(encoding="utf-8")), ("второй", compose)):
+        for svc in re.split(r"^  (?=[a-z]+:\n)", text.split("\nservices:\n")[1].split("\nvolumes:\n")[0], flags=re.M)[1:]:
+            got = re.search(r'^    logging:\n      driver: json-file\n      options:\n        max-size: "(\d+m)"\n        max-file: "(\d+)"$', svc, re.M)
+            limits[name, svc.split(":")[0]] = got.groups() if got else None
+    res.check("compose: предел журнала у каждой службы, у Caddy — как у соседа", limits,
+              {("первый", "cloud"): ("50m", "5"), ("первый", "caddy"): ("50m", "5"), ("второй", "depozit"): ("10m", "3"), ("второй", "caddy"): ("10m", "3")})
     asked = set(re.findall(r"\$\{(DP_[A-Z_]+):\?", compose))
     res.check("compose: без имени, адреса и секрета не стартует, README их называет", (asked, {n for n in asked if n + "=" in readme}),
               ({"DP_DEPOZIT_HOST", "DP_CLOUD_IP", "DP_DEPOZIT_SECRET"},) * 2)
     res.ok("compose: секрета облака и его ключей на втором сервере нет", not re.search(r"cloud\.env|/srv/keys|DP_LICENSE|DP_SECRET\b|env_file", re.sub(r"#.*", "", compose)))
     res.ok("адресов серверов в файлах нет", not re.search(r"\b\d{1,3}(\.\d{1,3}){3}\b", re.sub(r"127\.0\.0\.1|0\.0\.0\.0", "", compose + caddy + readme)))
     res.ok("README: DNS раньше Caddy, часы, проверка Caddyfile, `check`", all(x in readme for x in ("DNS only", "timedatectl", "caddy validate", "app.tools check", "semn")))
+    res.ok("README: что второй сервер может и как сменить базу", "Стереть карточки с телефонов он может" in readme and "depozit-baza --apply" in readme and net.ALTA in readme)
     deploy_md = (CLOUD / "DEPLOY.md").read_text(encoding="utf-8")
-    res.ok("DEPLOY.md: чужая база стирает карточки, порядок второго сервера", "deploy/depozit/README.md" in deploy_md and "app.jobs cards" in deploy_md.split("## 6.")[1].split("## 7.")[0])
+    res.ok("DEPLOY.md: проба на копии стирает карточки, порядок второго сервера", "deploy/depozit/README.md" in deploy_md and "заведённые после снимка" in deploy_md.split("## 6.")[1].split("## 7.")[0])
     from test_depozit_srv import SECRET, Depozit
     with Server() as s:
         res.ok("check: второго сервера нет — ни слова о нём", "второй сервер" not in _tools(s, "check")[1])

@@ -9,6 +9,7 @@
     python -m app.tools drill /srv/data/backups/cloud-20260924-060500.db   # учение по восстановлению
     python -m app.tools reissue [--apply]             # файлы, чьи права (features) устарели: список / выдать
     python -m app.tools telefoane-verifica            # сервер вернули из образа диска: телефоны ждут списка людей
+    python -m app.tools depozit-baza [--apply]        # второй сервер служит другой базе: отдать его этой
     python -m app.tools vapid [--force]               # ключ уведомлений на телефон: строка DP_VAPID_PRIVATE
 
 `reissue` — после выкатки, меняющей правило прав в файле (`features`, license.features):
@@ -413,6 +414,9 @@ def tel_line(base_url: str, tel_url: str) -> str:
 
 DEPOZIT_WHY = {"semn": "секреты двух серверов разные или запрос изменён по дороге",
                "ora": "часы двух серверов расходятся больше чем на минуту или служба только что запущена — повторите",
+               depozit_net.ALTA: "хранит карточки другой базы облака; эта — настоящая после восстановления? тогда `app.tools depozit-baza`, "
+                                 "а стенду и пробе его адрес не давать",
+               "fara_baza": "база облака не читается",
                "": "не отвечает; ответ 404 — служба или её Caddy не знают адреса этого сервера"}
 
 
@@ -431,13 +435,34 @@ def depozit_lines() -> list[tuple[str, str]]:
     if why := depozit_net.neajuns(url, config.DEPOZIT_SECRET):
         return [(BAD, f"DP_DEPOZIT_URL / DP_DEPOZIT_SECRET: {why}")]
     try:
-        n = len(depozit_net.cere("files", ""))
+        got = depozit_net.cere("files", "")
     except depozit_net.Tacere as e:
         return [(BAD, f"второй сервер {url}: {DEPOZIT_WHY.get(e.code, 'отказ «' + e.code + '»')}")]
-    out = [(OK, f"второй сервер {url} отвечает: копий на нём {n}, в базе {there}")]
+    if not isinstance(got, list):
+        return [(BAD, f"второй сервер {url}: отвечает не по форме — там не служба хранилища или другая её версия")]
+    out = [(OK, f"второй сервер {url} отвечает: копий на нём {len(got)}, в базе {there}")]
     if here:
         out.append((WARN, f"копий, оставшихся на первом сервере: {here} — переедет та, которую клиника выключит и включит снова"))
     return out
+
+
+def depozit_baza(apply: bool) -> tuple[int, list[str]]:
+    """Второй сервер служит одной базе облака; `apply` — отдать его этой (код выхода, строки)."""
+    if not config.DEPOZIT_URL:
+        return 1, ["DP_DEPOZIT_URL пуст: второго сервера нет"]
+    try:
+        got = depozit_net.cere("baza", "", apply)
+        with db.connect() as con:
+            mine = con.execute("SELECT count(*) FROM copii WHERE loc LIKE ?", (depozit_net.DEPARTE + "-%",)).fetchone()[0]
+    except depozit_net.Tacere as e:
+        return 1, [f"второй сервер: {DEPOZIT_WHY.get(e.code, 'отказ «' + e.code + '»')}"]
+    if not (isinstance(got, dict) and isinstance(got.get("a_ta"), bool) and type(got.get("copii")) is int):
+        return 1, ["второй сервер отвечает не по форме"]
+    n = f"копий на нём {got['copii']}, в этой базе {mine}"
+    if got["a_ta"]:
+        return 0, [f"второй сервер служит этой базе: {n}"]
+    return 1, [f"второй сервер служит другой базе: {n}",
+               "с --apply он перейдёт к этой, и ежечасная задача сотрёт на нём копии, которых в ней нет; прежняя база получит отказ"]
 
 
 def _host(url: str) -> str:
@@ -583,6 +608,8 @@ def main(argv=None) -> int:
     who.add_argument("--all", action="store_true", help="у всех клиник")
     p.add_argument("--apply", action="store_true", help="отключить: подключать придётся заново, программы сменят ключи")
     sub.add_parser("telefoane-verifica", help="сервер вернули из образа диска: телефоны закрыты, пока программа не пришлёт список людей")
+    z = sub.add_parser("depozit-baza", help="чьей базе служит второй сервер; с --apply — отдать его этой")
+    z.add_argument("--apply", action="store_true", help="перейти к этой базе: копии, которых в ней нет, ежечасная задача сотрёт")
     a = ap.parse_args(argv)
 
     if a.cmd == "hash-password":
@@ -653,6 +680,11 @@ def main(argv=None) -> int:
         for line in reissue(a.apply):
             print(line)
         return 0
+    if a.cmd == "depozit-baza":
+        code, lines = depozit_baza(a.apply)
+        for line in lines:
+            print(line)
+        return code
     if a.cmd == "telefoane-verifica":
         print(f"телефоны закрыты до списка из программы, клиник: {telefoane_verifica()}")
         return 0

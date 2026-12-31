@@ -1,9 +1,12 @@
 """Служба второго сервера: двери `depozit.py` по сети, только для запросов с подписью облака. Один процесс: принятые числа — в памяти."""
 from __future__ import annotations
 
+import contextlib
 import hmac
 import logging
+import os
 import re
+import secrets
 import time
 
 from fastapi import FastAPI, Request
@@ -21,7 +24,8 @@ DOORS = {"put": depozit.put, "get": depozit.get, "rows": depozit.rows, "erase": 
 WRITES = ("put", "erase")
 _UNIC = re.compile(r"[0-9a-f]{32}")
 _ORA = re.compile(r"[0-9]{16}")
-HTTP = {"semn": 403, "ora": 403, "repetat": 409, "ocupat": 503, "oprit": 503, "lipsa": 404, "stricat": 500, "prea_mare": 413, "cerere": 400}
+BAZA = "baza"                   # файл рядом с копиями: номер базы облака, которой они принадлежат
+HTTP = {"semn": 403, "ora": 403, net.ALTA: 403, "repetat": 409, "ocupat": 503, "oprit": 503, "lipsa": 404, "stricat": 500, "prea_mare": 413, "cerere": 400}
 
 
 class Paza:
@@ -30,30 +34,33 @@ class Paza:
     def __init__(self, key: str, born: int):
         # числа, принятые прежним процессом, забыты вместе с ним: подписанное до старта не принимается вовсе
         self.key, self.born = key, born
+        self._prag = 0              # что старше, забыто и поэтому уже не принимается: часы могли прыгнуть вперёд и вернуться
         self._seen: dict[str, int] = {}
         self._last: dict[str, int] = {}
         self._busy: set[str] = set()
 
     def refuz(self, method: str, path: str, head, body: bytes, now: int) -> str:
         """Слово отказа или ''; принятое число запомнено."""
-        loc, ora, unic, mark = (head.get(x, "") for x in (net.LOC, net.ORA, net.UNIC, net.SEMN))
-        if not _UNIC.fullmatch(unic) or not _ORA.fullmatch(ora):
+        loc, baza, ora, unic, mark = (head.get(x, "") for x in (net.LOC, net.BAZA, net.ORA, net.UNIC, net.SEMN))
+        if not _UNIC.fullmatch(unic) or not _UNIC.fullmatch(baza) or not _ORA.fullmatch(ora):
             return "semn"
-        if not hmac.compare_digest(net.semn(self.key, method, path, loc, ora, unic, body).encode(), mark.encode("utf-8", "replace")):
+        if not hmac.compare_digest(net.semn(self.key, method, path, loc, baza, ora, unic, body).encode(), mark.encode("utf-8", "replace")):
             return "semn"
         at = int(ora)
-        if abs(now - at) > FRESH or at < self.born:
+        if abs(now - at) > FRESH or at < max(self.born, self._prag):
             return "ora"
-        self._seen = {k: t for k, t in self._seen.items() if now - t <= FRESH}
+        self._prag = max(self._prag, now - FRESH)
+        self._seen = {k: t for k, t in self._seen.items() if t >= self._prag}
         if unic in self._seen:
             return "repetat"
         self._seen[unic] = at
         return ""
 
-    def intra(self, loc: str, ora: int, now: int) -> bool:
+    def intra(self, loc: str, ora: int) -> bool:
         """Начать запись копии: одну за раз и не раньше уже принятой — задержавшаяся в сети пачка вернула бы стёртую карточку."""
-        self._last = {k: t for k, t in self._last.items() if now - t <= FRESH}
-        if loc in self._busy or ora <= self._last.get(loc, 0):
+        self._last = {k: t for k, t in self._last.items() if t >= self._prag}
+        # пока читали аргументы, забыть могли и более новую запись этой копии
+        if loc in self._busy or ora < self._prag or ora <= self._last.get(loc, 0):
             return False
         self._last[loc] = ora
         self._busy.add(loc)
@@ -61,6 +68,46 @@ class Paza:
 
     def iesi(self, loc: str) -> None:
         self._busy.discard(loc)
+
+
+def _baza() -> str:
+    try:
+        return (config.DEPOZIT / BAZA).read_text(encoding="ascii")
+    except FileNotFoundError:
+        return ""
+
+
+def _pune_baza(nr: str, peste: bool) -> None:
+    """Записать номер целиком или никак; `peste` — вместо прежнего."""
+    config.DEPOZIT.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = config.DEPOZIT / f"{BAZA}.{secrets.token_hex(8)}"
+    try:
+        with tmp.open("w", encoding="ascii") as f:
+            f.write(nr)
+            f.flush()
+            os.fsync(f.fileno())
+        if peste:
+            os.replace(tmp, config.DEPOZIT / BAZA)
+        else:
+            # вторая из двух первых баз своего номера не кладёт
+            with contextlib.suppress(FileExistsError):
+                os.link(tmp, config.DEPOZIT / BAZA)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def _a_noastra(nr: str) -> bool:
+    """Та ли это база, чьи копии здесь лежат; первая, кто пришла, становится ею."""
+    if not _baza():
+        _pune_baza(nr, False)
+    return _baza() == nr
+
+
+def baza(nr: str, muta: bool) -> dict:
+    """Дверь команды `depozit-baza`: своя ли база и сколько копий; `muta` — отдать хранилище ей."""
+    if muta:
+        _pune_baza(nr, True)
+    return {"a_ta": _baza() in ("", nr), "copii": len(depozit.files.aici())}
 
 
 def _now() -> int:
@@ -112,9 +159,19 @@ async def door(op: str, request: Request) -> Response:
         args = net.despacheteaza(body)
     except ValueError:
         return _no("cerere")
-    if op not in DOORS or not isinstance(args, list):
+    if op not in (*DOORS, BAZA) or not isinstance(args, list):
         return _no("cerere")
-    if op in WRITES and not paza.intra(loc, ora, _now()):
+    nr = request.headers[net.BAZA]
+    try:
+        if op == BAZA:
+            return _json(200, {"got": await run_in_threadpool(baza, nr, args == [True])})
+        if not await run_in_threadpool(_a_noastra, nr):
+            log.warning("depozit: refused, %s", net.ALTA)
+            return _no(net.ALTA)
+    except (OSError, ValueError, depozit.Oprit) as e:
+        log.error("depozit: %s", type(e).__name__)
+        return _no("oprit")
+    if op in WRITES and not paza.intra(loc, ora):
         return _no("ocupat")
     try:
         got = await run_in_threadpool(DOORS[op].aici, *([loc] if op != "files" else []), *args)

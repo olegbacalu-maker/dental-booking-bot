@@ -14,7 +14,7 @@ import uvicorn
 from harness import CLOUD, Result, free_port, release_port
 
 sys.path.insert(0, str(CLOUD))
-from app import config, depozit  # noqa: E402
+from app import config, db, depozit  # noqa: E402
 from test_cereri import _id  # noqa: E402
 from test_tx import _closure, _connect, _funcs, _inject, _inside, _trees  # noqa: E402
 
@@ -26,8 +26,27 @@ _prin_srv = False
 
 
 @contextmanager
+def nor():
+    """База облака, чей номер едет с запросом ко второму серверу."""
+    was = config.DB_PATH
+    with tempfile.TemporaryDirectory(prefix="dp_nor_", ignore_cleanup_errors=True) as d:
+        config.DB_PATH = Path(d) / "cloud.db"
+        try:
+            db.init()
+            yield
+        finally:
+            config.DB_PATH = was
+
+
+@contextmanager
 def service():
     """Служба хранилища в этом же процессе: папка и сроки у неё те, что ставит набор."""
+    with nor(), _service() as srv:
+        yield srv
+
+
+@contextmanager
+def _service():
     was = config.DEPOZIT_URL, config.DEPOZIT_SECRET
     config.DEPOZIT_SECRET = SECRET
     from app import depozit_srv
@@ -202,7 +221,7 @@ def suite_erase(res: Result) -> None:
         for tail in depozit.TAILS[1:]:
             (box / f"{loc}.db{tail}").write_bytes(b"x")
         depozit.erase(loc)
-        res.check("клиника стёрта: ни файла, ни -wal, ни -shm; соседняя цела", sorted({p.name.split(".")[0] for p in box.iterdir()}), [near])
+        res.check("клиника стёрта: ни файла, ни -wal, ни -shm; соседняя цела", sorted({p.name.split(".")[0] for p in box.iterdir() if p.name != "baza"}), [near])
         res.check("стереть ещё раз — уже сделано", why(depozit.erase, loc), "ok")
         was, Path.exists = Path.exists, lambda self, **_: True
         try:

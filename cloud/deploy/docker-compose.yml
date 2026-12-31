@@ -40,6 +40,12 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data                        # сертификаты Let's Encrypt
       - caddy_config:/config
+    # при сбое службы Caddy пишет запрос с адресом: предел тот же, что у неё
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
     depends_on:
       - cloud
 

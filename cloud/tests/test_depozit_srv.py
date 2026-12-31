@@ -21,7 +21,7 @@ import test_depozit  # noqa: E402
 from test_branches import _sql  # noqa: E402
 from test_cereri import K1, _id, _post, _prog  # noqa: E402
 from test_copii import MARKS, _cur, _start, body, card  # noqa: E402
-from test_depozit import BIG, SECRET, folder, get, known, put, row, service, why  # noqa: E402
+from test_depozit import BIG, SECRET, folder, get, known, nor, put, row, service, why  # noqa: E402
 from test_phones import switched  # noqa: E402
 
 
@@ -91,20 +91,124 @@ def pe_retea(suite):
     return test_depozit.prin_srv(run)
 
 
-def _ask(op: str, loc: str, /, *args, method: str = "POST", secret: str = SECRET, ora: int = 0, unic: str = "", **over) -> tuple[int, str]:
+def _ask(op: str, loc: str, /, *args, method: str = "POST", secret: str = SECRET, ora: int = 0, unic: str = "", baza: str = "", **over) -> tuple[int, str]:
     """Запрос, подписанный как положено; `over` подменяет часть уже после подписи (`alt` — число)."""
     path, raw = net.PREFIX + op, net.impacheteaza(args)
-    when, once = str(ora or time.time_ns() // 1000), unic or os.urandom(16).hex()
-    mark = net.semn(secret, method, path, loc, when, once, raw)
-    sent = {"path": path, "loc": loc, "ora": when, "unic": once, "raw": raw, "method": method, "mark": mark, **over}
+    when, once, nr = str(ora or time.time_ns() // 1000), unic or os.urandom(16).hex(), baza or net.baza()
+    mark = net.semn(secret, method, path, loc, nr, when, once, raw)
+    sent = {"path": path, "loc": loc, "nr": nr, "ora": when, "unic": once, "raw": raw, "method": method, "mark": mark, **over}
     sent["unic"] = sent.get("alt", sent["unic"])
     con = http.client.HTTPConnection(config.DEPOZIT_URL.removeprefix("http://"), timeout=20)
     try:
-        con.request(sent["method"], sent["path"], sent["raw"], {net.LOC: sent["loc"], net.ORA: sent["ora"], net.UNIC: sent["unic"], net.SEMN: sent["mark"]})
+        con.request(sent["method"], sent["path"], sent["raw"], {net.LOC: sent["loc"], net.BAZA: sent["nr"], net.ORA: sent["ora"], net.UNIC: sent["unic"], net.SEMN: sent["mark"]})
         r = con.getresponse()
         return r.status, json.loads(r.read() or b"{}").get("code", "ok")
     finally:
         con.close()
+
+
+def _head(loc: str, at: int, once: str) -> dict:
+    nr = "e" * 32
+    return {net.LOC: loc, net.BAZA: nr, net.ORA: str(at), net.UNIC: once, net.SEMN: net.semn(SECRET, "POST", "/p", loc, nr, str(at), once, b"")}
+
+
+def suite_ceas(res: Result) -> None:
+    """Часы второго сервера прыгнули вперёд и вернулись: принятое однажды второй раз не принимается."""
+    with service() as srv:
+        real, sec = time.time_ns() // 1000, 1_000_000
+        paza = srv.Paza(SECRET, real - 600 * sec)
+        go = lambda at, once, now: paza.refuz("POST", "/p", _head("l", at, once * 32), b"", now)      # noqa: E731
+        res.check("якорь: две записи приняты по порядку", (go(real - 9 * sec, "1", real), paza.intra("l", real - 9 * sec), paza.iesi("l"), go(real - 8 * sec, "2", real), paza.intra("l", real - 8 * sec), paza.iesi("l")),
+                  ("", True, None, "", True, None))
+        res.check("часы вперёд на 55 секунд: свежий запрос проходит", go(real, "3", real + 55 * sec), "")
+        res.check("часы вернулись: прежние два не проходят", [go(real - n * sec, once, real + sec) for n, once in ((9, "1"), (8, "2"))], ["ora"] * 2)
+        res.ok("и забытая очередь копии прежнюю запись не пускает", not paza.intra("l", real - 9 * sec))
+        res.check("новые запросы при этом идут", (go(real + sec, "4", real + sec), paza.intra("l", real + sec)), ("", True))
+        res.check("и после нового запроса прежние не проходят", [go(real - n * sec, once, real + sec) for n, once in ((9, "1"), (8, "2"))], ["ora"] * 2)
+        res.check("принятое помнится столько, сколько ещё годится", (go(real + sec, "4", real + 60 * sec), go(real + 2 * sec, "4", real + 60 * sec)), ("repetat", "repetat"))
+
+
+def suite_forma(res: Result) -> None:
+    """Второй сервер отвечает подписанному запросу, но не по форме: сбой, а не 500 и не «стёрто»."""
+    loc = f"{depozit.DEPARTE}-{'a' * 32}"
+    n1, t1 = _id(1), test_depozit.T1
+    say = lambda got: _answers(200, net.impacheteaza({"got": got}))      # noqa: E731
+    one = {"id": n1, "t": t1, "g": 1, "s": 0, "fel": "c", "iv": b"i", "ct": b"c", "fp": "f", "rev": 1, "at": "x"}
+    cards = lambda **kw: {"cards": [], "gone": [], "cur": 1, "rest": False, **kw}      # noqa: E731
+    wrote = lambda **kw: {"done": [n1], "full": [], "alien": [], "epoca": "e", "cur": 1, "puls": 0, "bytes": 9, **kw}      # noqa: E731
+    doors = {
+        "get": (lambda: why(get, loc, 1, seen=("", 0, 0)), [cards(gone=[n1]), cards(cards=[one]), cards()],
+                [5, None, {}, [], "x", cards(gone="x"), cards(gone=[_id(2)]), cards(gone=[[]]), cards(cur="y"), cards(cur=-1), cards(cur=2 ** 70), cards(cur=True), cards(rest=1), cards(cards=[{}]),
+                 cards(cards=[5]), cards(cards={}), *(cards(cards=[{**one, k: v}]) for k, v in (("id", _id(2)), ("id", []), ("t", "DDDDDDDD"), ("iv", 5), ("ct", None), ("ct", "x"), ("rev", "1"),
+                                                                                                ("g", 1.5), ("s", None), ("fp", "\ud800"), ("at", 5), ("fel", None)))]),
+        "put": (lambda: why(put, loc, row(1)), [wrote(), wrote(done=[], full=[n1])],
+                [5, None, {}, [], wrote(done=5), wrote(done=[_id(2)]), wrote(full=[{}]), wrote(alien=None), wrote(epoca=None), wrote(epoca="\ud800"), wrote(epoca="e" * 201), wrote(cur="1"), wrote(puls=None), wrote(bytes=2 ** 70)]),
+        "rows": (lambda: why(depozit.rows, loc, "b", 2), [[[], ""], [[["c", "f", 1]], ""], [[["c", "f", 1], ["d", "f", 1]], "d"]],
+                 [5, None, {}, [], [[]], [5, ""], [[[1, 2]], ""], [[5], ""], [[["c", "f", "1"]], ""], [[["c", 5, 1]], ""], [[], "c"], [[["c", "f", 1]], "d"], [[["a", "f", 1]], "a"], [[["c", "f", 1]], None],
+                  [[["c", "f", 1]] * 3, ""]]),
+        "erase": (lambda: why(depozit.erase, loc), [None], [5, {}, "ok", True]),
+        "files": (lambda: why(depozit.files), [[], [loc]], [5, None, {}, "x", [5], [None], [["a"]]]),
+    }
+    with folder(), nor():
+        for op, (ask, good, bad) in doors.items():
+            for name, answers, want in (("по форме — принят", good, "ok"), ("чужая форма — сбой", bad, "Oprit")):
+                got = []
+                for x in answers:
+                    with say(x):
+                        got.append(ask())
+                res.check(f"{op}: {name}", [(a, g) for a, g in zip(answers, got) if g != want], [])
+        with _answers(200, b"[" * 200_000):
+            res.check("вложенность без дна — сбой", why(depozit.rows, loc, "", 5), "Oprit")
+        with _answers(403, b'{"code":"x\\ny"}'):
+            res.check("слово отказа — только слово: в журнал чужая строка не идёт", _cod_of(loc), "")
+
+
+def _cod_of(loc: str) -> str:
+    try:
+        net.cere("rows", loc, "", 5)
+    except net.Tacere as e:
+        return e.code
+    return "ok"
+
+
+def suite_baza(res: Result) -> None:
+    """Второй сервер служит одной базе облака: чужая не читает и не стирает, восстановленная из копии — та же."""
+    from app import tools
+    with switched(more=MARKS) as env, CuDepozit(env=env) as s, tempfile.TemporaryDirectory(prefix="dp_baza_", ignore_cleanup_errors=True) as d:
+        prog, t1, _, _, a, _ = _start(s)
+        res.check("якорь: карточка принята", _post(prog, "/v1/app/copy/put", body(card(1)), _prog())[0], 200)
+        copy = tools.backup(s.dir / "cloud.db", Path(d) / "copii")
+        run = lambda base, *cmd: subprocess.run([sys.executable, "-m", *cmd], cwd=str(CLOUD), capture_output=True, text=True, encoding="utf-8", timeout=120,      # noqa: E731
+                                                env={**s.env, "DP_CLOUD_DB": str(base), "DP_DEPOZIT": str(Path(d) / "aici")})
+        left = lambda: len(list(s.dep.box.glob("2-*.db")))      # noqa: E731
+        alt = Path(d) / "stand" / "cloud.db"
+        got = run(alt, "app.jobs", "cards")
+        res.check("чужая база с настоящим адресом: ежечасная задача чужого не стёрла и сказала о сбое", (left(), "ошибка copii: Oprit" in got.stdout), (1, True))
+        ask = lambda: _post(t1, "/app/api/copy/get", {"tel": a, "want": [_id(1)]})      # noqa: E731
+        res.check("своя работает по-прежнему", (ask()[0], len(ask()[1]["cards"])), (200, 1))
+        said = run(alt, "app.tools", "check").stdout
+        res.ok("check на чужой называет причину и команду", "другой базы" in said and "depozit-baza" in said, said[-600:])
+        said = run(alt, "app.tools", "depozit-baza")
+        res.check("команда без --apply только говорит", (said.returncode, "другой базе" in said.stdout, "копий на нём 1, в этой базе 0" in said.stdout, ask()[0]), (1, True, True, 200))
+        old = Path(d) / "restaurat" / "cloud.db"
+        old.parent.mkdir()
+        old.write_bytes(copy.read_bytes())
+        got = run(old, "app.jobs", "cards")
+        said = run(old, "app.tools", "depozit-baza")
+        res.check("та же база из копии проходит без команды, живое не стёрто", (left(), "ошибка" in got.stdout, said.returncode, "служит этой базе" in said.stdout), (1, False, 0, True))
+        s.dep.stop()
+        s.dep.start()
+        res.check("номер переживает перезапуск службы", (ask()[0], run(alt, "app.tools", "depozit-baza").returncode), (200, 1))
+        moved = run(alt, "app.tools", "depozit-baza", "--apply")
+        res.check("с --apply хранилище у новой базы, прежней — `depozit_off`", (moved.returncode, ask()), (0, (503, {"ok": False, "code": "depozit_off"})))
+        run(alt, "app.jobs", "cards")
+        res.check("и уборка новой базы чужие копии стирает", (left(), sorted(p.name for p in s.dep.box.iterdir())), (0, ["baza"]))
+        res.ok("номера базы в журнале службы нет", (s.dep.box / "baza").read_text() not in s.dep.said())
+    with folder(), service() as srv:
+        nr = [c * 32 for c in "ab"]
+        res.check("первой пришла одна из двух — вторая ей не становится", (srv._a_noastra(nr[0]), srv._a_noastra(nr[1]), srv._a_noastra(nr[0])), (True, False, True))
+        srv._pune_baza(nr[1], False)
+        res.check("обе пришли разом: номер остаётся у первой, лишнего файла нет", (srv._baza(), [p.name for p in config.DEPOZIT.iterdir()]), (nr[0], ["baza"]))
 
 
 def suite_semn(res: Result) -> None:
@@ -117,10 +221,10 @@ def suite_semn(res: Result) -> None:
         res.check("якорь: подписанный запрос принят", (_ask("rows", loc, "", 5), _ask("get", loc, *asked)), ((200, "ok"),) * 2)
         now, once = time.time_ns() // 1000, "a" * 32
         res.check("подпись списка не подходит к выдаче карточек", _ask("rows", loc, *asked, path=net.PREFIX + "get"), (403, "semn"))
-        res.check("подпись не подходит к другой копии, часу, числу, телу", [_ask("rows", loc, "", 5, **x) for x in
-                  ({"loc": near}, {"ora": str(now + 1), "mark": net.semn(SECRET, "POST", net.PREFIX + "rows", loc, str(now), once, b'["",5]'), "unic": once},
-                   {"alt": "b" * 32}, {"raw": b'["",6]'})], [(403, "semn")] * 4)
-        said = [net.semn(SECRET, m, "/p", "l", "1", "u", b"") for m in ("POST", "GET")]
+        res.check("подпись не подходит к другой копии, часу, числу, телу, базе", [_ask("rows", loc, "", 5, **x) for x in
+                  ({"loc": near}, {"ora": str(now + 1), "mark": net.semn(SECRET, "POST", net.PREFIX + "rows", loc, net.baza(), str(now), once, b'["",5]'), "unic": once},
+                   {"alt": "b" * 32}, {"raw": b'["",6]'}, {"nr": "d" * 32})], [(403, "semn")] * 5)
+        said = [net.semn(SECRET, m, "/p", "l", "b", "1", "u", b"") for m in ("POST", "GET")]
         res.ok("способ запроса — часть подписи", said[0] != said[1])
         res.check("чужой секрет, пустая и кривая подпись", [_ask("rows", loc, "", 5, secret="x" * 40), _ask("rows", loc, "", 5, mark=""), _ask("rows", loc, "", 5, unic="Z" * 32),
                   _ask("rows", loc, "", 5, ora=5)], [(403, "semn")] * 4)
@@ -130,7 +234,7 @@ def suite_semn(res: Result) -> None:
         srv.paza.born += 60_000_000
         res.check("тот же запрос второй раз", [_ask("rows", loc, "", 5, unic="c" * 32, ora=now) for _ in range(2)], [(200, "ok"), (409, "repetat")])
         later = srv.Paza(SECRET, time.time_ns() // 1000)
-        head = {net.LOC: loc, net.ORA: str(now), net.UNIC: once, net.SEMN: net.semn(SECRET, "POST", "/p", loc, str(now), once, b"")}
+        head = _head(loc, now, once)
         res.check("служба перезапущена и чисел не помнит: подписанное до старта не проходит", later.refuz("POST", "/p", head, b"", now + 1000), "ora")
         res.check("неизвестная дверь и кривые аргументы — отказ, а не сбой", [_ask("aici", loc), _ask("rows", loc, 1, 2, 3, 4), _ask("put", loc, 5, [], ["", 0, 0], 1)],
                   [(400, "cerere")] * 3)
@@ -193,7 +297,7 @@ def suite_tacere(res: Result) -> None:
     """Второй сервер молчит, врёт или отказывает — сбой, а не «копии нет»."""
     loc = f"{depozit.DEPARTE}-{'a' * 32}"
     asks = lambda: [why(depozit.rows, loc, "", 5), why(get, loc, 1, seen=("", 0, 0)), why(put, loc, row(1)), why(depozit.erase, loc), why(depozit.files)]      # noqa: E731
-    with folder():
+    with folder(), nor():
         for name, status, raw, head in (
                 ("страница 404 посредника", 404, b"<h1>Not Found</h1>", {}), ("200 не наш", 200, b"<html></html>", {}), ("200 без ответа", 200, b"{}", {}),
                 ("оборванный ответ", 200, b'{"got":[[]', {"Content-Length": "900"}), ("отказ без слова", 502, b"", {})):
@@ -220,7 +324,7 @@ def suite_tacere(res: Result) -> None:
 
 def suite_doua(res: Result) -> None:
     """Второй сервер включили при живых копиях: прежние остаются здесь, новые заводятся там; выключили — о тех ни слова."""
-    with folder() as box, tempfile.TemporaryDirectory(prefix="dp_doua_", ignore_cleanup_errors=True) as d:
+    with folder() as box, nor(), tempfile.TemporaryDirectory(prefix="dp_doua_", ignore_cleanup_errors=True) as d:
         here = depozit.new_loc()
         put(here, row(1))
         dep = Depozit(Path(d) / "depozit")
@@ -245,7 +349,7 @@ def suite_doua(res: Result) -> None:
 
 def suite_pornire(res: Result) -> None:
     """Служба без секрета не поднимается, лишних адресов у неё нет, в журнал имя копии не идёт."""
-    with tempfile.TemporaryDirectory(prefix="dp_srv_", ignore_cleanup_errors=True) as d:
+    with nor(), tempfile.TemporaryDirectory(prefix="dp_srv_", ignore_cleanup_errors=True) as d:
         env = {**os.environ, "PYTHONUTF8": "1", "DP_DEPOZIT_SECRET": "scurt", "DP_DEPOZIT": d}
         got = subprocess.run([sys.executable, "-c", "import app.depozit_srv"], cwd=str(CLOUD), env=env, capture_output=True, text=True, encoding="utf-8", timeout=60)
         res.ok("короткий секрет — отказ старта словами", got.returncode != 0 and "DP_DEPOZIT_SECRET" in got.stderr, got.stderr[-300:])
@@ -350,6 +454,9 @@ def suite_pana(res: Result) -> None:
 SUITES = [
     ("Второй сервер: подпись", suite_semn),
     ("Второй сервер: порядок записей", suite_ordine),
+    ("Второй сервер: часы прыгнули", suite_ceas),
+    ("Второй сервер: форма ответа", suite_forma),
+    ("Второй сервер: чья база", suite_baza),
     ("Второй сервер: молчание", suite_tacere),
     ("Второй сервер: копии здесь и там", suite_doua),
     ("Второй сервер: старт службы", suite_pornire),

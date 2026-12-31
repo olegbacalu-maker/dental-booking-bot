@@ -49,12 +49,54 @@ def new_loc() -> str:
     return f"{DEPARTE if config.DEPOZIT_URL else AICI}-{secrets.token_hex(16)}"
 
 
+def _nr(*xs) -> bool:
+    return all(type(x) is int and 0 <= x < 2 ** 53 for x in xs)
+
+
+def _text(*xs) -> bool:
+    return all(isinstance(x, str) and x.isascii() and len(x) <= 200 for x in xs)
+
+
+def _din(got, asked) -> bool:
+    """Список номеров, и только из спрошенных."""
+    return isinstance(got, list) and _text(*got) and set(got) <= set(asked)
+
+
+def _forma_put(got, drop, cards, seen, most) -> bool:
+    sent = {*drop, *(c[1] for c in cards)}
+    return (isinstance(got, dict) and all(_din(got.get(k), sent) for k in ("done", "full", "alien")) and _text(got.get("epoca"))
+            and _nr(*(got.get(k) for k in ("cur", "puls", "bytes"))))
+
+
+def _forma_get(got, asked, marks, seen, most) -> bool:
+    return (isinstance(got, dict) and _din(got.get("gone"), asked) and _nr(got.get("cur")) and isinstance(got.get("rest"), bool)
+            and isinstance(got.get("cards"), list) and all(
+                isinstance(c, dict) and _text(c.get("id"), c.get("t"), c.get("fel"), c.get("fp"), c.get("at")) and c["id"] in asked and c["t"] in marks
+                and _nr(c.get("g"), c.get("s"), c.get("rev")) and isinstance(c.get("iv"), bytes) and isinstance(c.get("ct"), bytes) for c in got["cards"]))
+
+
+def _forma_rows(got, after, most) -> bool:
+    return (isinstance(got, list) and len(got) == 2 and isinstance(got[0], list) and len(got[0]) <= most
+            and all(isinstance(r, list) and len(r) == 3 and _text(*r[:2]) and _nr(r[2]) for r in got[0])
+            # не двинувшийся номер крутил бы программу по кругу
+            and (got[1] == "" or bool(got[0]) and got[1] == got[0][-1][0] and got[1] > after))
+
+
+# чужой ответ доходит досюда целым: дальше он стал бы 500 с трассой или словом «стёрто» о карточке, которую не спрашивали
+_FORMA = {"put": _forma_put, "get": _forma_get, "rows": _forma_rows, "erase": lambda got: got is None,
+          "files": lambda got: isinstance(got, list) and _text(*got)}
+
+
 def _retea(op: str, *args):
     """Дверь второго сервера; его молчание — такой же сбой, как сбой своего диска."""
     try:
-        return depozit_net.cere(op, *args)
+        got = depozit_net.cere(op, *args)
     except depozit_net.Tacere as e:
         raise {"lipsa": Lipsa, "stricat": Stricat}.get(e.code, Oprit)(e.code or "net") from e
+    if not _FORMA[op](got, *args[1:]):
+        log.error("depozit: second server answered in another form")
+        raise Oprit("forma")
+    return got
 
 
 def _usa(act):
