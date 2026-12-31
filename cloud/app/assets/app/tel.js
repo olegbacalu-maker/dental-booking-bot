@@ -120,7 +120,7 @@ function stopped(p, code, gone, others) {
 // ---------- работа ----------
 
 async function open(p, box, held, note = "", deep = 0) {
-  const s = { p: { ...p, last: Date.now() }, held, stack: [], view: null, timers: [], touched: pin.mark(), note, band: "", until: 0, ready: false, turning: false, skip: false, deep, peste: null, alte: [], incolo: null, sub: null, scris: "", ratat: [] };
+  const s = { p: { ...p, last: Date.now() }, held, stack: [], view: null, timers: [], touched: pin.mark(), note, band: "", until: 0, ready: false, turning: false, skip: false, deep, peste: null, alte: [], incolo: null, sub: null, scris: "", ciorne: [], ratat: [] };
   s.copy = cards.copy({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body)), today, changed: (what) => ses === s && s.ready && fresh(what) });
   s.coada = coada({ p: s.p, box, db: db.copy(p.id), ask: (path, body) => answer(s, api(path, body), false), changed: () => ses === s && s.ready && moved() });
   ses = s;
@@ -229,6 +229,7 @@ function shut() {
   s.view?.close?.();
   // клавиатура PIN слушает и после замка, а с ней жива и сессия: снятый экран с пациентами в ней не остаётся
   s.view = s.sub = null;
+  s.ciorne = [];
   s.copy.close();
   s.coada.close();
   el = {};
@@ -254,6 +255,22 @@ const incepe = (e) => {
   if (SCRIU[name] && (note ? e.type === "input" : e.type !== "click" || e.target.closest?.("button"))) ses.scris = T[SCRIU[name]];
 };
 
+/** Начатые записи ждут только в памяти и уходят с сессией. Пока поручение ложилось на диск, экран могли покинуть — отправленное отсеиваем. */
+const ciorne = (s) => (s.ciorne = s.ciorne.filter((x) => !x.dus));
+function pune(s) {
+  const c = s.scris && s.view?.ciorna?.();
+  if (c) s.ciorne.push(Object.assign(c, { arg: s.arg }));
+}
+/** Введённое для этого экрана. Вкладка «Programare» берёт последнее; у заявки и у невошедшего поручения — только своё; из фиши и с часа дня форма новая. */
+function ia(s, arg) {
+  const own = (x) => x.arg?.cer?.id || x.arg?.din || "", key = own({ arg });
+  const c = ciorne(s).filter((x) => (arg ? x.arg === arg || (key && own(x) === key) : !own(x))).at(-1);
+  if (!c) return null;
+  s.ciorne = s.ciorne.filter((x) => x !== c);
+  s.scris = T.M20;
+  return c;
+}
+
 /** Список клиник поверх экрана. */
 async function clinici() {
   const s = ses, off = s.peste;
@@ -274,10 +291,10 @@ async function clinici() {
     unsent(x.id).then((n) => { if (n) small.textContent = [first, n === 1 ? T[own ? "M19/5" : "M19/3"] : say(T[own ? "M19/6" : "M19/4"], { n: many(n) })].filter(Boolean).join(" · "); });
     return h("li", {}, h("button", { type: "button", "aria-current": own ? "true" : null, onclick: act }, tile(x.name), h("span", { class: "m" }, h("b", {}, x.name), small), icon(own ? "check" : "go", 20)));
   };
-  // заметку сохранили или закрыли — экран визита прежний, а терять нечего
-  const nescris = () => s.scris && (s.stack.at(-1).name !== "vizita" || el.main.querySelector("textarea"));
+  // заметку сохранили или закрыли — экран визита прежний, а терять нечего; начатая запись могла остаться на другой вкладке
+  const nescris = () => (s.stack.at(-1).name !== "vizita" || el.main.querySelector("textarea") ? s.scris : "") || (ciorne(s).length ? T.M20 : "");
   const pleaca = (x) => { gata(); treci(s, x); };
-  const intreaba = (x) => inner.replaceChildren(titlu(s.scris), h("p", {}, say(T["M20/4"], { nume: x.name })), h("div", { class: "ask2" }, btn(T["M20/5"], gata), btn(T["M20/6"], () => pleaca(x), "r")));
+  const intreaba = (x) => inner.replaceChildren(titlu(nescris()), h("p", {}, say(T["M20/4"], { nume: x.name })), h("div", { class: "ask2" }, btn(T["M20/5"], gata), btn(T["M20/6"], () => pleaca(x), "r")));
   inner.replaceChildren(titlu(T.M19), h("ul", { class: "menu" }, rand(s.p, gata), s.alte.map((x) => rand(x, () => (nescris() ? intreaba(x) : pleaca(x))))));
   box.addEventListener("close", gata);
   box.addEventListener("click", (e) => { if (e.target === box) gata(); });
@@ -451,6 +468,7 @@ function peste(s, off) {
 }
 function mount() {
   const { name, arg } = ses.stack.at(-1), s = ses;
+  pune(s);
   s.view?.close?.();
   s.view = null;
   s.scris = "";
@@ -460,6 +478,7 @@ function mount() {
   head({ title: s.copy.clinic()?.nume || s.p.name, sub: cap(long(today(), today())) });
   paint();
   s.may = rights(s);
+  s.arg = arg;
   s.view = SCREENS[name].mount(el.main, ctx(arg)) || null;
 }
 function goBack() {
@@ -510,6 +529,7 @@ const ctx = (arg) => {
     drop: async (id) => { await s.coada.retrage(id).catch(() => {}); if (ses === s) sendNow(s); },
     close: async (id) => { await s.coada.inchide(id).catch(() => {}); if (ses === s) sendNow(s); },
     bani: async (...a) => { const got = await s.copy.bani(...a); live(); return got; }, loc: s.p.id, sent: s.coada, get last() { return s.ultim; }, set last(v) { s.ultim = v; }, poate: () => poate(s), fapte: (...a) => DAY_SCREENS.scrie.fapte(...a), vorba: (x) => DAY_SCREENS.scrie.vorba(T, x), cerere(...a) { return DAY_SCREENS.cer.cerere(this, ...a); },
+    ciorna: () => ia(s, arg),
     vazut: (x) => { s.coada.vazut(x).catch(() => {}); }, get me() { return me(); }, get clinic() { return s.copy.clinic(); }, today, word: words, head,
     /** Без сети: дальше этих дней телефон ничего не держит. */
     departe: (zi) => !s.copy.state.net && zi > addDays(today(), cards.DAYS_ON), go, back: () => history.back(), peste: (off) => peste(s, off),

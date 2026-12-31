@@ -101,10 +101,10 @@ function primaZi(ctx, med, zi) {
   return zi;
 }
 
-/** Полоса недель и свободные часы. `f` — {med, dur, zi, m}, правится здесь; `viz` — переносимый визит; `fara` — своё поручение, вместо которого выбирают; `parte()` — {zi, de, la, text}, часть дня, которую просили. */
-function orar(ctx, f, { viz = null, fara = "", parte = () => null, ales }) {
+/** Полоса недель и свободные часы. `f` — {med, dur, zi, m}, правится здесь; `viz` — переносимый визит; `fara` — своё поручение, вместо которого выбирают; `parte()` — {zi, de, la, text}, часть дня, которую просили; `fix` — час выбран человеком, заняли его — соседний не подставлять. */
+function orar(ctx, f, { viz = null, fara = "", parte = () => null, fix = false, ales }) {
   const t = ctx.t, strip = h("div", { class: "wks" }), box = h("div", { "aria-live": "polite" }), sus = antet(t, t.Z1, open), el = h("div", {}, sus.el, strip, box);
-  let got = null, turn = 0, all = false, dead = false, drawn = "", soft = f.m !== null, weeks1 = null, inchide = null, beat = 0;
+  let got = null, turn = 0, all = false, dead = false, drawn = "", soft = f.m !== null && !fix, weeks1 = null, inchide = null, beat = 0;
   const acum = () => local(Date.now(), ctx.clinic?.fus);
 
   function drawStrip() {
@@ -203,7 +203,7 @@ function gata(root, ctx, build) {
     else if (!off) view.drept?.();
   };
   start();
-  return { update: (what) => { if (view) view.update?.(what); else if (what.some((x) => x.vid === "clinica")) start(); }, drept: start, close: () => view?.close?.() };
+  return { update: (what) => { if (view) view.update?.(what); else if (what.some((x) => x.vid === "clinica")) start(); }, drept: start, ciorna: () => view?.ciorna?.(), close: () => view?.close?.() };
 }
 
 const chips = (list, on, set, dot = false) => h("div", { class: "flt wr" }, list.map((x) => h("button", { type: "button", "aria-pressed": String(x.id === on), onclick: () => set(x.id) }, dot && h("i"), x.nume)));
@@ -232,7 +232,9 @@ export function mount(root, ctx) {
     const wanted = was.med || a.med || ctx.me.med, zi0 = was.la?.slice(0, 10) || a.zi || today;
     const f = { pac: din?.ob.pac?.id ?? a.pac ?? null, nou: !!din?.ob.nou_pac || !!a.nume, med: docs.some((m) => m.id === wanted) ? wanted : docs.length === 1 ? docs[0].id : "",
       serv: was.serv || "", dur: was.dur || 0, zi: zi0 < today ? today : zi0, m: was.la ? null : a.m ?? null };
-    if (!a.zi && !was.la && f.med) f.zi = primaZi(ctx, f.med, f.zi);
+    const vechi = ctx.ciorna(), c = vechi || { d: {} };
+    if (vechi) Object.assign(f, c.f, c.f.zi < today && { zi: today, m: null }, !docs.some((m) => m.id === c.f.med) && { med: f.med, m: null });
+    else if (!a.zi && !was.la && f.med) f.zi = primaZi(ctx, f.med, f.zi);
     const old = din?.ob.nou_pac || {}, inp = (attrs) => h("input", { class: "in s", autocomplete: "off", ...attrs });
     const nume = inp({ maxlength: NUME_MAX, autocapitalize: "words", value: old.nume || a.nume || "" }), tel = inp({ type: "tel", inputmode: "tel", maxlength: 24, value: phone(old.tel || a.tel, ctx.clinic.prefix) });
     const dn = inp({ type: "date", min: "1900-01-01", max: today, value: old.dn || "" }), nota = h("textarea", { class: "in s", rows: 2, maxlength: NOTA_MAX, "aria-label": t.V4 });
@@ -240,9 +242,13 @@ export function mount(root, ctx) {
     nota.value = was.nota || "";
     const check = (text, on) => { const box = h("input", { type: "checkbox", checked: on }); return [box, h("label", { class: "ck" }, box, text)]; };
     const [fara, faraEl] = check(t["N2/5"], !!din?.ob.nou_pac && !old.tel), [sms, smsEl] = check(t["N2/7"], was.sms !== false);
-    const banda = h("div"), marks = h("div"), who = h("div"), doctors = h("div"), service = h("div"), err = h("p", { class: "err", role: "alert" }), go = h("div", { class: "jos" }), d = {};
+    const banda = h("div"), marks = h("div"), who = h("div"), doctors = h("div"), service = h("div"), err = h("p", { class: "err", role: "alert" }), go = h("div", { class: "jos" }), d = c.d;
     let busy = false, dead = false, aleLui = "";
     const field = (text, el) => h("label", { class: "fl" }, h("span", {}, text), el);
+    if (vechi) {
+      [nume, tel, dn, nota].forEach((x, i) => { x.value = c.scris[i]; });
+      [fara, sms].forEach((x, i) => { x.checked = c.bife[i]; });
+    }
     const free = () => { tel.disabled = fara.checked; };
     fara.addEventListener("change", free);
     free();
@@ -295,7 +301,7 @@ export function mount(root, ctx) {
       if (redraw) { drawChoice(); ore.read(true); }
     }
     let shown = "";
-    const ore = orar(ctx, f, { fara: arg.din, parte: () => cer?.parte, ales: () => {
+    const ore = orar(ctx, f, { fara: arg.din, parte: () => cer?.parte, fix: !!vechi, ales: () => {
       // тот же час: кнопку и заметку под рукой не трогаем
       const now = f.serv && f.m !== null ? laOf(f.zi, f.m) : "";
       if (now === shown) return;
@@ -318,7 +324,7 @@ export function mount(root, ctx) {
       const ob = { ...(p ? { pac: { id: p.id, c: p.c } } : { nou_pac: { nume: name, ...(number && { tel: number }), ...(dn.value && { dn: dn.value }) } }), ...(cer && { cer: cer.ob }) };
       const text = nota.value.trim(), nou = { la: laOf(f.zi, f.m), med: f.med, serv: f.serv, dur: f.dur, ...(text && { nota: text }), ...(!p && !ctx.me.med && { sms: sms.checked }) };
       const vezi = { n: name, p: p ? p.id : null, t: p ? p.t : number || "", sn: servicii().find((x) => x.id === f.serv)?.nume || "", d: f.dur };
-      await pleaca(ctx, din, Object.assign(d, { op: "programeaza", ob, nou, vezi }), err);
+      await pleaca(ctx, din, Object.assign(d, { op: "programeaza", ob, nou, vezi }), err, () => { c.dus = true; });
       busy = false;
     }
     form.append(banda, who, doctors, service, ore.el, go, marks);
@@ -331,14 +337,16 @@ export function mount(root, ctx) {
       drawChoice();
       ore.read(true);
     };
-    return { drept, update: (what) => { if (what.some((x) => x.vid === "clinica")) drawChoice(); ore.update(what); cer?.update(what); }, close: () => { dead = true; cer?.close(); ore.close(); } };
+    /** Введённое — для возврата на экран; уже отправленное не возвращается. */
+    const ciorna = () => (c.dus ? null : Object.assign(c, { f: { ...f }, scris: [nume, tel, dn, nota].map((x) => x.value), bife: [fara, sms].map((x) => x.checked) }));
+    return { drept, ciorna, update: (what) => { if (what.some((x) => x.vid === "clinica")) drawChoice(); ore.update(what); cer?.update(what); }, close: () => { dead = true; cer?.close(); ore.close(); } };
   });
 }
 
 /** Отправить новое или вместо невошедшего и показать, что с ним. */
-async function pleaca(ctx, din, d, err) {
+async function pleaca(ctx, din, d, err, dus = () => {}) {
   const ok = din ? await ctx.again(din.id, { ob: d.ob, era: d.era, nou: d.nou, vezi: d.vezi }) : (await ctx.send(d)).ok;
-  if (ok) ctx.go("asteapta", { id: ctx.last }, true);
+  if (ok) { dus(); ctx.go("asteapta", { id: ctx.last }, true); }
   else err.textContent = ctx.t.Z13;
 }
 
