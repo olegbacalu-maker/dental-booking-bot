@@ -34,16 +34,16 @@ const save = (row) => db.link(row, "");
 const half = new Map();
 
 /** Спросить PIN клиники; просроченные половины прочих уходят из памяти. */
-function cere(p, side, row = async (x) => await db.get("phones", x.id).catch(() => null) || x) {
+function cere(p, side) {
   for (const [id, h1] of half) if (id !== p.id && pin.stale(h1)) half.delete(id);
-  return pin.enter(p, half.get(p.id), side, row);
+  return pin.enter(p, half.get(p.id), side, async (x) => await db.get("phones", x.id).catch(() => null) || x);
 }
 
 async function enter(p) {
   cover(false);
   const list = await linked().catch(failed);
   if (!list) return refused(p, "");
-  const side = list.length > 1 ? back(() => choose(list), T["Z14/4"]) : null;
+  const side = list.length > 1 ? back(() => { pin.leave(); choose(list); }, T["Z14/4"]) : null;
   p = list.find((x) => x.id === p.id);
   if (!p) return location.replace(D.home);      // клинику стёрли в соседнем окне
   const got = await cere(p, side);
@@ -223,9 +223,10 @@ function moved() {
 function shut() {
   const s = ses;
   ses = null;
+  pin.leave();
   s.timers.forEach(clearInterval);
   s.view?.close?.();
-  // чужой PIN ждут и после замка, а он держит сессию: снятый экран с пациентами с ней не остаётся
+  // клавиатура PIN слушает и после замка, а с ней жива и сессия: снятый экран с пациентами в ней не остаётся
   s.view = s.sub = null;
   s.copy.close();
   s.coada.close();
@@ -294,12 +295,9 @@ async function treci(s, p) {
   // снятые со страницы узлы забывают прокрутку
   s.sub = { node: [...root().children], scrolls: [el.main, ...el.main.querySelectorAll("div")].map((e) => [e, e.scrollLeft, e.scrollTop]).filter(([, x, y]) => x || y) };
   Object.assign(s, { turning: true, incolo: p });
-  let sase = null;
-  const pad = () => root().querySelector(".pad");
   const inapoi = () => {
     if (ses !== s || s.incolo !== p) return;
-    // ответа на PIN ждут: вернувшись сейчас, человек получил бы экран PIN поверх своей клиники
-    if (!side.isConnected || (sase && sase === pad())) { s.peste = inapoi; return settle(s); }
+    pin.leave();
     jos();
     Object.assign(s, { turning: false, incolo: null });
     const { node, scrolls } = s.sub;
@@ -309,17 +307,11 @@ async function treci(s, p) {
     fresh([...s.ratat.splice(0), ...["porunci", "bani"].map((vid) => ({ vid, pr: "", name: "" }))]);
   };
   const jos = peste(s, inapoi);
-  // шесть цифр набраны, а человек уже вернулся: дальше PIN не идёт, иначе ожидание легло бы поверх его клиники
-  const got = await cere(p, side, async (x) => {
-    if (ses !== s || s.incolo !== p) return new Promise(() => {});
-    sase = pad();
-    return await db.get("phones", x.id).catch(() => null) || x;
-  });
-  // пока сверяли PIN, замок или отказ закрыл прежнюю клинику: открыть верно введённую можно, вторую поверх другой — нет
-  if (ses && (ses !== s || s.incolo !== p)) return;
-  const deep = ses ? s.deep : 0;
+  const got = await cere(p, side), deep = s.deep;
+  // замок закрыл прежнюю клинику между ответом и этой строкой: PIN спрашивает уже он
+  if (ses !== s || s.incolo !== p) return;
   if (got.code) return refused(p, got.code);
-  if (ses) shut();
+  shut();
   await open(got.p, got.box, got.held, "", deep);
 }
 

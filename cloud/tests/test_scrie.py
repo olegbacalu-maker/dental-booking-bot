@@ -657,7 +657,18 @@ S["«Назад» с PIN"] = async () => {
 S["«Назад» сразу за шестой цифрой"] = async () => {
   await two(); await tab("Z1/4"); await list(); await pick("Clinica Doi"); const pad = document.querySelector("div.pad"), six = async (d) => { for (const x of d) [...document.querySelector("div.pad").walk()].find((e) => e.a.class === "k" && e.textContent === x).fire("click"); };
   await six("111222"); await back(); await calm(); const one = [strip(), document.querySelector("div.pad") === pad]; if (!strip()) { await until(() => document.querySelector("div.pad"), "PIN снова"); await back(); } await calm(); out["«Назад» сразу за шестой цифрой — прежняя клиника, а не вечное ожидание"] = [one[1], strip(), !!document.querySelector(".tabs"), layers()];
-  await list(); await pick("Clinica Doi"); let go; N.ce = "deriveBits"; N.tine = new Promise((r) => { go = r; }); await six("111222"); await calm(); await back(); const wait = padOf("Clinica Doi"); N.tine = N.ce = null; go(); await says(W.P9.replace("{n}", 9)); await calm(); await back(); await calm(); out["«Назад», пока PIN считается, ждёт ответа, а после него — в прежнюю клинику"] = [wait, strip(), !!document.querySelector(".tabs"), layers()];
+  await list(); await pick("Clinica Doi"); let go; N.ce = "deriveBits"; N.tine = new Promise((r) => { go = r; }); await six(DOI); await calm(); await back(); const now = strip(); N.tine = N.ce = null; go(); await calm(); await beat(); out["верный PIN ещё считался, а человек ушёл: чужая клиника не открылась и ничего не нарисовала"] = [now, strip(), padOf("Clinica Doi"), layers()];
+};
+S["сеть пропала на PIN"] = async () => {
+  const { d } = await two(), arrow = () => find(W["Z14/4"]), here = () => [strip(), !!document.querySelector(".tabs"), !!document.querySelector("div.pad"), text().includes(W.P12), layers()]; await tab("Z1/4");
+  const stuck = async () => { await list(); await pick("Clinica Doi"); N.down = true; await pin(DOI); await says(W.P12); }; await stuck(); const has1 = !!arrow(); await arrow().fire("click"); await calm(); out["сеть пропала на чужом PIN: стрелка ведёт в прежнюю клинику"] = [has1, here()];
+  N.down = false; await stuck(); await back(); await calm(); out["кнопка «назад» телефона — туда же"] = here();
+  N.down = false; const n = d.calls.length, asks = N.log.filter(([x]) => x === "half/open").length; await beat(); await beat(); await idle(30); await calm(); out["сеть вернулась — брошенный вход молчит"] = [here(), d.calls.length - n, N.log.filter(([x]) => x === "half/open").length - asks];
+  await stuck(); nav.onLine = false; await press(W.Z14); await calm(); const two2 = [text().includes(W.P12), !!arrow()]; await arrow().fire("click"); await calm(); out["без сети до самого PIN: стрелка есть и ведёт туда же"] = [two2, here()]; nav.onLine = true; N.down = false;
+  await list(); await pick("Clinica Doi"); await typed(DOI); await synced(); await list(); await pick("Clinica Unu"); await typed(UNU); await synced(); await tab("Z1/4"); await list(); await pick("Clinica Doi"); N.down = true; for (let k = 0; k < 5; k += 1) await pin("111222"); await says(W.P12); const five = !!arrow(); await arrow().fire("click"); await calm(); out["пять неверных без сети: стрелка есть и ведёт туда же"] = [five, here()]; N.down = false;
+};
+S["одна клиника без сети"] = async () => {
+  await clin(); nav.onLine = false; N.down = true; open(); await says(W.P12); await calm(); const a = !!find(W["Z14/4"]); nav.onLine = true; await press(W.Z14); await pin("402917"); await says(W.P12); out["одна клиника: на экране без сети стрелки нет, возвращаться некуда"] = [a, !!find(W["Z14/4"])]; N.down = false;
 };
 S["поручение дописалось позже"] = async () => {
   const { c } = await two(); N.answer = { "porunci/pune": "slow_down", "porunci/trimite": "slow_down", porunci: "slow_down" };
@@ -726,7 +737,13 @@ _MOVE_WANT = {
     "кнопка на экране — то же; копия дальше живёт": ["Clinica Unu", True, 0],
     "визит пришёл, пока стоял PIN, — виден после возврата, не раньше": [False, True],
     "«Назад» сразу за шестой цифрой — прежняя клиника, а не вечное ожидание": [False, "Clinica Unu", True, 1],
-    "«Назад», пока PIN считается, ждёт ответа, а после него — в прежнюю клинику": [True, "Clinica Unu", True, 1],
+    "верный PIN ещё считался, а человек ушёл: чужая клиника не открылась и ничего не нарисовала": ["Clinica Unu", "Clinica Unu", False, 1],
+    "сеть пропала на чужом PIN: стрелка ведёт в прежнюю клинику": [True, ["Clinica Unu", True, False, False, 1]],
+    "кнопка «назад» телефона — туда же": ["Clinica Unu", True, False, False, 1],
+    "сеть вернулась — брошенный вход молчит": [["Clinica Unu", True, False, False, 1], 0, 0],
+    "без сети до самого PIN: стрелка есть и ведёт туда же": [[True, True], ["Clinica Unu", True, False, False, 1]],
+    "пять неверных без сети: стрелка есть и ведёт туда же": [True, ["Clinica Unu", True, False, False, 1]],
+    "одна клиника: на экране без сети стрелки нет, возвращаться некуда": [False, False],
     "поручение дописалось, пока открыт список: листа без «Назад» не остаётся": [True, False, "Clinica Unu", 1],
     "поручение дописалось под PIN: «Назад» ведёт в прежнюю клинику": [True, True, "Clinica Unu", False],
     "искали пациента и передумали — вопроса нет": True,
