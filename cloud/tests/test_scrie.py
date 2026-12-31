@@ -810,11 +810,16 @@ S["замок"] = async () => {
 };
 S["отправили"] = async () => {
   const c = await clin(); await full(); await tab("Z1/2"); await calm(); await tab("Z1/3"); await calm(); await send(); await one(c, 1); await calm(); await tab("Z1"); await calm(); await tab("Z1/3"); await calm(); out["отправили — форма пустая, запись одна"] = [gol(), has(W.N7.split(" · ")[0] + " · "), sentN(c)];
-  await full("Proba Doi", "12:00"); let go; N.tine = new Promise((r) => { go = r; }); find(W.N7.split(" · ")[0] + " · ").fire("click"); await calm(); await tab("Z1/2"); await calm(); await tab("Z1/3"); await calm(); const seen = stare()[0], b2 = find(W.N7.split(" · ")[0] + " · "); b2?.fire("click"); await calm(); N.tine = null; go(); await arrived(c, 2); await beat(); await tab("Z1"); await calm(); await tab("Z1/3"); await calm(); out["ушли, пока запись ложилась, вернулись и нажали снова — запись одна, форма пустая"] = [seen, sentN(c), gol()];
+  await full("Proba Doi", "12:00"); let go; N.tine = new Promise((r) => { go = r; }); find(W.N7.split(" · ")[0] + " · ").fire("click"); await calm(); await tab("Z1/2"); await calm(); await tab("Z1/3"); await calm(); const seen = stare()[0]; await hour("11:00"); const b2 = !!find(W.N7.split(" · ")[0] + " · "); await send(); await calm(); N.tine = null; go(); await arrived(c, 2); await beat(); await tab("Z1"); await calm(); await tab("Z1/3"); await calm(); out["ушли, пока запись ложилась, вернулись и нажали снова — запись одна, форма пустая"] = [seen, b2, sentN(c), gol()];
+  await full("Proba Trei", "14:00"); N.tine = new Promise((r) => { go = r; }); await send(); await calm(); await tab("Z1/2"); await calm(); N.tine = null; go(); await arrived(c, 3); await calm(); await tab("Z1/3"); await calm(); out["запись легла, пока были на другой вкладке, — форма пустая"] = [sentN(c), gol()];
 };
 S["час"] = async () => {
   const c = await clin(); await full(); await tab("Z1/2"); c.zi("ana", MAI, [VIZ(9, 600, { p: { id: 9, c: "9f3a11c9", n: "Alt Om" } })]); c.pulses(); await beat(); await tab("Z1/3"); await calm(); const list = [...document.querySelector(".os").walk()].filter((e) => e.tag === "button").map(clean);
   out["час заняли: его нет, соседний сам не выбран, отправить нечего, прочее на месте"] = [list.includes("10:00"), list.includes("10:15") || list.includes("10:30"), stare().slice(0, 3), has(W.N7.split(" · ")[0] + " · ")];
+};
+S["час короткого визита"] = async () => {
+  const c = await clin(); await full(); const sel = document.querySelector("select"); sel.value = "10"; sel.fire("change", { target: sel }); await calm(); await hour("10:00"); await calm(); const was = stare()[2].at(-1); await tab("Z1/2"); c.zi("ana", MAI, [VIZ(9, 600, { d: 10, p: { id: 9, c: "9f3a11c9", n: "Alt Om" } })]); c.pulses(); await beat(); await tab("Z1/3"); await calm();
+  out["короткий визит: час заняли, до соседнего десять минут — сам он не выбран"] = [was, !!find("10:10"), on1().some((x) => /^\d\d:\d\d$/.test(x)), has(W.N7.split(" · ")[0] + " · ")];
 };
 S["день ещё читается"] = async () => {
   const c = await clin(); await full(); await tab("Z1/2"); c.zi("ana", MAI, [VIZ(9, 600, { p: { id: 9, c: "9f3a11c9", n: "Alt Om" } })]); c.pulses(); await beat(); let go; N.ce = "decrypt"; N.tine = new Promise((r) => { go = r; }); await tab("Z1/3"); await idle(20); const early = [has(W.N7.split(" · ")[0] + " · "), stare()[0]]; N.tine = N.ce = null; go(); await calm(); out["пока день читается, прежний час отправить нельзя"] = [early, has(W.N7.split(" · ")[0] + " · "), sentN(c)];
@@ -845,8 +850,10 @@ _DRAFT_WANT = {
     "замок рукой и по времени: после PIN форма пустая": [True, True],
     "страницу закрыли — форма пустая": [True, 0],
     "отправили — форма пустая, запись одна": [True, False, 1],
-    "ушли, пока запись ложилась, вернулись и нажали снова — запись одна, форма пустая": ["Proba Doi", 2, True],
+    "ушли, пока запись ложилась, вернулись и нажали снова — запись одна, форма пустая": ["Proba Doi", True, 2, True],
+    "запись легла, пока были на другой вкладке, — форма пустая": [3, True],
     "час заняли: его нет, соседний сам не выбран, отправить нечего, прочее на месте": [False, True, ["Proba Cioarna", "060000078", ["Dr. Ana Exemplu", "Consultație", "MÂINE"]], False],
+    "короткий визит: час заняли, до соседнего десять минут — сам он не выбран": ["10:00", True, False, False],
     "пока день читается, прежний час отправить нельзя": [[False, "Proba Cioarna"], False, 0],
     "«Programare nouă» — форма новая, а начатая ждёт на вкладке": [[False, False], True],
     "час прошёл: его больше нет и отправить нечего": ["10:00", False, False, "Proba Tarziu"],
