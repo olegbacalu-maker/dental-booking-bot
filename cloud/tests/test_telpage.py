@@ -739,7 +739,7 @@ async function open(path = "/app/zi", hash = "", more = {}) {
   doc = dom({ ...page, ...more }, hash); location.pathname = path; doc.hidden = false; for (const k of Object.keys(on)) delete on[k];
   const listen = (t, f) => { (on[t] ||= []).push(f); }; doc.addEventListener = listen; globalThis.addEventListener = listen; globalThis.removeEventListener = () => {};
   globalThis.requestAnimationFrame = (f) => setImmediate(f); globalThis.setInterval = (f, ms) => { const t = real.setI(f, 1e8); timers.push(t); (N.every ||= {})[ms] = f; return t; };
-  globalThis.setTimeout = (f, ms) => ms === 4000 && /tacut/.test(f) ? void (N.tace = f) : real.set(f, ms >= 1500 ? (ms === 1500 ? 5 : 1e6) : Math.min(ms, 5)); location.reload = () => { N.reload = true; };
+  globalThis.setTimeout = (f, ms) => ms === 4000 && /ecran/.test(f) ? void (N.tace = f) : real.set(f, ms >= 1500 ? (ms === 1500 ? 5 : 1e6) : Math.min(ms, 5)); location.reload = () => { N.reload = true; };
   N.depth = 0; const push = history.pushState.bind(history); history.pushState = (...a) => { N.depth += 1; push(...a); };
   history.go = (n) => { if (N.depth + n < 0) return; N.depth += n; setImmediate(() => (on.popstate || []).forEach((f) => f())); }; history.back = () => history.go(-1);
   Object.defineProperty(El.prototype, "isConnected", { get() { return true; }, configurable: true }); Object.defineProperty(El.prototype, "children", { get() { return this.kids.filter((k) => k instanceof El); }, configurable: true });
@@ -905,7 +905,7 @@ const locul = (yes, ask = async () => { nav.asked.push("persist"); return false;
 const banda = () => !!document.querySelector(".pune"), acasa = async () => { await press(W.Z1); await idle(20); }, mai = async () => { await press(W["Z1/4"]); await idle(20); }, are = (...k) => k.map((x) => text().includes(W[x]));
 S["значок: событие до PIN"] = async () => {
   world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); const run = linkIt("AAAA1111"); await says(W.P1); const e = bip("accepted"), early = [e.oprit, text().includes(W.M23)]; await pin("402917"); await pin("402917"); await working(); await run; await synced(); await idle(20);
-  const seen = [banda(), ...are("M24", "M24/2")]; await press(W["Z1/2"]); await idle(20); const altul = banda(); await acasa(); await press(W.M23); await idle(20); out["событие пришло до PIN — сбережено: полоса на дне, на других вкладках её нет, нажатие зовёт окно браузера"] = [early, seen, altul, e.cerut, banda()];
+  const seen = [banda(), ...are("M24", "M24/2")]; await press(W["Z1/2"]); await idle(20); const altul = banda(); await acasa(); if (find(W.M23)) await press(W.M23); await idle(20); out["событие пришло до PIN — сбережено: полоса на дне, на других вкладках её нет, нажатие зовёт окно браузера"] = [early, seen, altul, e.cerut, banda()];
   await mai(); const wait1 = are("M24/4", "M23"); locul(false, async () => { nav.asked.push("persist"); nav.storage.persisted = async () => true; return true; }); (on.appinstalled || []).forEach((f) => f()); await idle(30); out["поставили — сказано открыть с него, браузер спрошен заново, и строка говорит его ответ"] = [wait1, nav.asked, are("M21", "M22", "M23")];
 };
 S["значок: событие после PIN, отказ"] = async () => {
@@ -915,7 +915,7 @@ S["значок: событие после PIN, отказ"] = async () => {
 };
 S["значок: крестик"] = async () => { world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); await first(); const e = bip("accepted"); await idle(20); await document.querySelector(".pune").querySelectorAll("button").at(-1).fire("click"); await idle(20); const shut = banda(); await mai(); out["крестик — тот же отказ: окно браузера не открывалось, пункт остался"] = [shut, e.cerut, !!find(W.M23), phones()[0].ecran]; };
 S["значок: браузер молчит"] = async () => {
-  world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); await first(); await idle(20); const was = banda(); N.tace(); await idle(20); const seen = banda(); await press(W.M23); await idle(20); out["события нет — полоса ждёт четыре секунды, нажатие говорит, где это в меню"] = [was, seen, are("M24/3", "M23")]; await mai(); out["в «Mai mult» — та же подсказка"] = are("M22", "M24/3");
+  world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); await first(); await idle(20); const was = banda(); N.tace(); await idle(20); const seen = banda(); if (seen) await press(W.M23); await idle(20); out["события нет — полоса ждёт четыре секунды, нажатие говорит, где это в меню"] = [was, seen, are("M24/3", "M23")]; await mai(); out["в «Mai mult» — та же подсказка"] = are("M22", "M24/3");
   const e = bip("accepted"); await idle(20); const iar = are("M23", "M24/3"); await acasa(); const sus = are("M23", "M24/3"); await press(W.M23); await idle(20); out["событие пришло после подсказки — кнопка вернулась и зовёт окно браузера"] = [iar, sus, e.cerut];
   void open(); await typed("402917"); await synced(); N.tace(); await idle(20); out["уже поставили — вкладка, открытая заново, не предлагает"] = [banda(), phones()[0].ecran];
 };
