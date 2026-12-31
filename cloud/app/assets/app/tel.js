@@ -1,11 +1,16 @@
 // Приложение сотрудника: вход и замок, шапка с часом копии, нижняя панель, реестр экранов, «Pacienți» и «Mai mult».
 const D = document.body.dataset, T = JSON.parse(D.t);
+let ses = null;
+// `oferta` — готовность браузера поставить значок: приходит до PIN и только раз, поэтому слушаем раньше, чем грузим остальное
+let oferta = null, tacut = false, pus = false, pastrate;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); oferta = e; ecran(); });
+window.addEventListener("appinstalled", () => { oferta = null; pus = true; ecran(); keep(); });
 const [db, ui, cards, pin, leaga] = await Promise.all([D.store, D.ui, D.cards, D.pin, D.leaga].map((x) => import(x)));
 const { h, icon, btn, link, big, end, warn, screen, tile, api, say, local, hm, long, short, cap, many, addDays, back } = ui;
 const DAY_SCREENS = Object.fromEntries(await Promise.all(["zi", "fisa", "scrie", "cer"].map(async (k) => [k, await import(D[k])])));
 const [{ coada, netrimise }, notif] = await Promise.all([D.porunci, D.notif].map((x) => import(x)));
 
-const POLL = 20000, IDLE = 5 * 60000, AWAY = 60000, WATCH = 5000, LOAD = 30000;
+const POLL = 20000, IDLE = 5 * 60000, AWAY = 60000, WATCH = 5000, LOAD = 30000, TACE = 4000;
 // код сервера → [заголовок, текст]; «стереть» — только своя клиника; `sters` — стирает сам человек
 const WIPE = { phone_off: ["M6", "M6/2"], opt_off: ["M7", "M7/2"], half_gone: ["P11"], sters: ["M2/2"] };
 const SHUT = { phone_lipsa: ["Z16"], opt_neplatit: ["M8", "M8/2"], license_off: ["M8", "M8/2"], prea_multi: ["M9", "M9/2"], ios_off: ["L15"] };
@@ -13,7 +18,6 @@ const RELINK = ["phone_off", "phone_lipsa", "half_gone"];
 const BAND = { key_changed: "M10/2", se_verifica: "Z12", depozit_off: "Z12", slow_down: "Z15", prea_multe_fise: "Z19" };
 const STATE = { neprimit: "Z18", lipsa: "Z9", se_pregateste: "Z8", noua: "Z10", prea_multe_fise: "Z19", drept: "S17" };
 
-let ses = null;
 const root = () => document.getElementById("app");
 const zone = () => ses?.copy.clinic()?.fus;
 const today = (at = Date.now()) => local(at, zone()).zi;
@@ -142,14 +146,62 @@ async function open(p, box, held, note = "", deep = 0) {
   s.timers.push(setInterval(tick, POLL), setInterval(watch, WATCH));
   tick();
   if (ui.standalone()) keep();
+  else verifica();
   numara(s);
   // адрес подписки у браузера меняется сам: сервер узнаёт новый, выключенное не включается
   notif.stare(s.p).catch(() => {});
 }
 
-/** Не дать браузеру вытеснить копию. Просим только из значка: вкладке Samsung отказывает; отказ ничего не меняет. */
+/** Не дать браузеру вытеснить копию. Просим из значка и когда его поставили: вкладке Samsung отказывает; отказ ничего не меняет. */
 async function keep() {
   try { if (!await navigator.storage.persisted()) await navigator.storage.persist(); } catch { /* не умеет — живём без этого */ }
+  await verifica();
+}
+/** Сбережёт ли браузер данные — его словами: да, нет или null, когда он не говорит. */
+async function verifica() {
+  const got = await db.soon((async () => navigator.storage.persisted())()).catch(() => null);
+  pastrate = typeof got === "boolean" ? got : null;
+  ecran();
+}
+
+// ---------- значок на экране телефона ----------
+
+/** Сменилось что-то о значке или о сбережении: полоса и «Mai mult». */
+function ecran() {
+  if (!ses?.ready) return;
+  paint();
+  if (!ses.turning && ses.stack.at(-1)?.name === "mai") ses.view?.update?.();
+}
+/** Поставить значок; браузер окна не дал — сказать, где это в его меню. Отказ запоминает телефон, а не клиника. */
+async function instaleaza() {
+  const s = ses, e = oferta;
+  oferta = null;
+  if (!e) { s.sfat = true; return ecran(); }
+  const got = await (async () => { await e.prompt(); return (await e.userChoice).outcome; })().catch(() => "");
+  if (got === "accepted") pus = true;
+  else if (got) nevrut(s);
+  else s.sfat = true;
+  if (ses === s) ecran();
+}
+function nevrut(s) {
+  s.p.ecran = "nu";
+  db.patch(s.p.id, { ecran: "nu" }).catch(() => {});
+}
+/** Предлагаем во вкладке, где данные не сбережены, и пока не отказались. */
+const propune = (s) => !ui.isIos() && !ui.standalone() && !pus && (pastrate === false || pastrate === null) && (oferta || tacut || s.sfat) && ![s.p, ...s.alte].some((x) => x.ecran === "nu");
+const banda = (s) => h("div", { class: "wa pune", role: "status" }, icon("plus", 23), h("div", {}, h("b", {}, T.M24), T[s.sfat ? "M24/3" : "M24/2"], !s.sfat && btn(T.M23, instaleaza)),
+  h("button", { type: "button", class: "b", "aria-label": T["Z14/5"], onclick: () => { nevrut(s); paint(); } }, icon("x", 18)));
+
+/** Строки «Mai mult»: сбережены ли данные и что сделать, если нет. */
+function pastrare(s) {
+  if (ui.isIos() || pastrate === undefined) return [];
+  const icoana = ui.standalone(), text = pastrate ? T["M21/2"] : pastrate === null ? !icoana && T["M22/5"] : T[!icoana ? "M22/2" : s.refuz ? "M22/4" : "M22/3"];
+  const stare = [icon(pastrate ? "check" : "warn", 22), h("span", { class: "m" }, h("b", {}, T[pastrate ? "M21" : pastrate === null ? "M22/6" : "M22"]), text && h("small", {}, text))];
+  // из значка второй раз просит сам человек
+  const din = icoana && pastrate === false ? h("button", { type: "button", onclick: async () => { await keep(); s.refuz = !pastrate; if (ses === s) ecran(); } }, stare) : h("div", { class: "st" }, stare);
+  const sfat = pus ? T["M24/4"] : s.sfat && T["M24/3"];
+  return [h("li", {}, din), !icoana && h("li", {}, sfat ? h("div", { class: "st" }, icon("plus", 22), h("span", { class: "m", role: "status" }, h("small", {}, sfat)))
+    : h("button", { type: "button", onclick: instaleaza }, icon("plus", 22), h("span", { class: "m" }, h("b", {}, T.M23))))].filter(Boolean);
 }
 
 /** Новые заявки: в памяти только их номера, число на значке считается заново при каждой смене. */
@@ -415,6 +467,7 @@ function paint() {
   const lost = ses.coada.lista().filter((x) => x.deschis && x.s.k === "tarziu" && !(top === "asteapta" && x.o.id === arg.id));
   if (lost.length && top !== "trimise") list.push(h("div", { class: "wa", role: "status" }, icon("warn", 23), h("div", {}, h("b", {}, T[lost.some((x) => x.s.luat) ? "S22" : "S18"]),
     btn(T["M1/2"], () => go("trimise"), "w"))));
+  if (top === "zi" && !list.length && propune(ses)) list.push(banda(ses));
   el.band.replaceChildren(...list);
   const cur = { fisa: "pacienti", vizita: "zi", muta: "zi", asteapta: "zi", trimise: "mai", cer: "mai", cerere: "mai", notif: "mai" }[top] || top, open1 = ses.coada.deschise() + cereri(ses);
   el.nav.replaceChildren(...NAV.map(([name, pic, word]) => h("button", { type: "button", class: cur === name ? "on" : "",
@@ -567,16 +620,18 @@ function more(box, c) {
   };
   const fingers = h("li"), sent = item("list", T["M1/2"], () => go("trimise")), cer = c.me.drept.includes("cereri") && item("inbox", T.M1, () => go("cer"));
   const badge = (el, n) => { el.querySelector(".nr")?.remove(); if (n) el.querySelector(".m").append(h("em", { class: "nr" }, String(n))); };
-  const count = () => { badge(sent, s.coada.deschise()); if (cer) badge(cer, cereri(s)); };
+  const loc = h("ul", { class: "menu" });
+  const count = () => { badge(sent, s.coada.deschise()); if (cer) badge(cer, cereri(s)); loc.replaceChildren(...pastrare(s)); loc.hidden = !loc.firstChild; };
   count();
   box.append(...[h("ul", { class: "menu" },
     cer, notif.are() && item("bell", T["M1/3"], () => go("notif")), s.alte.length > 0 && item("move", T.M19, clinici), item("plus", T.M13, another), sent,
     item("key", T["M1/4"], () => turn(pin.change)), fingers,
     item("lock", T["M1/6"], lock)),
   c.me.drept.includes("bani") && h("ul", { class: "menu" }, h("li", {}, h("a", { href: D.cont, target: "_blank", rel: "noopener" }, icon("building", 22), h("span", { class: "m" }, h("b", {}, T.M12), h("small", {}, T["M12/2"])), icon("go", 18)))),
-  h("ul", { class: "menu" }, item("trash", T.M2, () => erase(s.p, box, () => mount()), "", "r")), h("p", { class: "fine" }, T.M5)].filter(Boolean));
+  loc, h("ul", { class: "menu" }, item("trash", T.M2, () => erase(s.p, box, () => mount()), "", "r")), h("p", { class: "fine" }, T.M5)].filter(Boolean));
   pin.canFinger(s.p).then((yes) => yes && fingers.replaceWith(h("li", {}, h("button", { type: "button", role: "switch", "aria-checked": String(pin.hasFinger(s.p)), onclick: () => turn(pin.switchFinger) },
     icon("finger", 22), h("span", { class: "m" }, h("b", {}, T["M1/5"])), h("i", { class: "tgl" })))));
+  verifica();
   return { update: count };
 }
 
@@ -598,6 +653,7 @@ async function begin() {
   navigator.serviceWorker?.register(D.sw).catch(() => {});
   document.addEventListener("visibilitychange", visible);
   window.addEventListener("popstate", goBack);
+  setTimeout(() => { tacut = true; ecran(); }, TACE);
   for (const on of ["online", "offline"]) window.addEventListener(on, () => { if (ses?.ready) { Object.assign(ses.copy.state, { net: navigator.onLine !== false, heard: false }); paint(); tick(); } });
   // касания на чужом PIN открытую клинику не продлевают
   for (const kind of ["pointerdown", "keydown"]) window.addEventListener(kind, () => { if (ses && !ses.incolo) ses.touched = pin.mark(); }, { capture: true, passive: true });

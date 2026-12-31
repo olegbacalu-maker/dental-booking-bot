@@ -390,6 +390,21 @@ T = {
     "M20/4": "Dacă treceți la {nume}, ce ați completat se pierde.",
     "M20/5": "Rămâi aici",
     "M20/6": "Treci la altă clinică",
+    "M21": "Datele sunt protejate de ștergere",
+    "M21/2": "Browserul nu le șterge singur. Dispar dacă ștergeți datele browserului.",
+    "M22": "Datele nu sunt protejate de ștergere",
+    "M22/2": "Când telefonul rămâne fără loc, browserul le poate șterge și telefonul trebuie legat din nou. "
+             "Instalați aplicația și deschideți-o cu pictograma „Ziua”.",
+    "M22/3": "Când telefonul rămâne fără loc, browserul le poate șterge și telefonul trebuie legat din nou. Atingeți aici ca să cerem păstrarea lor.",
+    "M22/4": "Browserul nu a acceptat acum. Încercați din nou peste câteva zile.",
+    "M22/5": "Pentru siguranță, instalați aplicația și deschideți-o cu pictograma „Ziua”.",
+    "M22/6": "Browserul nu spune dacă păstrează datele",
+    "M23": "Instalează pe telefon",
+    "M24": "Instalați aplicația pe telefon",
+    "M24/2": "În browser, datele se pot șterge când telefonul rămâne fără loc. Aplicația deschisă cu pictograma ei cere păstrarea lor.",
+    "M24/3": "Din meniul browserului (trei puncte sau trei linii) alegeți „Instalați aplicația” sau „Adăugați pe ecranul de pornire”. "
+             "Dacă pictograma „Ziua” este deja pe ecran, deschideți aplicația cu ea.",
+    "M24/4": "Pictograma „Ziua” apare pe ecranul telefonului. Deschideți aplicația cu ea: telefonul nu trebuie legat din nou.",
     # «Notificări»
     "M14": "Notificări pe acest telefon",
     "M14/2": "pornite",

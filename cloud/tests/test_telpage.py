@@ -2,6 +2,7 @@
 import json
 import re
 import sys
+from urllib.parse import urljoin
 
 from harness import CLOUD, ROOT, Client, Result, Server
 
@@ -48,6 +49,8 @@ def suite_pages(res: Result) -> None:
         res.check("каждый файл страницы открывается на адресе телефона и хранится вечно",
                   [u for u, f in files.items() if (f.status, "immutable" in f.headers.get("cache-control", "")) != (200, True)], [])
         res.check("манифест и sw-zi.js — без долгого кеша", [(f.status, f.headers.get("cache-control")) for f in (anon.get(p, ZI) for p in (tel_page.MANIFEST_PATH, tel_page.SW_PATH))], [(200, "no-cache")] * 2)
+        res.check("значок ведёт на страницу телефона, а манифеста и дверей кабинета на его адресе нет",
+                  [json.loads(anon.get(tel_page.MANIFEST_PATH, ZI).body)["start_url"], *(anon.get(p, ZI).status for p in ("/app/zi", pwa.MANIFEST_PATH, "/cont", "/app"))], ["/app/zi", 200, 404, 404, 404])
         res.check("на `cloud` страницы телефона нет", [anon.get(p, {"Host": "cloud.dentpilot.md"}).status for p in PAGES], [404, 404])
         icon = pwa.ICON_PATH.format(key="192")
         res.check("значок открыт на адресе телефона", anon.get(icon, ZI).status, 200)
@@ -177,6 +180,9 @@ def suite_icon(res: Result) -> None:
     """Свой значок: манифест, оболочка без сети, чужие запросы не тронуты; у кабинета — ничего нового."""
     m = json.loads(tel_pwa.manifest_json())
     res.check("манифест — свой, не кабинета", (m["id"], m["start_url"], m["scope"], m["short_name"], m["display"]), ("/app/zi", "/app/zi", "/app/", "Ziua", "standalone"))
+    zi, cab = "https://zi.dentpilot.md", "https://cloud.dentpilot.md"
+    res.ok("оба значка на одном телефоне: у каждого свой адрес, чужого в своей области нет", urljoin(zi, m["id"]) != urljoin(cab, pwa.MANIFEST["id"])
+           and urljoin(zi, m["start_url"]).startswith(urljoin(zi, m["scope"])) and not urljoin(zi, m["start_url"]).startswith(urljoin(cab, pwa.MANIFEST["scope"])))
     res.check("манифест кабинета не тронут", (pwa.MANIFEST["id"], pwa.MANIFEST["start_url"]), ("/cont", "/cont"))
     sw = tel_pwa.sw_js()
     out = _node(res, _SW_RUN, {"sw.js": sw})
@@ -733,7 +739,7 @@ async function open(path = "/app/zi", hash = "", more = {}) {
   doc = dom({ ...page, ...more }, hash); location.pathname = path; doc.hidden = false; for (const k of Object.keys(on)) delete on[k];
   const listen = (t, f) => { (on[t] ||= []).push(f); }; doc.addEventListener = listen; globalThis.addEventListener = listen; globalThis.removeEventListener = () => {};
   globalThis.requestAnimationFrame = (f) => setImmediate(f); globalThis.setInterval = (f, ms) => { const t = real.setI(f, 1e8); timers.push(t); (N.every ||= {})[ms] = f; return t; };
-  globalThis.setTimeout = (f, ms) => real.set(f, ms >= 1500 ? (ms === 1500 ? 5 : 1e6) : Math.min(ms, 5)); location.reload = () => { N.reload = true; };
+  globalThis.setTimeout = (f, ms) => ms === 4000 && /tacut/.test(f) ? void (N.tace = f) : real.set(f, ms >= 1500 ? (ms === 1500 ? 5 : 1e6) : Math.min(ms, 5)); location.reload = () => { N.reload = true; };
   N.depth = 0; const push = history.pushState.bind(history); history.pushState = (...a) => { N.depth += 1; push(...a); };
   history.go = (n) => { if (N.depth + n < 0) return; N.depth += n; setImmediate(() => (on.popstate || []).forEach((f) => f())); }; history.back = () => history.go(-1);
   Object.defineProperty(El.prototype, "isConnected", { get() { return true; }, configurable: true }); Object.defineProperty(El.prototype, "children", { get() { return this.kids.filter((k) => k instanceof El); }, configurable: true });
@@ -893,6 +899,35 @@ S["память и значок"] = async () => {
   world(); await place("c1", "Clinica Unu", "AAAA1111"); const run = linkIt("AAAA1111"); await pin("402917"); const st = idb.disk.get("dentpilot-rez").get("phones"), put = st.rows.set.bind(st.rows); st.rows.set = () => { throw new Error("quota"); }; await pin("402917"); await says(W.L14); st.rows.set = put; void run;
   out["строка не записалась — телефон снят и у клиники"] = [sent("phone/off").length, Object.keys(N.phones).length, phones().length];
 };
+/** Браузер готов поставить значок; `raspuns` — что ответит человек в его окне. */
+const bip = (raspuns) => { const e = { oprit: 0, cerut: 0, preventDefault() { e.oprit += 1; }, prompt() { e.cerut += 1; if (!raspuns) throw new Error("used"); }, userChoice: Promise.resolve({ outcome: raspuns }) }; on.beforeinstallprompt[0](e); return e; };
+const locul = (yes, ask = async () => { nav.asked.push("persist"); return false; }) => { nav.asked = []; nav.storage.persisted = typeof yes === "function" ? yes : async () => yes; nav.storage.persist = ask; };
+const banda = () => !!document.querySelector(".pune"), acasa = async () => { await press(W.Z1); await idle(20); }, mai = async () => { await press(W["Z1/4"]); await idle(20); }, are = (...k) => k.map((x) => text().includes(W[x]));
+S["значок: событие до PIN"] = async () => {
+  world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); const run = linkIt("AAAA1111"); await says(W.P1); const e = bip("accepted"), early = [e.oprit, text().includes(W.M23)]; await pin("402917"); await pin("402917"); await working(); await run; await synced(); await idle(20);
+  const seen = [banda(), ...are("M24", "M24/2")]; await press(W["Z1/2"]); await idle(20); const altul = banda(); await acasa(); await press(W.M23); await idle(20); out["событие пришло до PIN — сбережено: полоса на дне, на других вкладках её нет, нажатие зовёт окно браузера"] = [early, seen, altul, e.cerut, banda()];
+  await mai(); const wait1 = are("M24/4", "M23"); locul(false, async () => { nav.asked.push("persist"); nav.storage.persisted = async () => true; return true; }); (on.appinstalled || []).forEach((f) => f()); await idle(30); out["поставили — сказано открыть с него, браузер спрошен заново, и строка говорит его ответ"] = [wait1, nav.asked, are("M21", "M22", "M23")];
+};
+S["значок: событие после PIN, отказ"] = async () => {
+  world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); await place("c2", "Clinica Doi", "BBBB2222"); await first(); await idle(20); const none = banda(); let e = bip("dismissed"); await idle(20); const seen = banda(); await press(W.M23); await idle(20); const dupa = banda(); e = bip("accepted"); await idle(20); const iar = banda(); await mai(); const rind = !!find(W.M23);
+  out["отказались — полосы больше нет и с новым событием, пункт в «Mai mult» остался"] = [none, seen, dupa, iar, rind]; void open(); await typed("402917"); await synced(); bip("accepted"); await idle(20); out["открыли заново — не предлагаем"] = banda(); await first("BBBB2222", "718305"); bip("accepted"); await idle(20); out["подключили вторую клинику — отказ помнит телефон, а не клиника"] = banda();
+  await mai(); await press(W.M23); await idle(20); out["из «Mai mult» поставить можно и после отказа"] = are("M24/4")[0];
+};
+S["значок: крестик"] = async () => { world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); await first(); const e = bip("accepted"); await idle(20); await document.querySelector(".pune").querySelectorAll("button").at(-1).fire("click"); await idle(20); const shut = banda(); await mai(); out["крестик — тот же отказ: окно браузера не открывалось, пункт остался"] = [shut, e.cerut, !!find(W.M23), phones()[0].ecran]; };
+S["значок: браузер молчит"] = async () => {
+  world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); await first(); await idle(20); const was = banda(); N.tace(); await idle(20); const seen = banda(); await press(W.M23); await idle(20); out["события нет — полоса ждёт четыре секунды, нажатие говорит, где это в меню"] = [was, seen, are("M24/3", "M23")]; await mai(); out["в «Mai mult» — та же подсказка"] = are("M22", "M24/3");
+};
+S["значок: окно не открылось"] = async () => { world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); await first(); bip(""); await idle(20); await press(W.M23); await idle(20); out["браузер окна не дал — подсказка про меню, а не тишина"] = [banda(), ...are("M24/3")]; };
+S["значок: открыто из него"] = async () => {
+  world(); locul(false); await place("c1", "Clinica Unu", "AAAA1111"); await first(); const n = sent("link/start").length, media = globalThis.matchMedia; const r = open(); globalThis.matchMedia = () => ({ matches: true }); await until(() => document.querySelector("div.pad"), "PIN из значка"); const pinul = [!!document.querySelector("div.pad"), text().includes(W.L1)]; await typed("402917"); await r; await synced(); bip("accepted"); N.tace(); await idle(20);
+  const b = banda(); await mai(); out["из значка — сразу PIN, подключать заново не просят; ставить не предлагают"] = [pinul, sent("link/start").length - n, b, !!find(W.M23)]; out["браузер отказал — сказано и можно попросить снова"] = are("M22/3"); await press(W.M22); await idle(30); const nu = are("M22/4")[0]; locul(true); await press(W.M22); await idle(30); out["снова отказал — сказано; согласился — строка сменилась"] = [nu, are("M21", "M21/2", "M22")]; globalThis.matchMedia = media;
+};
+S["значок: данные уже сбережены"] = async () => { world(); locul(true); await place("c1", "Clinica Unu", "AAAA1111"); await first(); bip("accepted"); N.tace(); await idle(20); const b = banda(); await mai(); out["сбережены и во вкладке — полосы нет, строка это говорит, пункт установки есть"] = [b, are("M21", "M22"), !!find(W.M23)]; };
+S["значок: браузер не говорит"] = async () => { const got = []; for (const f of [async () => { throw new Error("no"); }, async () => undefined]) { world(); locul(f); await place("c1", "Clinica Unu", "AAAA1111"); await first(); await mai(); got.push(are("M22/6", "M21", "M22")); } out["ответа нет — ни «protejate», ни «nu sunt protejate»"] = got; };
+S["значок: iPhone"] = async () => {
+  world(); locul(false); const ua = nav.userAgent; nav.userAgent = "iPhone"; await place("c1", "Clinica Unu", "AAAA1111"); nav.standalone = true; await first("AAAA1111", "402917", { ios: "1" }); N.tace(); await idle(20); const b = banda(); await mai(); out["iPhone: ни полосы, ни новых строк"] = [b, are("M21", "M22", "M22/6", "M23")]; delete nav.standalone; nav.userAgent = ua;
+  locul(async () => false, async () => { nav.asked.push("persist"); throw new Error("no"); });
+};
 S["поиск открыт раньше карточки клиники"] = async () => {
   world(); const c = await place("c1", "Clinica Unu", "AAAA1111"), id = numar(c.keys.fise, "clinica", ""); c.hide.add(id); const run = linkIt("AAAA1111"); await pin("402917"); await pin("402917"); await working(); await run; await find1("vera"); await says("Vera"); const was = await find1("vera");
   c.hide.clear(); c.pulse("fise"); let k = 0; await until(() => (k++ % 50 || (on.online || []).forEach((f) => f()), /0\d{3} \d\d \d{3}/.test(text())), "телефон по-местному");
@@ -957,6 +992,22 @@ _APP_WANT = {
     "датчик есть, а секрета нет — не включён и сказано": [True, None, True, 0],
     "без файла пальца всё работает, переключателя нет": [True, True],
     "хранить просим только из значка; отказ ничего не ломает": [0, ['persist'], True],
+    "событие пришло до PIN — сбережено: полоса на дне, на других вкладках её нет, нажатие зовёт окно браузера": [[1, False], [True, True, True], False, 1, False],
+    "поставили — сказано открыть с него, браузер спрошен заново, и строка говорит его ответ": [[True, False], ["persist"], [True, False, False]],
+    "отказались — полосы больше нет и с новым событием, пункт в «Mai mult» остался": [False, True, False, False, True],
+    "открыли заново — не предлагаем": False,
+    "подключили вторую клинику — отказ помнит телефон, а не клиника": False,
+    "из «Mai mult» поставить можно и после отказа": True,
+    "крестик — тот же отказ: окно браузера не открывалось, пункт остался": [False, 0, True, "nu"],
+    "события нет — полоса ждёт четыре секунды, нажатие говорит, где это в меню": [False, True, [True, False]],
+    "в «Mai mult» — та же подсказка": [True, True],
+    "браузер окна не дал — подсказка про меню, а не тишина": [True, True],
+    "из значка — сразу PIN, подключать заново не просят; ставить не предлагают": [[True, False], 0, False, False],
+    "браузер отказал — сказано и можно попросить снова": [True],
+    "снова отказал — сказано; согласился — строка сменилась": [True, [True, True, False]],
+    "сбережены и во вкладке — полосы нет, строка это говорит, пункт установки есть": [False, [True, False], True],
+    "ответа нет — ни «protejate», ни «nu sunt protejate»": [[True, False, False]] * 2,
+    "iPhone: ни полосы, ни новых строк": [False, [False] * 4],
     "строка не записалась — телефон снят и у клиники": [1, 0, 0],
     "строка поиска ломается только после точки-разделителя": [['0600_00_002_·', 'n._1990_·', 'dosar_101']],
     "карточка клиники приехала — телефоны в открытом поиске по-местному": [True, False],
