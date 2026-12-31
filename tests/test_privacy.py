@@ -976,7 +976,7 @@ _WORDS_CODE = """
 import sqlite3, sys, json
 sys.path.insert(0, sys.argv[1])
 from app import paths
-from app.core import sms_loop
+from app.core import cereri, sms_loop
 from app.modules.doctors import gcal_doctor
 from app.modules.patients import acord
 from app.modules.settings import faq, system
@@ -988,27 +988,30 @@ for stare, step in (('oprita', ''), ('lies', "INSERT INTO copy_state VALUES('la_
     con.execute(step)
     con.commit()
     said = {}
-    for sms in (False, True):
-        sms_loop.active = lambda on=sms: on
-        said.update({f'{lang}{int(sms)}': acord.texts(lang)['store'] for lang in ('ro', 'ru')})
+    for sms, cer in ((a, b) for a in (False, True) for b in (False, True)):
+        sms_loop.active, cereri.shown = (lambda on=sms: on), (lambda on=cer: on)
+        said.update({f'{lang}{sms:d}{cer:d}': acord.texts(lang)['store'] for lang in ('ro', 'ru')})
     said['faq'] = ' '.join(i['answer'] for i in faq.entries())
     said['sistem'] = system.privacy_html()
     out[stare] = said
 print('RESULT ' + json.dumps(out))
 """
-# прежние слова листа, байт в байт, и слова, которые согласованы для клиники с копией
+# слова листа без копии, байт в байт, и слова для клиники с копией: место {} — что в ней лежит
 _LOCAL = {
     "ro": "Fișele electronice se păstrează <b>local, pe calculatorul clinicii</b> (programul DentPilot) și nu sunt transmise dezvoltatorului programului. ",
     "ru": "Электронные карты хранятся <b>локально, на компьютере клиники</b> (программа DentPilot) и не передаются разработчику программы. "}
 _REST = {"ro": ("Datele pot fi transmise doar instituțiilor abilitate", "În rest, datele pot fi transmise doar instituțiilor abilitate"),
          "ru": ("Данные могут быть переданы только уполномоченным", "В остальном данные могут быть переданы только уполномоченным")}
 _ON_SERVER = {
-    "ro": "Fișele electronice se păstrează pe calculatorul clinicii (programul DentPilot). O copie criptată a programărilor și a fișelor, pentru "
+    "ro": "Fișele electronice se păstrează pe calculatorul clinicii (programul DentPilot). O copie criptată a {}, pentru "
           "telefoanele personalului, se păstrează pe serverul dezvoltatorului programului (Oleg Bacalu, antreprenor independent), găzduit de "
           "Contabo GmbH într-un centru de date din Uniunea Europeană; serverul nu poate citi copia stocată. ",
-    "ru": "Электронные карты хранятся на компьютере клиники (программа DentPilot). Зашифрованная копия записей и карт — для телефонов "
+    "ru": "Электронные карты хранятся на компьютере клиники (программа DentPilot). Зашифрованная копия {} — для телефонов "
           "сотрудников — хранится на сервере разработчика программы (Oleg Bacalu, antreprenor independent), который размещён у Contabo GmbH "
           "в центре данных в Европейском союзе; прочитать хранимую копию сервер не может. "}
+# раздел заявок виден — копия несёт и их; платежи едут всегда
+_IN_COPY = {"ro": ("programărilor, a fișelor și a plăților", "programărilor, a fișelor, a plăților și a cererilor de programare"),
+            "ru": ("записей, карт и платежей", "записей, карт, платежей и заявок на приём")}
 
 
 def suite_copy_words(res: Result) -> None:
@@ -1023,11 +1026,12 @@ def suite_copy_words(res: Result) -> None:
     said = json.loads(line[7:])
     for stare, words in said.items():
         off = stare == "oprita"
-        for key in ("ro0", "ro1", "ru0", "ru1"):
-            lang, text = key[:2], words[key]
-            here, there = _LOCAL[lang], _ON_SERVER[lang]
+        for key in (f"{lang}{sms}{cer}" for lang in ("ro", "ru") for sms in "01" for cer in "01"):
+            lang, text, asked = key[:2], words[key], key[3] == "1"
+            here, there = _LOCAL[lang], _ON_SERVER[lang].format(_IN_COPY[lang][asked])
             res.check(f"{stare}, лист {key}: где лежат фиши", (text.startswith(here if off else there), (there if off else here) in text), (True, False))
             res.check(f"{stare}, лист {key}: кому передаются", (_REST[lang][0 if off else 1] in text, "{" in text), (True, False))
+            res.check(f"{stare}, лист {key}: о заявках — только когда раздел есть", {"ro": "cereri", "ru": "заявк"}[lang] in text, asked)
         res.check(f"{stare}, справка", ("fișele pacienților nu ajung pe serverele noastre" in words["faq"], "Copia pe serverul DentPilot" in words["faq"]),
                   (off, not off))
         res.check(f"{stare}, «Stare sistem»", tuple(x in words["sistem"] for x in ("nu sunt stocate pe serverele acestuia", "не хранятся на его серверах",
