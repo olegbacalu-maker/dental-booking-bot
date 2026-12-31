@@ -1029,6 +1029,14 @@ S["замок и открытие"] = async () => {
     await start(); broken(mode, (n, s) => s.includes("links")); open("/app/leaga"); await until(() => document.getElementById("cod"), "поле кода"); got["уборка перед подключением, " + mode] = true; }
   out["замок, открытие и подключение при больной базе — экран есть"] = got;
 };
+S["обычный опрос"] = async () => {
+  const got = {}, c = () => N.by.AAAA1111, zi1 = new Date().toISOString().slice(0, 10), polls = () => sent("copy/cur").length, puls = () => { N.every[20000](); return true; };
+  for (const mode of ["молчит", "не открывается"]) {
+    await start(); if (mode === "не открывается") { const r = open(); await until(() => document.querySelector("div.pad"), "PIN"); await typed("402917"); await r; await synced(); await idle(20); }
+    broken(mode, cards); c().put("zi:ana", "zi", zi1, { zi: zi1, med: "ana", viz: [{ id: 91, c: "x", m: 600, d: 30, st: "confirmed", p: { id: 1, n: "Nou Venit" } }] }); c().pulse("zi:ana"); puls(); await until(() => polls() > 0, "опрос пошёл"); await new Promise((r) => real.set(r, 700));
+    broken(""); const n = polls(); let k = 0; await until(() => (k++ % 25 || puls()) && polls() > n, "опрос жив"); await says("Nou Venit"); got[mode] = [polls() > n, !!document.querySelector(".tabs"), phones().length, zi()]; }
+  out["база молчала посреди опроса — следующий проходит без замка, карточка на экране"] = got;
+};
 S["смена PIN"] = async () => {
   await start(); await press(W["Z1/4"]); broken("отказ", (n, s, m) => m === "readonly"); await press(W["M1/4"]); await says(W.P19); broken("отказ", (n, s, m) => m === "readwrite"); await pin("402917"); await says(W.P1); await pin("135790"); await pin("135790"); await working();
   out["смена PIN при больной базе — рабочий экран и слова о неудаче"] = [text().includes(W.Z13), phones()[0].schimb ?? false]; broken(""); const r = open(); await typed("402917"); await r; out["PIN остался прежним"] = [true];
@@ -1050,6 +1058,7 @@ _WIPE_WANT = {
     "замок, открытие и подключение при больной базе — экран есть": {f"{k}, {m}": v for m in ("отказ", "молчит") for k, v in
         (("замок", [True]), ("чтение копии", [True]), ("начало", [True]), ("уборка перед подключением", True))},
     "пока база молчит, страница не говорит, что браузер не подходит": [True],
+    "база молчала посреди опроса — следующий проходит без замка, карточка на экране": {m: [True, True, 1, 1] for m in ("молчит", "не открывается")},
     "смена PIN при больной базе — рабочий экран и слова о неудаче": [True, False],
     "PIN остался прежним": [True],
     "прежняя копия не стирается — подключение проходит, копию стирает следующее открытие": [1, True, True, False, 0],
@@ -1072,6 +1081,43 @@ def suite_wipe(res: Result) -> None:
     _play(res, _wipe_run(), _WIPE_WANT, "больная база")
 
 
+# Часы здесь — кнопка: `pas()` звонит всеми заведёнными сроками сразу, как телефон, проснувшийся после долгого сна.
+_TERM_RUN = r"""
+import * as idb from "./idb.mjs";
+let bells = new Map(), n = 0, how = "", opens = 0, cut = 0, late = null; const out = {}, turn = () => new Promise((r) => setImmediate(r)), calm = async () => { for (let i = 0; i < 12; i++) await turn(); };
+globalThis.setTimeout = (f) => { bells.set(++n, f); return n; }; globalThis.clearTimeout = (t) => { bells.delete(t); };
+const pas = async () => { const all = [...bells.values()]; bells = new Map(); all.forEach((f) => f()); await calm(); }, open = indexedDB.open;
+indexedDB.open = (name) => { opens += 1; const inner = open(name), req = {}, mode = how; inner.onupgradeneeded = () => { req.result = inner.result; req.onupgradeneeded(); };
+  inner.onsuccess = () => { const db = req.result = inner.result, tx = db.transaction; db.transaction = (s) => {
+    if (how === "молчит") return { objectStore: () => new Proxy({}, { get: () => () => ({}) }), abort: () => { cut += 1; } };
+    const t = tx(s); if (how === "долго") { let done; Object.defineProperty(t, "oncomplete", { set(f) { done = f; }, get: () => () => { late = done; } }); } return t; };
+    if (mode === "не открывается") late = () => req.onsuccess(); else req.onsuccess(); }; return req; };
+const store = await import("./store.mjs"), c = store.copy("t1"), row = (id) => ({ id, ct: "x" }), said = (p) => { const s = { v: "" }; p.then(() => { s.v = "да"; }, (e) => { s.v = e.message; }); return s; };
+const had = (id) => idb.rows("dentpilot-zi-t1", "cards").some((x) => x.id === id);
+{ how = "долго"; const seen = []; for (let i = 0; i < 9; i++) { const s = said(c.save({ cards: [row("a" + i)] })); await calm(); for (let k = 0; k < 5; k++) await pas(); const wait = s.v; late(); await calm(); seen.push(wait + s.v); }
+  out["первый приём на слабом телефоне: девять порций по пять шагов — все на месте"] = [new Set(seen).size, seen[0], idb.rows("dentpilot-zi-t1", "cards").length, opens]; }
+{ how = "молчит"; const s = said(c.put("cards", row("b"))), at = []; await calm(); for (let k = 0; k < 6; k++) { at.push(s.v); await pas(); } how = ""; const was = opens, next = said(c.put("cards", row("c"))); await calm();
+  out["база молчит: шесть шагов — и отказ, запись отозвана, следующая — по новому соединению"] = [at.join(""), s.v, cut, next.v, opens - was, had("b"), had("c")]; }
+{ const c2 = store.copy("t2"); how = "не открывается"; const s = said(c2.put("cards", row("d"))); await calm(); for (let k = 0; k < 6; k++) await pas(); how = ""; late(); await calm();
+  out["база открылась после отказа — в неё уже не пишем"] = [s.v, idb.rows("dentpilot-zi-t2", "cards").length]; }
+{ const s = said(store.soon(new Promise(() => {}))); await pas(); out["у общей базы срок прежний, один шаг"] = [s.v]; }
+out["после ответа часы сняты"] = bells.size;
+process.stdout.write(JSON.stringify(out));
+"""
+_TERM_WANT = {
+    "первый приём на слабом телефоне: девять порций по пять шагов — все на месте": [1, "да", 9, 1],
+    "база молчит: шесть шагов — и отказ, запись отозвана, следующая — по новому соединению": ["", "timeout", 1, "да", 1, False, True],
+    "база открылась после отказа — в неё уже не пишем": ["timeout", 0],
+    "у общей базы срок прежний, один шаг": ["timeout"],
+    "после ответа часы сняты": 0,
+}
+
+
+def suite_term(res: Result) -> None:
+    """Срок у базы клиники: молчание кончается отказом, долгая работа и сон телефона — нет."""
+    _play(res, _TERM_RUN, _TERM_WANT, "срок базы")
+
+
 SUITES = [
     ("Телефон сотрудника: страница, файлы, политика", suite_pages),
     ("Телефон сотрудника: вход /app по кукам, плитка кабинета", suite_home),
@@ -1082,4 +1128,5 @@ SUITES = [
     ("Телефон сотрудника: копия картотеки в node", suite_cards),
     ("Телефон сотрудника: PIN, замок, палец и отказы в node", suite_app),
     ("Телефон сотрудника: память телефона отказала, в node", suite_wipe),
+    ("Телефон сотрудника: память телефона — срок у базы клиники, в node", suite_term),
 ]
