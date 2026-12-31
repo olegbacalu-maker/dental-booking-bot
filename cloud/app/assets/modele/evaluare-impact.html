@@ -70,7 +70,7 @@ desemnat: <span class="fill">«numele sau „nu este desemnat”»</span>.</p>
     plățile, potrivit drepturilor lui, și
     scrie de acolo programările</td></tr>
 <tr><th>Ce se întâmplă</th><td>programul de pe calculatorul clinicii criptează o copie a
-    programărilor și a fișelor și o trimite pe serverul furnizorului; telefoanele conectate de
+    programărilor, a fișelor, a plăților și a cererilor de programare și o trimite pe serverul furnizorului; telefoanele conectate de
     director o descarcă și o decriptează; modificările scrise pe telefon se criptează acolo și
     le înscrie în jurnal numai programul clinicii</td></tr>
 <tr><th>Persoanele vizate</th><td>pacienții și reprezentanții lor, medicii și personalul; numărul
@@ -83,7 +83,9 @@ desemnat: <span class="fill">«numele sau „nu este desemnat”»</span>.</p>
     1026023148339, furnizorul programului DentPilot — persoană împuternicită (Acordul privind
     copia pe serverul DentPilot); Contabo GmbH (Germania), care găzduiește serverul într-un
     centru de date din Uniunea Europeană — persoană împuternicită ulterioară</td></tr>
-<tr><th>Termenele</th><td>copia — cât timp opțiunea este pornită, apoi se șterge; ea nu intră în
+<tr><th>Termenele</th><td>copia — cât timp opțiunea este pornită, apoi se șterge; dacă opțiunea nu mai
+    este plătită, telefoanele se închid, iar copia se șterge la cel puțin 30 de zile după aceea,
+    după un anunț pe e-mail; ea nu intră în
     copiile de rezervă ale serverului; modificările scrise pe telefon — criptate, cel mult 14
     zile, iar în copiile de rezervă ale serverului — încă cel mult 30 de zile</td></tr>
 <tr><th>Telefoanele</th><td>câte persoane au acces și cu ce drept (medic, recepție, director):
@@ -115,7 +117,8 @@ sunt mai puține decât persoanele; telefoanele (tipul, browserul,
 cheia publică, data conectării și a ultimei deschideri); dacă există cod PIN și câte încercări
 greșite au fost; partea de cheie ținută pe server și abonarea la notificări; numărul, mărimea și momentele părților criptate, ce părți descarcă fiecare telefon
 și când; ordinea, ora și mărimea modificărilor scrise pe telefon și ale însemnărilor despre fișele
-deschise, ce modificare o retrage pe alta și dacă au fost înscrise; adresa IP, în jurnalul tehnic. Numele angajatului nu îl vede. Din momente
+deschise, ce modificare o retrage pe alta și dacă au fost înscrise; adresa IP, în jurnalul tehnic și, cel mult o oră, în memorie, ca să oprească încercările
+repetate. Numele angajatului nu îl vede. Din momente
 se poate bănui ce părți țin de aceeași vizită, iar comparate cu mesajele trimise pacienților prin
 serverul furnizorului ele ar putea arăta că o parte ține de un anumit pacient; conținutul părții
 rămâne criptat.</p>
@@ -199,8 +202,8 @@ Copia pe serverul DentPilot</p>
 DentPilot”, a verificat dacă prelucrarea poate genera un risc ridicat pentru pacienți și a
 constatat:</p>
 <ol>
-<li>ce se prelucrează: o copie criptată a programărilor și a fișelor, cu date despre sănătate,
-pentru telefoanele personalului, pe serverul furnizorului programului;</li>
+<li>ce se prelucrează: o copie criptată a programărilor, a fișelor, cu date despre sănătate, a
+plăților și a cererilor de programare, pentru telefoanele personalului, pe serverul furnizorului programului;</li>
 <li>volumul: aproximativ <span class="fill">«numărul»</span> de fișe (de la 5 000 de persoane Lista
 consideră prelucrarea datelor despre sănătate „pe scară largă”; atunci se completează evaluarea, nu acest act),
 <span class="fill">«numărul»</span> de medici, <span class="fill">«numărul»</span> de telefoane, <span class="fill">«o singură
