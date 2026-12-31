@@ -89,6 +89,18 @@ def _bate(con, secret: str, tel: str, ip: str, n: int) -> list:
     return out
 
 
+def _cod(no) -> str:
+    return no[1]["code"] if no else "ok"
+
+
+def _json(text: str):
+    """Ответ сервера; не JSON — сам текст: проверка краснеет, а не падает."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
 def suite_adresa(res: Result) -> None:
     """Предел чужого — по адресу; живой телефон за тем же адресом его не замечает; отключённый не путается с ожиданием."""
     with _mem() as con, on(), ceas() as c:
@@ -122,7 +134,7 @@ def suite_adresa(res: Result) -> None:
         res.check("один телефон, все двери", (set(got[:-1]), got[-1]), ({"ok"}, "slow_down"))
         c.now += 61
         got = [phones.prag(con, mine, a, IP, NOW, half=True) for _ in range(poarta.HALF + 1)]
-        res.check("двери PIN — свой предел, прочие двери открыты", (got[:-1], got[-1][1]["code"], _bate(con, mine, a, IP, 1)), ([None] * poarta.HALF, "slow_down", ["ok"]))
+        res.check("двери PIN — свой предел, прочие двери открыты", (got[:-1], _cod(got[-1]), _bate(con, mine, a, IP, 1)), ([None] * poarta.HALF, "slow_down", ["ok"]))
         res.check("чужому и занятому телефону не досталось слова «стереть»", {phones.oprit(IP, "", a) and phones.oprit(IP, "", a)[1]["code"]} & {"phone_off", "opt_off"}, set())
 
 
@@ -164,12 +176,12 @@ def suite_dimineata(res: Result) -> None:
         for _ in range(poarta.LINK_ALL):
             poarta.legatura_straina(FAR)
         res.check("общий предел занят чужим: новому подождать, начатому и живым телефонам — нет",
-                  (routes_telefon._incearca(IP, "")[1]["code"], routes_telefon._incearca(IP, "l1"), _bate(con, tels[1][1], tels[1][0], IP, 1)), ("slow_down", None, ["ok"]))
+                  (_cod(routes_telefon._incearca(IP, "")), routes_telefon._incearca(IP, "l1"), _bate(con, tels[1][1], tels[1][0], IP, 1)), ("slow_down", None, ["ok"]))
         c.now += 61
         for _ in range(poarta.LID):
             poarta.legatura_straina(IP)
         c.now += 61
-        res.check("чужие попытки с адреса: этому подождать, соседнему нет", (routes_telefon._incearca(IP, "x")[1]["code"], routes_telefon._incearca(FAR, "x")), ("slow_down", None))
+        res.check("чужие попытки с адреса: этому подождать, соседнему нет", (_cod(routes_telefon._incearca(IP, "x")), routes_telefon._incearca(FAR, "x")), ("slow_down", None))
 
 
 def _telefon(con, n: int) -> tuple[str, str]:
@@ -267,7 +279,7 @@ def suite_ocupat(res: Result) -> None:
         lic = lambda: prog.get("/v1/license?seq=0", headers=_prog())      # noqa: E731
         form = lambda: Client(s.url)._do("/cont/login/email", b"email=lacat%40example.md", {"Accept": "text/html,*/*", "Content-Type": "application/x-www-form-urlencoded"})      # noqa: E731
         got = [held(s, call, hold=5)[0] for call in (send, take, lic)]
-        res.check("телефону — «хранилище занято», программе — код без слов для человека", [(r.status, json.loads(r.body)) for r in got],
+        res.check("телефону — «хранилище занято», программе — код без слов для человека", [(r.status, _json(r.body)) for r in got],
                   [(503, {"ok": False, "code": "depozit_off"}), *[(503, {"ok": False, "code": "busy"})] * 2])
         res.check("сказано, когда повторить", {r.headers.get("retry-after") for r in got}, {"30"})
         r = held(s, form, hold=5)[0]
@@ -399,7 +411,7 @@ def suite_provod(res: Result) -> None:
         take = lambda token, ip=IP: _bat(prog, "/v1/app/take", TAKE, ip, **_prog(token=token))      # noqa: E731
         res.check("якорь: программа клиники узнана", take("tok-c1").status, 200)
         got = [take("nu") for _ in range(6)]
-        res.check("чужой токен: прежние 401, сверх предела — 429 без слова `code`", [(r.status, json.loads(r.body)) for r in got],
+        res.check("чужой токен: прежние 401, сверх предела — 429 без слова `code`", [(r.status, _json(r.body)) for r in got],
                   [(401, {"ok": False, "code": "token_unknown"})] * 4 + [(429, {"ok": False})] * 2)
         res.check("программы клиники за тем же адресом работают, сколько бы их ни было", {take("tok-c1").status for _ in range(20)}, {200})
         res.check("с другого адреса чужому — прежние 401", take("nu", FAR).status, 401)
