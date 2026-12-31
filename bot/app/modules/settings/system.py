@@ -5,7 +5,7 @@ from fastapi import Request
 
 from ... import engine as eng
 from ... import update as upd
-from ...core import app_copy, auth, backup_loop, bitlocker, notices
+from ...core import app_copy, auth, backup_loop, bitlocker, copy_words, notices
 from ...core.auth import ADMIN_KEY, PERM_SETTINGS, PERM_USERS, _pin_rec, can, remote_notice, request_user
 from ...core.layout import FEEDBACK_EMAIL, data_folder
 from . import autostart
@@ -120,9 +120,9 @@ def db_label() -> str:
 
 def privacy_html() -> str:
     """«Программа работает локально» по-румынски и по-русски; папка — ссылкой на факт этой же таблицы."""
-    ro, ru = (("Copia pe serverul DentPilot este activată: o copie criptată a programărilor și a fișelor, pentru "
+    ro, ru = ((f"Copia pe serverul DentPilot este activată: o copie criptată a {copy_words.holds('ro')}, pentru "
                "telefoanele personalului, se află pe serverul dezvoltatorului.",
-               "Копия на сервере DentPilot включена: зашифрованная копия записей и карточек для телефонов сотрудников "
+               f"Копия на сервере DentPilot включена: зашифрованная копия {copy_words.holds('ru')} для телефонов сотрудников "
                "лежит на сервере разработчика.") if app_copy.la_server() else
               ("Fișele pacienților nu sunt transmise dezvoltatorului și nu sunt stocate pe serverele acestuia.",
                "Карточки пациентов не передаются разработчику и не хранятся на его серверах."))

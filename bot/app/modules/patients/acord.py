@@ -6,7 +6,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 from ... import engine as eng
-from ...core import app_copy, cereri, sms_loop, theme
+from ...core import app_copy, cereri, copy_words, sms_loop, theme
 from ...core.layout import _ic, dmy
 
 _CSS = """
@@ -247,14 +247,14 @@ _T_UNDE = {
            "clinicii</b> (programul DentPilot) și nu sunt transmise "
            "dezvoltatorului programului.",
            "Fișele electronice se păstrează pe calculatorul clinicii (programul DentPilot). O copie criptată a "
-           "programărilor și a fișelor, pentru telefoanele personalului, se păstrează pe serverul dezvoltatorului "
+           "{copiat}, pentru telefoanele personalului, se păstrează pe serverul dezvoltatorului "
            "programului (Oleg Bacalu, antreprenor independent), găzduit de Contabo GmbH într-un centru de date din "
            "Uniunea Europeană; serverul nu poate citi copia stocată."),
     "ru": ("Электронные карты хранятся <b>локально, на компьютере "
            "клиники</b> (программа DentPilot) и не передаются "
            "разработчику программы.",
-           "Электронные карты хранятся на компьютере клиники (программа DentPilot). Зашифрованная копия записей и "
-           "карт — для телефонов сотрудников — хранится на сервере разработчика программы (Oleg Bacalu, antreprenor "
+           "Электронные карты хранятся на компьютере клиники (программа DentPilot). Зашифрованная копия "
+           "{copiat} — для телефонов сотрудников — хранится на сервере разработчика программы (Oleg Bacalu, antreprenor "
            "independent), который размещён у Contabo GmbH в центре данных в Европейском союзе; прочитать хранимую "
            "копию сервер не может."),
 }
@@ -269,7 +269,8 @@ def texts(lang: str) -> dict:
     if sms_loop.active():
         t.update(_T_SMS[lang])
     copy = app_copy.la_server()
-    t["store"] = (t["store"].replace("{unde}", _T_UNDE[lang][copy]).replace("{rest}", _T_REST[lang][copy])
+    unde = _T_UNDE[lang][copy].replace("{copiat}", copy_words.holds(lang))
+    t["store"] = (t["store"].replace("{unde}", unde).replace("{rest}", _T_REST[lang][copy])
                   .replace("{cerere}", _T_CERERE[lang] if cereri.shown() else ""))
     return t
 

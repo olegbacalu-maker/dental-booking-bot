@@ -3751,13 +3751,17 @@ def _cont_copie(v: dict, tier: str, q: str, scoped: bool, opt: dict | None = Non
 def _copie_acord(v: dict, q: str, scoped: bool) -> str:
     """Приложение о копии: принятое — строкой с актом, иначе — что сделать до включения и форма."""
     act, doc = v["acord"], v["doc"]
+    after = ("<p class='steps' style='margin:12px 0;padding:0'>După pornire, la următoarea vizită, clinica dă foaia nouă „Informare și acord” "
+             "pacienților care au semnat-o pe cea veche.</p>")
     if act is not None:
         return (f"<p class='okline' style='margin:14px 0 0'>{_CHECK}<span>Acordul privind copia pe server, versiunea {esc(act['version'])}, este "
-                f"acceptat la {_ro(act['at'])}. <a href='/cont/acceptari/{esc(act['id'])}{q}'>Actul</a></span></p>")
+                f"acceptat la {_ro(act['at'])}. <a href='/cont/acceptari/{esc(act['id'])}{q}'>Actul</a></span></p>"
+                f"{after if v['st'] in ('platita', 'gratie') else ''}")
     before = ("<p style='margin:16px 0 6px'><b>Înainte de pornire, clinica:</b></p><ul class='steps' style='margin:0 0 12px'>"
-              "<li>Spune pacienților că o copie criptată a fișelor stă pe server.</li>"
+              "<li>Spune pacienților că o copie criptată a fișelor stă pe server: afișează la recepție modelul nou "
+              "„Informarea pacienților”, cu bifa despre copie.</li>"
               "<li>Trece copia în registrul de prelucrare și notează evaluarea riscurilor.</li>"
-              "<li>Modelele sunt în fila <a href='#documente'>„Documente”</a>.</li></ul>")
+              "<li>Modelele sunt în fila <a href='#documente'>„Documente”</a>.</li></ul>" + after)
     if not doc["ok"]:
         return before + "<p class='muted' style='margin:0'>Acordul privind copia pe server nu este încă publicat de furnizor.</p>"
     pdf = f"<a href='/cont/documente/{contracts.COPIE}.pdf{q}' target='_blank' rel='noopener'>PDF</a>"

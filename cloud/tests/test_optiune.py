@@ -13,7 +13,7 @@ from harness import CLOUD, FIX, Client, Result, Server
 
 sys.path.insert(0, str(CLOUD))
 from app import (  # noqa: E402
-    config, copii, db, jobs, license, mail, oameni, optiune, payments, phones, revoke, terms, tiers, views)
+    config, copii, db, jobs, license, mail, modele, oameni, optiune, payments, phones, revoke, terms, tiers, views)
 from test_branches import DIRECTOR, _enter, _letters, _register, _sql  # noqa: E402
 from test_catalog import NOW, _clinic, _mem, _msg, _row  # noqa: E402
 from test_cereri import K1, KINDS, _post, _prog  # noqa: E402
@@ -491,6 +491,11 @@ def suite_cabinet(res: Result) -> None:
         t = view()
         res.ok("оплачена, приложения нет: сначала приложение", "oprit" in t and "Mai întâi acceptați acordul" in t and "Înainte de pornire, clinica:" in t
                and terms.COPIE_TICK in t and "până la 5 persoane" in t and "nevoie de Premium" in t, t)
+        told = ("afișează la recepție modelul nou „Informarea pacienților”, cu bifa despre copie.",
+                "După pornire, la următoarea vizită, clinica dă foaia nouă „Informare și acord” pacienților care au semnat-o pe cea veche.")
+        res.check("что сказать пациентам: лист на стойку и новый лист подписавшим старый, и сессии программы", [[x in v for x in told] for v in (t, view(scoped=True))], [[True] * 2] * 2)
+        sheet = (CLOUD / "app/assets/modele" / modele.MODELE["informare"]["file"]).read_text(encoding="utf-8")
+        res.check("лист зовётся так же, и галочка о копии в нём есть", (modele.MODELE["informare"]["title"], "id=\"copie-toggle\"" in sheet), ("Informarea pacienților", True))
         paper = " ".join(re.sub(r"<[^>]+>", " ", (CLOUD.parent / "docs/dentpilot-2/contract/acord-copie-server.html").read_text(encoding="utf-8")).split())
         res.ok("галочка — теми словами, которые цитирует приложение", f"„{terms.COPIE_TICK}”" in paper, terms.COPIE_TICK)
         res.ok("сессии кнопки программы формы нет", "Am citit și accept" not in view(scoped=True) and "îl acceptă directorul" in view(scoped=True), view(scoped=True))
@@ -498,9 +503,12 @@ def suite_cabinet(res: Result) -> None:
         t = view()
         res.ok("принято, не включена: оплачено до, включите в программе", f"oprit Plătit până la {day(30)}, dar nepornit" in t and "Setări › Acces de pe telefon" in t
                and "este acceptat la" in t and "Am citit și accept" not in t, t)
+        stays = lambda v: ([x for x in (told[0], "Înainte de pornire") if x in v], told[1] in v)      # noqa: E731
+        res.check("после согласия списка нет, совет о новом листе остался, и у сессии программы", [stays(v) for v in (t, view(scoped=True))], [([], True)] * 2)
         stare(con)
         t = view()
         res.ok("включена", "pornit" in t and "nepornit" not in t and "Înainte de pornire" not in t, t)
+        res.check("совет — пока опция действует: включена, в льготу, а закрыта — нет", [stays(view(n)) for n in (0, 35, 50)], [([], True), ([], True), ([], False)])
         put(copie=1, copie_rest=json.dumps([[5, _z(NOW + 10 * DAY)]]))
         t = view()
         res.ok("меньше людей со дня", f"Până la {day(10)} pot intra 5 persoane, după aceea — o persoană." in t, t)
@@ -512,6 +520,7 @@ def suite_cabinet(res: Result) -> None:
         con.execute("UPDATE clinics SET revoked_at=?", (_z(NOW),))
         t = view(1)
         res.ok("отозвана: про оплату ни слова", "suspendat" in t and "Dacă plătiți" not in t and "împreună cu licența" in t, t)
+        res.check("отозвана: совета о листе нет", stays(t), ([], False))
         con.execute("UPDATE clinics SET revoked_at=NULL")
         put(copie=0, copie_rest=json.dumps([[5, _z(NOW + 20 * DAY)]]), copie_gratie=14)
         t = view()
