@@ -11,7 +11,8 @@
 ## Что нужно
 - Машина с Ubuntu 24.04 и публичным IPv4, отдельная от первого сервера. Размер: копия клиники на 20 000 фиш — около 32 МБ.
 - Имя вида `depozit.<домен>`: запись A на IPv4 этой машины, «DNS only», AAAA не заводить. **Запись — до запуска Caddy**:
-  без неё он раз за разом просит сертификат и упирается в предел Let's Encrypt.
+  без неё он раз за разом просит сертификат и упирается в предел Let's Encrypt. Появилась ли запись, сперва спросить у сервера
+  зоны (`nslookup <имя> <ns зоны>`): публичный DNS, спрошенный раньше времени, помнит «нет такого» до получаса.
 - IPv4 первого сервера, с которого он выходит наружу: на нём `curl -4 -s https://api.ipify.org`.
 
 ## Установка
@@ -25,26 +26,34 @@
 2. Часы: `timedatectl` должен сказать `System clock synchronized: yes` на **обоих** серверах. Подпись живёт минуту.
 3. Секрет и имена. Секрет один на оба сервера, в чат и в git не попадает:
    ```
-   umask 077
-   printf 'DP_DEPOZIT_HOST=%s\nDP_CLOUD_IP=%s\nDP_DEPOZIT_SECRET=%s\n' '<имя второго сервера>' '<IPv4 первого>' "$(openssl rand -hex 32)" > .env
+   ( umask 077; printf 'DP_DEPOZIT_HOST=%s\nDP_CLOUD_IP=%s\nDP_DEPOZIT_SECRET=%s\n' '<имя второго сервера>' '<IPv4 первого>' "$(openssl rand -hex 32)" > .env )
    ```
+   Скобки нужны: `umask` без них остался бы на весь вход, и следующий `git checkout` создал бы файлы 600.
+   Проверить, не печатая: `stat -c '%a' .env && awk -F= '{print $1, length($2)}' .env`. `docker compose config` не звать — печатает секрет.
 4. Проверить `Caddyfile` до запуска и поднять:
    ```
    docker compose build
    docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
    docker compose up -d && docker compose ps
    ```
-   Обе службы `running`, у `depozit` через минуту `healthy`.
+   Обе службы `running`, у `depozit` через минуту `healthy`. Сертификат — в `docker compose logs caddy`: «certificate obtained
+   successfully». Строка `"level":"error"` — сразу `docker compose stop caddy` и разбираться: повторы упираются в предел Let's Encrypt.
 5. Со своего компьютера (не с первого сервера): `curl -s -o /dev/null -w '%{http_code}\n' https://<имя>/depozit/files` → `404`,
    `https://<имя>/health` → `404`. С первого сервера `curl -s -X POST https://<имя>/depozit/files` → `{"code":"semn"}`:
    Caddy пустил, служба без подписи отказала. Там тоже `404` — `DP_CLOUD_IP` не тот.
+   Потом `systemctl restart docker` — обе службы встают сами, и ответы те же.
 6. На первом сервере в `cloud.env` — две строки, `DP_DEPOZIT_URL=https://<имя>` (без пути) и `DP_DEPOZIT_SECRET=` с тем же
    значением, потом
    ```
-   cd /srv/dentpilot/src/cloud/deploy && docker compose up -d
+   cd /srv/dentpilot/src/cloud/deploy && docker compose up -d --no-deps cloud
    docker compose exec cloud python -m app.tools check
    ```
    Строка `ok второй сервер … отвечает: копий на нём 0`. `✗` называет причину словами: секреты разные, часы разошлись, не отвечает.
+   Сразу после `check` — новая копия базы:
+   ```
+   docker compose exec cloud python -m app.tools backup --dir /srv/data/backups --keep 30
+   ```
+   В копиях, снятых раньше, номера базы нет, второй сервер её не узнает.
 
 С этой минуты новые копии заводятся на втором сервере (`copii.loc` начинается с `2-`). Копии, заведённые раньше (`1-`),
 остаются на первом и работают; переезжает такая, когда клиника выключит копию и включит снова.
