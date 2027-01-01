@@ -7,6 +7,7 @@ import random
 import shutil
 import sys
 import time
+from dataclasses import replace
 from datetime import timedelta
 
 import test_copie as tc
@@ -297,11 +298,21 @@ async def _s_verif(w) -> None:
     del w.stand.lay[w.keys.id_of("fise", "fisa", str(pids[2]))]
     w.stand.page = 4
     w.check("сами по себе они не видны", w.copy.status()["stare"], "la_zi")
-    w.copy.PORTION, real, met = 2, w.copy._portion, []
+    w.copy.PORTION, real, met, stood, past = 2, w.copy._portion, [], [], []
+    hook, until = w.loop._hooks["copie"], time.monotonic() + 60
 
     def slow():
+        # последняя порция ждёт конца прохода: на занятой машине сверка успевала кончиться раньше него
+        if len(w.copy._walk) <= w.copy.PORTION and not past and time.monotonic() < until:
+            return
+        t0 = time.monotonic()
         real()
-        met.append(len(w.copy._walk))
+        met.append((t0, time.monotonic()))
+
+    async def work(link):
+        n = len(met)
+        await hook.work(link)
+        stood.append(len(met) - n)
 
     w.copy._portion = slow
     w.check("сверку просят кнопкой", await w.copy.verifica(), True)
@@ -309,10 +320,13 @@ async def _s_verif(w) -> None:
         await w.loop.tick()
     w.check("якорь: сверка идёт порциями", (bool(w.copy._walk), w.copy._steps.done()), (True, False))
     new = await w.patient("Proba Aparut", 5)      # день и фиша появились, пока сверка шла
-    n = len(met)
+    w.loop.attach("copie", replace(hook, work=work))
     await w.loop.tick()
-    w.check("порция не держит проход: правка уехала посреди сверки", (w.names(5), bool(w.copy._walk), len(met) - n < 3), (["Proba Aparut"], True, True))
+    w.loop.attach("copie", hook)
+    w.check("порция не держит проход: правка уехала посреди сверки", (w.names(5), bool(w.copy._walk), stood[0] < 3), (["Proba Aparut"], True, True))
+    past.append(True)
     await w.drain()
+    w.check("между порциями — пауза", min((b[0] - a[1] for a, b in itertools.pairwise(met)), default=0) > w.copy.REST / 2, True)
     w.check("появившееся на месте, чужое стёрто, старое и пропавшее — новые",
             (w.card("fise", "fisa", str(new))["n"], alien["id"] in w.stand.lay, await w.diverg()), ("Proba Aparut", False, []))
     w.check("страниц у списка было больше одной", w.stand.lists > 4, True)
